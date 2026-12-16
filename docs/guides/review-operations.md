@@ -22,7 +22,7 @@ The pilot is off by default. Keep the existing App-issued `kubecmdr-policy` and 
 
 ### Record the pilot result
 
-Record the signed head, protected base, connector receipt and policy check link together. Confirm that each check belongs to that head before advancing the test branch. Keep the pilot PR unmerged.
+Record the signed head, protected base, connector receipt and policy check link together. Confirm that each check belongs to that head before advancing the test branch. After advancing the branch, verify that the previous receipt cannot clear the new head. Keep the pilot PR unmerged.
 
 ## Large reviews
 
