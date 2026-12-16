@@ -20,6 +20,10 @@ The pilot is off by default. Keep the existing App-issued `kubecmdr-policy` and 
 4. Verify rejection with no review, a stale head, copied comments, findings, unresolved threads and failed CI. Verify success on a clean eligible head, then push another signed change and confirm the old result cannot clear it. Check the ruleset and issuer IDs. Never merge a test PR to demonstrate rejection.
 5. The connector format is observed behavior. In native mode every PR conversation comment creation, edit or deletion requests a refresh regardless of author or text. The notification job runs a fixed command without reading comment bodies. Wait for the refreshed App result before merging after any comment change. During an incident pause merges, disable the pilot, run a fresh policy workflow on protected main and verify affected checks are failing. Changing the variable alone does not revoke previous successes.
 
+### Record the pilot result
+
+Record the signed head, protected base, connector receipt and policy check link together. Confirm that each check belongs to that head before advancing the test branch. Keep the pilot PR unmerged.
+
 ## Large reviews
 
 Batched reviews constrain the returned head to the exact commit. GPT-5.5 batches use low reasoning effort to leave room for the verdict within the existing 3,000 output tokens. This limit covers both reasoning and the final reply. An incomplete response still blocks merging.

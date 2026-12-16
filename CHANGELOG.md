@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a [native review pilot checklist](docs/guides/review-operations.md#record-the-pilot-result) for maintainers.
+
 - [Direct reviews](docs/guides/review-operations.md#large-reviews) identify the failed request and reason without displaying provider error text.
 
 - The policy App can [verify native Codex reviews](docs/guides/review-operations.md#native-review-verification) for explicitly selected commits. A separate security review with findings or incomplete results blocks approval. The App checks the full commit ID against the PR timeline and rejects stale or ambiguous receipts. Activation requires a separate rollout.
