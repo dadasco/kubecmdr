@@ -1,0 +1,71 @@
+name: Windows 0.3.1 validation
+on:
+  pull_request:
+    types: [opened, synchronize]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event.pull_request.head.repo.full_name == 'dadasco/kubecmdr' && github.head_ref == 'codex/windows-smoke-v030' && github.actor == 'astachowiak'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 6ca53cbf6f72ad439af6b49dba8e08ceee30649a
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - &signature-tests
+        name: Test Windows signing policy
+        run: pwsh -NoProfile -File scripts/windows-signature.test.ps1
+      - &toolchain
+        name: Prepare Rust and npm
+        shell: bash
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal
+          rustup default stable-x86_64-pc-windows-msvc
+          npm ci
+          cargo fetch --locked
+          node scripts/ci-tool.mjs cargo-auditable
+      - &metadata
+        name: Check release metadata
+        id: release
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            node scripts/release.mjs --tag "$GITHUB_REF_NAME"
+          else
+            node scripts/release.mjs --base HEAD
+          fi
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Verify pinned tools from Git Bash
+        shell: bash
+        run: |
+          node --test scripts/ci-tool.test.mjs scripts/check-windows-binary.test.mjs
+          node scripts/ci-tool.mjs wasm-bindgen
+          target/tools/bin/wasm-bindgen.exe --version
+      - &runner
+        name: Prepare auditable Cargo runner
+        shell: pwsh
+        run: |
+          # Tauri appends configured runner arguments after "build".
+          $runner = Join-Path $env:RUNNER_TEMP 'audit-runner.cmd'
+          Set-Content -Path $runner -Value '@node "%GITHUB_WORKSPACE%\scripts\compiler.mjs" runner %*' -Encoding ascii
+      - name: Build unsigned Windows preview
+        run: npm run tauri build -- --runner "$env:RUNNER_TEMP/audit-runner.cmd" --bundles nsis -- --locked
+      - name: Verify startup, installation and removal
+        timeout-minutes: 5
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: ./scripts/verify-windows.ps1 -Version $env:VERSION
+      - &compiler
+        run: node scripts/compiler.mjs finish target/windows/portable/kubecmdr.exe
+      - &inventory
+        run: node scripts/supply.mjs --evidence target/compiler --out target/supply --desktop target/windows
