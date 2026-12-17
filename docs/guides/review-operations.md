@@ -37,6 +37,8 @@ If a matching receipt is rejected, compare the summary’s GraphQL `lastEditedAt
 
 ### Test and recover verification
 
+For the unmerged requester pilot, record the signed head, one maintainer request, the two connector comments and all four App check conclusions. Move the PR back to draft before testing a new head without consent.
+
 Verify rejection with no review, a stale head, copied comments, findings, unresolved threads and failed CI. Verify success on a clean eligible head, then push another signed change and confirm the old result cannot clear it. Check the ruleset and issuer IDs. Never merge a test PR to demonstrate rejection.
 
 The connector format is observed behavior. In native mode every PR conversation comment creation, edit or deletion requests a refresh regardless of author or text. The notification job runs a fixed command without reading comment bodies. Wait for the refreshed App result before merging after any comment change. During an incident pause merges, disable native verification, run a fresh policy workflow on protected main and verify affected checks are failing. Changing the variable alone does not revoke previous successes.
