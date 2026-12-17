@@ -35,7 +35,6 @@ function snapshot(authorId, prNumber, sourceRepoId) {
       type: "human",
       organizationId: null,
     })),
-    approvedBots: [],
     authorId,
     externalCoauthors: [],
     commits: [
@@ -54,7 +53,6 @@ function snapshot(authorId, prNumber, sourceRepoId) {
     automated: { ...success, expiresAt: 1800000060000 },
     objections: [],
     reviews: [],
-    cla: { enabled: false, revision: "e".repeat(64), receipts: [] },
     impact: {
       ...revision,
       maintainerId: 10,
@@ -73,39 +71,3 @@ externalApproved.reviews.push({
   state: "APPROVED",
   dismissed: false,
 });
-externalApproved.cla.enabled = true;
-externalApproved.cla.receipts.push({
-  repoId: externalApproved.repoId,
-  sourceRepoId: externalApproved.sourceRepoId,
-  prNumber: externalApproved.prNumber,
-  baseSha: externalApproved.baseSha,
-  headSha: externalApproved.headSha,
-  verified: true,
-  expiresAt: externalApproved.now + 60000,
-  id: 42,
-  organizationId: null,
-  acceptedAt: externalApproved.now - 1000,
-  disputed: false,
-  revision: externalApproved.cla.revision,
-  revoked: false,
-  authorized: true,
-});
-
-export function commentFixture(authorId, revision) {
-  const comment = {
-    repoId: externalApproved.repoId,
-    isPullRequest: true,
-    prNumber: 8,
-    commentId: 100 + authorId,
-    authorId,
-    authorType: "User",
-    viaApp: false,
-    createdAt: externalApproved.cla.receipts[0].acceptedAt,
-    lastEditedAt: null,
-    body: `I agree to the kubecmdr CLA (SHA-256 ${revision}).`,
-  };
-  return {
-    original: { ...comment, action: "created", senderId: authorId },
-    current: comment,
-  };
-}

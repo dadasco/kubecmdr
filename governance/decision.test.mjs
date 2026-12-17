@@ -3,10 +3,12 @@ import assert from "node:assert/strict";
 import { solo, externalApproved } from "./fixtures.mjs";
 import { decide } from "./decision.mjs";
 
-test("solo passes with legal acceptance disabled", () =>
+test("signed maintainer work needs no separate agreement", () =>
   assert.deepEqual(decide(solo), []));
-test("approved external passes", () =>
-  assert.deepEqual(decide(externalApproved), []));
+test("an independent approval cannot lift the external hold", () =>
+  assert.ok(
+    decide(externalApproved).includes("External contributions remain on hold."),
+  ));
 test("ignores inherited base commits", () =>
   assert.deepEqual(
     decide({
@@ -57,27 +59,23 @@ for (const [name, mutate] of Object.entries({
 }))
   deny(name, solo, mutate);
 for (const [name, mutate] of Object.entries({
-  disabled: (s) => (s.cla.enabled = false),
-  missing: (s) => (s.cla.receipts = []),
-  revoked: (s) => (s.cla.receipts[0].revoked = true),
-  staleAgreement: (s) => (s.cla.revision = "fixture-v2"),
-  unauthorized: (s) => (s.cla.receipts[0].authorized = false),
-  secondContributor: (s) => s.commits[0].coauthors.push(43),
-  dismissed: (s) => (s.reviews[0].dismissed = true),
-  stale: (s) => (s.reviews[0].headSha = s.baseSha),
-  unapproved: (s) => (s.reviews = []),
-  selfApproval: (s) => (s.authorId = 10),
-  reviewingOwnCommit: (s) => (s.commits[0].authorId = 10),
-  botWithoutPolicy: (s) => (s.identities[1].type = "bot"),
+  externalSubmitter: (s) => (s.authorId = 42),
+  externalCommit: (s) => (s.commits[0].authorId = 42),
+  externalBot: (s) => {
+    s.identities[1].type = "bot";
+    s.commits[0].authorId = 42;
+    s.approvedBots = [42];
+  },
+  maintainerFork: (s) => {
+    for (const item of [s, s.impact, s.automated, ...s.checks])
+      item.sourceRepoId = 2;
+  },
+  retiredEvidence: (s) => {
+    s.authorId = 42;
+    s.cla = { enabled: true, receipts: [{ id: 42, verified: true }] };
+  },
 }))
-  deny(name, externalApproved, mutate);
-test("approved verified bot needs independent review but no human receipt", () => {
-  const s = structuredClone(externalApproved);
-  s.identities[1].type = "bot";
-  s.approvedBots = [42];
-  s.cla.receipts = [];
-  assert.deepEqual(decide(s), []);
-});
+  deny(name, solo, mutate);
 test("malformed snapshots fail closed", () => {
   for (const s of [
     null,
@@ -94,20 +92,6 @@ deny("unresolved review on solo PR", solo, (s) =>
     dismissed: false,
   }),
 );
-deny(
-  "expired maintainer approval",
-  externalApproved,
-  (s) => (s.reviews[0].expiresAt = s.now),
-);
-deny("duplicate revoked receipt", externalApproved, (s) =>
-  s.cla.receipts.push({ ...s.cla.receipts[0], revoked: true }),
-);
-test("all external contributors covered", () => {
-  const s = structuredClone(externalApproved);
-  s.commits[0].coauthors.push(43);
-  s.cla.receipts.push({ ...s.cla.receipts[0], id: 43 });
-  assert.deepEqual(decide(s), []);
-});
 for (const [name, review] of Object.entries({
   missingState: { reviewerId: 42, dismissed: false },
   unknownState: { reviewerId: 42, dismissed: true, state: "UNKNOWN" },
@@ -169,56 +153,3 @@ test("historical edits require a verified maintainer reason", () => {
   s.impact.verified = false;
   assert.ok(decide(s).length);
 });
-
-function corporate() {
-  const s = structuredClone(externalApproved);
-  s.identities[1].organizationId = 51;
-  s.cla.receipts[0].organizationId = 51;
-  s.cla.receipts[0].grant = {
-    ...s.cla.receipts[0],
-    representativeId: 52,
-    authorityVerified: true,
-  };
-  return s;
-}
-
-test("company work needs both current assent and a matching company grant", () => {
-  assert.deepEqual(decide(corporate()), []);
-});
-for (const [name, mutate] of Object.entries({
-  conflictingOwner: (s) => (s.identities[1].organizationId = null),
-  missingOwner: (s) => delete s.identities[1].organizationId,
-  unknownOwner: (s) => (s.identities[1].organizationId = 0),
-  wrongHead: (s) => (s.cla.receipts[0].headSha = s.baseSha),
-  wrongBase: (s) => (s.cla.receipts[0].baseSha = s.headSha),
-  wrongRepository: (s) => s.cla.receipts[0].repoId++,
-  wrongFork: (s) => s.cla.receipts[0].sourceRepoId++,
-  wrongPull: (s) => s.cla.receipts[0].prNumber++,
-  futureAssent: (s) => (s.cla.receipts[0].acceptedAt = s.now + 1),
-  missingAssent: (s) => delete s.cla.receipts[0].acceptedAt,
-  expiredCoverage: (s) => (s.cla.receipts[0].expiresAt = s.now),
-  disputed: (s) => (s.cla.receipts[0].disputed = true),
-  ambiguousRevision: (s) =>
-    s.cla.receipts.push({ ...s.cla.receipts[0], revision: "old" }),
-  unpinnedText: (s) => (s.cla.revision = s.cla.receipts[0].revision = "latest"),
-  missingGrant: (s) => delete s.cla.receipts[0].grant,
-  differentCompany: (s) => s.cla.receipts[0].grant.organizationId++,
-  differentEmployee: (s) => s.cla.receipts[0].grant.id++,
-  noRepresentative: (s) => delete s.cla.receipts[0].grant.representativeId,
-  unverifiedAuthority: (s) =>
-    (s.cla.receipts[0].grant.authorityVerified = false),
-  revokedCompany: (s) => (s.cla.receipts[0].grant.revoked = true),
-  staleCompany: (s) => (s.cla.receipts[0].grant.revision = "f".repeat(64)),
-  expiredCompany: (s) => (s.cla.receipts[0].grant.expiresAt = s.now),
-  wrongCompanyScope: (s) => s.cla.receipts[0].grant.prNumber++,
-  uncoveredCoauthor: (s) => {
-    s.externalCoauthors.push(43);
-    s.identities[2].organizationId = 51;
-    s.cla.receipts.push({ ...s.cla.receipts[0], id: 43 });
-  },
-}))
-  test("CLA rejects " + name, () => {
-    const s = corporate();
-    mutate(s);
-    assert.ok(decide(s).some((error) => error.includes("CLA receipt")));
-  });

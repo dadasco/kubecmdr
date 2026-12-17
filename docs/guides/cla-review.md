@@ -1,56 +1,17 @@
-# Contributor agreement review
+# Reviewing contribution rights
 
-The [draft CLA](../../CLA.md) is inactive. This checklist is for Dadasco and counsel. No one should collect signatures, employer documents or contributor details through issues, comments, commits or CI logs.
+The [contribution policy](../../CLA.md) follows [GitHub’s repository-license default](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license). The former CLA proposal is retired. Do not request comments, signatures, employer documents or a separate check for assent. No CLA service is needed.
 
-## Decisions for counsel
+## External merge hold
 
-| Topic | Decision to record before adoption |
-| --- | --- |
-| Parties and assent | Confirm Dadasco’s legal details, governing law, venue, language, capacity, signature form, effective date and proof of acceptance. Decide how to handle prior submissions without assuming retroactive assent. |
-| Copyright | Review the listed uses for software, documentation and art, derivative rights, attribution, moral rights, sublicensing and the proposed term and termination rules. Confirm that the grant supports commercial redistribution and the [BUSL change license](../../LICENSE). |
-| Additional terms | Decide whether to add a patent grant and termination conditions, warranties, liability limits or support obligations. The draft does not settle these questions. |
-| Organizations | Specify proof of signatory authority, employee and contractor scope, joint ownership, effective dates, offboarding and changes of rights holder. Hold ambiguous or multiple-owner cases for individual review. |
-| Privacy | Approve the controller and contact, purposes, lawful basis, notice, access controls, processors, transfers, retention and deletion schedule, and a private correction and dispute process. |
+The policy App accepts only signed maintainer work from this repository. A license notice does not grant merge permission. Do not bypass the hold by copying a patch onto a maintainer branch or stripping authorship. External authors, co-authors, bots and forks remain blocked. An approval from a maintainer cannot lift that restriction.
 
-Starting points for counsel include the [Polish copyright statute](https://eli.gov.pl/eli/DU/2025/24) and [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/) Articles 5, 6, 13 and 32. Record counsel’s decision and the approved text privately before publishing an effective revision.
+Before proposing a change to the hold, review these questions separately.
 
-## Review the proposed GitHub process
+- Does Dadasco have the necessary rights for the intended distribution, including any commercial terms outside the [repository license](../../LICENSE)? Do not infer a separate commercial relicensing grant from a GitHub submission.
+- Are all authors and third-party materials accounted for under the [dependency and attribution policy](../open-source-policy.md)? Resolve unclear ownership before accepting the work.
+- Can external changes undergo isolated CI, independent maintainer approval, automated review and the same [protected merge checks](branch-protection.md)? Test these controls before a separately authorized policy PR.
 
-Review the [agreement](../../CLA.md) and [privacy notice](../contributor-privacy.md) together. The proposed public action is one new PR conversation comment per person and agreement digest. Merely submitting a PR is insufficient. Neither the template nor a checkbox supplies proof. No App should invite a comment while the drafts are inactive.
+## Verify the hold
 
-1. Approve an effective UTC instant and the exact published bytes. Record immutable links to both documents. Hash the agreement independently of the PR. The trusted App would show the links, public visibility warning and exact sentence. Never accept a digest selected by the contributor.
-2. Authenticate the GitHub comment creation delivery and check the repository ID, PR, original body, time, actor and author account IDs. Reject replays and comments from issues, bots or Apps. Store the minimum original evidence privately. A current comment alone cannot prove its original contents.
-3. On each check, read the [original comment from GitHub](https://docs.github.com/en/rest/issues/comments) and verify its edit history. Require positive evidence that it is unedited. Never map an unavailable history to an unedited comment. Block deleted, edited, transferred or unreadable records. Never treat a matching display name or email as an account ID.
-4. For later submissions, use the same confirmation only within its approved scope. The private issuer must confirm that the original PR was pending at acceptance or the submission came later. Never revive coverage for an earlier closed or merged submission. Collect separate authority evidence privately for organization-owned work.
-5. Refresh coverage for every author and co-author against the exact PR revision. Keep automated review, independent approval and the required CI checks separate. Revoke affected results across open PRs when a confirmation changes. A public status must never identify the person whose evidence failed.
-
-## Implementation boundary
-
-The [offline comment check](../../governance/cla-comment.mjs) compares normalized original and current evidence. The test harness supplies authenticated data synthetically. In production the adapter would have to verify delivery signatures, deduplicate events, resolve every account, confirm PR scope and supply a fresh read of the original comment. Those integrations are absent. A private eligibility record can support GitHub acceptance without a separate contributor signing portal.
-
-## What the offline checks prove
-
-The [decision tests](../../governance/decision.test.mjs) use synthetic evidence. Run `node --test governance/decision.test.mjs governance/app.test.mjs` to check the policy. The [production adapter](../../governance/evidence.mjs) keeps the CLA revision disabled and rejects external work. No live receipt store, signing endpoint or employer verification service is connected.
-
-The proposed process separates a durable agreement from a short-lived coverage result. A new commit needs a new check against the same agreement. It does not by itself require a new signature.
-
-1. Pin the SHA-256 digest of the exact approved agreement bytes in trusted configuration. Use the approved copy independently of the PR. A changed digest requires renewed assent.
-2. Resolve the submitter, each incoming author and every co-author to authenticated account IDs. Establish rights ownership independently for this work. An explicit null organization ID means individual ownership. An unknown owner must block verification.
-3. For each external person, obtain exactly one effective coverage record from a trusted private service. Bind it to the account, owner, agreement digest, target and source repository IDs, PR number, base and head commits. Check the acceptance time and coverage expiry in UTC milliseconds. Reject missing, duplicate, disputed, revoked, unauthorized or expired evidence.
-4. For organization-owned work, require a separate verified grant for that person, organization, revision and PR scope. The service must verify the representative’s authority, underlying scope and dates. GitHub membership or an email domain is insufficient.
-5. Recheck before publishing success and on changes to the PR, agreement, ownership or authorization. Invalidate affected checks on expiry, dispute or revocation even without a new push. Keep evidence private. Report only the check outcome and a safe next step publicly.
-
-## Offline verification rehearsal
-
-Run `node --test governance/cla-coverage.test.mjs governance/decision.test.mjs governance/app.test.mjs`. The [offline adapter](../../governance/cla-coverage.mjs) authenticates a private service’s response using an independently configured Ed25519 public key. The tests generate temporary keys and use synthetic accounts. The service signature authenticates the report. It cannot establish a person’s assent or a representative’s authority by itself.
-
-Each read sends a fresh challenge, agreement digest and PR revision. The test service signs compact JSON containing the protocol name, challenge, issue time and coverage records. The verifier rejects replay, unexpected record fields, duplicate accounts, wrong revisions and missing organization grants. The adapter then checks original and current GitHub evidence for each account and rechecks expiry. The proposed 60-second limit applies to a coverage response only. The test clocks are synchronized. During a single evaluation the service must return stable coverage records, including expiry times, even as the challenge changes. A mismatch blocks the check.
-
-The App checks the full decision again after writing success. If coverage changes or expires during publication it attempts to invalidate that success. This cannot guarantee atomic enforcement between GitHub and an external service. Before activation, demonstrate how a merge is prevented during a failed invalidation, after a check expires or when notice of withdrawal is delayed.
-
-## Before opening external contributions
-
-- Obtain written legal and privacy approval. Publish the approved terms, effective date, privacy notice and private support route. Limit stored evidence to the approved purpose and retention period.
-- Implement authenticated acceptance, private record storage, trusted reads, revocation notifications and expiry handling. Never trust a PR-provided approval flag or digest. The offline checks assume the service authenticated each record.
-- Rehearse with synthetic accounts and a separate test environment. Test identity changes, attempted replay, co-authors, expired employer authority, stale approvals, outages and withdrawal during review. Verify that no stale success survives.
-- Review external runner isolation, independent maintainer approval, automated review and [branch protection](branch-protection.md) together. Require separate authorization and a protected PR before changing the live hold. A CLA alone cannot authorize a merge.
+Run `node --test governance/decision.test.mjs governance/app.test.mjs governance/production.test.mjs`. The tests cover the signed maintainer path and rejection of external work even with stale CLA configuration. No acceptance records are read. Keep the [review policy](review-operations.md) and its four required checks in place.

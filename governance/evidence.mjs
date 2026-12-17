@@ -179,7 +179,7 @@ export function productionClient(api, config, review) {
     };
   };
   return {
-    config: { ...config, claRevision: null },
+    config: { ...config },
     now: Date.now,
     read,
     async review(rev, engine) {
@@ -363,7 +363,6 @@ export function productionClient(api, config, review) {
           maintainerId,
           complete: true,
           current: true,
-          approvedBots: [],
           run: quality?.run,
           dependencyRun: dependency?.run,
           impact: { ...impact, verified: true },

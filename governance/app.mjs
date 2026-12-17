@@ -106,8 +106,7 @@ async function evaluate(item, client) {
       )
         return { prompt: automated.prompt };
       if (decide({ ...before, automated, now: client.now() }).length) return;
-      if (!client.evidence && !before.cla.enabled)
-        return publish(client, rev, "success");
+      if (!client.evidence) return publish(client, rev, "success");
       try {
         await publish(client, rev, "success");
         const observed = await read();

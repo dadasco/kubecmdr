@@ -86,7 +86,7 @@ function verifiedJobs(rev, quality, dependencies, jobs, issuer) {
 
 export async function snapshot(client, pr) {
   const rev = revision(pr);
-  const { issuer, maintainerId, claRevision } = client.config;
+  const { issuer, maintainerId } = client.config;
   const fields = [
     "merged",
     "competing",
@@ -118,12 +118,5 @@ export async function snapshot(client, pr) {
           j.conclusion === "success",
       )
     : verifiedJobs(rev, state.run, state.dependencyRun, state.jobs, issuer);
-  state.cla = {
-    enabled: !!claRevision,
-    revision: claRevision,
-    receipts: claRevision
-      ? await pages(client, rev.repoId, rev.prNumber, "receipts")
-      : [],
-  };
   return state;
 }

@@ -29,7 +29,7 @@ function unique(items, predicate) {
 
 // Only the trusted adapter may assemble this snapshot. It resolves astachowiak's
 // ID, authenticates attestations, verifies ancestry and exhausts pagination.
-// Reviews and receipts are current effective records, never event history.
+// Reviews are current effective records, never event history.
 export function preflight(s) {
   try {
     if (
@@ -45,7 +45,6 @@ export function preflight(s) {
         s.identities,
         s.commits,
         s.externalCoauthors,
-        s.approvedBots,
         s.checks,
         s.objections,
         s.reviews,
@@ -137,64 +136,12 @@ function contributionErrors(s) {
   const maintainer = identity(s.maintainerId);
   if (maintainer?.verified !== true || maintainer.type !== "human")
     return ["Verify maintainer identity."];
-  const external = [...contributors].filter((id) => id !== s.maintainerId);
-  if (!external.length) return errors;
-  const approval = unique(s.reviews, (r) => r.reviewerId === s.maintainerId);
+  // Licensing a contribution does not authorize an external merge.
   if (
-    contributors.has(s.maintainerId) ||
-    !matches(s, approval) ||
-    approval.dismissed !== false ||
-    !positive(approval.expiresAt) ||
-    approval.expiresAt <= s.now ||
-    approval.state !== "APPROVED"
+    s.sourceRepoId !== s.repoId ||
+    s.externalCoauthors.length ||
+    [...contributors].some((id) => id !== s.maintainerId)
   )
-    errors.push("Independent current maintainer approval required.");
-  for (const id of external) {
-    const person = identity(id);
-    if (person?.verified !== true || !["human", "bot"].includes(person.type)) {
-      errors.push("Unverified contributor.");
-    } else if (person.type === "bot") {
-      if (!s.approvedBots.includes(id)) errors.push("No approved bot policy.");
-    } else {
-      if (!covered(s, person))
-        errors.push(
-          "Current authorized CLA receipt required for account " + id,
-        );
-    }
-  }
+    errors.push("External contributions remain on hold.");
   return errors;
-}
-
-// Offline policy only. The trusted adapter must verify the underlying grants
-// and issue fresh coverage for this PR. Never accept contributor-supplied flags.
-function covered(s, person) {
-  const cla = s.cla;
-  if (
-    cla?.enabled !== true ||
-    typeof cla.revision !== "string" ||
-    !/^[a-f0-9]{64}$/.test(cla.revision) ||
-    !Array.isArray(cla.receipts)
-  )
-    return false;
-  const receipt = unique(cla.receipts, (r) => r.id === person.id);
-  const current = (record) =>
-    matches(s, record) &&
-    record.id === person.id &&
-    record.organizationId === person.organizationId &&
-    record.revision === cla.revision &&
-    record.authorized === true &&
-    record.revoked === false &&
-    record.disputed === false &&
-    positive(record.acceptedAt) &&
-    record.acceptedAt <= s.now &&
-    positive(record.expiresAt) &&
-    record.expiresAt > s.now;
-  if (!current(receipt)) return false;
-  if (person.organizationId === null) return receipt.grant === undefined;
-  return (
-    positive(person.organizationId) &&
-    current(receipt.grant) &&
-    positive(receipt.grant.representativeId) &&
-    receipt.grant.authorityVerified === true
-  );
 }

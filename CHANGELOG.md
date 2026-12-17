@@ -2,9 +2,8 @@
 
 ## Unreleased
 
-- Proposed [GitHub comment confirmation](CLA.md#proposed-acceptance-on-github) and a [contributor privacy notice](docs/contributor-privacy.md). Synthetic checks cover comment edits, deletion and reuse across PRs. No live collection is enabled.
-
-- Added [offline CLA verification tests](docs/guides/cla-review.md#offline-verification-rehearsal) for individual and company contributions and rechecked expiring approvals after publishing a policy result. External merges remain blocked.
+- Adopted [GitHub’s repository-license default](CLA.md) for contributions and retired the inactive CLA proposal. No acceptance comment is required. External merges remain blocked.
+- Recheck automated approval expiry after publishing a policy result.
 
 - The next signed Windows installer and portable app include the same Google sign-in client as macOS. Choose **Sign in with Google** without importing a client file.
 

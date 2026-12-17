@@ -1,8 +1,10 @@
 # Contributing to kubecmdr
 
-External merges are on hold pending legal approval of the [draft agreement](CLA.md) and verified contributor coverage. Opening a PR gives no assent. Do not post signatures or employer records. See the [CLA review checklist](docs/guides/cla-review.md) for remaining steps. Discuss scope with a maintainer before submitting external work. Use [private reporting](SECURITY.md) for security issues.
+External merges are on hold. Discuss scope with a maintainer before submitting external work. Use [private reporting](SECURITY.md) for security issues.
 
-The proposed [GitHub comment process](CLA.md#proposed-acceptance-on-github) would let each person confirm once per agreement version. Review the [draft contributor privacy notice](docs/contributor-privacy.md) before considering it. Neither document is effective. Do not submit a confirmation or company records.
+## Contribution terms
+
+No separate CLA or signature comment is required. Contributions follow [GitHub’s repository-license default](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#6-contributions-under-repository-license) and the [project license](LICENSE) unless a separate agreement applies. Verify that you can license the work on those terms. Identify co-authors, third-party sources and required notices. Read the [contribution policy](CLA.md) and [privacy guidance](docs/contributor-privacy.md). Git commit signing remains mandatory for authorship verification.
 
 ## Start a change
 

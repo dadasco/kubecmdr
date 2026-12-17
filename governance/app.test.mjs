@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { readCoverage } from "./cla-coverage.mjs";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { createHash } from "node:crypto";
 import { reconcile, refresh } from "./app.mjs";
 
-import { solo, externalApproved, commentFixture } from "./fixtures.mjs";
+import { solo, externalApproved } from "./fixtures.mjs";
 
 function digest(name) {
   return createHash("sha256")
@@ -46,7 +45,6 @@ function fixture(source = solo) {
     runId: job.name === "dependencies" ? 52 : 51,
     id: index + 1,
   }));
-  state.receipts = state.cla.receipts;
   state.open = [state.prNumber];
   const events = [];
   return {
@@ -57,7 +55,6 @@ function fixture(source = solo) {
       appId: 3,
       issuer: 2,
       maintainerId: 10,
-      claRevision: source.cla.enabled ? source.cla.revision : null,
       secret: "fixture",
     },
     now: () => solo.now,
@@ -161,17 +158,20 @@ test("incomplete pagination and publication by another App stop evaluation", asy
   }
 });
 
-test("live dismissal overrides a delayed approval delivery and CLA revocation blocks retry", async () => {
+test("legacy CLA configuration cannot trigger collection or authorize an external PR", async () => {
   const c = fixture(externalApproved);
+  c.config.claRevision = "e".repeat(64);
+  const page = c.page;
+  c.page = (...args) => {
+    assert.notEqual(args[2], "receipts");
+    return page(...args);
+  };
+  c.review = () => assert.fail("external work must stop before review");
   await reconcile(1, 13, c);
-  assert.equal(c.events.at(-1).conclusion, "success");
-  c.state.reviews[0].dismissed = true;
-  await refresh(1, c);
-  assert.equal(c.events.at(-1).conclusion, "failure");
-  c.state.reviews[0].dismissed = false;
-  c.state.receipts[0].revoked = true;
-  await refresh(1, c);
-  assert.equal(c.events.at(-1).conclusion, "failure");
+  assert.deepEqual(
+    c.events.map((e) => e.conclusion),
+    ["failure"],
+  );
 });
 
 test("live head movement during review invalidates both heads", async () => {
@@ -311,95 +311,20 @@ test("provider rejection and outages revoke earlier success on the same head", a
   );
 });
 
-for (const kind of [
-  "CLA receipt",
-  "organization grant",
-  "maintainer approval",
-]) {
-  test(kind + " expiring during publication invalidates success", async () => {
-    const c = fixture(externalApproved);
-    const receipt = c.state.receipts[0];
-    const cutoff = c.now() + 1000;
-    if (kind === "organization grant") {
-      c.state.identities[1].organizationId = receipt.organizationId = 99;
-      receipt.grant = {
-        ...receipt,
-        representativeId: 55,
-        authorityVerified: true,
-        expiresAt: cutoff,
-      };
-    } else if (kind === "CLA receipt") receipt.expiresAt = cutoff;
-    else c.state.reviews[0].expiresAt = cutoff;
-    c.evidence = async () => ({
-      state: structuredClone(c.state),
-      fields: structuredClone(c.state),
-    });
-    const publish = c.publish;
-    c.publish = async (check) => {
-      if (check.conclusion === "success") c.now = () => cutoff;
-      return publish(check);
-    };
-    await reconcile(1, 13, c);
-    assert.deepEqual(
-      c.events.map((e) => e.conclusion),
-      ["failure", "success", "failure"],
-    );
+test("automated approval expiring while GitHub records success is invalidated", async () => {
+  const c = fixture();
+  c.evidence = async () => ({
+    state: structuredClone(c.state),
+    fields: structuredClone(c.state),
   });
-}
-
-test("coverage withdrawn during a paginated check write revokes the result", async () => {
-  const c = fixture(externalApproved);
   const publish = c.publish;
   c.publish = async (check) => {
-    if (check.conclusion === "success") c.state.receipts[0].revoked = true;
+    if (check.conclusion === "success") c.now = () => solo.automated.expiresAt;
     return publish(check);
   };
-  await reconcile(1, 13, c);
+  await reconcile(1, 12, c);
   assert.deepEqual(
     c.events.map((e) => e.conclusion),
     ["failure", "success", "failure"],
   );
-});
-
-test("signed private coverage is refreshed before and after the App writes success", async () => {
-  const c = fixture(externalApproved);
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  const { page } = c;
-  const challenges = new Set();
-  const provider = {
-    publicKey,
-    effectiveAt: externalApproved.now - 2000,
-    readComment: commentFixture,
-    now: c.now,
-    agreement: c.config.claRevision,
-    async request({ domain, nonce }) {
-      challenges.add(nonce);
-      const receipts = structuredClone(c.state.receipts);
-      delete receipts[0].verified;
-      receipts[0].commentId = 142;
-      receipts[0].acceptancePR = 8;
-      const payload = JSON.stringify({
-        domain,
-        nonce,
-        issuedAt: c.now(),
-        receipts,
-      });
-      return {
-        payload,
-        signature: sign(null, Buffer.from(payload), privateKey),
-      };
-    },
-  };
-  c.page = async (repo, pr, key, cursor) =>
-    key === "receipts"
-      ? { items: await readCoverage(c.state, provider), next: null }
-      : page(repo, pr, key, cursor);
-  await reconcile(1, 13, c);
-  assert.equal(challenges.size, 3);
-  assert.equal(c.events.at(-1).conclusion, "success");
-  provider.request = async () => {
-    throw Error("private service outage");
-  };
-  await assert.rejects(refresh(1, c), /CLA coverage unavailable/);
-  assert.equal(c.events.at(-1).conclusion, "failure");
 });
