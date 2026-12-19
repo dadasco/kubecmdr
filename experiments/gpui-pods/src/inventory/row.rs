@@ -28,6 +28,15 @@ pub struct ListStatus {
     pub label: String,
     pub condition: Option<String>,
 }
+impl Row {
+    pub(super) fn key(&self) -> String {
+        format!(
+            "{}/{}",
+            self.namespace.as_deref().unwrap_or_default(),
+            self.name
+        )
+    }
+}
 pub struct Pod {
     pub containers: Box<[ContainerIndicator]>,
 }

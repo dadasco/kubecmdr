@@ -149,7 +149,8 @@ fn cycle_reference_stops_and_details_require_discovery() {
     tree.toggle("a/b");
     assert_eq!(names(&tree), ["a", "b", "a"]);
     assert!(!tree.toggle("a/b/a"));
-    assert!(tree.node("a").unwrap().inspector(2, &kinds()).is_some());
+    let inv = tree.node("a").unwrap().inspector(2, &kinds()).unwrap();
+    assert_eq!(inv.entry(inv.selected().unwrap()).row.uid, "a");
     assert!(tree.node("a").unwrap().inspector(2, &[]).is_none());
 }
 #[test]

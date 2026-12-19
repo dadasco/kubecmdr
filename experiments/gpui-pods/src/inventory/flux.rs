@@ -1,6 +1,6 @@
 //! A connection-local Flux tree. Summary and branch data are consumed as
 //! complete snapshots. A path through stale data cannot trigger a new read.
-use super::{Entry, Inventory, Kind};
+use super::{Inventory, Kind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -99,15 +99,7 @@ impl Node {
     }
     pub fn inspector(&self, generation: u64, kinds: &[Kind]) -> Option<Inventory> {
         let kind = self.resource(kinds)?;
-        let scope = self.row.namespace.clone().into_iter().collect();
-        let mut inv = Inventory::connected(generation, kind.clone(), scope);
-        inv.slots.push(Some(Box::new(Entry::from_row(
-            self.row.clone(),
-            None,
-            true,
-        ))));
-        inv.select(0);
-        Some(inv)
+        Some(Inventory::inspector(generation, kind, &self.row))
     }
     pub fn object(&self, connection: &str, generation: u64) -> Value {
         let r = &self.row;

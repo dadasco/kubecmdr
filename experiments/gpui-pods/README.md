@@ -39,6 +39,8 @@ Open **CronJobs** and choose **Calendar** for a local Monday-to-Sunday view of p
 
 The view supports five cron fields, named months and weekdays, lists, ranges, steps and standard hourly through yearly aliases. Jobs without a time zone show a UTC assumption warning. An unsupported schedule or zone marks the counts as incomplete. Missing local hours are skipped and repeated hours show their UTC offsets.
 
+When you scroll down a resource table, watch updates and relists keep nearby rows in view. If the first three rows in view all disappear, the table keeps the previous scroll position where possible. At the top, you always see new first rows. Filtering, sorting and keyboard navigation take precedence. The Containers column fits the widest Pod in the filtered list and shrinks again after a delete or update.
+
 The Age column updates in seconds, minutes, hours or days. The one-second timer checks the next visible label change and sample expiry. An expanded inspector hides the table and stops age-driven redraws. Live watches, metrics and other updates continue independently.
 
 Hover over a condition badge to see its value. A false Ready condition is red. False Degraded, Failed and Stalled conditions are green. An unknown value is gray. An empty status shows a dash.
@@ -195,6 +197,7 @@ The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From
     GPUI_ENGINE="$engine" node tests/connected.mjs --parents
     GPUI_ENGINE="$engine" node tests/connected.mjs --scalers
     GPUI_ENGINE="$engine" node tests/connected.mjs --table
+    GPUI_ENGINE="$engine" node tests/connected.mjs --anchor
     GPUI_ENGINE="$engine" node tests/connected.mjs --metadata
     GPUI_ENGINE="$engine" node tests/connected.mjs --pod-page
     GPUI_ENGINE="$engine" node tests/connected.mjs --configuration

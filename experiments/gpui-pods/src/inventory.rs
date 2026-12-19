@@ -8,11 +8,16 @@ pub mod nodes;
 pub mod related;
 mod row;
 pub mod usage;
+mod viewport;
 use crate::{fixture::NOW, resources::Kind};
 use kubecmdr_model::{Change, WorkloadStatus, resource_row, workload_status};
 pub use row::Row;
 use serde_json::Value;
-use std::{cmp::Ordering, collections::HashMap};
+use std::{
+    cmp::Ordering,
+    collections::{BTreeMap, HashMap},
+};
+pub use viewport::Viewport;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Column {
@@ -231,6 +236,27 @@ fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
         .then_with(|| x.uid.cmp(&y.uid))
 }
 
+// Slots are ephemeral. A relist can move a row or reuse its name for a new object.
+#[derive(Default)]
+struct Identity {
+    key: String,
+    uid: String,
+}
+impl Identity {
+    fn set(&mut self, row: &Row) {
+        self.uid.clone_from(&row.uid);
+        self.key.clear();
+        self.key
+            .push_str(row.namespace.as_deref().unwrap_or_default());
+        self.key.push('/');
+        self.key.push_str(&row.name);
+    }
+    fn resolve(&self, inv: &Inventory) -> Option<usize> {
+        let &slot = inv.keys.get(&self.key)?;
+        (inv.entry(slot).row.uid == self.uid).then_some(slot)
+    }
+}
+
 pub struct Inventory {
     related: Option<Box<related::Related>>,
     sums: related::Totals,
@@ -244,7 +270,7 @@ pub struct Inventory {
     slots: Vec<Option<Box<Entry>>>,
     free: Vec<usize>,
     keys: HashMap<String, usize>,
-    selection: Option<(String, usize)>,
+    selection: Option<Identity>,
     pub visible: Vec<usize>,
     pub query: String,
     pub scope: Vec<String>,
@@ -252,8 +278,8 @@ pub struct Inventory {
     pub column: Column,
     pub descending: bool,
     pub maxima: [f64; 2],
-    // Let a wider Pod expand the column immediately. Reclaim space on
-    // relist or filter, without rescanning the inventory on every update.
+    // One bucket per distinct visible Pod width, even on large clusters.
+    container_counts: BTreeMap<usize, usize>,
     pub max_containers: usize,
     schema: Vec<(Column, String)>,
     visible_statuses: usize,
@@ -266,6 +292,17 @@ impl Inventory {
     }
     pub fn connected(generation: u64, kind: Kind, scope: Vec<String>) -> Self {
         Self::empty(generation, Some(kind), scope)
+    }
+    // Flux and Routes already have a validated model row. Keep its identity
+    // indexed just like a watched object, without creating a table or watch.
+    fn inspector(generation: u64, kind: &Kind, row: &kubecmdr_model::Row) -> Self {
+        let scope = row.namespace.clone().into_iter().collect();
+        let mut inv = Self::connected(generation, kind.clone(), scope);
+        let entry = Entry::from_row(row.clone(), None, true);
+        inv.keys.insert(entry.row.key(), 0);
+        inv.slots.push(Some(Box::new(entry)));
+        inv.select(0);
+        inv
     }
     fn empty(generation: u64, kind: Option<Kind>, scope: Vec<String>) -> Self {
         let schema = kind.as_ref().map_or_else(
@@ -300,6 +337,7 @@ impl Inventory {
             descending: false,
             maxima: [0.; 2],
             max_containers: 0,
+            container_counts: BTreeMap::new(),
             visible_statuses: 0,
             next_expiry: i64::MAX,
             epoch: 0,
@@ -346,8 +384,16 @@ impl Inventory {
     pub fn entry(&self, id: usize) -> &Entry {
         self.slots[id].as_ref().unwrap()
     }
+    pub fn visible_uid(&self, id: usize, uid: &str) -> bool {
+        self.slots
+            .get(id)
+            .and_then(Option::as_deref)
+            .is_some_and(|entry| entry.row.uid == uid && self.matches(entry))
+    }
     pub fn select(&mut self, id: usize) {
-        self.selection = Some((self.entry(id).row.uid.clone(), id))
+        let mut identity = self.selection.take().unwrap_or_default();
+        identity.set(&self.entry(id).row);
+        self.selection = Some(identity);
     }
     pub fn deselect(&mut self) {
         self.selection = None
@@ -356,9 +402,16 @@ impl Inventory {
         self.selection.is_some()
     }
     pub fn selected(&self) -> Option<usize> {
-        let (uid, id) = self.selection.as_ref()?;
-        let entry = self.slots.get(*id)?.as_ref()?;
-        (&entry.row.uid == uid && self.matches(entry)).then_some(*id)
+        let id = self.selection.as_ref()?.resolve(self)?;
+        self.matches(self.entry(id)).then_some(id)
+    }
+    pub fn position(&self, id: usize) -> Option<usize> {
+        let entry = self.slots.get(id)?.as_deref()?;
+        self.visible
+            .binary_search_by(|&other| {
+                compare(self.entry(other), entry, self.column, self.descending)
+            })
+            .ok()
     }
     pub fn has_snapshot(&self) -> bool {
         self.loaded || !self.keys.is_empty()
@@ -446,7 +499,7 @@ impl Inventory {
     pub fn rebuild(&mut self) {
         let mut visible = std::mem::take(&mut self.visible);
         visible.clear();
-        let mut max_containers = 0;
+        self.container_counts.clear();
         let mut statuses = 0;
         for (i, slot) in self.slots.iter().enumerate() {
             if let Some(e) = slot
@@ -455,12 +508,12 @@ impl Inventory {
                 visible.push(i);
                 statuses += usize::from(!e.list_status().label.is_empty());
                 if let Some(p) = &e.row.pod {
-                    max_containers = max_containers.max(p.containers.len());
+                    *self.container_counts.entry(p.containers.len()).or_default() += 1;
                 }
             }
         }
         self.visible_statuses = statuses;
-        self.max_containers = max_containers;
+        self.update_width();
         self.visible = visible;
         self.sort_visible();
     }
@@ -475,18 +528,35 @@ impl Inventory {
         });
         self.visible = ids;
     }
+    fn update_width(&mut self) {
+        self.max_containers = self
+            .container_counts
+            .last_key_value()
+            .map_or(0, |(&width, _)| width);
+    }
+    fn resize(&mut self, old: Option<usize>, new: Option<usize>) {
+        if old == new {
+            return;
+        }
+        if let Some(width) = old {
+            let count = self.container_counts.get_mut(&width).unwrap();
+            *count -= 1;
+            if *count == 0 {
+                self.container_counts.remove(&width);
+            }
+        }
+        if let Some(width) = new {
+            *self.container_counts.entry(width).or_default() += 1;
+        }
+        self.update_width();
+    }
     fn unlink(&mut self, id: usize, replacement: Option<&str>) -> bool {
         let old = self.entry(id);
+        let width = old.row.pod.as_ref().map(|p| p.containers.len());
         let changed = replacement != Some(&old.row.uid);
-        let selected = changed
-            && self
-                .selection
-                .as_ref()
-                .is_some_and(|(uid, _)| uid == &old.row.uid);
-        let position = self
-            .visible
-            .binary_search_by(|&j| compare(self.entry(j), old, self.column, self.descending))
-            .ok();
+        let selected =
+            changed && self.selection.as_ref().and_then(|row| row.resolve(self)) == Some(id);
+        let position = self.position(id);
         let rescale = position.is_some()
             && (old.cpu == Some(self.maxima[0]) || old.memory == Some(self.maxima[1]));
         if position.is_some() && !old.list_status().label.is_empty() {
@@ -497,6 +567,7 @@ impl Inventory {
         }
         if let Some(pos) = position {
             self.visible.remove(pos);
+            self.resize(width, None);
         }
         rescale
     }
@@ -523,11 +594,7 @@ impl Inventory {
             return;
         }
         let mut e = Entry::project(&object, self.kind.is_some());
-        let key = format!(
-            "{}/{}",
-            e.row.namespace.as_deref().unwrap_or_default(),
-            e.row.name
-        );
+        let key = e.row.key();
         if self.kind.is_none() {
             // Only synthetic entries keep their fixture in the list.
             e.raw = object;
@@ -549,9 +616,7 @@ impl Inventory {
             self.sums.fill(&mut e);
         }
         let visible = incremental && self.matches(&e);
-        if visible && let Some(p) = &e.row.pod {
-            self.max_containers = self.max_containers.max(p.containers.len());
-        }
+        let width = e.row.pod.as_ref().map(|p| p.containers.len());
         let mut rescale = false;
         let id = if let Some(&id) = self.keys.get(&key) {
             if incremental {
@@ -584,6 +649,7 @@ impl Inventory {
                 {
                     if visible {
                         let previous = usize::from(!old.list_status().label.is_empty());
+                        self.resize(old.row.pod.as_ref().map(|p| p.containers.len()), width);
                         self.visible_statuses = self.visible_statuses - previous
                             + usize::from(!e.list_status().label.is_empty());
                     }
@@ -606,6 +672,7 @@ impl Inventory {
                 compare(self.entry(j), &e, self.column, self.descending).is_lt()
             });
             self.visible.insert(pos, id);
+            self.resize(None, width);
             self.visible_statuses += usize::from(!e.list_status().label.is_empty());
             self.maxima[0] = self.maxima[0].max(e.cpu.unwrap_or(0.));
             self.maxima[1] = self.maxima[1].max(e.memory.unwrap_or(0.));
@@ -622,12 +689,12 @@ impl Inventory {
     fn finish_snapshot(&mut self) {
         self.loaded = true;
         self.rebuild();
-        if let Some((uid, _)) = self.selection.take() {
-            self.selection = self
-                .slots
-                .iter()
-                .position(|v| v.as_ref().is_some_and(|e| e.row.uid == uid))
-                .map(|id| (uid, id));
+        if self
+            .selection
+            .as_ref()
+            .is_some_and(|row| row.resolve(self).is_none())
+        {
+            self.deselect();
         }
     }
     pub fn apply(&mut self, sequence: u64, change: Change) -> bool {

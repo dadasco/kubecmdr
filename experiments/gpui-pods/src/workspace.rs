@@ -22,6 +22,8 @@ pub struct Explorer {
     pub table_horizontal: ScrollHandle,
     pub focus: FocusHandle,
     #[cfg(feature = "live")]
+    pub viewport: gpui_pods::inventory::Viewport,
+    #[cfg(feature = "live")]
     pub ages: gpui_pods::inventory::AgeClock,
     #[cfg(not(feature = "live"))]
     pub tick: u64,
@@ -382,7 +384,7 @@ impl Explorer {
                 let pos = self
                     .inv
                     .selected()
-                    .and_then(|i| self.inv.visible.iter().position(|v| *v == i))
+                    .and_then(|i| self.inv.position(i))
                     .map(|i| {
                         if event.keystroke.key == "up" {
                             i.saturating_sub(1)

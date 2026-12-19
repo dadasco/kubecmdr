@@ -163,8 +163,15 @@ fn churn_preserves_sort_and_filter_membership() {
         assert!(inv.apply(j as u64, frame));
         worst = worst.max(tick.elapsed().as_micros());
         let ids = inv.visible.clone();
+        let width = inv.max_containers;
+        for i in [0, ids.len() / 2, ids.len().saturating_sub(1)] {
+            if let Some(&slot) = ids.get(i) {
+                assert_eq!(inv.position(slot), Some(i));
+            }
+        }
         inv.rebuild();
         assert_eq!(inv.visible, ids);
+        assert_eq!(inv.max_containers, width);
     }
     println!(
         "120 churn frames plus full rebuild checks in {:?}, slowest change {worst} μs",
@@ -309,4 +316,128 @@ fn drilldown_tracks_status_changes_and_relist() {
     inv.status_filter = None;
     inv.rebuild();
     assert_eq!(inv.visible.len(), 1);
+}
+#[test]
+fn live_container_width_tracks_shrink_deletion_and_duplicate_widths() {
+    let mut inv = Inventory::new(4);
+    inv.apply(1, snapshot(4));
+    let initial = inv.max_containers;
+    let wide = |i| {
+        let mut object = pod(i, 0);
+        object["spec"]["containers"] = (0..60)
+            .map(|id| serde_json::json!({"name":format!("sidecar-{id}")}))
+            .collect();
+        Change::Upsert {
+            generation: 4,
+            resource_version: "2".into(),
+            object,
+        }
+    };
+    inv.apply(2, wide(0));
+    let widest = inv.max_containers;
+    inv.apply(3, wide(0));
+    inv.apply(4, wide(1));
+    inv.apply(5, update(1, 1));
+    assert_eq!(inv.max_containers, widest);
+    inv.apply(6, delete(0));
+    assert!(inv.max_containers <= initial);
+    inv.apply(7, wide(2));
+    inv.apply(8, update(2, 2));
+    assert!(inv.max_containers <= initial);
+    inv.apply(9, wide(0));
+    inv.filter("no-matches");
+    assert_eq!(inv.max_containers, 0);
+    inv.apply(10, delete(0));
+    inv.filter("");
+    assert!(inv.max_containers <= initial);
+}
+#[test]
+fn viewport_preserves_neighbors_on_inserts_deletions_slot_reuse_and_relist() {
+    let mut inv = Inventory::new(4);
+    inv.apply(1, snapshot(1000));
+    let mut viewport = Viewport::default();
+    viewport.capture(&inv, 200);
+    inv.apply(2, delete(52));
+    assert_eq!(viewport.restore(&inv, 200), 199);
+    inv.apply(3, delete(200));
+    assert_eq!(
+        viewport.restore(&inv, 200),
+        198,
+        "next survivor keeps its screen row"
+    );
+    inv.apply(4, update(52, 1));
+    assert_eq!(viewport.restore(&inv, 200), 199);
+    inv.apply(5, snapshot(1000));
+    assert_eq!(viewport.restore(&inv, 200), 200);
+    assert_eq!(viewport.restore(&inv, 206), 206, "scroll input wins");
+    inv.sort(Column::Name);
+    assert_eq!(viewport.restore(&inv, 200), 200, "manual sorting wins");
+    viewport.capture(&inv, 0);
+    inv.apply(6, delete(999));
+    assert_eq!(viewport.restore(&inv, 0), 0);
+}
+#[test]
+fn viewport_keeps_rank_if_the_anchored_rows_disappear() {
+    let mut inv = Inventory::new(4);
+    inv.apply(1, snapshot(1000));
+    let mut viewport = Viewport::default();
+    viewport.capture(&inv, 500);
+    for i in 490..510 {
+        inv.apply(i as u64, delete(i));
+    }
+    assert_eq!(viewport.restore(&inv, 500), 500);
+    inv.filter("abc");
+    assert_eq!(viewport.restore(&inv, 500), 0);
+}
+
+#[test]
+fn viewport_tolerates_one_row_resorting_on_a_watch_update() {
+    let mut inv = Inventory::new(4);
+    inv.apply(1, snapshot(1000));
+    inv.sort(Column::Restarts);
+    let mut viewport = Viewport::default();
+    viewport.capture(&inv, 30);
+    let first = inv.visible[30];
+    let index = inv
+        .entry(first)
+        .row
+        .uid
+        .strip_prefix("fixture-")
+        .unwrap()
+        .parse()
+        .unwrap();
+    inv.apply(2, update(index, 4));
+    assert!(inv.position(first).unwrap() >= 800);
+    assert_eq!(viewport.restore(&inv, 30), 29);
+}
+
+#[test]
+fn selection_checks_key_uid_visibility_and_slot_reuse() {
+    let mut inv = Inventory::new(4);
+    inv.apply(1, snapshot(10));
+    let slot = inv.visible[2];
+    inv.select(slot);
+    inv.filter("000004");
+    assert_eq!(inv.position(slot), None);
+    assert!(!inv.visible_uid(slot, "fixture-2"));
+    inv.apply(2, delete(2));
+    inv.apply(3, update(11, 0));
+    inv.filter("");
+    assert!(inv.visible_uid(slot, "fixture-11"));
+    assert!(!inv.visible_uid(slot, "fixture-2"));
+    assert!(!inv.has_selection());
+    inv.select(slot);
+    let mut swapped = pod(11, 0);
+    swapped["metadata"]["namespace"] = "elsewhere".into();
+    inv.apply(
+        4,
+        Change::Snapshot {
+            generation: 4,
+            resource_version: "4".into(),
+            objects: vec![swapped],
+        },
+    );
+    assert!(!inv.has_selection());
+    assert_eq!(inv.position(slot), None);
+    assert!(!inv.visible_uid(slot, "fixture-11"));
 }

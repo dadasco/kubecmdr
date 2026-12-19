@@ -2,6 +2,7 @@ use crate::{style::*, workspace::Explorer};
 pub(crate) mod nodes;
 use gpui::{prelude::*, *};
 use gpui_pods::inventory::{Column, Entry};
+const ROW_HEIGHT: f32 = 27.;
 fn widths(total: f32, containers: usize) -> [f32; 10] {
     let mut w = [110., 99., 97., 135., 78., 88., 100., 78., 133., 62.];
     // 17 px per icon, 3 px gaps, two possible role breaks and 20 px cell padding.
@@ -177,6 +178,20 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        #[cfg(feature = "live")]
+        {
+            let list = self.scroll.0.borrow();
+            if list.deferred_scroll_to_item.is_none() {
+                let mut offset = list.base_handle.offset();
+                let top = (f32::from(-offset.y) / ROW_HEIGHT).floor() as usize;
+                let next = self.viewport.restore(&self.inv, top);
+                if top != next {
+                    // Apply only the row delta to keep sub-row scroll precision.
+                    offset.y += px(ROW_HEIGHT * (top as f32 - next as f32));
+                    list.base_handle.set_offset(offset);
+                }
+            }
+        }
         let columns = self.inv.columns();
         let w = if self.inv.kind.as_ref().is_none_or(|k| k.pods()) {
             widths(width, self.inv.max_containers).to_vec()
@@ -221,7 +236,7 @@ impl Explorer {
             });
         let mut header = line()
             .gap_0()
-            .h(px(27.))
+            .h(px(ROW_HEIGHT))
             .bg(rgb(BG))
             .text_color(rgb(MUTED))
             .font_weight(FontWeight::SEMIBOLD)
@@ -290,6 +305,10 @@ impl Explorer {
                     .as_secs() as i64;
                 #[cfg(feature = "live")]
                 let age_visible = {
+                    // GPUI measures row zero separately before rendering the viewport.
+                    if range.start != 0 || range.len() > 1 || this.inv.visible.len() <= 1 {
+                        this.viewport.capture(&this.inv, range.start);
+                    }
                     this.ages = gpui_pods::inventory::AgeClock::new(now);
                     let left: f32 = (-this.table_horizontal.offset().x).into();
                     age_span
@@ -316,7 +335,7 @@ impl Explorer {
                                 e.list_status().label
                             ))
                             .cursor_pointer()
-                            .h(px(27.))
+                            .h(px(ROW_HEIGHT))
                             .border_b_1()
                             .border_color(rgb(0xf3efed))
                             .hover(|el| el.bg(rgb(0xfff6ef)))
@@ -324,9 +343,7 @@ impl Explorer {
                                 el.bg(rgb(TINT)).hover(|s| s.bg(rgb(TINT)))
                             })
                             .on_click(cx.listener(move |this, _, w, cx| {
-                                if this.inv.visible.contains(&id)
-                                    && this.inv.entry(id).row.uid == uid
-                                {
+                                if this.inv.visible_uid(id, &uid) {
                                     this.select(id, cx);
                                     w.focus(&this.focus, cx);
                                     cx.notify()

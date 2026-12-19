@@ -1,8 +1,7 @@
 //! The combined Routes view uses the host's redacted projection. Keep one
 //! snapshot and small indices for each match, even for many hosts per rule.
 use super::{
-    Cell, Column, Entry, Inventory, Kind, Projection, Route, Selection, Target, Totals, routes,
-    target,
+    Cell, Column, Inventory, Kind, Projection, Route, Selection, Target, Totals, routes, target,
 };
 use kubecmdr_model::routes::{RouteMatch, RouteParent, RouteSource, Rule};
 use std::collections::{BTreeSet, HashMap};
@@ -405,11 +404,7 @@ impl Table {
         if !routes::label(ns) || row.name.is_empty() || row.uid.is_empty() {
             return None;
         }
-        let mut inv = Inventory::connected(self.generation, kind.clone(), vec![ns.clone()]);
-        inv.slots
-            .push(Some(Box::new(Entry::from_row(row.clone(), None, true))));
-        inv.select(0);
-        Some(inv)
+        Some(Inventory::inspector(self.generation, kind, row))
     }
     pub fn clear_totals(&mut self) {
         self.totals = Totals::default();

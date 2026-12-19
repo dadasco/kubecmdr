@@ -305,6 +305,7 @@ impl Explorer {
             table_horizontal: ScrollHandle::new(),
             focus,
             ages: Default::default(),
+            viewport: Default::default(),
             layout: Layout::load(),
             test: false,
             search,

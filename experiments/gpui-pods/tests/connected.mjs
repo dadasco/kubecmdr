@@ -19,6 +19,7 @@ const fluxTest =
   process.argv.includes("--flux-stall");
 const fluxRequests = [];
 let fluxScenario = "ready";
+const anchorTest = process.argv.includes("--anchor");
 const calendarTest = process.argv.includes("--calendar");
 let manyJobs = false;
 const configTest = process.argv.includes("--configuration");
@@ -1447,6 +1448,76 @@ async function handleRoute(route) {
         ];
     const frames = [
       ...snapshot,
+      ...(anchorTest && resource === "Pod"
+        ? [
+            {
+              type: "change",
+              change: {
+                type: "upsert",
+                generation,
+                resourceVersion: "2",
+                object: {
+                  ...objects[0],
+                  metadata: {
+                    ...objects[0].metadata,
+                    uid: "anchor",
+                    name: "aaa-before",
+                  },
+                  spec: {
+                    containers: Array.from({ length: 48 }, (_, i) => ({
+                      name: "sidecar-" + i,
+                    })),
+                  },
+                },
+              },
+            },
+            {
+              type: "change",
+              change: {
+                type: "delete",
+                generation,
+                resourceVersion: "3",
+                name: "aaa-before",
+                namespace: "default",
+                uid: "anchor",
+              },
+            },
+            {
+              type: "change",
+              change: {
+                type: "upsert",
+                generation,
+                resourceVersion: "4",
+                object: {
+                  ...objects[0],
+                  metadata: {
+                    ...objects[0].metadata,
+                    uid: "after",
+                    name: "aaa-before",
+                  },
+                },
+              },
+            },
+            {
+              type: "change",
+              change: {
+                type: "snapshot",
+                generation,
+                resourceVersion: "5",
+                objects: [...objects].reverse(),
+              },
+            },
+            {
+              type: "change",
+              change: {
+                type: "upsert",
+                generation,
+                resourceVersion: "6",
+                object: objects[0],
+              },
+            },
+          ]
+        : []),
       ...(tableTest && resource === "Widget"
         ? [
             {
@@ -1566,8 +1637,8 @@ const click = async (x, y) => {
   await page.mouse.click(x, y);
   await pause(420);
 };
-async function holdPrimaryChanges() {
-  await page.evaluate(() => {
+async function holdPrimaryChanges(afterSnapshot = false) {
+  await page.evaluate((afterSnapshot) => {
     window.batchSizes = [];
     const next = window.gpuiNext;
     window.gpuiNext = async (id, paging) => {
@@ -1577,10 +1648,12 @@ async function holdPrimaryChanges() {
         if (payload.type === "podUsage")
           window.batchSizes.push(payload.samples.length);
       }
+      if (!data || !paging) return data;
+      const frame = JSON.parse(data)[1];
       if (
-        data &&
-        paging &&
-        JSON.parse(data)[1].payload.change?.type === "upsert"
+        afterSnapshot
+          ? frame.sequence > 1
+          : frame.payload.change?.type === "upsert"
       ) {
         await new Promise((resolve) => {
           window.releasePrimary = () => {
@@ -1591,7 +1664,7 @@ async function holdPrimaryChanges() {
       }
       return data;
     };
-  });
+  }, afterSnapshot);
 }
 async function releasePrimaryChange() {
   await page.waitForFunction(() => !!window.releasePrimary, undefined, {
@@ -3276,6 +3349,7 @@ async function interactions() {
       return data;
     };
   });
+  if (anchorTest) await holdPrimaryChanges(true);
   await click(90, 184);
   await shot("list");
   assert.deepEqual(await page.evaluate(() => window.pageSizes), [256, 256, 1]);
@@ -3292,6 +3366,46 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (anchorTest) {
+    await page.mouse.move(370, 527);
+    await page.mouse.wheel(0, 2741);
+    await page.mouse.move(110, 510);
+    await shot("anchor-start");
+    const names = () =>
+      capture(page, { clip: { x: 226, y: 142, width: 101, height: 321 } });
+    const cells = () =>
+      capture(page, { clip: { x: 436, y: 142, width: 412, height: 321 } });
+    const initial = await names();
+    const columns = await cells();
+    await releasePrimaryChange();
+    await shot("anchor-add");
+    assert(
+      (await names()).equals(initial),
+      "inserting above visible range must preserve names and fractional offset",
+    );
+    assert(
+      !(await cells()).equals(columns),
+      "container column grows to fit watched Pod",
+    );
+    await releasePrimaryChange();
+    assert((await names()).equals(initial), "delete above visible range");
+    assert(
+      (await cells()).equals(columns),
+      "reclaim container column after deletion",
+    );
+    await releasePrimaryChange();
+    assert((await names()).equals(initial), "recycle slot");
+    await releasePrimaryChange();
+    await shot("anchor-relist");
+    assert((await names()).equals(initial), "reordered relist rebinds by UID");
+    await page.mouse.move(311, 300);
+    await page.mouse.wheel(0, -30000);
+    await pause(450);
+    await click(271, 128);
+    assert.equal(reads.at(-1)?.object.uid, "id-example-pod");
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.argv.includes("--idle")) return idleInteractions();
   if (graphTest) return graphInteractions();
   if (fluxTest) return fluxInteractions();
