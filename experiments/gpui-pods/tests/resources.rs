@@ -235,3 +235,59 @@ fn refresh_keeps_filtered_snapshot_stale_until_replaced() {
     ));
     assert!(inv.visible.is_empty());
 }
+
+#[test]
+fn connected_projection_matches_model_for_pods_and_forgets_the_old_snapshot() {
+    use gpui_pods::fixture::pod;
+    let mut inv = Inventory::connected(1, kind("Pod", "pods", true), vec![]);
+    let objects: Vec<_> = (0..1000).map(|id| pod(id, 0)).collect();
+    inv.apply(1, snapshot(objects));
+    for id in 0..1000 {
+        let expected = kubecmdr_model::resource_row(&pod(id, 0), None);
+        let row = inv.entry(id);
+        assert!(row.raw.is_null());
+        let details = expected.pod.unwrap();
+        assert_eq!(row.value(Column::Ports), details.ports.join(", "));
+        assert_eq!(row.value(Column::Owner), details.controlled_by.unwrap());
+        assert_eq!(row.value(Column::Status), expected.status);
+        assert_eq!(
+            &row.row.pod.as_ref().unwrap().containers[..],
+            details.containers.as_slice()
+        );
+    }
+    inv.select(201);
+    inv.apply(2, snapshot(vec![pod(201, 1), pod(8, 1)]));
+    assert_eq!(inv.selected(), Some(0));
+    assert_eq!(inv.visible, [1, 0]);
+    inv.apply(3, snapshot(vec![]));
+    assert_eq!(inv.selected(), None);
+    assert!(inv.visible.is_empty());
+    inv.apply(4, snapshot(vec![pod(203, 2)]));
+    assert_eq!(inv.visible, [0]);
+    assert_eq!(inv.entry(0).row.uid, "fixture-203");
+}
+
+#[test]
+fn sorting_reuses_the_filtered_index_and_does_not_change_its_membership() {
+    let mut inv = Inventory::connected(1, kind("Pod", "pods", true), vec![]);
+    inv.apply(
+        1,
+        snapshot((0..100).map(|id| gpui_pods::fixture::pod(id, 0)).collect()),
+    );
+    inv.filter("api-00001");
+    assert_eq!(inv.visible.len(), 10);
+    inv.select(12);
+    let allocation = inv.visible.as_ptr();
+    for column in [
+        Column::Namespace,
+        Column::Owner,
+        Column::Status,
+        Column::Name,
+    ] {
+        inv.sort(column);
+        assert!(std::ptr::eq(allocation, inv.visible.as_ptr()));
+        assert_eq!(inv.selected(), Some(12));
+        assert_eq!(inv.visible.len(), 10);
+        assert!(inv.visible.iter().all(|i| (10..20).contains(i)));
+    }
+}

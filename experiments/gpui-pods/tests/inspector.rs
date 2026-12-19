@@ -20,7 +20,7 @@ fn stale_snapshot() {
 }
 #[test]
 fn late_sample() {
-    let row = resource_row(&pod(0, 0), Some(NOW));
+    let row = resource_row(&pod(0, 0), Some(NOW)).into();
     let mut sample = Sample::fixture(&row, 4, 0).unwrap();
     assert_eq!(sample.usage(&row, 4, 0).0, Some(0));
     assert_eq!(sample.usage(&row, 3, 0).0, None);
@@ -33,7 +33,7 @@ fn late_sample() {
 }
 #[test]
 fn missing_container() {
-    let row = resource_row(&pod(1, 0), Some(NOW));
+    let row = resource_row(&pod(1, 0), Some(NOW)).into();
     let mut sample = Sample::fixture(&row, 2, 1).unwrap();
     assert_eq!(sample.usage(&row, 2, 15).0, Some(44));
     sample.containers.pop();

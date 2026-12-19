@@ -1,6 +1,8 @@
+mod row;
 pub mod usage;
 use crate::{fixture::NOW, resources::Kind};
-use kubecmdr_model::{Change, Row, WorkloadStatus, resource_row, workload_status};
+use kubecmdr_model::{Change, WorkloadStatus, resource_row, workload_status};
+pub use row::Row;
 use serde_json::Value;
 use std::{cmp::Ordering, collections::HashMap};
 
@@ -53,18 +55,18 @@ pub struct Entry {
 }
 impl Entry {
     pub(crate) fn project(raw: &Value, live: bool) -> Self {
-        let row = resource_row(raw, (!live).then_some(NOW));
+        let mut row = resource_row(raw, (!live).then_some(NOW));
         let pending = workload_status(raw) == Some(WorkloadStatus::Pending);
         let ports = row
             .pod
             .as_ref()
             .map(|p| p.ports.join(", "))
-            .or_else(|| row.service.as_ref().map(|s| s.ports.clone()))
+            .or_else(|| row.service.as_mut().map(|s| std::mem::take(&mut s.ports)))
             .unwrap_or_default();
         let owner = row
             .pod
-            .as_ref()
-            .and_then(|p| p.controlled_by.clone())
+            .as_mut()
+            .and_then(|p| p.controlled_by.take())
             .unwrap_or_default();
         let created = row
             .created_at
@@ -80,7 +82,7 @@ impl Entry {
         Self {
             raw: Value::Null,
             created,
-            row,
+            row: row.into(),
             pending,
             cpu: None,
             sampled: None,
@@ -101,9 +103,8 @@ impl Entry {
             Name => &r.name,
             Namespace => r.namespace.as_deref().unwrap_or("—"),
             Status => r
-                .list_status
-                .as_ref()
-                .map(|s| s.label.as_str())
+                .list_label
+                .as_deref()
                 .or_else(|| r.node.as_ref().map(|n| n.readiness.as_str()))
                 .unwrap_or(&r.status),
             Claim => r.claim_name.as_deref().unwrap_or("—"),
@@ -192,7 +193,7 @@ pub struct Inventory {
     generation: u64,
     last: u64,
     loaded: bool,
-    slots: Vec<Option<Entry>>,
+    slots: Vec<Option<Box<Entry>>>,
     free: Vec<usize>,
     keys: HashMap<String, usize>,
     selection: Option<(String, usize)>,
@@ -237,7 +238,7 @@ impl Inventory {
     }
     pub fn columns(&self) -> Vec<(Column, String)> {
         if let Some(kind) = &self.kind {
-            kind.columns(self.slots.iter().flatten().next())
+            kind.columns(self.slots.iter().flatten().next().map(Box::as_ref))
         } else {
             COLUMNS.iter().map(|(c, s)| (*c, s.to_string())).collect()
         }
@@ -287,7 +288,14 @@ impl Inventory {
     pub fn sort(&mut self, key: Column) {
         self.descending = self.column == key && !self.descending;
         self.column = key;
-        self.rebuild()
+        // Sorting changes neither filter membership nor visible metric maxima.
+        // Restore source order before comparing rows. Large initial lists
+        // are commonly already ordered by namespace and name.
+        if self.visible.len() == self.slots.len() {
+            self.visible.clear();
+            self.visible.extend(0..self.slots.len());
+        }
+        self.order_visible()
     }
     pub fn set_scope(&mut self, scope: Vec<String>) {
         self.deselect();
@@ -327,21 +335,27 @@ impl Inventory {
         self.maxima = max;
     }
     pub fn rebuild(&mut self) {
-        self.visible = self
-            .slots
-            .iter()
-            .enumerate()
-            .filter_map(|(i, e)| e.as_ref().filter(|e| self.matches(e)).map(|_| i))
-            .collect();
+        let mut visible = std::mem::take(&mut self.visible);
+        visible.clear();
+        visible.extend(
+            self.slots
+                .iter()
+                .enumerate()
+                .filter_map(|(i, e)| e.as_ref().filter(|e| self.matches(e)).map(|_| i)),
+        );
+        self.visible = visible;
         self.sort_visible();
     }
     fn sort_visible(&mut self) {
+        self.order_visible();
+        self.scale();
+    }
+    fn order_visible(&mut self) {
         let mut ids = std::mem::take(&mut self.visible);
         ids.sort_unstable_by(|&a, &b| {
             compare(self.entry(a), self.entry(b), self.column, self.descending)
         });
         self.visible = ids;
-        self.scale();
     }
     fn unlink(&mut self, id: usize, replacement: Option<&str>) -> bool {
         let old = self.entry(id);
@@ -411,7 +425,7 @@ impl Inventory {
                     && self.matches(old) == self.matches(&e)
                     && compare(old, &e, self.column, self.descending).is_eq()
                 {
-                    self.slots[id] = Some(e);
+                    *self.slots[id].as_deref_mut().unwrap() = e;
                     return;
                 }
                 rescale = self.unlink(id, Some(&e.row.uid))
@@ -433,7 +447,11 @@ impl Inventory {
             self.maxima[0] = self.maxima[0].max(e.cpu.unwrap_or(0.));
             self.maxima[1] = self.maxima[1].max(e.memory.unwrap_or(0.));
         }
-        self.slots[id] = Some(e);
+        if let Some(old) = self.slots[id].as_deref_mut() {
+            *old = e;
+        } else {
+            self.slots[id] = Some(Box::new(e));
+        }
         if rescale {
             self.scale()
         }
@@ -453,6 +471,19 @@ impl Inventory {
                 self.free.clear();
                 self.slots.clear();
                 self.visible.clear();
+                // Reuse comparable lists and release a previous cluster's high-water capacity.
+                let limit = objects.len().saturating_mul(2).max(64);
+                if self.keys.capacity() > limit {
+                    self.keys = HashMap::new();
+                }
+                if self.slots.capacity() > limit {
+                    self.slots = Vec::new();
+                }
+                for ids in [&mut self.free, &mut self.visible] {
+                    if ids.capacity() > limit {
+                        *ids = Vec::new();
+                    }
+                }
                 for obj in objects {
                     self.put(obj, false)
                 }

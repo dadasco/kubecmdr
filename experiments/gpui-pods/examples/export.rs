@@ -15,7 +15,7 @@ fn main() {
     let samples = objects
         .iter()
         .filter_map(|obj| {
-            let row = resource_row(obj, Some(NOW));
+            let row = resource_row(obj, Some(NOW)).into();
             let s = Sample::fixture(&row, 1, 0)?;
             let containers=s.containers.iter().map(|(name,cpu,memory)|{
             json!({"name":name,"cpu":*cpu as f64/1000.,"memory":*memory as f64/1024.})

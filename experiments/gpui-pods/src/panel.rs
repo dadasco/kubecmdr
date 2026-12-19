@@ -374,7 +374,7 @@ impl Explorer {
             .when(!panel.expanded, |el| el.child(self.divider(true, cx)))
     }
     fn metrics(&self, p: &Inspector, cx: &mut Context<Self>) -> Div {
-        let row = resource_row(&p.pod, Some(NOW));
+        let row = resource_row(&p.pod, Some(NOW)).into();
         let mut view = column().flex_shrink_0().gap_1();
         let time = self.tick / 10;
         let sample_time = p.metric_time + (time - p.metric_time) / 30 * 30;
