@@ -5,6 +5,7 @@ let page;
 const calls = [],
   views = [],
   errors = [];
+const metadataTest = process.argv.includes("--metadata");
 const tableTest = process.argv.includes("--table");
 const benchmark = process.argv.includes("--paging");
 const cloudInfo =
@@ -378,7 +379,34 @@ async function handleRoute(route) {
         object: {
           kind: kind.kind,
           apiVersion: kind.group ? kind.group + "/v1" : "v1",
-          metadata: { uid, name, namespace, labels: { app: "fixture" } },
+          metadata: {
+            uid,
+            name,
+            namespace,
+            labels: metadataTest
+              ? Object.fromEntries(
+                  Array.from({ length: 10000 }, (_, i) => [
+                    "example.test/key-" + String(i).padStart(5, "0"),
+                    "value-" + i,
+                  ]),
+                )
+              : { app: "fixture" },
+            ...(metadataTest
+              ? {
+                  annotations: {
+                    "a-config": JSON.stringify({
+                      name: "demo",
+                      items: Array.from({ length: 500 }, (_, i) => "item-" + i),
+                    }),
+                    "b-empty": "",
+                    "c-simple": "team-1",
+                    "kubectl.kubernetes.io/last-applied-configuration":
+                      '{"id":9007199254740993}',
+                    test: "<p>literal markup</p>",
+                  },
+                }
+              : {}),
+          },
           spec: {
             containers: [
               {
@@ -2043,6 +2071,81 @@ async function catalogInteractions() {
   );
   assert.deepEqual(errors, []);
 }
+async function metadataInteractions() {
+  await click(265, 142);
+  await click(1140, 477);
+  await page.setViewportSize({ width: 1200, height: 1160 });
+  await shot("metadata");
+  const labelRows = async () =>
+    capture(page, { clip: { x: 235, y: 521, width: 444, height: 275 } });
+  const value = async () =>
+    capture(page, { clip: { x: 727, y: 569, width: 420, height: 133 } });
+  const original = await labelRows();
+  const hidden = await value();
+  await click(305, 843);
+  await page.keyboard.press("Shift+Tab");
+  await pause(250);
+  const expanded = await labelRows();
+  await page.keyboard.press("End");
+  await shot("metadata-end");
+  assert(!(await labelRows()).equals(expanded), "End navigates the full group");
+  await page.keyboard.press("Home");
+  await pause(400);
+  assert(
+    (await labelRows()).equals(expanded),
+    "Home restores the first group rows",
+  );
+  await page.mouse.move(350, 657);
+  await page.mouse.wheel(0, 6000);
+  await shot("metadata-all");
+  assert(
+    !(await labelRows()).equals(original),
+    "Show more mounts a scrollable label list",
+  );
+  await click(984, 520);
+  await shot("metadata-open");
+  const opened = await value();
+  assert(!opened.equals(hidden));
+  assert(await hasColors(opened, [0xfaf8f7]));
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("End");
+  await pause(450);
+  assert(
+    !(await value()).equals(opened),
+    "End reveals the final annotation rows",
+  );
+  await page.keyboard.press("Home");
+  await pause(400);
+  assert((await value()).equals(opened), "Home returns to the first line");
+  await page.mouse.move(865, 655);
+  await page.mouse.wheel(0, 700);
+  await shot("metadata-scroll");
+  assert(!(await value()).equals(opened), "Read long annotations by scrolling");
+  await click(760, 540);
+  await page.mouse.move(250, 220);
+  await pause(250);
+  assert(
+    (await value()).equals(hidden),
+    "Hide returns to the original metadata",
+  );
+  await click(975, 606);
+  await shot("metadata-last");
+  assert(!(await value()).equals(hidden));
+  await click(1105, 125);
+  await pause(500);
+  assert.equal(reads.length, 2);
+  assert(
+    (await value()).equals(hidden),
+    "Refresh collapses previously revealed configuration",
+  );
+  assert(
+    (await labelRows()).equals(original),
+    "Refresh restores the label preview",
+  );
+  await page.setViewportSize({ width: 540, height: 1160 });
+  await shot("metadata-narrow");
+  assert.deepEqual(errors, []);
+}
 async function tableInteractions() {
   await page.mouse.move(258, 169);
   await pause(900);
@@ -2163,6 +2266,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (metadataTest) return metadataInteractions();
   if (tableTest) return tableInteractions();
   if (scalerTest) return scalerInteractions();
   if (routeTableTest) return routeTableInteractions();

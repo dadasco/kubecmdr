@@ -11,6 +11,8 @@ use std::rc::Rc;
 mod containers;
 #[path = "logs.rs"]
 mod logs;
+#[path = "metadata.rs"]
+mod metadata;
 #[path = "metrics.rs"]
 mod metrics;
 #[path = "search.rs"]
@@ -30,7 +32,7 @@ pub(super) struct Panel {
     details: Option<Request>,
     events: Option<Request>,
     time: Option<String>,
-    metadata: bool,
+    metadata: Option<metadata::Metadata>,
     yaml_scroll: UniformListScrollHandle,
     yaml_sensitive: bool,
     yaml_filter: bool,
@@ -114,6 +116,9 @@ impl Explorer {
             return;
         }
         panel.opened.hide();
+        if let Some(meta) = &mut panel.metadata {
+            meta.collapse();
+        }
         // Retain completed snapshots. Restart pending requests against the new view.
         let retry_details = panel.details.take().is_some();
         let retry_events = panel.events.take().is_some();
@@ -159,7 +164,7 @@ impl Explorer {
             details: None,
             events: None,
             time: None,
-            metadata: false,
+            metadata: None,
             yaml_scroll: UniformListScrollHandle::new(),
             yaml_sensitive: false,
             yaml_filter: false,
@@ -176,7 +181,10 @@ impl Explorer {
             return;
         }
         if read == Read::Details {
-            panel.opened.hide()
+            panel.opened.hide();
+            if let Some(meta) = &mut panel.metadata {
+                meta.collapse();
+            }
         }
         let command = panel.data.command(read);
         let token = Rc::new(());
@@ -208,6 +216,12 @@ impl Explorer {
                             .unwrap_or_default()
                             .as_millis();
                         panel.time = Some(timestamp(ms as i64));
+                        panel.metadata = panel
+                            .data
+                            .details
+                            .value
+                            .as_ref()
+                            .map(metadata::Metadata::new);
                         panel.filter(&this.state.find.read(cx).text);
                         if this.inv.kind.as_ref().is_some_and(Kind::pods)
                             && let Some(s) = panel.data.details.value.as_ref()
@@ -249,6 +263,9 @@ impl Explorer {
             return;
         }
         panel.opened.hide();
+        if let Some(meta) = &mut panel.metadata {
+            meta.collapse();
+        }
         panel.target = target;
         panel.tab = tab;
         panel.logs = None;
@@ -626,7 +643,6 @@ impl Explorer {
         {
             let o = &s.object;
             if tab == "Overview" {
-                let meta = &o["metadata"];
                 for c in o["status"]["conditions"].as_array().into_iter().flatten() {
                     let state = ["status", "reason", "message"]
                         .into_iter()
@@ -636,34 +652,8 @@ impl Explorer {
                         .join(" · ");
                     content = content.child(property(text(&c["type"]), state));
                 }
-                content = content.child(
-                    control("show-meta", "Toggle metadata")
-                        .child(icon(if p.metadata {
-                            "ChevronDown"
-                        } else {
-                            "ChevronRight"
-                        }))
-                        .child("Metadata")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(p) = this.state.panel.as_mut() {
-                                p.metadata = !p.metadata;
-                                cx.notify()
-                            }
-                        })),
-                );
-                if p.metadata {
-                    for key in ["labels", "annotations"] {
-                        if let Some(map) = meta[key].as_object() {
-                            content = content.child(section(if key == "labels" {
-                                "Labels"
-                            } else {
-                                "Annotations"
-                            }));
-                            for (name, value) in map {
-                                content = content.child(property(name.clone(), text(value)))
-                            }
-                        }
-                    }
+                if let Some(metadata) = &p.metadata {
+                    content = content.child(self.metadata_view(metadata, width, cx));
                 }
             } else if tab == "Containers" {
                 content = self.container_view(content, p, o, width, cx);

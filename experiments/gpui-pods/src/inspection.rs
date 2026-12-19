@@ -214,3 +214,5 @@ mod syntax;
 pub use syntax::Token;
 mod yaml;
 pub use yaml::{Snapshot, YamlStyle};
+
+pub mod metadata;
