@@ -198,7 +198,12 @@ impl Explorer {
         let actions = self.volume_kind();
         #[cfg(not(feature = "volume-browser"))]
         let actions = false;
+        #[cfg(feature = "live")]
+        let workload_actions = self.workload_column();
+        #[cfg(not(feature = "live"))]
+        let workload_actions = false;
         let action_width = if actions { 44. } else { 0. };
+        let trailing = if workload_actions { 70. } else { 0. };
         let columns = self.inv.columns();
         let w = if self.inv.kind.as_ref().is_none_or(|k| k.pods()) {
             widths(width, self.inv.max_containers).to_vec()
@@ -215,6 +220,7 @@ impl Explorer {
                     Column::Name if workload => 182.,
                     Column::Namespace if workload => 116.,
                     Column::Status if workload => 103.,
+                    Column::Cpu | Column::Memory if workload_actions => 158.,
                     Column::Cpu | Column::Memory if workload => 193.,
                     Column::Conditions => 252.,
                     Column::Cpu | Column::Memory => 204.,
@@ -226,14 +232,14 @@ impl Explorer {
                     _ => 150f32.max(title.len() as f32 * 8. + 40.),
                 })
                 .collect();
-            let extra =
-                (width - action_width - widths.iter().sum::<f32>()).max(0.) / widths.len() as f32;
+            let extra = (width - action_width - trailing - widths.iter().sum::<f32>()).max(0.)
+                / widths.len() as f32;
             for w in &mut widths {
                 *w += extra;
             }
             widths
         };
-        let table_width = action_width + w.iter().sum::<f32>();
+        let table_width = action_width + trailing + w.iter().sum::<f32>();
         #[cfg(feature = "live")]
         let age_span = columns
             .iter()
@@ -313,6 +319,9 @@ impl Explorer {
                         cx.notify()
                     })),
             );
+        }
+        if workload_actions {
+            header = header.child(cell(trailing).px_0().justify_center().child("Actions"));
         }
         #[cfg(all(feature = "live", target_family = "wasm"))]
         {
@@ -453,6 +462,16 @@ impl Explorer {
                                         .unwrap_or_else(|| "—".into()),
                                 ),
                                 _ => value_cell(base, index, w[index], e.value(*key)),
+                            });
+                        }
+                        #[cfg(feature = "live")]
+                        if workload_actions {
+                            let (button, focused) = this.workload_button(id, window, cx);
+                            let cell = cell(trailing).px_0().justify_center().child(button);
+                            item = item.child(if focused {
+                                reveal_child(cell, "reveal-workload", 0, &this.table_horizontal)
+                            } else {
+                                cell
                             });
                         }
                         item

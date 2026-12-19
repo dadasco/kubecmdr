@@ -226,7 +226,7 @@ impl Explorer {
             self.state.gke.then_some((name, scope)),
         )
     }
-    fn current_target(&self, target: &Inspection) -> bool {
+    fn current_inventory(&self) -> bool {
         self.state.flux.is_none()
             && self.state.info.is_none()
             && self.state.routes.is_none()
@@ -234,6 +234,10 @@ impl Explorer {
                 self.state.watch.health,
                 Health::Loaded | Health::Live | Health::Manual
             )
+            && self.state.connection.is_some()
+    }
+    fn current_target(&self, target: &Inspection) -> bool {
+        self.current_inventory()
             && self
                 .state
                 .connection
@@ -583,12 +587,23 @@ impl Explorer {
                     )
                 },
             )
-            .when_some(panel.filter(|_| self.actions_available()), |el, panel| {
+            .when_some(panel.filter(|_| self.workload_column()), |el, panel| {
+                // A submission refreshes the inventory. Keep the same focus
+                // handle mounted while waiting for the new generation.
+                let enabled = self.actions_available();
+                let label = if enabled {
+                    "Workload actions"
+                } else {
+                    "Workload actions unavailable"
+                };
                 el.child(
-                    control("workload-actions", "Workload actions")
+                    control("workload-actions", label)
                         .track_focus(&panel.action_trigger)
                         .child("Actions")
-                        .on_click(cx.listener(|this, _, w, cx| this.open_actions(w, cx))),
+                        .when(!enabled, inactive)
+                        .when(enabled, |button| {
+                            button.on_click(cx.listener(|this, _, w, cx| this.open_actions(w, cx)))
+                        }),
                 )
             })
             .when(panel.is_some(), |el| {

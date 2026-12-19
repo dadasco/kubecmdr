@@ -1240,7 +1240,7 @@ impl Render for Explorer {
             return self.forward_area(cx).into_any_element();
         }
         #[cfg(feature = "live")]
-        if self.state.actions.is_some() {
+        if self.state.actions.is_some() && !self.show_row_actions() {
             self.ages = Default::default();
             return self.actions_area(w, cx).into_any_element();
         }
@@ -1440,9 +1440,16 @@ impl Render for Explorer {
                 el.child(self.popup(Menu::Cluster, header, cx))
             });
         #[cfg(feature = "live")]
+        let root = root.children(self.row_action_menu(w, cx));
+        #[cfg(feature = "live")]
         let cluster_dialog = self.cluster_dialog(cx);
         #[cfg(all(feature = "live", target_family = "wasm"))]
-        if cluster_dialog.is_some() || self.menu.is_some() || self.overlay || about_open {
+        if cluster_dialog.is_some()
+            || self.show_row_actions()
+            || self.menu.is_some()
+            || self.overlay
+            || about_open
+        {
             self.web_table = None;
         }
         #[cfg(feature = "live")]

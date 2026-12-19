@@ -3,12 +3,18 @@ use super::*;
 use gpui_pods::workload_actions::Action::{Delete, Restart, Scale};
 use gpui_pods::workload_actions::{Access, Action, Session, Stage, replicas};
 
+#[path = "row_actions.rs"]
+mod row_actions;
+use row_actions::RowMenu;
+
 pub(crate) struct Dialog {
+    row: Option<RowMenu>,
     token: Rc<()>,
     target: Inspection,
     cluster: String,
     session: Session,
     input: Entity<Field>,
+    cancel: FocusHandle,
     focus: bool,
 }
 #[derive(Clone, Copy)]
@@ -41,23 +47,35 @@ impl Explorer {
         ) else {
             return;
         };
+        self.start_actions(target, None, w, cx)
+    }
+
+    fn start_actions(
+        &mut self,
+        target: Inspection,
+        row: Option<RowMenu>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(session) = Session::new(
             self.inv.kind.as_ref().unwrap(),
             target.command(Read::Details)["object"].take(),
         ) else {
             return;
         };
-        let input = cx.new(Field::value);
+        let input = cx.new(|cx| Field::form_input("Workload name", cx));
         cx.observe(&input, |_, _, cx| cx.notify()).detach();
         self.menu = None;
         self.drag = None;
-        w.focus(&self.focus, cx);
+        w.focus(row.as_ref().map_or(&self.focus, |r| &r.focus), cx);
         self.state.actions = Some(Box::new(Dialog {
+            row,
             target,
             token: Rc::new(()),
             session,
             cluster: self.write_cluster(),
             input,
+            cancel: cx.focus_handle().tab_index(0).tab_stop(true),
             focus: false,
         }));
         for a in [Restart, Scale, Delete] {
@@ -68,7 +86,7 @@ impl Explorer {
     }
     pub(in crate::workspace::connected) fn guard_actions(&mut self, cx: &mut Context<Self>) {
         if let Some(d) = self.state.actions.as_ref()
-            && !self.current_target(&d.target)
+            && !self.action_is_current(d)
         {
             self.state.actions.as_mut().unwrap().session.invalidate();
             cx.notify()
@@ -90,8 +108,20 @@ impl Explorer {
         if self.action_sending() {
             return;
         }
+        let row = self
+            .state
+            .actions
+            .as_deref()
+            .filter(|d| d.row.is_some())
+            .map(|d| self.action_is_current(d));
         self.drop_actions(cx);
-        if let Some(panel) = &self.state.panel
+        if let Some(current) = row {
+            if current && let Some((_, trigger)) = &self.state.action_trigger {
+                w.focus(trigger, cx);
+            } else {
+                w.focus(&self.focus, cx);
+            }
+        } else if let Some(panel) = &self.state.panel
             && self.actions_available()
         {
             w.focus(&panel.action_trigger, cx);
@@ -115,7 +145,10 @@ impl Explorer {
         if let Some(cmd) = d.session.choose(a) {
             self.run_action(RequestKind::Scale, cmd, cx);
         } else {
-            d.focus = d.session.stage == Stage::Confirm(Delete)
+            d.focus = d.session.stage == Stage::Confirm(Delete);
+            if d.session.stage == Stage::Confirm(Restart) {
+                w.focus(&d.cancel, cx);
+            }
         }
         cx.notify()
     }
@@ -172,7 +205,9 @@ impl Explorer {
                     this.state.action_notice = Some(notice);
                     if matches!(kind, RequestKind::Submit) {
                         this.refresh(cx);
-                        this.fetch(Read::Details, cx);
+                        if this.inv.selected().is_some() {
+                            this.fetch(Read::Details, cx);
+                        }
                     }
                 }
                 cx.notify()
@@ -215,6 +250,16 @@ impl Explorer {
                     .child(format!("Namespace    {}", s.namespace()))
                     .child(format!("Cluster    {}", d.cluster)),
             );
+        let context = match s.stage {
+            Stage::Confirm(action) => d.confirmation_label(action, cx),
+            _ => format!(
+                "{} {} in namespace {}, cluster {}",
+                s.kind(),
+                s.name(),
+                s.namespace(),
+                d.cluster
+            ),
+        };
         let mut buttons = line().justify_end();
         if !matches!(s.stage, Stage::Sending(_)) {
             let label = if matches!(s.stage, Stage::Menu | Stage::Reading | Stage::Confirm(_)) {
@@ -223,7 +268,8 @@ impl Explorer {
                 "Close"
             };
             buttons = buttons.child(
-                control("cancel-action", label)
+                control("cancel-action", format!("{label}. {context}"))
+                    .track_focus(&d.cancel)
                     .child(label)
                     .on_click(cx.listener(|this, _, w, cx| this.close_actions(w, cx))),
             )
@@ -251,7 +297,7 @@ impl Explorer {
             }
             Stage::Confirm(action) => {
                 let enabled = s.allowed(&d.input.read(cx).text);
-                let submit = control("submit-action", action.label())
+                let submit = control("submit-action", context.clone())
                     .child(action.label())
                     .bg(rgb(TINT))
                     .text_color(rgb(ACCENT))
@@ -296,6 +342,8 @@ impl Explorer {
                 panel
                     .child(buttons)
                     .id("workload-dialog")
+                    .role(accesskit::Role::Dialog)
+                    .aria_label(context)
                     .overflow_y_scroll(),
             )
     }
@@ -324,25 +372,61 @@ impl Dialog {
             .child(div().text_color(rgb(MUTED)).child(message))
     }
 
-    fn confirmation(&self, panel: Div, action: Action, cx: &mut Context<Explorer>) -> Div {
-        let stateful = self.session.kind() == "StatefulSet";
-        match action {
-            Restart=>panel.child(if stateful {
+    const ZERO: &str = "Scaling to zero will stop all replicas.";
+    const SCALE_DOWN: &str = "Scaling down may delete persistent volume claims under this StatefulSet’s retention policy.";
+
+    fn warning(&self, action: Action) -> &'static str {
+        match (action, self.session.kind()) {
+            (Restart, "StatefulSet") => {
                 "Restart updates the Pod template. OnDelete leaves existing Pods running. A rolling update partition can limit which Pods restart."
-            } else {
-                "Kubernetes replaces Pods using the deployment’s rollout strategy. A paused deployment waits until resumed."
-            }),
-            Delete=>{
-                let warning=if stateful {
-                    "Deleting this StatefulSet deletes its Pods. The retention policy may also delete their persistent volume claims."
-                }else{
-                    "Deleting this deployment also deletes its managed ReplicaSets and Pods."
-                };
-                panel.child(div().text_color(rgb(ACCENT)).child(warning))
-                    .child(format!("Type {} to confirm deletion",self.session.name()))
-                    .child(self.input.clone())
             }
-            Scale=>self.scale_controls(panel,stateful,cx)
+            (Restart, _) => {
+                "Kubernetes replaces Pods using the deployment’s rollout strategy. A paused deployment waits until resumed."
+            }
+            (Delete, "StatefulSet") => {
+                "Deleting this StatefulSet deletes its Pods. The retention policy may also delete their persistent volume claims."
+            }
+            (Delete, _) => {
+                "Deleting this deployment also deletes its managed ReplicaSets and Pods."
+            }
+            (Scale, _) => "",
+        }
+    }
+
+    fn confirmation_label(&self, action: Action, cx: &App) -> String {
+        let s = &self.session;
+        let mut text = format!(
+            "{} {} {} in namespace {}, cluster {}. {}",
+            action.label(),
+            s.kind(),
+            s.name(),
+            s.namespace(),
+            self.cluster,
+            self.warning(action)
+        );
+        if action == Scale
+            && let (Some(from), Some(to)) = (s.current(), replicas(&self.input.read(cx).text))
+        {
+            text.push_str(&format!("From {from} to {to} replicas. "));
+            if to == 0 {
+                text.push_str(Self::ZERO);
+            }
+            if s.kind() == "StatefulSet" && to < from {
+                text.push(' ');
+                text.push_str(Self::SCALE_DOWN);
+            }
+        }
+        text
+    }
+
+    fn confirmation(&self, panel: Div, action: Action, cx: &mut Context<Explorer>) -> Div {
+        match action {
+            Restart => panel.child(self.warning(action)),
+            Delete => panel
+                .child(div().text_color(rgb(ACCENT)).child(self.warning(action)))
+                .child(format!("Type {} to confirm deletion", self.session.name()))
+                .child(self.input.clone()),
+            Scale => self.scale_controls(panel, self.session.kind() == "StatefulSet", cx),
         }
     }
 
@@ -374,9 +458,17 @@ impl Dialog {
                     }),
             )
         }
-        panel.child(format!("Replicas (currently {current})")).child(controls)
-                            .when(count.is_none(),|el|el.child("Enter a whole number from 0 to 2147483647."))
-                            .when(count==Some(0),|el|el.child(div().text_color(rgb(ACCENT)).child("Scaling to zero will stop all replicas.")))
-                            .when(stateful && count.is_some_and(|n|n<current),|el|el.child(div().text_color(rgb(ACCENT)).child("Scaling down may delete persistent volume claims under this StatefulSet’s retention policy.")))
+        panel
+            .child(format!("Replicas (currently {current})"))
+            .child(controls)
+            .when(count.is_none(), |el| {
+                el.child("Enter a whole number from 0 to 2147483647.")
+            })
+            .when(count == Some(0), |el| {
+                el.child(div().text_color(rgb(ACCENT)).child(Self::ZERO))
+            })
+            .when(stateful && count.is_some_and(|n| n < current), |el| {
+                el.child(div().text_color(rgb(ACCENT)).child(Self::SCALE_DOWN))
+            })
     }
 }

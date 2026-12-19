@@ -297,7 +297,9 @@ Run `bash build-live.sh` with the flag unset to restore the read-only builds. Re
 
 Build from the repository root with `GPUI_WORKLOAD_ACTIONS=1 bash experiments/gpui-pods/build-live.sh`. This switch is independent of `GPUI_YAML_EDITS`. Rebuild the feature-enabled server for the web preview. Use a disposable environment. **These actions can stop or delete workloads and may lead to data loss.**
 
-Select an apps/v1 Deployment or StatefulSet and open **Actions** in the inspector. Each permission is checked separately. Verify the cluster, namespace and name before confirming.
+Open the three-dot **Actions** menu at the end of an apps/v1 Deployment or StatefulSet row. The menu targets that row even if the inspector shows another workload. Tab to a row’s menu button and press Enter to open it. Use Up and Down to move between permitted commands. Escape dismisses the menu or cancels a confirmation. You can also use **Actions** in the inspector for the selected workload.
+
+Each command gets its own permission check. A late reply preserves the highlighted command. Verify the cluster, namespace and name before confirming. The confirmation buttons include the target and relevant warnings in their accessible names.
 
 - **Restart** updates the Pod template. Paused deployments, rolling update partitions and the StatefulSet OnDelete strategy affect replacement.
 - **Scale** loads the current count and version. Scaling to zero stops all replicas. Scaling down a StatefulSet can delete persistent volume claims under its retention policy.

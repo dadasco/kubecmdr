@@ -61,6 +61,7 @@ pub(super) struct Live {
     pub(super) routes: Option<routes::Browse>,
     calendar: Option<calendar::Calendar>,
     pub(super) actions: Option<Box<details::actions::Dialog>>,
+    action_trigger: Option<(String, FocusHandle)>,
     action_notice: Option<gpui_pods::workload_actions::Notice>,
     pub(super) editor: Option<Box<details::edit::Editor>>,
     panel: Option<details::Panel>,
@@ -392,6 +393,7 @@ impl Explorer {
                 shells: Default::default(),
                 editable: false,
                 actions: None,
+                action_trigger: None,
                 action_notice: None,
                 editor: None,
                 cluster_identity: Default::default(),
@@ -545,6 +547,7 @@ impl Explorer {
             self.state.forwards = Default::default();
         }
         self.drop_actions(cx);
+        self.state.action_trigger = None;
         self.state.action_notice = None;
         self.drop_editor(cx);
         self.close();

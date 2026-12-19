@@ -100,6 +100,7 @@ const infoTest =
 const actionTest = process.argv.includes("--workload-actions");
 const actionsDisabled = process.argv.includes("--actions-disabled");
 let denied = true;
+let holdRestart, holdWorkloadRefresh;
 const actionCalls = [];
 const workloadTimers = process.argv.includes("--related-timers");
 const workloadTest = workloadTimers || process.argv.includes("--related");
@@ -1162,6 +1163,8 @@ async function handleRoute(route) {
       )
     ) {
       actionCalls.push(body);
+      if (body.type === "checkDeploymentRestart" && holdRestart)
+        await holdRestart;
       if (body.type === "restartStatefulSet")
         return route.fulfill({
           status: 409,
@@ -2262,6 +2265,17 @@ async function handleRoute(route) {
           { port: 53, protocol: "UDP" },
         ],
       };
+    if (actionTest && k.kind === "Deployment") {
+      const first = objects[0];
+      objects.push({
+        ...first,
+        metadata: {
+          ...first.metadata,
+          name: "second-deployment",
+          uid: "second",
+        },
+      });
+    }
     if (largeSnapshot && k.kind === "Pod") {
       if (tableTest)
         objects[0].metadata.name =
@@ -2298,6 +2312,8 @@ async function handleRoute(route) {
         };
       }
     }
+    if (holdWorkloadRefresh && resource === "StatefulSet")
+      await holdWorkloadRefresh;
     const requested = req.headers()["x-kubecmdr-snapshot"] === "pages-v1";
     if (!benchmark && ["Pod", "Namespace"].includes(resource))
       assert(requested);
@@ -7709,6 +7725,69 @@ async function actionInteractions() {
       [color],
     );
   await click(39, 320);
+  if (!actionsDisabled) {
+    let authorize;
+    holdRestart = new Promise((resolve) => {
+      authorize = resolve;
+    });
+    await click(1166, 142);
+    await shot("workload-row-menu");
+    assert.equal(reads.length, 0, "row actions leave the inspector closed");
+    assert.deepEqual(actionCalls.map((c) => c.type).sort(), [
+      "checkDeploymentDelete",
+      "checkDeploymentRestart",
+      "checkDeploymentScale",
+    ]);
+    const row = actionCalls[0].object;
+    assert.equal(row.uid, "id-example-deployment");
+    assert.equal(row.namespace, "default");
+    assert.equal(row.view.resource, "Deployment");
+    for (const cmd of actionCalls) assert.deepEqual(cmd.object, row);
+    const status = page.getByRole("status");
+    assert.match(await status.textContent(), /Scale/);
+    authorize();
+    holdRestart = undefined;
+    await pause(450);
+    assert.match(
+      await status.textContent(),
+      /Scale/,
+      "late authorization preserves the highlighted action",
+    );
+    await page.keyboard.press("ArrowUp");
+    await pause(250);
+    assert.match(await status.textContent(), /Restart/);
+    await page.keyboard.press("ArrowDown");
+    await pause(250);
+    assert.match(await status.textContent(), /Scale/);
+    await page.keyboard.press("Enter");
+    await pause(400);
+    assert.deepEqual(actionCalls.at(-1), {
+      type: "readDeploymentScale",
+      object: row,
+    });
+    await page.keyboard.press("Escape");
+    await pause(400);
+    assert.equal(reads.length, 0);
+    assert.match(
+      await status.textContent(),
+      /Actions for example-deployment in default/,
+    );
+    await page.keyboard.press("Enter");
+    await pause(400);
+    assert.equal(actionCalls.length, 7);
+    await click(410, 320);
+    assert.equal(reads.length, 0);
+    await click(1166, 142);
+    await page.keyboard.press("Escape");
+    await pause(400);
+    assert.equal(actionCalls.length, 10);
+    assert(
+      actionCalls.every(
+        (c) => c.type.startsWith("check") || c.type.startsWith("read"),
+      ),
+    );
+    actionCalls.length = 0;
+  }
   await click(285, 142);
   await shot("action-panel");
   assert.equal(reads.at(-1)?.object.view.resource, "Deployment");
@@ -7746,6 +7825,12 @@ async function actionInteractions() {
   const target = reads.at(-1).object;
   await page.keyboard.type("0");
   await shot("action-zero");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+  await pause(250);
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /Scale Deployment example-deployment.*From 3 to 0 replicas.*stop all replicas/,
+  );
   const deploymentViews = () =>
     views.filter((request) => request.view.resource === "Deployment").length;
   const beforeScale = deploymentViews();
@@ -7779,6 +7864,16 @@ async function actionInteractions() {
   await page.keyboard.press("Control+a");
   await page.keyboard.type(set.name);
   await shot("action-confirm");
+  await page.keyboard.press("Tab");
+  await pause(250);
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /Delete StatefulSet .*persistent volume claims/,
+  );
+  let refreshed;
+  holdWorkloadRefresh = new Promise((resolve) => {
+    refreshed = resolve;
+  });
   await click(780, 520);
   assert.deepEqual(actionCalls.at(-1), {
     type: "deleteStatefulSet",
@@ -7786,6 +7881,16 @@ async function actionInteractions() {
   });
   assert.equal(actionCalls.length, 9);
   assert(await hasNotice(0xebfaf5), "Deletion status");
+  await page.keyboard.press("Enter");
+  await pause(250);
+  assert.equal(actionCalls.length, 9, "disabled while data is refreshing");
+  refreshed();
+  holdWorkloadRefresh = undefined;
+  await pause(450);
+  assert.equal(
+    await page.getByRole("status").textContent(),
+    "Workload actions, button",
+  );
   await page.keyboard.press("Enter");
   await pause(450);
   assert.equal(actionCalls.length, 12, "Return focus to Actions after refresh");
@@ -7838,6 +7943,36 @@ async function actionInteractions() {
     }
   }, latest);
   assert.equal(code, "rejected");
+
+  // Row actions must never switch to the object in the inspector.
+  await click(285, 142);
+  const inspected = reads.at(-1).object;
+  assert.equal(inspected.uid, "id-example-deployment");
+  const readCount = reads.length;
+  await click(1166, 169);
+  await shot("row-second-menu");
+  assert.equal(reads.length, readCount);
+  assert.equal(actionCalls.length, 16);
+  const second = actionCalls.at(-1).object;
+  assert.equal(second.uid, "second");
+  assert.equal(second.name, "second-deployment");
+  assert.deepEqual(second.view, inspected.view);
+  await click(1012, 205);
+  await shot("row-restart");
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /^Cancel\. Restart Deployment second-deployment in namespace default, cluster sample · sandbox\..*rollout strategy/,
+  );
+  assert.equal(actionCalls.length, 16, "opening a confirmation never writes");
+  await click(780, 487);
+  await shot("row-restarted");
+  assert.deepEqual(actionCalls.at(-1), {
+    type: "restartDeployment",
+    object: second,
+  });
+  assert.equal(actionCalls.length, 17);
+  assert(reads.length > readCount, "refresh the inspector after a row action");
+  assert.equal(reads.at(-1).object.uid, inspected.uid);
   assert.deepEqual(errors, []);
 }
 
