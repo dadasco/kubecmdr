@@ -5,6 +5,7 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 features=live
 if [[ "${GPUI_YAML_EDITS:-}" == 1 ]]; then features=yaml-edits; fi
+if [[ "${GPUI_WORKLOAD_ACTIONS:-}" == 1 ]]; then features="$features,workload-actions"; fi
 if [[ "${1:-}" != web ]]; then
   cargo build --release --locked --features "$features" --bin kubecmdr-gpui
 fi

@@ -217,3 +217,11 @@ pub use yaml::{Snapshot, YamlStyle};
 
 pub mod metadata;
 pub mod pod;
+
+/// Local source names disambiguate contexts. GKE names also need their project and location.
+pub fn write_cluster(local: &str, google: Option<(&str, &str)>) -> String {
+    match google {
+        Some((name, scope)) => format!("{name} · {scope}"),
+        None => local.to_owned(),
+    }
+}

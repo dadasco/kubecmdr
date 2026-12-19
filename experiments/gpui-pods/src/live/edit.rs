@@ -42,20 +42,6 @@ impl Editor {
     }
 }
 
-// A transport timeout cannot establish whether a patch reached Kubernetes.
-async fn bounded(host: &Host, command: Value, deadline: Task<()>) -> Result<Value, String> {
-    let mut request = std::pin::pin!(host.yaml(command));
-    let mut deadline = std::pin::pin!(deadline);
-    std::future::poll_fn(|ctx| {
-        if deadline.as_mut().poll(ctx).is_ready() {
-            std::task::Poll::Ready(Err("timeout".into()))
-        } else {
-            request.as_mut().poll(ctx)
-        }
-    })
-    .await
-}
-
 fn cancel(host: Host, command: Value, cx: &mut Context<Explorer>) {
     cx.spawn(async move |_, cx| {
         let _ = bounded(
@@ -73,6 +59,9 @@ impl Explorer {
         let weak = cx.weak_entity();
         w.on_window_should_close(cx, move |w, cx| {
             weak.update(cx, |this, cx| {
+                if this.action_sending() {
+                    return false;
+                }
                 this.dismiss_editor(w, cx);
                 this.state.editor.is_none()
             })
@@ -103,21 +92,6 @@ impl Explorer {
             cx.notify()
         }
     }
-    fn current_edit_target(&self, target: &Inspection) -> bool {
-        self.state.editable
-            && self.state.flux.is_none()
-            && self.state.info.is_none()
-            && self.state.routes.is_none()
-            && matches!(
-                self.state.watch.health,
-                Health::Loaded | Health::Live | Health::Manual
-            )
-            && self
-                .state
-                .connection
-                .as_ref()
-                .is_some_and(|id| target.matches(&self.inv, id, self.state.generation))
-    }
     pub(super) fn can_edit_yaml(&self) -> bool {
         self.state.editor.is_none()
             && self.state.panel.as_ref().is_some_and(|p| {
@@ -125,13 +99,14 @@ impl Explorer {
                     && p.data.details.value.is_some()
                     && !p.data.details.failed
                     && p.details.is_none()
-                    && self.current_edit_target(&p.data)
+                    && self.state.editable
+                    && self.current_target(&p.data)
             })
     }
     pub(in crate::workspace::connected) fn guard_edit(&mut self, cx: &mut Context<Self>) {
         if let Some(e) = self.state.editor.as_ref()
             && !e.session.locked
-            && !self.current_edit_target(&e.target)
+            && !self.current_target(&e.target)
         {
             let e = self.state.editor.as_mut().unwrap();
             e.session.invalidate();
@@ -169,7 +144,7 @@ impl Explorer {
             || "Cluster-wide".to_owned(),
             |ns| format!("Namespace  {ns}"),
         );
-        let location = format!("Cluster  {}    ·    {scope}", self.state.cluster);
+        let location = format!("Cluster  {}    ·    {scope}", self.write_cluster());
         self.menu = None;
         self.drag = None;
         w.focus(&self.focus, cx);

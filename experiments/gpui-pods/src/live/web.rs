@@ -127,7 +127,7 @@ impl Host {
     pub fn protect_draft(active: bool) {
         protect(active)
     }
-    pub async fn yaml(&self, command: Value) -> Result<Value, String> {
+    pub async fn operation(&self, command: Value) -> Result<Value, String> {
         let data = call_host(command.to_string(), 0, false)
             .await
             .map_err(|e| e.as_string().unwrap_or_default())?

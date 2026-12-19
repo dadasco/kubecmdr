@@ -7,6 +7,8 @@ use gpui_pods::{
 };
 use std::rc::Rc;
 
+#[path = "actions.rs"]
+pub(super) mod actions;
 #[path = "containers.rs"]
 mod containers;
 #[path = "edit.rs"]
@@ -144,7 +146,43 @@ fn format_timestamp(s: &str) -> String {
         .map(|t| timestamp(t.timestamp_millis()))
         .unwrap_or_else(|| s.to_owned())
 }
+// A transport timeout cannot establish whether a patch reached Kubernetes.
+async fn bounded(host: &Host, command: Value, deadline: Task<()>) -> Result<Value, String> {
+    let mut request = std::pin::pin!(host.operation(command));
+    let mut deadline = std::pin::pin!(deadline);
+    std::future::poll_fn(|ctx| {
+        if deadline.as_mut().poll(ctx).is_ready() {
+            std::task::Poll::Ready(Err("timeout".into()))
+        } else {
+            request.as_mut().poll(ctx)
+        }
+    })
+    .await
+}
+
 impl Explorer {
+    fn write_cluster(&self) -> String {
+        let (name, scope) = &self.state.cluster_identity;
+        gpui_pods::inspection::write_cluster(
+            &self.state.cluster,
+            self.state.gke.then_some((name, scope)),
+        )
+    }
+    fn current_target(&self, target: &Inspection) -> bool {
+        self.state.flux.is_none()
+            && self.state.info.is_none()
+            && self.state.routes.is_none()
+            && matches!(
+                self.state.watch.health,
+                Health::Loaded | Health::Live | Health::Manual
+            )
+            && self
+                .state
+                .connection
+                .as_ref()
+                .is_some_and(|id| target.matches(&self.inv, id, self.state.generation))
+    }
+
     pub(super) fn rebind_panel(&mut self, cx: &mut Context<Self>) {
         let (Some(panel), Some(id)) = (self.state.panel.as_mut(), self.state.connection.as_deref())
         else {
@@ -171,6 +209,7 @@ impl Explorer {
     }
     pub(super) fn sync_panel(&mut self, cx: &mut Context<Self>) {
         self.guard_edit(cx);
+        self.guard_actions(cx);
         let Some(connection) = self.state.connection.as_deref() else {
             return;
         };
@@ -424,6 +463,13 @@ impl Explorer {
                     )
                 },
             )
+            .when(self.actions_available(), |el| {
+                el.child(
+                    control("workload-actions", "Workload actions")
+                        .child("Actions")
+                        .on_click(cx.listener(|this, _, w, cx| this.open_actions(w, cx))),
+                )
+            })
             .when(panel.is_some(), |el| {
                 el.child(
                     button(

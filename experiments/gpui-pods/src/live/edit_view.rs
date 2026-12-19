@@ -19,7 +19,7 @@ fn action(
         .when(matches!(action, Apply | Review), |el| {
             el.bg(rgb(TINT)).text_color(rgb(ACCENT))
         })
-        .when(!enabled, |el| el.opacity(0.5).cursor_default())
+        .when(!enabled, inactive)
         .when(enabled, |el| {
             el.on_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
                 if event.click_count() <= 1 {

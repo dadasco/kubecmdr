@@ -120,6 +120,20 @@ node tests/connected.mjs --yaml-stall
 
 Run `bash build-live.sh` with the flag unset to restore the read-only builds. Rebuild and restart the feature-enabled server to replace previously embedded assets.
 
+### Optional workload actions
+
+Build from the repository root with `GPUI_WORKLOAD_ACTIONS=1 bash experiments/gpui-pods/build-live.sh`. This switch is independent of `GPUI_YAML_EDITS`. Rebuild the feature-enabled server for the web preview. Use a disposable environment. **These actions can stop or delete workloads and may lead to data loss.**
+
+Select an apps/v1 Deployment or StatefulSet and open **Actions** in the inspector. Each permission is checked separately. Verify the cluster, namespace and name before confirming.
+
+- **Restart** updates the Pod template. Paused deployments, rolling update partitions and the StatefulSet OnDelete strategy affect replacement.
+- **Scale** loads the current count and version. Scaling to zero stops all replicas. Scaling down a StatefulSet can delete persistent volume claims under its retention policy.
+- **Delete** requires typing the name exactly. Deletion affects managed resources and may also remove claims.
+
+If the watch becomes stale, reopen the dialog after refreshing. If a submission times out, check the workload before trying again. Closing the result refreshes the list. Restore standard builds by unsetting both switches, rebuilding the preview and rebuilding the web server.
+
+From `experiments/gpui-pods`, run `cargo test --locked --release --features workload-actions` against the temporary profile. Use `node tests/connected.mjs --workload-actions` with the enabled browser build and `node tests/connected.mjs --actions-disabled` with the standard build. Both use a synthetic host.
+
 ### Verify connected behavior
 
 Run `node tests/connected.mjs --scalers` to check target changes, denied workload reads, refresh and cancellation with 10,000 synthetic Pods. Run `cargo test --locked --release --test workload_usage repeated_targets -- --nocapture` to time three membership and usage updates for 1,000 autoscalers sharing a CronJob with 10,000 Jobs.

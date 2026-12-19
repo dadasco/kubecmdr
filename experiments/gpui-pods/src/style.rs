@@ -44,6 +44,15 @@ pub fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stat
         .hover(|el| el.bg(rgb(0xfff6ef)).border_color(rgb(0xba9f90)))
         .focus_visible(|el| el.border_color(rgb(ACCENT)))
 }
+#[cfg(feature = "live")]
+pub fn inactive(button: Stateful<Div>) -> Stateful<Div> {
+    button
+        .opacity(0.5)
+        .cursor_default()
+        .tab_stop(false)
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+}
+
 pub fn badge(status: gpui_pods::status::Status<'_>) -> AnyElement {
     colored_badge(status.label, status.tone(), status.description())
 }

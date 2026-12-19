@@ -43,6 +43,10 @@ const infoTest =
   cloudInfo ||
   process.argv.includes("--info") ||
   process.argv.includes("--info-timers");
+const actionTest = process.argv.includes("--workload-actions");
+const actionsDisabled = process.argv.includes("--actions-disabled");
+let denied = true;
+const actionCalls = [];
 const workloadTimers = process.argv.includes("--related-timers");
 const workloadTest = workloadTimers || process.argv.includes("--related");
 const scalerTest = process.argv.includes("--scalers");
@@ -332,7 +336,7 @@ if (selectorTest) {
       section,
     });
 }
-if (infoTest || workloadTest || calendarTest) {
+if (infoTest || workloadTest || calendarTest || actionTest || actionsDisabled) {
   for (const kind of [
     "Deployment",
     "DaemonSet",
@@ -474,6 +478,36 @@ async function handleRoute(route) {
   }
   if (path === "/api/v1/call") {
     calls.push(body.type);
+    if (
+      (actionTest || actionsDisabled) &&
+      /^(check|restart|read|scale|delete)(Deployment|StatefulSet)/.test(
+        body.type,
+      )
+    ) {
+      actionCalls.push(body);
+      const kind = body.object.view.resource;
+      const prefix = kind === "Deployment" ? "deployment" : "statefulSet";
+      for (const action of ["Restart", "Scale", "Delete"]) {
+        if (body.type === "check" + kind + action)
+          return reply({
+            type: prefix + action + "Access",
+            allowed: !(denied && action === "Delete"),
+          });
+      }
+      if (body.type === "read" + kind + "Scale")
+        return reply({
+          type: prefix + "Scale",
+          replicas: 3,
+          resourceVersion: "42",
+        });
+      if (body.type === "scale" + kind)
+        return reply({ type: prefix + "Scaled" });
+      if (body.type === "delete" + kind)
+        return reply({ type: prefix + "Deleted" });
+      if (body.type === "restart" + kind)
+        return reply({ type: prefix + "Restarted" });
+      errors.push("unknown action");
+    }
     if (body.type === "connect") selection = body.selection;
     if (body.type === "details" || body.type === "events") {
       const { view, name, uid, namespace } = body.object;
@@ -3500,6 +3534,7 @@ async function interactions() {
   if (parentTest) return parentInteractions();
   if (routingTest) return routingInteractions();
   if (selectorTest) return selectorInteractions();
+  if (actionTest || actionsDisabled) return actionInteractions();
   if (workloadTest) return workloadInteractions();
   if (cloudInfo) return cloudInteractions();
   if (infoTest) return infoInteractions();
@@ -4160,6 +4195,18 @@ async function yamlInteractions() {
   await click(1145, 552);
   await shot("editor-draft");
   if (yamlDenied) {
+    await assert.rejects(
+      page.evaluate(
+        (object) =>
+          window.gpuiCall(
+            JSON.stringify({ type: "beginYaml", object }),
+            0,
+            false,
+          ),
+        reads[0].object,
+      ),
+      /Unavailable/,
+    );
     assert.deepEqual(edits, []);
     assert.deepEqual(errors, []);
     return;
@@ -4285,5 +4332,122 @@ async function yamlInteractions() {
   await pause(220);
   assert.deepEqual(edits.at(-1), { type: "cancelYaml", edit: "edit-1" });
   assert(!(await guarded()));
+  assert.deepEqual(errors, []);
+}
+
+async function actionInteractions() {
+  await click(39, 320);
+  await click(285, 142);
+  await shot("action-panel");
+  assert.equal(reads.at(-1)?.object.view.resource, "Deployment");
+  await click(1033, 477);
+  await shot("action-menu");
+  if (actionsDisabled) {
+    await assert.rejects(
+      page.evaluate(
+        (object) =>
+          window.gpuiCall(
+            JSON.stringify({ type: "checkDeploymentRestart", object }),
+            0,
+            false,
+          ),
+        reads.at(-1).object,
+      ),
+      /Unavailable/,
+    );
+    assert.deepEqual(actionCalls, []);
+    assert.deepEqual(errors, []);
+    return;
+  }
+  assert.equal(actionCalls.length, 3);
+  assert.deepEqual(actionCalls.map((c) => c.type).sort(), [
+    "checkDeploymentDelete",
+    "checkDeploymentRestart",
+    "checkDeploymentScale",
+  ]);
+  for (const cmd of actionCalls)
+    assert.deepEqual(cmd.object, reads.at(-1).object);
+  await click(444, 473);
+  await click(444, 433);
+  await shot("action-scale");
+  assert.equal(actionCalls.at(-1)?.type, "readDeploymentScale");
+  const target = reads.at(-1).object;
+  await page.keyboard.type("0");
+  await shot("action-zero");
+  await click(785, 512);
+  await shot("action-scaled");
+  assert.deepEqual(actionCalls.at(-1), {
+    type: "scaleDeployment",
+    object: target,
+    replicas: 0,
+    resourceVersion: "42",
+  });
+  assert.equal(actionCalls.length, 5);
+  await page.keyboard.press("Escape");
+  await pause(500);
+  denied = false;
+  await click(63, 406);
+  await click(286, 142);
+  await shot("action-stateful");
+  const set = reads.at(-1).object;
+  assert.equal(set.view.resource, "StatefulSet");
+  await click(1050, 477);
+  await click(440, 482);
+  await shot("action-delete");
+  await page.keyboard.type(set.name + "x");
+  await click(780, 520);
+  assert.equal(actionCalls.length, 8);
+
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type(set.name);
+  await shot("action-confirm");
+  await click(780, 520);
+  assert.deepEqual(actionCalls.at(-1), {
+    type: "deleteStatefulSet",
+    object: set,
+  });
+  assert.equal(actionCalls.length, 9);
+  await page.keyboard.press("Escape");
+  await pause(500);
+  await click(1050, 477);
+  await click(433, 399);
+  await shot("action-restart");
+  const latest = reads.at(-1).object;
+  assert.equal(actionCalls.length, 12);
+  await click(780, 487);
+  assert.deepEqual(actionCalls.at(-1), {
+    type: "restartStatefulSet",
+    object: latest,
+  });
+  assert.equal(actionCalls.length, 13);
+  // A failed host response forwards the stable code only, never the body.
+  const code = await page.evaluate(async (object) => {
+    const original = window.fetch;
+    window.fetch = (url, options) => {
+      if (
+        url === "/api/v1/call" &&
+        JSON.parse(options.body).type === "readStatefulSetScale"
+      )
+        return Promise.resolve(
+          Response.json(
+            { code: "rejected", message: "fixture failure" },
+            { status: 409 },
+          ),
+        );
+      return original(url, options);
+    };
+    try {
+      await window.gpuiCall(
+        JSON.stringify({ type: "readStatefulSetScale", object }),
+        0,
+        false,
+      );
+    } catch (error) {
+      return error;
+    } finally {
+      window.fetch = original;
+    }
+  }, latest);
+  assert.equal(code, "rejected");
   assert.deepEqual(errors, []);
 }

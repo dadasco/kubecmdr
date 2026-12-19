@@ -43,6 +43,7 @@ pub(super) struct Live {
     pub(super) info: Option<info::Dashboard>,
     pub(super) routes: Option<routes::Browse>,
     calendar: Option<calendar::Calendar>,
+    pub(super) actions: Option<Box<details::actions::Dialog>>,
     pub(super) editor: Option<Box<details::edit::Editor>>,
     panel: Option<details::Panel>,
     find: Entity<Field>,
@@ -278,6 +279,7 @@ impl Explorer {
         let mut this = Self {
             state: Live {
                 editable: false,
+                actions: None,
                 editor: None,
                 cluster_identity: Default::default(),
                 info: None,
@@ -359,6 +361,7 @@ impl Explorer {
         };
         self.menu = None;
         self.overlay = false;
+        self.drop_actions(cx);
         self.drop_editor(cx);
         self.close();
         self.state.busy = true;
@@ -608,6 +611,7 @@ impl Explorer {
                 if this.state.generation == generation {
                     this.state.watch.fail();
                     this.guard_edit(cx);
+                    this.guard_actions(cx);
                     cx.notify()
                 }
             });

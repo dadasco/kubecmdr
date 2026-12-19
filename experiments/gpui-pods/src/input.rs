@@ -14,6 +14,7 @@ pub struct Field {
     pub text: String,
     pub(crate) placeholder: &'static str,
     dark: bool,
+    search_icon: bool,
     #[cfg(feature = "live")]
     document: Option<document::Document>,
     anchor: usize,
@@ -28,6 +29,7 @@ impl Field {
             text: String::new(),
             placeholder,
             dark,
+            search_icon: true,
             #[cfg(feature = "live")]
             document: None,
             anchor: 0,
@@ -36,7 +38,12 @@ impl Field {
             geometry: None,
         }
     }
-    #[cfg(not(feature = "live"))]
+    #[cfg(feature = "live")]
+    pub fn value(cx: &mut Context<Self>) -> Self {
+        let mut f = Self::new("Enter value", false, cx);
+        f.search_icon = false;
+        f
+    }
     pub fn set(&mut self, s: &str, cx: &mut Context<Self>) {
         self.clear(cx);
         self.replace(None, s);
@@ -389,9 +396,10 @@ impl Render for Field {
             } else {
                 BORDER
             }))
-            .when(!self.dark && (!compact || (hint && !active)), |el| {
-                el.child(icon("Search").text_color(rgb(MUTED)))
-            })
+            .when(
+                self.search_icon && !self.dark && (!compact || (hint && !active)),
+                |el| el.child(icon("Search").text_color(rgb(MUTED))),
+            )
             .child(div().overflow_hidden().flex_1().flex().child(text))
             .into_any_element()
     }

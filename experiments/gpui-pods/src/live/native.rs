@@ -86,7 +86,26 @@ impl Host {
                     | Command::CancelYaml { .. }
                     | Command::ApplyYaml { .. }
             );
+        let workload = cfg!(feature = "workload-actions")
+            && matches!(
+                request,
+                Command::ReadDeploymentScale { .. }
+                    | Command::CheckDeploymentScale { .. }
+                    | Command::CheckDeploymentDelete { .. }
+                    | Command::CheckDeploymentRestart { .. }
+                    | Command::ScaleDeployment { .. }
+                    | Command::DeleteDeployment { .. }
+                    | Command::RestartDeployment { .. }
+                    | Command::ReadStatefulSetScale { .. }
+                    | Command::CheckStatefulSetScale { .. }
+                    | Command::CheckStatefulSetDelete { .. }
+                    | Command::CheckStatefulSetRestart { .. }
+                    | Command::ScaleStatefulSet { .. }
+                    | Command::DeleteStatefulSet { .. }
+                    | Command::RestartStatefulSet { .. }
+            );
         if !editing
+            && !workload
             && !matches!(
                 request,
                 Command::Capabilities
@@ -122,7 +141,7 @@ impl Host {
         serde_json::to_value(self.invoke(command).await.map_err(|_| ())?).map_err(|_| ())
     }
     pub fn protect_draft(_: bool) {}
-    pub async fn yaml(&self, command: Value) -> Result<Value, String> {
+    pub async fn operation(&self, command: Value) -> Result<Value, String> {
         serde_json::to_value(self.invoke(command).await?).map_err(|_| String::new())
     }
     pub async fn details_missing(&self, command: Value) -> bool {
@@ -318,7 +337,7 @@ fn isolated_desktop_profile_and_read_boundary() {
         let capabilities = host.call(json!({"type":"capabilities"})).await.unwrap();
         assert_eq!(capabilities["yamlEdits"], cfg!(feature="yaml-edits"));
         let cmd=json!({"type":"cancelYaml","edit": kubecmdr_core::EditId::new()});
-        assert_eq!(host.yaml(cmd).await.unwrap_err(),if cfg!(feature="yaml-edits"){"editExpired"}else{""});
+        assert_eq!(host.operation(cmd).await.unwrap_err(),if cfg!(feature="yaml-edits"){"editExpired"}else{""});
         assert_eq!(
             host.call(json!({"type":"sources"})).await.unwrap()["type"],
             "sources"
@@ -374,7 +393,11 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             "/apis/kustomize.toolkit.fluxcd.io/v1"=>json!({"resources":[{"name":"kustomizations","namespaced":true,"kind":"Kustomization","verbs":["list"]}]}),
             "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"=>json!({"metadata":{"resourceVersion":"1"},"items":[{"metadata":{"uid":"site-id","name":"site","namespace":"default"}}]}),
             "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/default/kustomizations/site"=>json!({"metadata":{"uid":"site-id","name":"site","namespace":"default"},"status":{"inventory":{"entries":[{"id":"default_api__Pod"}]}}}),
-            "/apis" => json!({"groups":[{"name":"kustomize.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}},{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}},{"name":"networking.k8s.io","preferredVersion":{"version":"v1"}}]}),
+            "/apis/apps/v1"=>json!({"resources":[{"name":"deployments","namespaced":true,"kind":"Deployment","verbs":["list","watch"]}]}),
+            "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews"=>json!({"status":{"allowed":r.body["spec"]["resourceAttributes"]["verb"]!="delete"}}),
+            "/apis/apps/v1/namespaces/default/deployments/web/scale" if r.method=="PUT"=>r.body.clone(),
+            "/apis/apps/v1/namespaces/default/deployments/web/scale"=>json!({"apiVersion":"autoscaling/v1","kind":"Scale","metadata":{"uid":"deploy","name":"web","namespace":"default","resourceVersion":"42"},"spec":{"replicas":3}}),
+            "/apis" => json!({"groups":[{"name":"apps","preferredVersion":{"version":"v1"}},{"name":"kustomize.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}},{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}},{"name":"networking.k8s.io","preferredVersion":{"version":"v1"}}]}),
             "/apis/networking.k8s.io/v1"=>json!({"resources":[{"name":"ingresses","namespaced":true,"kind":"Ingress","verbs":["list","watch"]}]}),
             "/apis/networking.k8s.io/v1/namespaces/default/ingresses"=>json!({
                 "metadata":{"resourceVersion":"1"},
@@ -433,6 +456,36 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             .await
             .unwrap();
         let mut catalog=resources::discover(serde_json::from_value(reply["kinds"].take()).unwrap());
+        {
+            use gpui_pods::workload_actions::{Action::*,Session,Stage,Access};
+            let k=catalog.iter().find(|k|k.kind=="Deployment").unwrap();
+            let view=subscription(id,k,&["default".into()],1)["view"].take();
+            let mut action=Session::new(k,json!({"view":view,"name":"web","namespace":"default","uid":"deploy"})).unwrap();
+            if cfg!(feature="workload-actions"){
+                for a in [Scale,Delete,Restart]{
+                    action.checked(a,host.operation(action.check(a)).await.unwrap());
+                }
+                assert_eq!(action.access(Delete),Access::Denied);
+                assert_eq!(action.access(Restart),Access::Allowed);
+                let read=action.choose(Scale).unwrap();
+                action.read_scale(host.operation(read).await.unwrap());
+                assert_eq!(action.current(),Some(3));
+                let cmd=action.submit("2").unwrap();
+                action.finish(host.operation(cmd).await.unwrap());
+                assert_eq!(action.stage,Stage::Done(Scale));
+                let trace=api.trace.lock().unwrap();
+                let writes=trace.iter().filter(|r|r.method=="PUT").collect::<Vec<_>>();
+                assert_eq!(writes.len(),1);
+                assert_eq!(writes[0].body["metadata"]["resourceVersion"],"42");
+                assert_eq!(writes[0].body["metadata"]["uid"],"deploy");
+                assert_eq!(writes[0].body["spec"]["replicas"],2);
+            }else{
+                assert!(host.operation(action.check(Scale)).await.is_err());
+                let mut cmd=action.check(Delete);
+                cmd["type"]=json!("deleteDeployment");
+                assert!(host.operation(cmd).await.is_err());
+            }
+        }
         let mut tree=gpui_pods::inventory::flux::Tree::default();
         tree.refresh();
         for parent in [None, Some("site-id")]{
@@ -583,14 +636,14 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             let mut session=Session::default();
             let mut request=panel.command(Read::Details);
             request["type"]=json!("beginYaml");
-            let Effect::Draft(yaml)=session.finish(Ok(host.yaml(request).await.unwrap()),0) else {panic!("expected a draft")};
+            let Effect::Draft(yaml)=session.finish(Ok(host.operation(request).await.unwrap()),0) else {panic!("expected a draft")};
             let draft=yaml.replace("metadata:", "metadata:\n  labels:\n    app: demo");
             let review=session.request(Action::Review,&draft,1).unwrap();
-            session.finish(Ok(host.yaml(review).await.unwrap()),2);
+            session.finish(Ok(host.operation(review).await.unwrap()),2);
             let patches=||api.trace.lock().unwrap().iter().filter(|r| r.method=="PATCH").map(|r|r.path.contains("dryRun=All")).collect::<Vec<_>>();
             assert_eq!(patches(),vec![true]);
             let apply=session.request(Action::Apply,&draft,3).unwrap();
-            let Effect::Finished(result)=session.finish(Ok(host.yaml(apply).await.unwrap()),4) else {panic!("expected an applied patch")};
+            let Effect::Finished(result)=session.finish(Ok(host.operation(apply).await.unwrap()),4) else {panic!("expected an applied patch")};
             assert_eq!(result["written"],true);
             assert_eq!(result["object"]["metadata"]["labels"]["app"],"demo");
             assert_eq!(patches(),vec![true,false]);
@@ -655,6 +708,10 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         host.call(json!({"type":"disconnect","connection":id}))
             .await
             .unwrap();
-        assert!(api.trace.lock().unwrap().iter().all(|r| r.method == "GET" || (cfg!(feature="yaml-edits") && r.method=="PATCH" && r.path.starts_with("/api/v1/namespaces/default/pods/api?"))));
+        assert!(api.trace.lock().unwrap().iter().all(|r| r.method == "GET" ||
+            (cfg!(feature="workload-actions") && (
+                (r.method=="POST" && r.path=="/apis/authorization.k8s.io/v1/selfsubjectaccessreviews")
+                || (r.method=="PUT" && r.path=="/apis/apps/v1/namespaces/default/deployments/web/scale")
+            )) || (cfg!(feature="yaml-edits") && r.method=="PATCH" && r.path.starts_with("/api/v1/namespaces/default/pods/api?"))));
     });
 }

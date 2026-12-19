@@ -517,7 +517,11 @@ impl Explorer {
             .when(self.width >= 680., |el| {
                 el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
                     #[cfg(feature = "live")]
-                    if self.state.editable {
+                    if cfg!(feature = "workload-actions") && self.state.editable {
+                        "YAML editing · Actions"
+                    } else if cfg!(feature = "workload-actions") {
+                        "Workload actions"
+                    } else if self.state.editable {
                         "YAML editing"
                     } else {
                         "Read only"
@@ -986,6 +990,11 @@ impl Render for Explorer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = w.viewport_size().width.into();
         self.height = w.viewport_size().height.into();
+        #[cfg(feature = "live")]
+        if self.state.actions.is_some() {
+            self.ages = Default::default();
+            return self.actions_area(w, cx).into_any_element();
+        }
         #[cfg(feature = "live")]
         if self.state.editor.is_some() {
             self.ages = Default::default();

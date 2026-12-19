@@ -15,4 +15,5 @@ pub mod resources;
 pub mod status;
 mod text_search;
 pub mod trends;
+pub mod workload_actions;
 pub mod yaml_edit;

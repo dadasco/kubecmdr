@@ -2,6 +2,7 @@ import { formatTimestamp } from "../../../src/timestamp";
 import { createHost } from "../../../src/web";
 import type { Command, Frame, Resource, Subscription } from "../../../src/host";
 
+declare const __GPUI_WORKLOAD_ACTIONS__: boolean;
 declare const __GPUI_YAML_EDITS__: boolean;
 async function start() {
   const host = await createHost();
@@ -76,6 +77,16 @@ async function start() {
     "disconnect",
   ]);
   if (mode === "localWeb") commands.add("localChoices").add("oidcInfo");
+  const workloads = new Set<string>();
+  if (__GPUI_WORKLOAD_ACTIONS__) {
+    for (const kind of ["Deployment", "StatefulSet"]) {
+      workloads.add("read" + kind + "Scale");
+      for (const action of ["Restart", "Scale", "Delete"]) {
+        workloads.add("check" + kind + action);
+        workloads.add(action.toLowerCase() + kind);
+      }
+    }
+  }
   const yaml = new Set([
     "beginYaml",
     "reviewYaml",
@@ -99,7 +110,8 @@ async function start() {
     async gpuiCall(input: string, id: number, presenceOnly: boolean) {
       const command: Command = JSON.parse(input);
       const edit = __GPUI_YAML_EDITS__ && editable && yaml.has(command.type);
-      if (signal.aborted || (!commands.has(command.type) && !edit))
+      const workload = workloads.has(command.type);
+      if (signal.aborted || (!commands.has(command.type) && !edit && !workload))
         throw new Error("Unavailable");
       const read = reads.get(id);
       if (id && !read) throw new Error("Read cancelled");
@@ -117,7 +129,7 @@ async function start() {
         // unneeded object documents and YAML into WASM for this check.
         return presenceOnly ? "present" : JSON.stringify(reply);
       } catch (error) {
-        if (edit) {
+        if (edit || workload) {
           throw error &&
             typeof error === "object" &&
             "code" in error &&
