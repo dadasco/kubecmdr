@@ -153,8 +153,22 @@ fn row(
     symbol: Option<&'static str>,
     expanded: Option<bool>,
 ) -> Stateful<Div> {
+    row_button(id, title, detail, symbol, expanded, None)
+}
+
+// Virtual lists have a fixed row height. Keep both lines visible and use
+// the full strings for the accessible label, even when the text is clipped.
+fn row_button(
+    id: impl Into<ElementId>,
+    title: &str,
+    detail: &str,
+    symbol: Option<&'static str>,
+    expanded: Option<bool>,
+    selected: Option<bool>,
+) -> Stateful<Div> {
     let tint = 0xfff6ef;
     let arrow = match expanded {
+        None if selected == Some(true) => "Check",
         None => "ArrowRight",
         Some(true) => "ChevronUp",
         Some(false) => "ChevronDown",
@@ -191,8 +205,10 @@ fn row(
         .child(
             column()
                 .flex_1()
+                .when(selected.is_some(), |el| el.min_w_0())
                 .child(
                     div()
+                        .when(selected.is_some(), |el| el.truncate())
                         .text_size(px(14.))
                         .line_height(px(18.))
                         .font_weight(FontWeight::MEDIUM)
@@ -202,6 +218,7 @@ fn row(
                 .when(!detail.is_empty(), |el| {
                     el.child(
                         div()
+                            .when(selected.is_some(), |el| el.truncate())
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .text_color(rgb(MUTED))

@@ -1067,7 +1067,36 @@ async function handleRoute(route) {
       const response = profileReply(body);
       if (response) return reply(response);
     }
+    if (
+      process.argv.includes("--gke-picker") &&
+      body.type === "projects" &&
+      rejectChoice !== "projects"
+    )
+      return reply({
+        type: "projects",
+        projects: [
+          { id: "project-a", name: "Team" },
+          ...Array.from({ length: 1000 }, (_, i) => ({
+            id: "project-" + i,
+            name: "Project " + i,
+          })),
+        ],
+      });
     if (process.argv.includes("--gke-picker") && body.type === "clusters") {
+      if (body.project === "project-999")
+        return reply({
+          type: "clusters",
+          page: {
+            clusters: Array.from({ length: 1000 }, (_, i) => ({
+              project: body.project,
+              location: "europe-central2-a",
+              name: "long-running-example-cluster-per-team-" + i,
+              status: "RUNNING",
+              endpoints: ["dns", "ip"],
+            })),
+            unreachable: [],
+          },
+        });
       if (body.project === "empty")
         return reply({
           type: "clusters",
@@ -5672,6 +5701,38 @@ async function interactions() {
       location: "west",
       cluster: "manual",
       endpoint: "ip",
+    });
+    rejectChoice = undefined;
+    await newProfile();
+    await click(430, 192);
+    await click(422, 214);
+    await key("ArrowDown");
+    await key("End");
+    await shot("gke-last-project");
+    await key("Enter");
+    await key("Enter");
+    await pause(450);
+    await shot("gke-many");
+    await key("Tab");
+    await key("Tab");
+    await key("Tab");
+    await key("End");
+    await key("Enter");
+    await key("ArrowUp");
+    await shot("gke-selected");
+    await page.setViewportSize({ width: 390, height: 720 });
+    await shot("gke-long");
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await pause(400);
+    assert.equal(selection, undefined);
+    await click(740, 603);
+    assert.deepEqual(selection, {
+      type: "google",
+      account: "g",
+      project: "project-999",
+      location: "europe-central2-a",
+      cluster: "long-running-example-cluster-per-team-999",
+      endpoint: "dns",
     });
     assert.deepEqual(errors, []);
     return;

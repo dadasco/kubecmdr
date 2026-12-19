@@ -3,6 +3,10 @@ use super::*;
 use gpui_pods::live_protocol::gke::{Endpoint, Form, Project, projects};
 use profile::{primary, warning};
 
+#[path = "gke_list.rs"]
+mod list;
+use list::Options;
+
 pub(super) struct Picker {
     label: String,
     form: Form,
@@ -16,11 +20,13 @@ pub(super) struct Picker {
     project_error: bool,
     project_task: Option<Task<()>>,
     cluster_task: Option<Task<()>>,
-    results_scroll: UniformListScrollHandle,
+    projects_list: Options,
+    results_list: Options,
 }
 
 impl Picker {
     fn filter_projects(&mut self, cx: &App) {
+        self.projects_list.reset();
         let q = self.project.read(cx).text.trim().to_lowercase();
         self.suggestions = self
             .projects
@@ -128,7 +134,8 @@ impl Explorer {
             project_error: false,
             project_task: Some(task),
             cluster_task: None,
-            results_scroll: UniformListScrollHandle::new(),
+            projects_list: Options::new(cx),
+            results_list: Options::new(cx),
         });
         cx.notify();
     }
@@ -152,7 +159,7 @@ impl Explorer {
         p.show_projects = false;
         p.show_endpoints = false;
         p.set_fields(cx);
-        p.results_scroll = UniformListScrollHandle::new();
+        p.results_list.reset();
         let owner = p.project.clone();
         p.cluster_task = Some(cx.spawn(async move |weak, cx| {
             let result = host.call(request.clone()).await.unwrap_or_default();
@@ -193,14 +200,24 @@ impl Explorer {
         let Some(p) = self.state.chooser.cloud.as_mut() else {
             return;
         };
-        match e.keystroke.key.as_str() {
+        if self.state.busy {
+            return;
+        }
+        let key = e.keystroke.key.as_str();
+        match key {
             "escape" if p.show_projects || p.show_endpoints => {
+                if p.show_projects {
+                    w.focus(&p.project.read(cx).focus.clone(), cx);
+                }
                 p.show_projects = false;
                 p.show_endpoints = false;
             }
-            "down" if !p.projects.is_empty() && p.project.read(cx).focus.is_focused(w) => {
+            "down" if !p.suggestions.is_empty() && p.project.read(cx).focus.is_focused(w) => {
                 p.show_projects = true;
+                p.show_endpoints = false;
+                w.focus(&p.projects_list.focus, cx);
             }
+            _ if p.list_key(key, w, cx) => {}
             "enter" if p.project.read(cx).focus.is_focused(w) => self.find_gke(cx),
             "enter"
                 if p.location.read(cx).focus.is_focused(w)
@@ -212,82 +229,6 @@ impl Explorer {
         }
         cx.stop_propagation();
         cx.notify();
-    }
-
-    fn gke_rows(&self, suggestions: bool, count: usize, cx: &mut Context<Self>) -> Div {
-        let id = if suggestions {
-            "gke-projects"
-        } else {
-            "gke-clusters"
-        };
-        let list = uniform_list(
-            id,
-            count,
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                let Some(p) = &this.state.chooser.cloud else {
-                    return Vec::new();
-                };
-                range
-                    .filter_map(|index| {
-                        let (title, detail, symbol) = if suggestions {
-                            let item = p.projects.get(*p.suggestions.get(index)?)?;
-                            (&item.id, item.name.clone(), "Cloud")
-                        } else {
-                            let item = p.form.page.as_ref()?.clusters.get(index)?;
-                            (
-                                &item.name,
-                                format!("{} · {}", item.location, item.status),
-                                "Server",
-                            )
-                        };
-                        let selected = !suggestions && p.form.selected == Some(index);
-                        let button = row((id, index), title, &detail, Some(symbol), None)
-                            .tab_stop(!this.state.busy)
-                            .h(px(54.))
-                            .overflow_hidden()
-                            .when(selected, |el| el.bg(rgb(TINT)))
-                            .on_click(cx.listener(move |this, _, w, cx| {
-                                if this.state.busy {
-                                    return;
-                                }
-                                let Some(p) = this.state.chooser.cloud.as_mut() else {
-                                    return;
-                                };
-                                if suggestions {
-                                    let Some(item) =
-                                        p.suggestions.get(index).and_then(|i| p.projects.get(*i))
-                                    else {
-                                        return;
-                                    };
-                                    if p.form.project_changed(&item.id) {
-                                        p.cluster_task = None;
-                                    }
-                                    p.project.update(cx, |f, cx| f.set(&item.id, cx));
-                                    p.set_fields(cx);
-                                    p.show_projects = false;
-                                    w.focus(&p.project.read(cx).focus.clone(), cx);
-                                } else {
-                                    p.form.select(index);
-                                    p.set_fields(cx);
-                                }
-                                p.show_endpoints = false;
-                                cx.notify();
-                            }));
-                        Some(divider(div().h(px(55.)).overflow_hidden(), index).child(button))
-                    })
-                    .collect::<Vec<_>>()
-            }),
-        )
-        .size_full();
-        let list = if let Some(p) = self.state.chooser.cloud.as_ref().filter(|_| !suggestions) {
-            list.track_scroll(&p.results_scroll)
-        } else {
-            list
-        };
-        group()
-            .mt_2()
-            .h(px(2. + count.min(4) as f32 * 55.))
-            .child(list)
     }
 
     pub(super) fn gke_form(&self, body: Div, p: &Picker, cx: &mut Context<Self>) -> Div {
@@ -396,7 +337,10 @@ impl Explorer {
                         .child("No matching projects."),
                 )
             } else {
-                content.child(self.gke_rows(true, p.suggestions.len(), cx))
+                content.child(
+                    p.projects_list
+                        .rows(true, p.suggestions.len(), self.state.busy, cx),
+                )
             };
         }
         if p.project_error || p.form.failed {
@@ -424,7 +368,10 @@ impl Explorer {
                         .child("No clusters found."),
                 )
             } else {
-                content.child(self.gke_rows(false, page.clusters.len(), cx))
+                content.child(
+                    p.results_list
+                        .rows(false, page.clusters.len(), self.state.busy, cx),
+                )
             };
         }
         content = content.child(section(if p.form.selected.is_some() {

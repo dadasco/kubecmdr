@@ -1,0 +1,178 @@
+//! Keep keyboard focus on the list while its visible rows are recycled.
+use super::*;
+
+pub(super) struct Options {
+    pub(super) focus: FocusHandle,
+    cursor: usize,
+    scroll: UniformListScrollHandle,
+}
+
+impl Options {
+    pub(super) fn new(cx: &App) -> Self {
+        Self {
+            focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            cursor: 0,
+            scroll: UniformListScrollHandle::new(),
+        }
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.cursor = 0;
+        self.scroll = UniformListScrollHandle::new();
+    }
+
+    pub(super) fn rows(
+        &self,
+        projects: bool,
+        count: usize,
+        busy: bool,
+        cx: &mut Context<Explorer>,
+    ) -> Stateful<Div> {
+        let id = if projects {
+            "gke-projects"
+        } else {
+            "gke-clusters"
+        };
+        let list = uniform_list(
+            id,
+            count,
+            cx.processor(move |this, range: std::ops::Range<usize>, w, cx| {
+                let Some(p) = &this.state.chooser.cloud else {
+                    return Vec::new();
+                };
+                let options = if projects {
+                    &p.projects_list
+                } else {
+                    &p.results_list
+                };
+                let focused = options.focus.is_focused(w);
+                range
+                    .filter_map(|index| {
+                        let (title, detail, symbol, selected) = if projects {
+                            let item = p.projects.get(*p.suggestions.get(index)?)?;
+                            (
+                                &item.id,
+                                item.name.clone(),
+                                "Cloud",
+                                p.project.read(cx).text == item.id,
+                            )
+                        } else {
+                            let item = p.form.page.as_ref()?.clusters.get(index)?;
+                            (
+                                &item.name,
+                                format!("{} · {}", item.location, item.status),
+                                "Server",
+                                p.form.selected == Some(index),
+                            )
+                        };
+                        let description = format!("{title} · {detail}");
+                        let button = row_button(
+                            (id, index),
+                            title,
+                            &detail,
+                            Some(symbol),
+                            None,
+                            Some(selected),
+                        )
+                        .role(accesskit::Role::ListBoxOption)
+                        .aria_selected(selected)
+                        .aria_position_in_set(index + 1)
+                        .aria_size_of_set(count)
+                        .tab_stop(false)
+                        .h(px(54.))
+                        .overflow_hidden()
+                        .when(selected, |el| el.bg(rgb(TINT)))
+                        .when(focused && options.cursor == index, |el| {
+                            el.aria_active_descendant()
+                                .border_l_2()
+                                .border_color(rgb(ACCENT))
+                        })
+                        .tooltip(move |_, cx| cx.new(|_| Tip(description.clone())).into())
+                        .on_click(cx.listener(move |this, _, w, cx| {
+                            if !this.state.busy
+                                && let Some(p) = this.state.chooser.cloud.as_mut()
+                            {
+                                p.choose_row(projects, index, w, cx);
+                                cx.notify();
+                            }
+                        }));
+                        Some(divider(div().h(px(55.)).overflow_hidden(), index).child(button))
+                    })
+                    .collect::<Vec<_>>()
+            }),
+        )
+        .size_full()
+        .track_scroll(&self.scroll);
+        group()
+            .id(if projects {
+                "project-options"
+            } else {
+                "cluster-results"
+            })
+            .role(accesskit::Role::ListBox)
+            .aria_label(if projects { "Projects" } else { "Clusters" })
+            .when(!busy, |el| el.track_focus(&self.focus))
+            .mt_2()
+            .h(px(2. + count.min(4) as f32 * 55.))
+            .child(list)
+    }
+}
+
+impl Picker {
+    fn choose_row(&mut self, projects: bool, index: usize, w: &mut Window, cx: &mut App) {
+        if projects {
+            let Some(item) = self
+                .suggestions
+                .get(index)
+                .and_then(|i| self.projects.get(*i))
+            else {
+                return;
+            };
+            if self.form.project_changed(&item.id) {
+                self.cluster_task = None;
+            }
+            self.project.update(cx, |f, cx| f.set(&item.id, cx));
+            self.filter_projects(cx);
+            self.show_projects = false;
+            w.focus(&self.project.read(cx).focus.clone(), cx);
+        } else {
+            self.form.select(index);
+            self.results_list.cursor = index;
+            w.focus(&self.results_list.focus, cx);
+        }
+        self.set_fields(cx);
+        self.show_endpoints = false;
+    }
+
+    pub(super) fn list_key(&mut self, key: &str, w: &mut Window, cx: &mut App) -> bool {
+        let projects = self.show_projects && self.projects_list.focus.is_focused(w);
+        let (list, count) = if projects {
+            (&mut self.projects_list, self.suggestions.len())
+        } else if self.results_list.focus.is_focused(w) {
+            (
+                &mut self.results_list,
+                self.form.page.as_ref().map_or(0, |p| p.clusters.len()),
+            )
+        } else {
+            return false;
+        };
+        if count == 0 {
+            return false;
+        }
+        let index = list.cursor;
+        list.cursor = match key {
+            "home" => 0,
+            "end" => count - 1,
+            "up" => index.saturating_sub(1),
+            "down" => (index + 1).min(count - 1),
+            "enter" | "space" => {
+                self.choose_row(projects, index, w, cx);
+                return true;
+            }
+            _ => return false,
+        };
+        list.scroll
+            .scroll_to_item(list.cursor, ScrollStrategy::Nearest);
+        true
+    }
+}
