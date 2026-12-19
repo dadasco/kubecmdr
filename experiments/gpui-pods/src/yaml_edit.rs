@@ -10,6 +10,7 @@ pub enum Action {
     Back,
     Accept(usize),
     Apply,
+    ApplyLocal,
 }
 use Action::*;
 
@@ -26,6 +27,7 @@ pub struct Preview {
     order: Vec<usize>,
     user_count: usize,
     pub conflict: bool,
+    pub local_only: bool,
     id: String,
     until: u64,
 }
@@ -100,7 +102,7 @@ impl Session {
         self.edit.is_some()
     }
     pub fn applying(&self) -> bool {
-        self.pending == Some(Apply)
+        matches!(self.pending, Some(Apply | ApplyLocal))
     }
     pub fn dirty(&self, text: &str) -> bool {
         self.ready() && text != self.baseline.as_ref()
@@ -156,12 +158,17 @@ impl Session {
                 }
                 json!({"type":"acceptYamlCurrent","edit":edit,"conflictSet":p.id,"index":index})
             }
-            Apply => {
+            Apply | ApplyLocal => {
                 let p = self.preview.as_ref()?;
-                if p.conflict || !self.used.insert(p.id.clone()) {
+                let confirm_local = action == ApplyLocal;
+                if p.conflict || p.local_only != confirm_local || !self.used.insert(p.id.clone()) {
                     return None;
                 }
-                json!({"type":"applyYaml","review":p.id})
+                let mut command = json!({"type":"applyYaml","review":p.id});
+                if confirm_local {
+                    command["confirmLocal"] = json!(true);
+                }
+                command
             }
             _ => return None,
         };
@@ -178,7 +185,7 @@ impl Session {
     pub fn finish(&mut self, reply: Result<Value, String>, now: u64) -> Effect {
         let action = self.pending.take();
         if self.locked {
-            if action == Some(Apply) {
+            if matches!(action, Some(Apply | ApplyLocal)) {
                 self.notice = "Resource unavailable. Check Kubernetes for the outcome of Apply.";
             }
             return Effect::Stay;
@@ -202,8 +209,13 @@ impl Session {
                 self.clear("");
                 return Some(Effect::Stay);
             }
-            (Some(Apply | Review), "yamlReview" | "yamlConflict") => {
+            (Some(Apply | ApplyLocal | Review), "yamlReview" | "yamlConflict") => {
                 let conflict = kind == "yamlConflict";
+                let local_only = match v.get("localOnly") {
+                    None => false,
+                    Some(Value::Bool(local)) if !conflict => *local,
+                    _ => return None,
+                };
                 let id = v[if conflict { "conflictSet" } else { "review" }]
                     .as_str()?
                     .to_owned();
@@ -230,19 +242,20 @@ impl Session {
                     user_count,
                     rows,
                     conflict,
+                    local_only,
                     id,
                     until: now.saturating_add(300_000),
                 });
                 self.notice = if conflict {
                     "Resolve conflicts or return to the editor."
-                } else if action == Some(Apply) {
+                } else if matches!(action, Some(Apply | ApplyLocal)) {
                     "The preview changed. Check it before applying again."
                 } else {
                     ""
                 };
                 return Some(Effect::Stay);
             }
-            (Some(Apply | Review), "yamlResult")
+            (Some(Apply | ApplyLocal | Review), "yamlResult")
                 if v["written"].is_boolean()
                     && v["adjusted"].is_boolean()
                     && v["object"].is_object()
@@ -281,10 +294,10 @@ impl Session {
             || matches!(code, "editExpired" | "timeout")
             || matches!(action, Some(Accept(_))) && code.is_empty();
         self.clear(match (action, code) {
-            (Some(Apply), "timeout") => {
+            (Some(Apply | ApplyLocal), "timeout") => {
                 "Apply outcome is unknown. Copy the draft and reopen to check the resource."
             }
-            (Some(Apply), "" | "outcomeUnknown" | "network") => {
+            (Some(Apply | ApplyLocal), "" | "outcomeUnknown" | "network") => {
                 "Apply outcome is unknown. Check the current resource before applying again."
             }
             (_, "invalid_yaml" | "invalidFields") => {

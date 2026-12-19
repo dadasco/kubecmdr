@@ -19,6 +19,7 @@ pub(crate) struct Editor {
     namespace: Option<String>,
     cluster: String,
     changes: ListState,
+    review_number: usize,
     session: Session,
     draft: Option<Entity<Field>>,
     search: Entity<Field>,
@@ -173,6 +174,7 @@ impl Explorer {
             kind: self.inv.kind.as_ref().unwrap().kind.clone(),
             namespace: object["namespace"].as_str().map(str::to_owned),
             cluster: self.write_cluster(),
+            review_number: 0,
             changes: ListState::new(0, ListAlignment::Top, px(REVIEW_OVERDRAW)),
             session: Session::default(),
             draft: None,
@@ -298,6 +300,7 @@ impl Explorer {
         }
         // A rechecked preview is a new decision. Start at its heading again.
         if let Some(preview) = &e.session.preview {
+            e.review_number += 1;
             e.changes.reset(preview.rows.len() + 1);
             e.changes.scroll_to(Default::default());
         }

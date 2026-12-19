@@ -1,58 +1,71 @@
 use super::*;
-use Action::{Accept, Apply, Back, Review};
+use Action::{Accept, Apply, ApplyLocal, Back, Review};
 
 fn button(label: &'static str) -> Stateful<Div> {
     control(label, label).child(label)
 }
-fn action(
-    label: &'static str,
-    action: Action,
-    enabled: bool,
-    cx: &mut Context<Explorer>,
-) -> Stateful<Div> {
-    let id = match action {
-        Accept(i) => ElementId::from(("accept-field", i)),
-        _ => label.into(),
-    };
-    control(id, label)
-        .h(px(32.))
-        .px_3()
-        .child(label)
-        .when(matches!(action, Apply | Review), |el| {
-            el.bg(rgb(ACCENT))
-                .border_color(rgb(ACCENT))
-                .text_color(rgb(WHITE))
-                .hover(|el| el.bg(rgb(0x883109)))
-                .focus_visible(|el| el.border_color(rgb(CHROME)))
-        })
-        .when(!enabled, inactive)
-        .when(enabled, |el| {
-            el.on_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
-                // A virtual row may still own focus after the user scrolls past
-                // its button. Reveal it first and require a fresh activation.
-                if let (Accept(_), ClickEvent::Keyboard(key)) = (action, event) {
-                    let Some(editor) = this.state.editor.as_ref() else {
-                        return;
-                    };
-                    let viewport = editor.changes.viewport_bounds();
-                    let delta = if key.bounds.bottom() > viewport.bottom() {
-                        key.bounds.bottom() - viewport.bottom() + px(8.)
-                    } else if key.bounds.top() < viewport.top() {
-                        key.bounds.top() - viewport.top() - px(8.)
-                    } else {
-                        px(0.)
-                    };
-                    if delta != px(0.) {
-                        editor.changes.scroll_by(delta);
-                        cx.notify();
+impl Editor {
+    fn action(
+        &self,
+        label: &'static str,
+        action: Action,
+        enabled: bool,
+        cx: &mut Context<Explorer>,
+    ) -> Stateful<Div> {
+        // GPUI retains mouse-down state by element ID. Never carry a press
+        // across a recheck, even when the new review uses the same mode.
+        let number = self.review_number;
+        let token = self.token.clone();
+        let id = match action {
+            Apply | ApplyLocal | Back => ElementId::from((label, number)),
+            Accept(i) => ElementId::from(("accept-field", i)),
+            _ => label.into(),
+        };
+        control(id, label)
+            .h(px(32.))
+            .px_3()
+            .child(label)
+            .when(matches!(action, Apply | ApplyLocal | Review), |el| {
+                el.bg(rgb(ACCENT))
+                    .border_color(rgb(ACCENT))
+                    .text_color(rgb(WHITE))
+                    .hover(|el| el.bg(rgb(0x883109)))
+                    .focus_visible(|el| el.border_color(rgb(CHROME)))
+            })
+            .when(!enabled, inactive)
+            .when(enabled, |el| {
+                el.on_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
+                    if !this.state.editor.as_ref().is_some_and(|editor| {
+                        Rc::ptr_eq(&editor.token, &token) && editor.review_number == number
+                    }) {
                         return;
                     }
-                }
-                if event.click_count() <= 1 {
-                    this.edit_action(action, w, cx)
-                }
-            }))
-        })
+                    // A virtual row may still own focus after the user scrolls past
+                    // its button. Reveal it first and require a fresh activation.
+                    if let (Accept(_), ClickEvent::Keyboard(key)) = (action, event) {
+                        let Some(editor) = this.state.editor.as_ref() else {
+                            return;
+                        };
+                        let viewport = editor.changes.viewport_bounds();
+                        let delta = if key.bounds.bottom() > viewport.bottom() {
+                            key.bounds.bottom() - viewport.bottom() + px(8.)
+                        } else if key.bounds.top() < viewport.top() {
+                            key.bounds.top() - viewport.top() - px(8.)
+                        } else {
+                            px(0.)
+                        };
+                        if delta != px(0.) {
+                            editor.changes.scroll_by(delta);
+                            cx.notify();
+                            return;
+                        }
+                    }
+                    if event.click_count() <= 1 {
+                        this.edit_action(action, w, cx)
+                    }
+                }))
+            })
+    }
 }
 #[path = "edit_review.rs"]
 mod review;
@@ -60,7 +73,7 @@ mod review;
 impl Editor {
     fn status(&self, cx: &App) -> &'static str {
         match self.session.pending {
-            Some(Apply) => "Applying changes…",
+            Some(Apply | ApplyLocal) => "Applying changes…",
             Some(Review) => "Checking changes with Kubernetes…",
             Some(_) => "Updating draft…",
             None if self.draft.as_ref().is_some_and(|f| f.read(cx).oversized()) => {
@@ -173,7 +186,12 @@ impl Editor {
                     self.status(cx).to_owned()
                 },
             ));
-        let mut buttons = line().gap(px(9.)).ml(Length::Auto);
+        let mut buttons = line()
+            .flex_wrap()
+            .max_w_full()
+            .justify_end()
+            .gap(px(9.))
+            .ml(Length::Auto);
         if self.session.preview.is_none() {
             buttons = buttons.child(
                 button("Cancel")
@@ -184,12 +202,16 @@ impl Editor {
         }
         if let Some(p) = &self.session.preview {
             buttons = buttons
-                .child(action("Back to editor", Back, ready, cx))
-                .child(action("Apply", Apply, ready && !p.conflict, cx))
+                .child(self.action("Back to editor", Back, ready, cx))
+                .child(if p.local_only {
+                    self.action("Apply without preview", ApplyLocal, ready, cx)
+                } else {
+                    self.action("Apply", Apply, ready && !p.conflict, cx)
+                })
         } else if let Some(f) = &self.draft
             && !self.session.locked
         {
-            buttons = buttons.child(action(
+            buttons = buttons.child(self.action(
                 "Review changes",
                 Review,
                 !f.read(cx).oversized() && self.session.can_review(&f.read(cx).text),

@@ -332,3 +332,58 @@ fn spaced_draft_hits_are_bounded_by_the_visible_columns_and_clipped() {
     view.search(&text, "abab", true);
     assert_eq!(view.marks(&text, 2..6), vec![(0..2, true), (2..4, false)]);
 }
+
+#[test]
+fn local_reviews_require_distinct_consent_for_each_new_confirmation() {
+    let mut s = draft();
+    let mut local = preview("local-1");
+    local["localOnly"] = json!(true);
+    s.request(Review, "x: 2", 0).unwrap();
+    s.finish(Ok(preview("server")), 1);
+    assert!(s.request(ApplyLocal, "x: 2", 2).is_none());
+    assert_eq!(
+        s.request(Apply, "x: 2", 3).unwrap(),
+        json!({"type":"applyYaml","review":"server"})
+    );
+    s.finish(Ok(local.clone()), 4);
+    for (n, id) in ["local-1", "local-2"].into_iter().enumerate() {
+        assert!(s.preview.as_ref().unwrap().local_only);
+        assert!(s.request(Apply, "x: 2", 5).is_none());
+        assert_eq!(
+            s.request(ApplyLocal, "x: 2", 6).unwrap(),
+            json!({"type":"applyYaml","review":id,"confirmLocal":true})
+        );
+        assert!(s.applying());
+        assert!(s.cancel().is_none());
+        assert!(s.request(ApplyLocal, "x: 2", 7).is_none());
+        local["review"] = json!("local-2");
+        s.finish(
+            Ok(if n == 0 {
+                local.clone()
+            } else {
+                preview("server-2")
+            }),
+            8,
+        );
+    }
+    assert!(!s.preview.as_ref().unwrap().local_only);
+    assert!(s.request(ApplyLocal, "x: 2", 9).is_none());
+    assert_eq!(
+        s.request(Apply, "x: 2", 10).unwrap(),
+        json!({"type":"applyYaml","review":"server-2"})
+    );
+}
+
+#[test]
+fn malformed_or_expired_local_reviews_never_authorize_writes() {
+    for mode in [json!("true"), json!(null), json!(true)] {
+        let mut s = draft();
+        s.request(Review, "x: 2", 0).unwrap();
+        let mut local = preview("local");
+        local["localOnly"] = mode.clone();
+        s.finish(Ok(local), 1);
+        assert_eq!(s.preview.is_some(), mode == true);
+        assert!(s.request(ApplyLocal, "x: 2", 300_001).is_none());
+        assert!(s.request(Apply, "x: 2", 300_001).is_none());
+    }
+}

@@ -84,16 +84,28 @@ impl Editor {
                     .text_color(rgb(MUTED))
                     .child(format!("{}{scope} on {}", self.kind, self.cluster)),
             );
-        if preview.conflict {
+        if preview.local_only || preview.conflict {
             let mut messages = vec![];
-            if preview.user_count() > 0 {
-                messages.push("Use the current value for a conflicting field to retain live changes, or revise your draft.");
-            }
-            if preview.user_count() < preview.rows.len() {
-                messages.push("Kubernetes returned different values for some requested edits. Revise those edits to continue.");
-            }
+            let label = if preview.local_only {
+                messages.push("kubecmdr could not verify which server handles this API. Applying sends a live change without a server preview. The server may reject or modify it.");
+                "Local review only."
+            } else {
+                if preview.user_count() > 0 {
+                    messages.push("Use the current value for a conflicting field to retain live changes, or revise your draft.");
+                }
+                if preview.user_count() < preview.rows.len() {
+                    messages.push("Kubernetes returned different values for some requested edits. Revise those edits to continue.");
+                }
+                "These edits need attention"
+            };
             heading = heading.child(
                 column()
+                    .id("review-warning")
+                    .role(if preview.local_only {
+                        accesskit::Role::Alert
+                    } else {
+                        accesskit::Role::Status
+                    })
                     .mt(px(15.))
                     .gap(px(5.))
                     .rounded_lg()
@@ -103,11 +115,7 @@ impl Editor {
                     .text_color(rgb(0x794610))
                     .py(px(14.))
                     .px_4()
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("These edits need attention"),
-                    )
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(label))
                     .child(messages.join(" ")),
             );
         }
@@ -254,7 +262,7 @@ impl Editor {
                         .border_t_1()
                         .border_color(rgb(LINE))
                         .child(
-                            action(
+                            self.action(
                                 "Use current value",
                                 Accept(index),
                                 self.session.pending.is_none(),

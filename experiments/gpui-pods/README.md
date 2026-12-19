@@ -166,6 +166,8 @@ Press **Ctrl+F** or **Cmd+F** to search the current draft. Matches update as you
 
 **Review changes** requests a Kubernetes dry run when needed. Confirm the resource and cluster again. Each field shows its old and new values. The review groups **Additional server changes** below your edits. Use the arrow keys, Page Up, Page Down, Home or End to read a long review. Tab to a field and use Left and Right to read wide values. Inspect each field before choosing **Apply**. Use **Back to editor** to revise the draft.
 
+**Local review only** means kubecmdr could not verify the API server for an eligible namespaced resource. The [local comparison](../../docs/guides/yaml-editing.md#local-review-only) sends no patch. **Apply without preview** sends a live change that the server may reject or modify. Choose **Back to editor** if you need a server preview. A change to the review mode or local patch requires a new confirmation.
+
 If a field conflicts, compare **Original**, **Current** and **Draft**. Choose **Use current value** to keep the live value in your draft. Under **Edits changed by Kubernetes**, compare your draft with the Kubernetes preview and revise those edits in the editor. Apply stays disabled until you have a review without conflicts. A changed or expired review needs fresh confirmation. If the result is uncertain, check the resource before trying again. Copy a draft before closing a stale editor. Authentication loss can end the session without saving.
 
 For isolated verification, run the following in `experiments/gpui-pods` after the enabled build. The desktop adapter test uses a temporary profile and a loopback Kubernetes fixture. The browser tests intercept host requests. With the standard build, run `node tests/connected.mjs --yaml-disabled` to check that host permission alone cannot enable editing.
@@ -176,6 +178,7 @@ node tests/connected.mjs --yaml-edit
 node tests/connected.mjs --yaml-find
 node tests/connected.mjs --yaml-find-long
 node tests/connected.mjs --yaml-long
+node tests/connected.mjs --yaml-local
 node tests/connected.mjs --yaml-denied
 node tests/connected.mjs --yaml-stall
 ```

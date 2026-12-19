@@ -32,9 +32,14 @@ const shellDisabled = process.argv.includes("--shells-disabled");
 const stallApply = process.argv.includes("--yaml-stall");
 const tallDraft = process.argv.includes("--yaml-find-long");
 const draftFind = tallDraft || process.argv.includes("--yaml-find");
+const localReview = process.argv.includes("--yaml-local");
 const longReview = process.argv.includes("--yaml-long");
 const yamlEdit =
-  draftFind || longReview || stallApply || process.argv.includes("--yaml-edit");
+  draftFind ||
+  localReview ||
+  longReview ||
+  stallApply ||
+  process.argv.includes("--yaml-edit");
 const yamlDisabled = process.argv.includes("--yaml-disabled");
 const yamlDenied = yamlDisabled || process.argv.includes("--yaml-denied");
 const edits = [];
@@ -770,6 +775,14 @@ async function handleRoute(route) {
         return reply({ type: "yamlCleared" });
       case "applyYaml":
         if (stallApply) return;
+        if (localReview && edits.length <= 5) {
+          return reply({
+            type: "yamlReview",
+            rows,
+            review: "r-" + edits.length,
+            ...(edits.length < 5 ? { localOnly: true } : {}),
+          });
+        }
         if (decision === "changed")
           return reply({
             type: "yamlReview",
@@ -5965,6 +5978,63 @@ async function yamlInteractions() {
     );
   assert(await guarded());
   assert.equal(edits.length, 2);
+  if (localReview) {
+    const warning = async () => hasColors(await capture(page), [0xfff8ed]);
+    assert(!(await warning()), "ordinary reviews use the server preview");
+    for (const [review, local, nextLocal] of [
+      ["r-2", false, true],
+      ["r-3", true, true],
+      ["r-4", true, false],
+    ]) {
+      const count = edits.length;
+      if (review === "r-3") {
+        await page.mouse.move(1105, 697);
+        await page.mouse.down();
+        await pause(160);
+        await page.keyboard.press("Enter");
+        await pause(500);
+        assert.equal(
+          edits.length,
+          count + 1,
+          "Enter confirms the focused local review",
+        );
+        await page.mouse.up();
+      } else {
+        await page.mouse.click(1105, 697);
+        await pause(160);
+        await page.mouse.click(1105, 697);
+      }
+      await shot("editor-mode-" + review);
+      assert.equal(
+        edits.length,
+        count + 1,
+        "each new review requires a fresh click",
+      );
+      assert.deepEqual(edits.at(-1), {
+        type: "applyYaml",
+        review,
+        ...(local ? { confirmLocal: true } : {}),
+      });
+      assert.equal(
+        await warning(),
+        nextLocal,
+        "warning follows the issued review mode",
+      );
+      assert(await guarded());
+      if (review === "r-2") {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await shot("editor-local-narrow");
+        assert(await warning(), "narrow views retain local review warning");
+        await page.setViewportSize({ width: 1200, height: 800 });
+        await pause(550);
+      }
+    }
+    await click(1105, 697);
+    assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-5" });
+    assert(!(await guarded()));
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (stallApply) {
     await click(1105, 697);
     await page.keyboard.press("Escape");
