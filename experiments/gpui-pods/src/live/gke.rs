@@ -174,14 +174,17 @@ impl Explorer {
         cx.notify();
     }
 
-    fn connect_gke(&mut self, cx: &mut Context<Self>) {
-        let Some(p) = self.state.chooser.cloud.as_ref() else {
+    fn connect_gke(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = self.state.chooser.cloud.as_mut() else {
             return;
         };
         if !self.state.busy
             && !p.loading()
             && let Some(choice) = p.form.connect()
         {
+            p.show_projects = false;
+            p.show_endpoints = false;
+            w.blur(cx);
             self.choose(choice, cx);
         }
     }
@@ -203,7 +206,7 @@ impl Explorer {
                 if p.location.read(cx).focus.is_focused(w)
                     || p.cluster.read(cx).focus.is_focused(w) =>
             {
-                self.connect_gke(cx)
+                self.connect_gke(w, cx)
             }
             _ => return,
         }
@@ -239,6 +242,7 @@ impl Explorer {
                         };
                         let selected = !suggestions && p.form.selected == Some(index);
                         let button = row((id, index), title, &detail, Some(symbol), None)
+                            .tab_stop(!this.state.busy)
                             .h(px(54.))
                             .overflow_hidden()
                             .when(selected, |el| el.bg(rgb(TINT)))
@@ -333,28 +337,47 @@ impl Explorer {
         } else {
             find.on_click(cx.listener(|this, _, _, cx| this.find_gke(cx)))
         };
+        // Unmount the input handlers too, including the field that submitted on Enter.
+        let field = |input: &Entity<Field>, cx: &App| {
+            if !self.state.busy {
+                return input.clone().into_any_element();
+            }
+            line()
+                .w_full()
+                .h(px(28.))
+                .px(px(8.))
+                .border_1()
+                .border_color(rgb(BORDER))
+                .rounded(px(6.))
+                .opacity(0.6)
+                .child(div().truncate().child(input.read(cx).text.clone()))
+                .into_any_element()
+        };
         let mut project = line()
             .min_w_0()
             .flex_1()
             .gap_1()
-            .child(div().min_w_0().flex_1().child(p.project.clone()));
+            .child(div().min_w_0().flex_1().child(field(&p.project, cx)));
         if !p.projects.is_empty() {
-            project = project.child(
+            let toggle =
                 control("project-list", "Choose project")
                     .px_1()
                     .child(icon(if p.show_projects {
                         "ChevronUp"
                     } else {
                         "ChevronDown"
-                    }))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(p) = &mut this.state.chooser.cloud {
-                            p.show_projects = !p.show_projects;
-                            p.show_endpoints = false;
-                            cx.notify();
-                        }
-                    })),
-            );
+                    }));
+            project = project.child(if self.state.busy {
+                inactive(toggle)
+            } else {
+                toggle.on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(p) = &mut this.state.chooser.cloud {
+                        p.show_projects = !p.show_projects;
+                        p.show_endpoints = false;
+                        cx.notify();
+                    }
+                }))
+            });
         }
         content = content.child(if self.width < 470. {
             column()
@@ -416,13 +439,13 @@ impl Explorer {
                 column()
                     .flex_1()
                     .child(label("Location"))
-                    .child(p.location.clone()),
+                    .child(field(&p.location, cx)),
             )
             .child(
                 column()
                     .flex_1()
                     .child(label("Cluster name"))
-                    .child(p.cluster.clone()),
+                    .child(field(&p.cluster, cx)),
             );
         let mut endpoint = column().flex_1().child(label("Endpoint"));
         let supported = p.form.endpoints();
@@ -457,7 +480,7 @@ impl Explorer {
         let connect = if busy || !p.form.ready() {
             inactive(connect)
         } else {
-            connect.on_click(cx.listener(|this, _, _, cx| this.connect_gke(cx)))
+            connect.on_click(cx.listener(|this, _, w, cx| this.connect_gke(w, cx)))
         };
         let mut manual = group().p_3().gap_2().child(inputs).child(
             line()

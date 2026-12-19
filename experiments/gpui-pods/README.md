@@ -75,7 +75,7 @@ Before hosted sign-in, Connections shows the Google panel expanded. Select **Sig
 
 Open a saved cluster directly or expand **Kubeconfig** to choose a context under its source file. Each context shows its default namespace when available. Choose an account to browse projects and cluster endpoints. Larger lists include a search field. Use **Reload connections** inside a provider after updating the profile. A failed connection leaves the choices available.
 
-For **Google Kubernetes Engine**, select a project or type its ID and choose **Find clusters**. Selecting a result fills in the location and cluster name. Choose DNS or IP when both are available. If project or cluster discovery fails or some locations are unreachable, enter the details yourself. Your account still needs access. **Add cluster** keeps the current inventory open until you choose **Connect**.
+For **Google Kubernetes Engine**, select a project or type its ID and choose **Find clusters**. Selecting a result fills in the location and cluster name. Choose DNS or IP when both are available. If project or cluster discovery fails or some locations are unreachable, enter the details yourself. Your account still needs access. While connecting, the fields are locked. If the connection fails, you can retry or edit the details. **Add cluster** keeps the current inventory open until you choose **Connect**.
 
 Desktop and local web use separate profiles. Changes here apply to the same profile in React.
 

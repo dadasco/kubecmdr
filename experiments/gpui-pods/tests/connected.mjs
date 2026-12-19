@@ -5638,6 +5638,32 @@ async function interactions() {
     await click(409, 416);
     await shot("gke-endpoints");
     await click(423, 488);
+    await page.evaluate(() => {
+      const original = window.fetch;
+      window.fetch = (url, init) => {
+        if (url !== "/api/v1/call" || JSON.parse(init.body).type !== "connect")
+          return original(url, init);
+        window.fetch = original;
+        return new Promise((resolve) => {
+          window.denyConnect = () =>
+            resolve(
+              Response.json({ type: "error", message: "Fixture denied" }),
+            );
+        });
+      };
+    });
+    await click(701, 359);
+    await key("Enter");
+    await page.waitForFunction(() => !!window.denyConnect, null, {
+      timeout: 3000,
+    });
+    await page.keyboard.type("changed");
+    await click(402, 359);
+    await page.keyboard.type("changed");
+    await shot("gke-connecting");
+    await page.evaluate(() => window.denyConnect());
+    await pause(450);
+    await shot("gke-retry");
     await click(736, 417);
     assert.deepEqual(selection, {
       type: "google",
