@@ -11,6 +11,13 @@ bash experiments/gpui-pods/build-live.sh desktop
 experiments/gpui-pods/target/release/kubecmdr-gpui
 ```
 
+On Windows, run Cargo directly in PowerShell from the repository root. The release executable uses the Windows GUI subsystem. Debug builds keep the console for diagnostics.
+
+```powershell
+cargo test --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --features live --test windows_desktop
+cargo run --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --features live --bin kubecmdr-gpui
+```
+
 The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. Use the [cluster menu](#cluster-menu) to save or switch connections. Choose **Disconnect** to return to the chooser.
 
 For a standalone browser build, the server can embed only GPUI. This development configuration serves the same client at `/`, `/index.html` and `/assets/gpui.html`. It works without `dist/web`. It preserves the same authentication and host permissions.

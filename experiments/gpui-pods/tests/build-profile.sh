@@ -15,4 +15,10 @@ if profile --typo 2>/dev/null || profile --full --full 2>/dev/null ||
   echo "unexpected build configuration accepted" >&2
   exit 1
 fi
+# The desktop preview should launch like the supported Windows GUI.
+gui_attribute=$(grep 'windows_subsystem' ../../src-tauri/src/main.rs)
+grep -Fxq "$gui_attribute" src/connected_main.rs || {
+  echo "Windows desktop launch mode differs from the supported app" >&2
+  exit 1
+}
 echo "GPUI build profiles passed"

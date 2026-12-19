@@ -1,4 +1,5 @@
 #![cfg_attr(target_family = "wasm", no_main)]
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #[cfg(not(target_family = "wasm"))]
 #[path = "live/native.rs"]
 mod adapter;
