@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scheduled [CLA collection](docs/cla-activation.md) for eligible new fork PRs from 19 December 2026 at 23:00 UTC. Confirm only when invited by the policy App. External merges remain blocked.
+
 - Check copied runtime assets against both their file digests and the [locked source package](docs/open-source-policy.md#run-and-interpret-the-checks).
 
 - Added [protected initialization](docs/guides/cla-review.md#initial-suspended-order) for a suspended CLA order with independent readback before activation.
