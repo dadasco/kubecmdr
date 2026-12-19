@@ -15,6 +15,7 @@ pub struct Field {
     pub(crate) placeholder: &'static str,
     dark: bool,
     search_icon: bool,
+    clear_on_escape: bool,
     #[cfg(feature = "live")]
     document: Option<document::Document>,
     anchor: usize,
@@ -30,6 +31,7 @@ impl Field {
             placeholder,
             dark,
             search_icon: true,
+            clear_on_escape: true,
             #[cfg(feature = "live")]
             document: None,
             anchor: 0,
@@ -42,6 +44,13 @@ impl Field {
     pub fn value(cx: &mut Context<Self>) -> Self {
         let mut f = Self::new("Enter value", false, cx);
         f.search_icon = false;
+        f
+    }
+    #[cfg(feature = "live")]
+    pub fn display_name(cx: &mut Context<Self>) -> Self {
+        let mut f = Self::value(cx);
+        f.placeholder = "Display name";
+        f.clear_on_escape = false;
         f
     }
     pub fn set(&mut self, s: &str, cx: &mut Context<Self>) {
@@ -179,7 +188,7 @@ impl Field {
                 }
                 self.replace(None, "");
             }
-            "escape" if !self.text.is_empty() => self.clear(cx),
+            "escape" if self.clear_on_escape && !self.text.is_empty() => self.clear(cx),
             _ => return,
         }
         self.marked = None;

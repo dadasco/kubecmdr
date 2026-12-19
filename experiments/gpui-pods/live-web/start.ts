@@ -89,12 +89,19 @@ async function start() {
   // A cancelled begin may deliver its attempt ID after a different context
   // connects. Only allow cleanup of IDs issued to this local session.
   const loginAttempts = new Set<string>();
-  const profileCommands = new Set([
+  const setupCommands = new Set([
     "activateAdc",
     "signInStatus",
     "signInCancel",
-    "forget",
     "oidcSet",
+  ]);
+  const savedCommands = new Set([
+    "saveConnection",
+    "editConnection",
+    "removeConnection",
+  ]);
+  const profileCommands = new Set([
+    "forget",
     "oidcBegin",
     "oidcStatus",
     "oidcRetrySave",
@@ -129,17 +136,14 @@ async function start() {
     // Use the browser host's popup reservation and URL check. Never accept
     // a URL from the view or return the authorization URL to WASM.
     async gpuiStartLogin() {
-      if (
-        mode !== "localWeb" ||
-        signal.aborted ||
-        connection ||
-        !host.openSignIn
-      )
+      const owner = connection;
+      if (mode !== "localWeb" || signal.aborted || !host.openSignIn)
         throw new Error("Unavailable");
       const reply = await host.call({ type: "signInStart" });
       if (reply.type !== "signInStart") throw new Error("Unavailable");
       try {
-        if (signal.aborted || connection) throw new Error("Unavailable");
+        if (signal.aborted || owner !== connection)
+          throw new Error("Unavailable");
         await host.openSignIn(reply.attempt);
         return reply.attempt.id;
       } catch {
@@ -187,7 +191,9 @@ async function start() {
       const shell = shells && controls.has(command.type);
       const profile =
         mode === "localWeb"
-          ? (!connection && profileCommands.has(command.type)) ||
+          ? setupCommands.has(command.type) ||
+            (!!connection && savedCommands.has(command.type)) ||
+            (!connection && profileCommands.has(command.type)) ||
             (command.type === "oidcCancel" &&
               loginAttempts.has(command.attempt))
           : !connection && command.type === "logout";

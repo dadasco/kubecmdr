@@ -377,6 +377,17 @@ const sources = {
     },
   ],
 };
+const clusterTest = process.argv.includes("--clusters");
+const clusterCalls = [];
+const sample = { type: "local", source: "s", context: "sample" };
+const stage = { ...sample, context: "stage" };
+const alternate = { ...sample, source: "second" };
+let monitorCluster = false,
+  invalidIdentity = false;
+const savedClusters = [{ label: "Team", selection: alternate }];
+let rejectSave = true,
+  holdSave = false,
+  finishSave;
 const recovery = process.argv.includes("--recovery");
 const recoveryCalls = [];
 let unreadableInfo = 0;
@@ -635,6 +646,85 @@ async function handleRoute(route) {
   }
   if (path === "/api/v1/call") {
     calls.push(body.type);
+    if (clusterTest) {
+      clusterCalls.push(body);
+      if (!hosted)
+        switch (body.type) {
+          case "sources":
+            return reply({
+              ...sources,
+              sources: [
+                {
+                  ...sources.sources[0],
+                  contexts: [
+                    ...sources.sources[0].contexts,
+                    { name: "stage", namespace: "test" },
+                  ],
+                },
+                {
+                  id: "second",
+                  label: "secondary",
+                  contexts: [{ name: "sample", namespace: "team" }],
+                },
+              ],
+            });
+          case "localChoices":
+            if (rejectChoice === "localChoices")
+              return reply({ type: "error" });
+            return reply({ type: "localChoices", saved: savedClusters });
+          case "signInStart":
+          case "signInStatus":
+          case "signInCancel":
+            return reply(profileReply(body));
+          case "oidcInfo":
+            if (invalidIdentity) return reply({ type: "error" });
+            return reply({
+              type: "oidcInfo",
+              state: monitorCluster ? "ready" : "none",
+              revoked: false,
+            });
+          case "connect":
+            selection = body.selection;
+            return reply({
+              type: "connected",
+              connection: "c",
+              namespace: "default",
+              oidc: monitorCluster,
+            });
+          case "saveConnection":
+            if (rejectSave) return reply({ type: "error" });
+            if (holdSave)
+              await new Promise((resolve) => {
+                finishSave = resolve;
+              });
+            savedClusters.push({
+              selection: body.selection,
+              label: body.label ?? body.selection.context,
+            });
+            return reply({ type: "saved" });
+          case "editConnection":
+          case "removeConnection": {
+            const index = savedClusters.findIndex(
+              (s) =>
+                s.selection.source === body.selection.source &&
+                s.selection.context === body.selection.context,
+            );
+            assert(index >= 0);
+            if (body.type === "removeConnection") {
+              savedClusters.splice(index, 1);
+              return reply({ type: "removed" });
+            }
+            savedClusters[index] = {
+              label: body.label,
+              selection: {
+                ...body.selection,
+                context: body.context ?? body.selection.context,
+              },
+            };
+            return reply({ type: "saved" });
+          }
+        }
+    }
     if (recovery && !hosted) {
       recoveryCalls.push(body);
       const fail = (code) =>
@@ -3698,6 +3788,225 @@ async function newProfile(token) {
   assert(calls.includes(ready, start), "Missing profile response");
   await pause(500);
 }
+async function clusterInteractions() {
+  const commands = (type) => clusterCalls.filter((c) => c.type === type);
+  const key = async (k) => {
+    await page.keyboard.press(k);
+    await pause(290);
+  };
+  const menu = () => click(247, 22);
+  const action = async (offset) => {
+    await menu();
+    await key("End");
+    for (let i = 0; i < offset; i++) await key("ArrowUp");
+    await key("Enter");
+  };
+  await click(423, 389);
+  await shot("cluster-source");
+  await click(440, 515);
+  await shot("cluster-list");
+  assert.deepEqual(selection, sample);
+  await menu();
+  await shot("cluster-menu");
+  await key("Escape");
+  await action(3);
+  await shot("cluster-save");
+  await page.keyboard.type(" Finance ");
+  await key("Enter");
+  await shot("cluster-save-error");
+  assert.deepEqual(commands("saveConnection"), [
+    { type: "saveConnection", selection: sample, label: "Finance" },
+  ]);
+  await key("Escape");
+  await action(3);
+  rejectSave = false;
+  holdSave = true;
+  await click(432, 186);
+  assert.equal(commands("saveConnection").length, 2);
+  await key("Escape");
+  await menu();
+  await shot("cluster-saving");
+  await click(333, 138);
+  assert.equal(commands("connect").length, 1);
+  assert.equal(commands("disconnect").length, 0);
+  holdSave = false;
+  finishSave();
+  await pause(450);
+  await shot("cluster-saved");
+  await click(320, 255);
+  await shot("cluster-manager");
+  await click(790, 357);
+  await shot("cluster-edit");
+  assert.deepEqual(commands("saveConnection")[1].label, "Finance");
+  assert.equal(commands("disconnect").length, 0);
+  await page.keyboard.type("Billing");
+  await key("Enter");
+  await shot("cluster-renamed");
+  assert.deepEqual(commands("editConnection"), [
+    { type: "editConnection", selection: sample, label: "Billing" },
+  ]);
+  await click(821, 363);
+  await shot("cluster-remove");
+  await key("Escape");
+  assert.equal(commands("removeConnection").length, 0);
+  await click(821, 363);
+  await click(798, 480);
+  await shot("cluster-removed");
+  assert.deepEqual(commands("removeConnection"), [
+    { type: "removeConnection", selection: sample },
+  ]);
+  assert.equal(commands("disconnect").length, 0);
+  assert.equal(views.length, 1);
+  await click(791, 496);
+  await shot("cluster-add");
+  await click(460, 481);
+  await shot("cluster-add-source");
+  assert.equal(commands("disconnect").length, 0);
+  await click(438, 520);
+  await shot("cluster-offer");
+  assert.deepEqual(selection, stage);
+  assert.equal(commands("disconnect").length, 1);
+  await page.keyboard.type("Staging");
+  await key("Enter");
+  await shot("cluster-stage");
+  assert.deepEqual(commands("saveConnection").at(-1), {
+    type: "saveConnection",
+    selection: stage,
+    label: "Staging",
+  });
+  await menu();
+  await click(315, 258);
+  await click(788, 365);
+  await click(535, 464);
+  await shot("cluster-contexts");
+  await click(432, 477);
+  await click(786, 530);
+  await shot("cluster-edited");
+  assert.deepEqual(commands("editConnection").at(-1), {
+    type: "editConnection",
+    selection: stage,
+    label: "Staging",
+    context: "sample",
+  });
+  assert.deepEqual(selection, stage);
+  await key("Escape");
+  await menu();
+  await shot("cluster-switch");
+  monitorCluster = true;
+  await key("ArrowDown");
+  await key("Enter");
+  await shot("cluster-switched");
+  assert.deepEqual(selection, alternate);
+  assert.equal(commands("disconnect").length, 2);
+  assert.equal(views.length, 3);
+  await page.evaluate(() => {
+    window.open = () => ({
+      location: { replace: () => {} },
+      closed: false,
+      close: () => {},
+    });
+  });
+  rejectChoice = "localChoices";
+  await action(1);
+  await key("Escape");
+  rejectChoice = undefined;
+  await menu();
+  await shot("cluster-reload-error");
+  // With Team still saved, three steps up from Disconnect selects the unsaved stage context.
+  // Losing the catalog would instead land on Save current cluster.
+  await key("End");
+  for (let i = 0; i < 3; i++) await key("ArrowUp");
+  await key("Enter");
+  assert.deepEqual(selection, stage);
+  await action(1);
+  await click(423, 390);
+  await shot("cluster-google");
+  await click(459, 416);
+  await shot("cluster-google-signin");
+  assert(commands("signInStatus").length);
+  invalidIdentity = true;
+  for (
+    let n = 0;
+    n < 40 &&
+    (commands("disconnect").length < 4 || !commands("signInCancel").length);
+    n++
+  )
+    await pause(200);
+  assert.equal(commands("disconnect").length, 4);
+  assert.deepEqual(commands("signInCancel"), [
+    { type: "signInCancel", attempt: "issued" },
+  ]);
+  await pause(550);
+  await shot("cluster-invalidated");
+  const before = clusterCalls.length;
+  await newProfile();
+  for (const step of ["projects", "clusters", "connect"]) {
+    await click(430, 192);
+    assert(clusterCalls.slice(before).some((c) => c.type === step));
+  }
+  for (const type of ["saveConnection", "editConnection", "removeConnection"]) {
+    await assert.rejects(
+      page.evaluate(
+        (type) => window.gpuiCall(JSON.stringify({ type }), 0, false),
+        type,
+      ),
+      /Unavailable/,
+    );
+  }
+  await action(3);
+  await page.keyboard.type("In this tab");
+  await key("Enter");
+  await shot("cluster-hosted-save");
+  rejectChoice = "capabilities";
+  await action(0);
+  await shot("cluster-hosted-failure");
+  rejectChoice = undefined;
+  await click(395, 138);
+  await shot("cluster-hosted-restored");
+  await click(431, 192);
+  assert.equal(
+    clusterCalls.filter((c) => c.type === "connect").at(-1).selection.cluster,
+    "fixture-cluster",
+  );
+  assert.equal(
+    clusterCalls.slice(before).filter((c) => c.type === "connect").length,
+    2,
+  );
+  await action(2);
+  await shot("cluster-hosted-manager");
+  await key("Shift+Tab");
+  await key("Tab");
+  await click(821, 405);
+  await click(798, 478);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("cluster-narrow-manager");
+  await key("Escape");
+  await click(160, 22);
+  await shot("cluster-narrow-menu");
+  await key("End");
+  await key("Enter");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(500);
+  await click(430, 192);
+  assert.equal(clusterCalls.at(-1).type, "projects");
+  assert.equal(
+    clusterCalls.slice(before).filter((c) => c.type === "disconnect").length,
+    2,
+  );
+  assert(
+    !clusterCalls
+      .slice(before)
+      .some((c) =>
+        [
+          "saveConnection",
+          "editConnection",
+          "removeConnection",
+          "localChoices",
+        ].includes(c.type),
+      ),
+  );
+  assert.deepEqual(errors, []);
+}
 async function recoveryInteractions() {
   const commands = (type) => recoveryCalls.filter((c) => c.type === type);
   const local = { source: "s", context: "sample" };
@@ -3996,6 +4305,7 @@ async function interactions() {
     await pause(200);
   await shot("sources");
   assert(!page.url().includes("#"));
+  if (clusterTest) return clusterInteractions();
   if (recovery) return recoveryInteractions();
   if (credentials) return credentialInteractions();
   if (process.argv.includes("--connections")) return chooserInteractions();
@@ -4614,8 +4924,10 @@ async function interactions() {
     ["default", "team"],
   );
   await pause(250);
-  await click(290, 22);
-  await click(310, 66);
+  await click(247, 22);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await pause(450);
   assert(calls.includes("disconnect"));
   assert.equal(
     (await page.evaluate(() => document.querySelectorAll("canvas").length)) > 0,

@@ -229,7 +229,14 @@ extern "C" {
     async fn start_login() -> Result<JsValue, JsValue>;
 }
 impl Host {
-    pub async fn start_login(&self, _cx: &mut gpui::AsyncApp) -> Result<String, ()> {
+    pub async fn start_login(
+        &self,
+        _cx: &mut gpui::AsyncApp,
+        active: impl Fn() -> bool,
+    ) -> Result<String, ()> {
+        if !active() {
+            return Err(());
+        }
         start_login().await.map_err(|_| ())?.as_string().ok_or(())
     }
 }

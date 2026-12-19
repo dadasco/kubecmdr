@@ -2,6 +2,8 @@
 use super::*;
 use gpui_pods::live_protocol::connections::{Connections, Entry, Provider};
 
+#[path = "clusters.rs"]
+pub(super) mod clusters;
 #[path = "profile.rs"]
 mod profile;
 #[path = "recovery.rs"]
@@ -20,6 +22,7 @@ enum Mode {
 pub(super) struct Chooser {
     pub(super) directory: Connections,
     setup: profile::Setup,
+    task: Option<Task<()>>,
     recovery: Option<recovery::Page>,
     oauth: Option<(bool, bool, bool)>,
     mode: Mode,
@@ -36,15 +39,35 @@ impl Chooser {
     pub(super) fn is_local(&self) -> bool {
         matches!(self.mode, Mode::Desktop | Mode::LocalWeb)
     }
-    pub(super) fn clear_directory(&mut self) {
-        *self = Self {
-            mode: std::mem::take(&mut self.mode),
-            yaml: self.yaml,
-            ..Self::default()
-        };
+    pub(super) fn take_tab_saved(&mut self) -> Vec<Entry> {
+        if matches!(self.mode, Mode::Hosted | Mode::Unknown) {
+            std::mem::take(&mut self.directory.saved)
+        } else {
+            Vec::new()
+        }
+    }
+    pub(super) fn restore_tab_saved(&mut self, saved: Vec<Entry>) {
+        if self.mode == Mode::Hosted {
+            self.directory.saved = saved;
+        }
+    }
+    pub(super) fn take_login(&mut self) -> Option<String> {
+        self.setup.attempt.take()
+    }
+    pub(super) fn stop_setup(&mut self) {
+        self.task = None;
+        self.directory.cancel_forget();
+    }
+    pub(super) fn reset_panels(&mut self) {
+        self.stop_setup();
+        self.open = None;
+        self.cloud = None;
+        self.recovery = None;
+        self.license = false;
+        self.setup = profile::Setup::default();
     }
     pub(super) fn recover(&mut self, flow: Recovery) {
-        self.clear_directory();
+        self.reset_panels();
         self.recovery = Some(recovery::Page::new(flow));
     }
 
@@ -62,9 +85,11 @@ impl Chooser {
         let local = if mode == Mode::Hosted {
             Value::Null
         } else {
-            host.call(json!({"type":"localChoices"}))
-                .await
-                .unwrap_or_default()
+            let choices = host.call(json!({"type":"localChoices"})).await?;
+            if choices["type"] != "localChoices" || !choices["saved"].is_array() {
+                return Err(());
+            }
+            choices
         };
         #[cfg(not(target_family = "wasm"))]
         let oauth = Some(host.oauth_status().await?);
@@ -286,7 +311,7 @@ impl Explorer {
         control("reload-connections", "Reload connections")
             .child(icon("RefreshCw"))
             .child("Reload connections")
-            .on_click(cx.listener(|this, _, _, cx| this.catalog(cx)))
+            .on_click(cx.listener(|this, _, _, cx| this.reload_chooser(cx)))
     }
     fn source_panel(&self, provider: Provider, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
@@ -425,7 +450,10 @@ impl Explorer {
     fn directory(&self, mut body: Div, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
         let data = &page.directory;
-        let subtitle = if page.mode == Mode::Hosted {
+        let adding = self.adding_cluster();
+        let subtitle = if adding {
+            "Choose a cluster to connect, then give it a display name."
+        } else if page.mode == Mode::Hosted {
             "Choose your Google account to browse allowed GKE clusters."
         } else if data.saved.is_empty() {
             "Add a cluster to start exploring Kubernetes resources."
@@ -433,21 +461,23 @@ impl Explorer {
             "Choose a saved cluster or add another connection."
         };
         body = body
-            .child(
-                heading(div())
-                    .text_size(px(21.))
-                    .line_height(px(29.))
-                    .child("Connections"),
-            )
+            .when(!adding, |el| {
+                el.child(
+                    heading(div())
+                        .text_size(px(21.))
+                        .line_height(px(29.))
+                        .child("Connections"),
+                )
+            })
             .child(div().mt(px(3.)).text_color(rgb(MUTED)).child(subtitle));
-        let search = data.saved.len() + data.accounts.len() > 6;
+        let search = data.accounts.len() + if adding { 0 } else { data.saved.len() } > 6;
         let q = if search && page.open.is_none() {
             body = body.child(div().mt_2().child(self.picker.clone()));
             self.picker.read(cx).text.trim().to_lowercase()
         } else {
             String::new()
         };
-        if !data.saved.is_empty() {
+        if !adding && !data.saved.is_empty() {
             body = body.child(section("SAVED CLUSTERS")).child(self.entries(
                 &data.saved,
                 "Bookmark",
@@ -471,9 +501,11 @@ impl Explorer {
                     .child("Sign out to switch Google accounts."),
             );
         } else if !data.providers.is_empty() {
-            body = body.child(section("ADD CLUSTER")).child(self.providers(cx));
+            body = body
+                .child(section(if adding { "SOURCES" } else { "ADD CLUSTER" }))
+                .child(self.providers(cx));
         }
-        if page.mode == Mode::LocalWeb {
+        if !adding && page.mode == Mode::LocalWeb {
             body = body.child(
                 div()
                     .my(px(10.))
@@ -495,7 +527,7 @@ impl Explorer {
                     control("back-connections", "Back to connections")
                         .child(icon("ArrowLeft"))
                         .child("Connections")
-                        .on_click(cx.listener(|this, _, _, cx| this.catalog(cx))),
+                        .on_click(cx.listener(|this, _, _, cx| this.reload_chooser(cx))),
                 ),
             )
             .child(section(

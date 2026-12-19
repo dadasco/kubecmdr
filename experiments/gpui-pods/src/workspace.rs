@@ -306,6 +306,10 @@ impl Explorer {
         if self.menu == Some(Menu::Resource) {
             self.reset_picker();
         }
+        #[cfg(feature = "live")]
+        if self.menu == Some(Menu::Cluster) {
+            self.open_cluster_list(cx);
+        }
         if self.menu.is_some() && menu != Menu::Cluster {
             w.focus(&self.picker.read(cx).focus.clone(), cx)
         } else {
@@ -331,6 +335,10 @@ impl Explorer {
         }
     }
     fn key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(feature = "live")]
+        if self.cluster_key(event, w, cx) {
+            return;
+        }
         #[cfg(feature = "pod-shells")]
         if self.terminal_focused(w, cx) {
             return;
@@ -457,7 +465,7 @@ impl Explorer {
     }
     fn header(&self, cx: &mut Context<Self>) -> Div {
         #[cfg(feature = "live")]
-        let cluster = self.state.cluster.clone();
+        let cluster = self.cluster_label();
         #[cfg(not(feature = "live"))]
         let cluster = if self.gke {
             "synthetic-gke"
@@ -480,17 +488,17 @@ impl Explorer {
                             .child("kubecmdr"),
                     )
                     .when(self.width >= 600., |el| {
-                        el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
-                            if cfg!(target_family = "wasm") {
-                                if cfg!(feature = "live") {
-                                    "Web"
-                                } else {
-                                    "Local web"
-                                }
+                        el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child({
+                            #[cfg(feature = "live")]
+                            let mode = self.cluster_mode();
+                            #[cfg(not(feature = "live"))]
+                            let mode = if cfg!(target_family = "wasm") {
+                                "Local web"
                             } else {
                                 "Desktop"
-                            },
-                        ))
+                            };
+                            mode
+                        }))
                     }),
             )
             .child(
@@ -517,7 +525,18 @@ impl Explorer {
                             .text_ellipsis()
                             .child(cluster),
                     )
-                    .child(icon("ChevronDown").text_color(rgb(LIGHT)))
+                    .map(|b| {
+                        #[cfg(feature = "live")]
+                        let b = self.cluster_feedback(b);
+                        b.child(
+                            icon(if self.menu == Some(Menu::Cluster) {
+                                "ChevronUp"
+                            } else {
+                                "ChevronDown"
+                            })
+                            .text_color(rgb(LIGHT)),
+                        )
+                    })
                     .map(|b| self.menu_trigger(b, Menu::Cluster, cx)),
             )
             .child(div().flex_1())
@@ -771,6 +790,10 @@ impl Explorer {
             .child(self.divider(false, cx))
     }
     fn popup(&self, menu: Menu, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "live")]
+        if menu == Menu::Cluster {
+            return self.cluster_menu(cx);
+        }
         let left = if menu == Menu::Cluster {
             220.
         } else {
@@ -801,10 +824,6 @@ impl Explorer {
             panel = panel.track_focus(&self.state.popup_focus);
         }
         if menu == Menu::Cluster {
-            #[cfg(feature = "live")]
-            {
-                panel = self.cluster_menu(panel, cx);
-            }
             #[cfg(not(feature = "live"))]
             for (flag, name) in [(false, "synthetic-local"), (true, "synthetic-gke")] {
                 panel = panel.child(
@@ -1035,6 +1054,8 @@ impl Render for Explorer {
         let sidebar = self.sidebar_width();
         #[cfg(feature = "live")]
         let area = self.connected_area(sidebar, w, cx);
+        #[cfg(feature = "live")]
+        self.focus_cluster_panel(w, cx);
         #[cfg(not(feature = "live"))]
         let area = {
             if self.test {
@@ -1148,23 +1169,26 @@ impl Render for Explorer {
         let root = root.child(body);
         #[cfg(feature = "pod-shells")]
         let root = root.when_some(dock, |el, dock| el.child(dock));
-        root.when(self.overlay, |el| {
-            el.child(
-                div()
-                    .absolute()
-                    .top(px(85.))
-                    .bottom_0()
-                    .left_0()
-                    .occlude()
-                    .shadow_lg()
-                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                        this.overlay = false;
-                        cx.notify()
-                    }))
-                    .child(self.nav(cx)),
-            )
-        })
-        .when_some(self.menu, |el, m| el.child(self.popup(m, cx)))
-        .into_any_element()
+        let root = root
+            .when(self.overlay, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top(px(85.))
+                        .bottom_0()
+                        .left_0()
+                        .occlude()
+                        .shadow_lg()
+                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                            this.overlay = false;
+                            cx.notify()
+                        }))
+                        .child(self.nav(cx)),
+                )
+            })
+            .when_some(self.menu, |el, m| el.child(self.popup(m, cx)));
+        #[cfg(feature = "live")]
+        let root = root.children(self.cluster_dialog(cx));
+        root.into_any_element()
     }
 }

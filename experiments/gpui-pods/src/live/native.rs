@@ -135,6 +135,9 @@ impl Host {
                     | Command::Sources
                     | Command::OidcInfo { .. }
                     | Command::LocalChoices
+                    | Command::SaveConnection { .. }
+                    | Command::EditConnection { .. }
+                    | Command::RemoveConnection { .. }
                     | Command::ActivateAdc { .. }
                     | Command::SignInStart
                     | Command::SignInStatus { .. }
@@ -488,6 +491,10 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
     }));
     std::fs::write(dir.join("ca.pem"), &api.ca).unwrap();
     let config = include_str!("../../../../fixtures/local/mixed.yaml")
+        .replace(
+            "clusters:\n",
+            "- name: stage\n  context: {cluster: fixture, user: synthetic}\nclusters:\n",
+        )
         .replace("    exec: {command: never-run}", "")
         .replace(
             "https://fixture.invalid",
@@ -502,6 +509,19 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             .await
             .unwrap();
         let id = reply["connection"].as_str().unwrap();
+        let selected = first_context(&sources)["selection"].clone();
+        let mut next = selected.clone();
+        next["context"] = json!(if selected["context"]=="test" { "stage" } else { "test" });
+        assert!(host.call(json!({"type":"saveConnection","selection":next,"label":"wrong"})).await.is_err());
+        assert_eq!(host.call(json!({"type":"saveConnection","selection":selected,"label":"Team"})).await.unwrap()["type"],"saved");
+        let choices = host.call(json!({"type":"localChoices"})).await.unwrap();
+        assert_eq!(choices["saved"][0]["selection"],selected);
+        assert_eq!(host.call(json!({"type":"editConnection","selection":selected,"context":next["context"],"label":"Stage"})).await.unwrap()["type"],"saved");
+        let choices = host.call(json!({"type":"localChoices"})).await.unwrap();
+        assert_eq!(choices["saved"][0]["selection"],next);
+        assert_eq!(host.call(json!({"type":"removeConnection","selection":next})).await.unwrap()["type"],"removed");
+        assert_eq!(host.call(json!({"type":"localChoices"})).await.unwrap()["saved"],json!([]));
+        assert!(dir.join("config").is_file());
         #[cfg(feature="pod-files")]
         for (enable,expected) in [(false,false),(true,true),(false,true)]{
             let value=host.operation(json!({"type":"fileAccess","connection":id,"enable":enable})).await.unwrap();
@@ -1050,7 +1070,11 @@ impl Host {
         .await
     }
 
-    pub async fn start_login(&self, cx: &mut gpui::AsyncApp) -> Result<String, ()> {
+    pub async fn start_login(
+        &self,
+        cx: &mut gpui::AsyncApp,
+        active: impl Fn() -> bool,
+    ) -> Result<String, ()> {
         let reply = self
             .invoke(serde_json::json!({"type":"signInStart"}))
             .await
@@ -1059,9 +1083,10 @@ impl Host {
             return Err(());
         };
         // Only a freshly issued Google attempt can open the system browser.
-        if !attempt
-            .url
-            .starts_with("https://accounts.google.com/o/oauth2/v2/auth?")
+        if !active()
+            || !attempt
+                .url
+                .starts_with("https://accounts.google.com/o/oauth2/v2/auth?")
         {
             let _ = self
                 .call(serde_json::json!({"type":"signInCancel","attempt":attempt.id}))

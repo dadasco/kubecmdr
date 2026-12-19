@@ -11,7 +11,7 @@ bash experiments/gpui-pods/build-live.sh desktop
 experiments/gpui-pods/target/release/kubecmdr-gpui
 ```
 
-The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. The cluster menu disconnects and returns to the chooser.
+The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. Use the [cluster menu](#cluster-menu) to save or switch connections. Choose **Disconnect** to return to the chooser.
 
 ```sh
 npm run build:web
@@ -40,6 +40,19 @@ For [OIDC kubeconfigs](../../docs/guides/oidc.md), check the context and issuer 
 An active session can show a sign-in or storage warning while watches continue. Choose the warning to disconnect and recover. A revoked binding disconnects automatically and clears the old cluster view. A token without refresh support needs a new sign-in when it expires.
 
 Hosted sessions show Google accounts and **Sign out**. The YAML indicator reflects the current build and host capability. After connecting, the header lists enabled preview features.
+
+#### Cluster menu
+
+Select the cluster name in the header to switch to a saved cluster or another kubeconfig context. Use the arrow keys, Home and End to navigate, Enter to select or Escape to close. Switching disconnects the current cluster and closes its active tools.
+
+- **Save current cluster…** accepts a display name. Leave it blank to keep the cluster or context name. If saving fails, reopen the form to retry with the submitted name.
+- **Manage clusters…** lets you rename a saved entry, change its context within the same source file or confirm removal. These changes leave the current connection, credentials and kubeconfig files intact.
+- **Add cluster…** keeps the current view open while you browse. Choosing a new target switches connections and offers to save it.
+- **Disconnect** returns to Connections. Hosted saved entries stay in this tab until reload or sign-out.
+
+Run `node tests/connected.mjs --clusters` to exercise these controls with simulated local and hosted profiles, including a failed save, a pending write and identity loss during sign-in.
+
+#### Connections checks
 
 Run `node tests/connected.mjs --connections` from this directory after building the connected web preview. The test uses synthetic accounts and contexts, captures desktop-width and narrow views and checks recovery from a connection failure and unavailable capabilities. Run `node tests/connected.mjs --credentials` for sign-in, cancellation, account removal, ADC activation, OIDC conflicts and hosted sign-out with simulated host replies.
 

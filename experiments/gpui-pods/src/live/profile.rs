@@ -1,4 +1,4 @@
-//! Profile mutations are serialized while the explorer is disconnected.
+//! Profile operations use a task separate from the active cluster watch.
 //! A new directory snapshot replaces the old one after each operation.
 use super::*;
 #[cfg(not(target_family = "wasm"))]
@@ -10,8 +10,8 @@ use std::collections::HashMap;
 pub(super) struct Setup {
     pub(super) advanced: bool,
     pub(super) attempt: Option<String>,
-    scan: Option<Task<()>>,
-    sharing: HashMap<String, Result<Option<Sharing>, ()>>,
+    pub(super) scan: Option<Task<()>>,
+    pub(super) sharing: HashMap<String, Result<Option<Sharing>, ()>>,
 }
 
 enum Action {
@@ -98,28 +98,47 @@ async fn login(
 ) -> Result<Option<String>, &'static str> {
     let failed =
         "Could not start Google Sign-In. Check the OAuth client and allow the sign-in window.";
-    let attempt = host.start_login(cx).await.map_err(|_| failed)?;
-    let waiting = weak.update(cx, |this, cx| {
-        this.state.chooser.setup.attempt = Some(attempt.clone());
-        cx.notify();
-    });
-    if waiting.is_ok() {
-        for _ in 0..300 {
-            let reply = host
-                .call(json!({"type":"signInStatus","attempt":attempt}))
-                .await;
-            let Ok(reply) = reply else { break };
-            if reply["type"] != "signInStatus" {
-                break;
+    // A disconnect can drop the chooser task while the host is issuing an
+    // attempt. Finish that request and cancel any orphan before polling.
+    let (tx, rx) = async_channel::bounded(1);
+    let owner = weak.clone();
+    let starter = host.clone();
+    cx.spawn(async move |cx| {
+        let result = starter.start_login(cx, || !tx.is_closed()).await;
+        if let Ok(id) = &result {
+            if tx.is_closed()
+                || owner
+                    .update(cx, |this, cx| {
+                        this.state.chooser.setup.attempt = Some(id.clone());
+                        cx.notify();
+                    })
+                    .is_err()
+            {
+                let _ = starter
+                    .call(json!({"type":"signInCancel","attempt":id}))
+                    .await;
+                return;
             }
-            if let Some(id) = reply["account"]["id"].as_str() {
-                return Ok(Some(id.into()));
-            }
-            if !reply["account"].is_null() {
-                break;
-            }
-            cx.background_executor().timer(Duration::from_secs(1)).await;
         }
+        let _ = tx.try_send(result);
+    })
+    .detach();
+    let attempt = rx.recv().await.map_err(|_| failed)?.map_err(|_| failed)?;
+    for _ in 0..300 {
+        let reply = host
+            .call(json!({"type":"signInStatus","attempt":attempt}))
+            .await;
+        let Ok(reply) = reply else { break };
+        if reply["type"] != "signInStatus" {
+            break;
+        }
+        if let Some(id) = reply["account"]["id"].as_str() {
+            return Ok(Some(id.into()));
+        }
+        if !reply["account"].is_null() {
+            break;
+        }
+        cx.background_executor().timer(Duration::from_secs(1)).await;
     }
     let _ = host
         .call(json!({"type":"signInCancel","attempt":attempt}))
@@ -169,7 +188,8 @@ fn file_label(kind: ProfileFile) -> &'static str {
 impl Explorer {
     fn profile_action(&mut self, action: Action, cx: &mut Context<Self>) {
         if self.state.busy
-            || self.state.connection.is_some()
+            || (self.state.connection.is_some()
+                && !self.cluster_profile_allowed(matches!(action, Action::SetStorage(_))))
             || !matches!(self.state.chooser.mode, Mode::Desktop | Mode::LocalWeb)
         {
             return;
@@ -185,7 +205,7 @@ impl Explorer {
         let open = page.open;
         let advanced = page.setup.advanced;
         let cancelling = matches!(action, Action::Cancel(_));
-        self.state.task = Some(cx.spawn(async move |weak, cx| {
+        self.state.chooser.task = Some(cx.spawn(async move |weak, cx| {
             let outcome = action.run(&host, &weak, cx).await;
             if weak
                 .update(cx, |this, cx| {
@@ -208,7 +228,7 @@ impl Explorer {
                 this.state.notice = "";
                 match page {
                     Err(()) => {
-                        this.state.chooser = Chooser::default();
+                        if this.state.connection.is_none() { this.state.chooser = Chooser::default(); }
                         this.state.notice =
                             "Could not reload connections. Check the profile before trying again.";
                     }
@@ -216,7 +236,9 @@ impl Explorer {
                         page.open = open;
                         page.setup.advanced = advanced;
                         this.state.chooser = page;
+                        this.refresh_cluster_label();
                         this.scan_storage(cx);
+                        this.check_edit_storage(cx);
                         match outcome {
                             Ok(Some(id)) => {
                                 if let Some(account) = this.state.chooser.directory.account(&id) {
@@ -245,7 +267,7 @@ impl Explorer {
         if let Some(attempt) = self.state.chooser.setup.attempt.take() {
             // Drop the poller before sending cancellation. A late reply must
             // never select an account after the user has cancelled.
-            self.state.task = None;
+            self.state.chooser.task = None;
             self.state.busy = false;
             self.profile_action(Action::Cancel(attempt), cx);
         }
@@ -340,7 +362,7 @@ impl Explorer {
     ) -> Div {
         let button = button.flex_1().flex_shrink(1.).min_w_0();
         let mut row = line().child(button);
-        if self.state.chooser.mode != Mode::Hosted {
+        if self.state.chooser.mode != Mode::Hosted && !self.adding_cluster() {
             let id = entry.choice.command["account"]
                 .as_str()
                 .unwrap_or_default()
@@ -616,7 +638,7 @@ impl Explorer {
         self.state.busy = true;
         self.state.notice = "Closing session…";
         // The browser host tears down the authenticated document on success.
-        self.state.task = Some(cx.spawn(async move |weak, cx| {
+        self.state.chooser.task = Some(cx.spawn(async move |weak, cx| {
             if host.call(json!({"type":"logout"})).await.is_err() {
                 let _ = weak.update(cx, |this, cx| {
                     this.state.busy = false;

@@ -205,3 +205,95 @@ fn passive_oidc_checks_prioritize_revocation_and_remember_observed_bindings() {
         WatchState::Invalid
     );
 }
+
+use gpui_pods::live_protocol::connections::Mutation;
+
+#[test]
+fn saving_and_removing_a_label_leave_the_exact_active_selection_alone() {
+    let mut list = Connections::new(&json!({"mode":"localWeb"}), &sources(), &json!({}));
+    let active = list.sources[0].contexts[0].selection().clone();
+    let other = list.sources[1].contexts[0].selection().clone();
+    let save = list.mutation(Mutation::Save("  Team  "), &active).unwrap();
+    assert_eq!(
+        save.command,
+        json!({"type":"saveConnection","selection":active,"label":"Team"})
+    );
+    assert!(list.saved.is_empty());
+    assert!(!save.accepts(&json!({"type":"removed"})));
+    assert!(save.accepts(&json!({"type":"saved"})));
+    list.apply(save);
+    assert_eq!(list.current(&active).title, "Team");
+    assert_eq!(list.current(&active).detail, "sandbox · sample");
+    let available = list.unsaved_contexts(&active);
+    assert_eq!(available.len(), 1);
+    assert_eq!(*available[0].selection(), other);
+    let save = list.mutation(Mutation::Save("  "), &other).unwrap();
+    assert!(save.command["label"].is_null());
+    list.apply(save);
+    assert!(list.unsaved_contexts(&active).is_empty());
+    let remove = list.mutation(Mutation::Remove, &active).unwrap();
+    assert_eq!(
+        remove.command,
+        json!({"type":"removeConnection","selection":active})
+    );
+    list.apply(remove);
+    assert_eq!(list.current(&active).title, "sample");
+    assert_eq!(*list.saved[0].selection(), other);
+    assert!(list.mutation(Mutation::Remove, &active).is_err());
+}
+
+#[test]
+fn editing_a_context_only_retargets_the_saved_entry_within_its_source() {
+    let mut file = sources();
+    file["sources"][0]["contexts"] = json!([{"name":"prod  team"},{"name":"prod team"}]);
+    let mut list = Connections::new(&json!({"mode":"desktop"}), &file, &json!({}));
+    let active = list.sources[0].contexts[0].selection().clone();
+    list.apply(list.mutation(Mutation::Save("Billing"), &active).unwrap());
+    assert!(
+        list.mutation(Mutation::Edit(" ", "prod team"), &active)
+            .is_err()
+    );
+    assert!(
+        list.mutation(Mutation::Edit("Billing", "sample"), &active)
+            .is_err()
+    );
+    let rename = list
+        .mutation(Mutation::Edit("New", "prod  team"), &active)
+        .unwrap();
+    assert!(rename.command.get("context").is_none());
+    let edit = list
+        .mutation(Mutation::Edit("New", "prod team"), &active)
+        .unwrap();
+    assert_eq!(
+        edit.command,
+        json!({"type":"editConnection","selection":active,"label":"New","context":"prod team"})
+    );
+    list.apply(edit);
+    assert_eq!(list.current(&active).title, "prod  team");
+    assert_eq!(list.saved[0].selection()["context"], "prod team");
+    list.apply(list.mutation(Mutation::Save("Other"), &active).unwrap());
+    assert!(
+        list.mutation(Mutation::Edit("New", "prod team"), &active)
+            .is_err()
+    );
+}
+
+#[test]
+fn hosted_saves_are_tab_scoped_and_endpoint_specific() {
+    let mut list = Connections::new(&json!({"mode":"hosted"}), &sources(), &json!({}));
+    let dns = json!({"type":"google","account":"a","project":"p","location":"r","cluster":"api","endpoint":"dns"});
+    let mut ip = dns.clone();
+    ip["endpoint"] = json!("public");
+    list.apply(list.mutation(Mutation::Save("Work"), &dns).unwrap());
+    assert_eq!(list.current(&dns).detail, "Team · p / r / api / DNS");
+    assert_eq!(list.current(&ip).title, "api");
+    list.apply(list.mutation(Mutation::Save("Work"), &ip).unwrap());
+    list.apply(list.mutation(Mutation::Remove, &dns).unwrap());
+    assert_eq!(list.saved.len(), 1);
+    assert_eq!(*list.saved[0].selection(), ip);
+    assert!(
+        Connections::new(&json!({"mode":"hosted"}), &sources(), &json!({}))
+            .saved
+            .is_empty()
+    );
+}

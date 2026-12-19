@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 #[path = "connections.rs"]
 mod connections;
-use connections::Chooser;
+use connections::{Chooser, clusters::Controls};
 use gpui_pods::live_protocol::recovery::{
     Action as RecoveryAction, Recovery, WatchState, info_request,
 };
@@ -67,6 +67,7 @@ pub(super) struct Live {
     pub(super) popup_focus: FocusHandle,
     quick: navigation::MenuList,
     chooser: Chooser,
+    clusters: Controls,
     pub(super) cluster: String,
     pub(super) editable: bool,
     cluster_identity: (String, String),
@@ -369,6 +370,7 @@ impl Explorer {
                 popup_focus,
                 quick: Default::default(),
                 chooser: Default::default(),
+                clusters: Controls::new(cx),
                 cluster: "Choose cluster".into(),
                 namespaces: None,
                 scope: vec![],
@@ -418,16 +420,27 @@ impl Explorer {
         if self.state.host.is_none() {
             self.state.host = Host::new().ok();
         }
-        self.choose(
-            Choice {
-                label: "Choose cluster".into(),
-                command: json!({"type":"sources"}),
-            },
-            cx,
-        )
+        self.navigate(Self::sources_choice(), None, cx)
+    }
+    fn sources_choice() -> Choice {
+        Choice {
+            label: "Choose cluster".into(),
+            command: json!({"type":"sources"}),
+        }
+    }
+    fn reload_chooser(&mut self, cx: &mut Context<Self>) {
+        if self.adding_cluster() {
+            self.browse_clusters(Self::sources_choice(), cx);
+        } else {
+            self.catalog(cx);
+        }
     }
     fn choose(&mut self, choice: Choice, cx: &mut Context<Self>) {
-        self.navigate(choice, None, cx)
+        if self.adding_cluster() && choice.command["type"] != "connect" {
+            self.browse_clusters(choice, cx);
+        } else {
+            self.navigate(choice, None, cx)
+        }
     }
 
     fn navigate(&mut self, choice: Choice, recovery: Option<Recovery>, cx: &mut Context<Self>) {
@@ -438,6 +451,26 @@ impl Explorer {
             self.state.notice = "The local profile is unavailable.";
             return;
         };
+        let recovering = self.state.chooser.recovering();
+        let prompt_save = choice.command["type"] == "connect"
+            && ((self.adding_cluster() && recovery.is_none())
+                || (recovering && self.state.clusters.prompt_save));
+        self.state.clusters = Controls::new(cx);
+        self.state.clusters.prompt_save = prompt_save;
+        if let Some(attempt) = self.state.chooser.take_login() {
+            let host = host.clone();
+            cx.spawn(async move |_, _| {
+                let _ = host
+                    .call(json!({"type":"signInCancel","attempt":attempt}))
+                    .await;
+            })
+            .detach();
+        }
+        if self.state.connection.is_some() {
+            self.state.chooser.reset_panels();
+        } else {
+            self.state.chooser.stop_setup();
+        }
         self.menu = None;
         self.overlay = false;
         #[cfg(feature = "pod-shells")]
@@ -450,8 +483,6 @@ impl Explorer {
         self.drop_editor(cx);
         self.close();
         let local = self.state.chooser.is_local();
-        let recovering = self.state.chooser.recovering();
-        self.state.chooser.directory.cancel_forget();
         self.state.advisory = None;
         self.state.busy = true;
         self.state.notice = match choice.command["type"].as_str() {
@@ -476,7 +507,10 @@ impl Explorer {
         self.state.sidebar = Default::default();
         self.state.quick = Default::default();
         if choice.command["type"] == "sources" {
+            // Keep tab-only entries across a failed reload and its retry.
+            let saved = self.state.chooser.take_tab_saved();
             self.state.chooser = Chooser::default();
+            self.state.chooser.directory.saved = saved;
         }
         self.state.scope.clear();
         self.state.cluster = "Choose cluster".into();
@@ -535,6 +569,7 @@ impl Explorer {
                 this.state.busy = false;
                 match result {
                     Err(()) => {
+                        this.state.clusters.prompt_save = false;
                         if let Some(page) = fallback {
                             this.state.chooser = page;
                         }
@@ -545,8 +580,9 @@ impl Explorer {
                         this.state.notice = "";
                         this.state.chooser.recover(page);
                     }
-                    Ok(Destination::Home(page)) => {
+                    Ok(Destination::Home(mut page)) => {
                         this.state.notice = "";
+                        page.restore_tab_saved(this.state.chooser.take_tab_saved());
                         this.state.chooser = page;
                     }
                     Ok(Destination::Choices(list)) => {
@@ -566,14 +602,14 @@ impl Explorer {
                         namespace,
                         identity,
                     }) => {
-                        this.state.chooser.clear_directory();
+                        this.state.chooser.reset_panels();
                         this.state.editable = editable;
                         this.state.gke = gke;
                         this.state.connection = Some(connection.clone());
                         if let Some(observed) = identity {
                             this.guard_identity(connection, choice.clone(), observed, cx);
                         }
-                        this.state.cluster = choice.label;
+                        this.set_current_cluster(&choice.command["selection"]);
                         this.state.cluster_identity = (name, subtitle);
                         if !namespace.is_empty() {
                             this.state.scope.push(namespace)
@@ -591,6 +627,7 @@ impl Explorer {
                             .filter(&this.state.catalog, &this.nav.read(cx).text);
                         this.state.quick.filter(&this.state.catalog, "");
                         this.open_kind(0, cx);
+                        this.offer_cluster_save(cx);
                     }
                 }
                 cx.notify()
@@ -619,10 +656,12 @@ impl Explorer {
                     }
                     let advisory = match state {
                         WatchState::Invalid => {
+                            this.state.busy = false;
                             this.catalog(cx);
                             return false;
                         }
                         WatchState::Revoked => {
+                            this.state.busy = false;
                             if info["state"] == "none" {
                                 info["state"] = json!("reconnect");
                             }
@@ -823,18 +862,6 @@ impl Explorer {
         self.state.expanded = false;
         self.state.panel = None;
         self.inv.deselect()
-    }
-    pub(super) fn cluster_menu(
-        &self,
-        panel: Stateful<Div>,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let label = "Disconnect and switch cluster";
-        panel.child(
-            control("connections", label)
-                .child(label)
-                .on_click(cx.listener(|this, _, _, cx| this.catalog(cx))),
-        )
     }
     pub(super) fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let menu = self.resource_options(false, cx);
