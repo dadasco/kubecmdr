@@ -128,7 +128,7 @@ impl Explorer {
         };
         let generation = self.state.generation;
         let epoch = self.state.support_epoch;
-        let requests = requests(id, kind, &source.scope, generation);
+        let requests = requests(id, kind, source.scope(), generation);
         if requests.is_empty() {
             return;
         }

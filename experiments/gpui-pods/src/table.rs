@@ -422,7 +422,7 @@ impl Explorer {
         .w_full();
         let empty = if self.inv.kind.is_some() && !self.inv.has_snapshot() {
             ""
-        } else if !self.inv.query.is_empty() || self.inv.status_filter.is_some() {
+        } else if !self.inv.query().is_empty() || self.inv.status_filter.is_some() {
             "No matching resources."
         } else {
             "No resources in this scope."

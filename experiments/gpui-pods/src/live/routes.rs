@@ -38,7 +38,7 @@ impl Explorer {
         if self.state.routes.is_some() {
             &self.state.scope
         } else {
-            &self.inv.scope
+            self.inv.scope()
         }
     }
     pub(in crate::workspace) fn route_count(&self) -> Option<String> {

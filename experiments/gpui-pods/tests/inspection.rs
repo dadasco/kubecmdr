@@ -116,7 +116,8 @@ fn retry_rebinds_only_the_same_selection_and_preserves_yaml_filter() {
     assert!(!p.matches(&inv, "c", 7));
     assert!(p.matches(&inv, "c", 8));
     assert_eq!(p.details.value.as_ref().unwrap().len(), 1);
-    inv.scope = vec!["blue".into()];
+    inv.set_scope(vec!["blue".into()]);
+    inv.select(inv.visible[0]);
     assert!(!p.rebind(&inv, "c", 9));
 }
 

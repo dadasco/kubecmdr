@@ -50,7 +50,7 @@ fn hostname_rows_keep_exact_source_on_filter_and_do_not_show_header_values() {
     assert_eq!(t.len(), 3);
     let inv = t.inspector(id, &[kind("HTTPRoute")]).unwrap();
     assert_eq!(inv.entry(inv.selected().unwrap()).row.name, "first");
-    assert_eq!(inv.scope, ["a"]);
+    assert_eq!(inv.scope(), ["a"]);
     assert!(t.inspector(id, &[kind("Secret")]).is_none());
     t.filter("nothing");
     assert_eq!(t.group_count(), 0);
@@ -93,8 +93,8 @@ fn aggregate_only_matching_services_once_per_hostname_and_sort_missing_last() {
     let plan = Plan::routes(&[kind("Pod"), kind("Service")]).unwrap();
     let mut services = source("Service", plan.owners());
     let mut pods = source("Pod", plan.members());
-    services.scope = vec!["a".into()];
-    pods.scope = services.scope.clone();
+    services.set_scope(vec!["a".into()]);
+    pods.set_scope(services.scope().to_vec());
     snapshot(
         &mut services,
         1,
@@ -123,7 +123,7 @@ fn aggregate_only_matching_services_once_per_hostname_and_sort_missing_last() {
     assert!(t.aggregate(&pods, Some(&services), NOW));
     assert_eq!(t.usage("b.test", Column::Cpu), Some(150.));
     assert!(t.expired(NOW + 120001));
-    pods.scope.clear();
+    pods.set_scope(vec![]);
     assert!(!t.aggregate(&pods, Some(&services), NOW));
 }
 #[test]

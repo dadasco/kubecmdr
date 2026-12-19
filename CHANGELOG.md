@@ -8,6 +8,7 @@
 
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
   - Browse discovered resources, filter by namespace and watch changes. Large lists load in validated pages. The previous list stays visible during refresh. Compact rows and virtual scrolling reduce memory use for large inventories and catalogs. The preview skips timer-driven redraws while visible ages and usage stay unchanged.
+  - Refine a name search without sorting the entire inventory again on each keystroke.
   - Keep your place in a scrolled resource table as watches add or remove rows above it. The Containers column shrinks when the widest Pod leaves the list.
   - Explore Kustomization and HelmRelease dependency graphs in GPUI. Search for individual Pods in groups and expand release inventories in place.
   - Trace FluxCD sources to managed resources across namespaces. Expand branches on demand, follow health and revisions, and inspect discovered resources from the tree.

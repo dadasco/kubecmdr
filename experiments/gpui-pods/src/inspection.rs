@@ -40,12 +40,12 @@ impl Inspection {
             return None;
         }
         let row = &inv.entry(inv.selected()?).row;
-        let mut request = subscription(connection, kind, &inv.scope, generation);
+        let mut request = subscription(connection, kind, inv.scope(), generation);
         let target = json!({"view":request["view"].take(),"uid":row.uid,"name":row.name,"namespace":row.namespace});
         Some(Self {
             target,
             kind: kind.clone(),
-            scope: inv.scope.clone(),
+            scope: inv.scope().to_vec(),
             details: ResultState::new(),
             events: ResultState::new(),
         })
@@ -58,7 +58,7 @@ impl Inspection {
         let view = &self.target["view"];
         view["connection"] == connection
             && view["generation"] == generation
-            && self.scope == inv.scope
+            && self.scope == inv.scope()
             && inv.kind.as_ref().is_some_and(|k| k.id == self.kind.id)
             && self.target["uid"] == row.uid
             && self.target["name"] == row.name

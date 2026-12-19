@@ -78,7 +78,7 @@ impl Explorer {
             .subscriptions()
             .enumerate()
             .map(|(i, (kind, mode))| {
-                self.dependency_watch(i, kind, links.sources[i].scope.clone(), mode, cx)
+                self.dependency_watch(i, kind, links.sources[i].scope().to_vec(), mode, cx)
             })
             .collect();
         let direct = links.sources.is_empty();

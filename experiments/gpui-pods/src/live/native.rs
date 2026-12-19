@@ -506,7 +506,7 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         assert_eq!(watch.health, Health::Live);
         drop(feed);
         let request =
-            gpui_pods::inventory::usage::requests(id, inv.kind.as_ref().unwrap(), &inv.scope, 1)
+            gpui_pods::inventory::usage::requests(id, inv.kind.as_ref().unwrap(), inv.scope(), 1)
                 .remove(0);
         let mut usage = host.stream(request).unwrap();
         let packet = tokio::time::timeout(std::time::Duration::from_secs(5), usage.next())
@@ -521,13 +521,13 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         let pod = inv.kind.as_ref().unwrap().clone();
         let mut related = host
             .project(
-                subscription(id, &pod, &inv.scope, 2),
+                subscription(id, &pod, inv.scope(), 2),
                 pod.clone(),
-                inv.scope.clone(),
+                inv.scope().to_vec(),
                 mode,
             )
             .unwrap();
-        let mut members = Inventory::projected(2, pod, inv.scope.clone(), mode);
+        let mut members = Inventory::projected(2, pod, inv.scope().to_vec(), mode);
         let mut watch = Watch::new(2);
         for expected in [0, 0, 1] {
             let frame = tokio::time::timeout(std::time::Duration::from_secs(5), related.next())

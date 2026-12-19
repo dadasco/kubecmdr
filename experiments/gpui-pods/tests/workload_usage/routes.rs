@@ -19,8 +19,8 @@ fn feeds(
     let plan = Plan::new(&kind(k), &[kind("Pod"), kind("Service")]).unwrap();
     let mut services_view = source("Service", plan.owners());
     let mut pods = source("Pod", plan.members());
-    pods.scope = scope.iter().map(|s| s.to_string()).collect();
-    services_view.scope = pods.scope.clone();
+    pods.set_scope(scope.iter().map(|s| s.to_string()).collect());
+    services_view.set_scope(pods.scope().to_vec());
     snapshot(&mut services_view, 1, services);
     let readings = members
         .iter()
@@ -87,7 +87,7 @@ fn ingress_counts_each_pod_once_per_route_across_all_paths_and_services() {
 fn gateway_routes_derive_exact_namespaces_ignore_redirects_and_drop_removed_backends() {
     for k in ["HTTPRoute", "GRPCRoute"] {
         let mut inv = source(k, Projection::Table);
-        inv.scope = vec!["local".into()];
+        inv.set_scope(vec!["local".into()]);
         let mut route = object(k, "local", "edge", "");
         route["spec"] = json!({"rules":[
             {"filters":[{"type":"RequestRedirect"}],"backendRefs":[{"name":"ignored","namespace":"redirect"}]},
@@ -167,7 +167,7 @@ fn shared_backends_sum_ten_thousand_pods_once_for_a_thousand_routes() {
 #[test]
 fn scoped_gateway_route_search_follows_only_visible_backend_namespaces() {
     let mut inv = source("HTTPRoute", Projection::Table);
-    inv.scope = vec!["front".into()];
+    inv.set_scope(vec!["front".into()]);
     let routes = ["blue", "green"].map(|ns| {
         let mut o = object("HTTPRoute", "front", ns, "");
         o["spec"] = json!({"rules":[{"backendRefs":[{"name":"web","namespace":ns}]}]});

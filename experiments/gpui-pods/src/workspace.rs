@@ -145,7 +145,7 @@ impl Explorer {
         let picker = cx.new(|cx| Field::new("Search", false, cx));
         cx.observe(&search, |this, field, cx| {
             let q = field.read(cx).text.trim().to_ascii_lowercase();
-            if q != this.inv.query {
+            if q != this.inv.query() {
                 this.inv.filter(&q);
                 this.top();
                 cx.notify()
@@ -420,7 +420,7 @@ impl Explorer {
     }
     fn choose_ns(&mut self, name: String, cx: &mut Context<Self>) {
         #[cfg(not(feature = "live"))]
-        let mut scopes = self.inv.scope.clone();
+        let mut scopes = self.inv.scope().to_vec();
         #[cfg(feature = "live")]
         let mut scopes = self.resource_scope().to_owned();
         if name.is_empty() {
@@ -531,7 +531,7 @@ impl Explorer {
         #[cfg(feature = "live")]
         let scope = self.resource_scope();
         #[cfg(not(feature = "live"))]
-        let scope = &self.inv.scope;
+        let scope = self.inv.scope();
         let ns = match scope.len() {
             0 => "All namespaces".into(),
             1 => scope[0].clone(),
@@ -811,7 +811,7 @@ impl Explorer {
                             this.feed.switch_context();
                             this.gke = flag;
                             this.scenario = "live".into();
-                            this.inv.scope.clear();
+                            this.inv.set_scope(vec![]);
                             this.refresh(cx);
                             cx.notify()
                         })),
@@ -861,9 +861,9 @@ impl Explorer {
                         name.clone()
                     };
                     let active = if name.is_empty() {
-                        self.inv.scope.is_empty()
+                        self.inv.scope().is_empty()
                     } else {
-                        self.inv.scope.contains(&name)
+                        self.inv.scope().contains(&name)
                     };
                     options = options.child(
                         control(SharedString::from(label.clone()), label.clone())

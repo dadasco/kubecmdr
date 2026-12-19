@@ -272,9 +272,10 @@ pub struct Inventory {
     keys: HashMap<String, usize>,
     selection: Option<Identity>,
     pub visible: Vec<usize>,
-    pub query: String,
-    pub scope: Vec<String>,
+    query: String,
+    scope: Vec<String>,
     pub status_filter: Option<WorkloadStatus>,
+    indexed_status: Option<WorkloadStatus>,
     pub column: Column,
     pub descending: bool,
     pub maxima: [f64; 2],
@@ -333,6 +334,7 @@ impl Inventory {
             query: String::new(),
             scope,
             status_filter: None,
+            indexed_status: None,
             column: Column::Name,
             descending: false,
             maxima: [0.; 2],
@@ -443,9 +445,37 @@ impl Inventory {
         self.last = 0;
         self.apply(1, snapshot)
     }
+    pub fn query(&self) -> &str {
+        &self.query
+    }
+    pub fn scope(&self) -> &[String] {
+        &self.scope
+    }
+    pub fn into_scope(self) -> Vec<String> {
+        self.scope
+    }
     pub fn filter(&mut self, query: &str) {
-        self.query = query.trim().to_ascii_lowercase();
-        self.rebuild()
+        let query = query.trim().to_ascii_lowercase();
+        let narrower =
+            self.indexed_status == self.status_filter && query.contains(self.query.as_str());
+        self.query = query;
+        if !narrower {
+            return self.rebuild();
+        }
+        // Every match is already in this sorted index. Scope changes use
+        // set_scope, which rebuilds the index before the next keystroke.
+        let previous = self.visible.len();
+        self.visible.retain(|&id| {
+            self.slots[id]
+                .as_ref()
+                .unwrap()
+                .row
+                .name
+                .contains(&self.query)
+        });
+        if self.visible.len() != previous {
+            self.summarize();
+        }
     }
     pub fn sort(&mut self, key: Column) {
         self.descending = self.column == key && !self.descending;
@@ -496,26 +526,35 @@ impl Inventory {
         }
         self.maxima = max;
     }
+    fn summarize(&mut self) {
+        self.container_counts.clear();
+        self.visible_statuses = 0;
+        self.maxima = [0.; 2];
+        for &id in &self.visible {
+            let e = self.slots[id].as_ref().unwrap();
+            self.visible_statuses += usize::from(!e.list_status().label.is_empty());
+            if let Some(p) = &e.row.pod {
+                *self.container_counts.entry(p.containers.len()).or_default() += 1;
+            }
+            self.maxima[0] = self.maxima[0].max(e.cpu.unwrap_or(0.));
+            self.maxima[1] = self.maxima[1].max(e.memory.unwrap_or(0.));
+        }
+        self.update_width();
+    }
     pub fn rebuild(&mut self) {
         let mut visible = std::mem::take(&mut self.visible);
         visible.clear();
-        self.container_counts.clear();
-        let mut statuses = 0;
         for (i, slot) in self.slots.iter().enumerate() {
             if let Some(e) = slot
                 && self.matches(e)
             {
                 visible.push(i);
-                statuses += usize::from(!e.list_status().label.is_empty());
-                if let Some(p) = &e.row.pod {
-                    *self.container_counts.entry(p.containers.len()).or_default() += 1;
-                }
             }
         }
-        self.visible_statuses = statuses;
-        self.update_width();
         self.visible = visible;
-        self.sort_visible();
+        self.indexed_status = self.status_filter;
+        self.summarize();
+        self.order_visible();
     }
     fn sort_visible(&mut self) {
         self.order_visible();

@@ -26,7 +26,7 @@ fn rows<'a>(links: &'a mut Links, name: &str) -> &'a mut Inventory {
 #[test]
 fn gateway_rollup_waits_for_both_routes_and_honors_current_rejections() {
     let mut inv = source("Gateway", Projection::Table);
-    inv.scope = vec!["entry".into()];
+    inv.set_scope(vec!["entry".into()]);
     snapshot(&mut inv, 1, vec![gateway("edge", "shared")]);
     let mut links = graph("Gateway", &["HTTPRoute", "GRPCRoute"]);
     let mut http = routes("HTTPRoute", "edge", "blue");

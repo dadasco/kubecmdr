@@ -79,7 +79,7 @@ fn matches_projection() {
         let q = Query {
             sort,
             descending: inv.descending,
-            search: inv.query.clone(),
+            search: inv.query().to_owned(),
             ..Default::default()
         };
         assert_eq!(
@@ -440,4 +440,96 @@ fn selection_checks_key_uid_visibility_and_slot_reuse() {
     assert!(!inv.has_selection());
     assert_eq!(inv.position(slot), None);
     assert!(!inv.visible_uid(slot, "fixture-11"));
+}
+
+#[test]
+fn refining_a_name_search_tracks_watches_sorting_and_summary_columns() {
+    let mut inv = Inventory::new(4);
+    inv.apply(1, snapshot(1500));
+    inv.sort(Column::Restarts);
+    inv.status_filter = Some(kubecmdr_model::WorkloadStatus::Pending);
+    inv.filter("a");
+    assert!(inv.visible.len() < 1500);
+    inv.status_filter = None;
+    inv.filter("ap");
+    assert_eq!(inv.visible.len(), 1500);
+    inv.set_scope(vec!["team-03".to_owned()]);
+    inv.filter("api");
+    assert_eq!(inv.visible.len(), 30);
+    inv.set_scope(vec![]);
+    inv.filter("api-");
+    assert_eq!(inv.visible.len(), 1500);
+    let mut sequence = 1;
+    for (i, q) in [
+        "a", "Ap", "api-", "api-0", "00", "001", "0001", "xyz", "xyzz", "", "000", "0001", "00011",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        sequence += 1;
+        inv.apply(
+            sequence,
+            if i % 2 == 0 {
+                delete(111)
+            } else {
+                update(111, i)
+            },
+        );
+        inv.filter(q);
+        let visible = inv.visible.clone();
+        let stats = (inv.maxima, inv.max_containers, inv.columns());
+        inv.rebuild();
+        assert_eq!(inv.visible, visible, "{q}");
+        assert_eq!(
+            (inv.maxima, inv.max_containers, inv.columns()),
+            stats,
+            "{q}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "release performance probe for connected inventory filtering"]
+fn typing_a_name_in_a_sorted_inventory() {
+    use gpui_pods::live_protocol::{Packet, Payload, Watch};
+    let count = 100_000;
+    let kind = serde_json::from_value(serde_json::json!({
+        "id":"pods","plural":"pods","namespaced":true,
+        "kind":"Pod","group":"","version":"v1","section":"Workloads"
+    }))
+    .unwrap();
+    let mut inv = Inventory::connected(4, kind, vec![]);
+    let mut incoming = Incoming::new(4, inv.kind.clone().unwrap(), vec![], count);
+    assert!(incoming.extend((0..count).rev().map(|n| pod(n, 0))));
+    assert!(Watch::new(4).accept(
+        Packet {
+            generation: 4,
+            sequence: 1,
+            payload: Payload::Projected(Box::new(incoming))
+        },
+        &mut inv
+    ));
+    inv.sort(Column::Restarts);
+    let query = "api-099999";
+    let mut trials = Vec::new();
+    for _ in 0..5 {
+        let start = std::time::Instant::now();
+        for end in 1..=query.len() {
+            inv.filter(&query[..end]);
+            assert_eq!(
+                inv.visible.len(),
+                10_usize.pow((query.len() - end).min(5) as u32)
+            );
+        }
+        let elapsed = start.elapsed();
+        assert_eq!(inv.entry(inv.visible[0]).row.name, query);
+        trials.push(elapsed);
+        inv.filter("");
+        assert_eq!(inv.visible.len(), count);
+    }
+    trials.sort();
+    println!(
+        "{count} Pods sorted by restarts, ten prefixes, median {:?}, trials {trials:?}",
+        trials[2]
+    );
 }

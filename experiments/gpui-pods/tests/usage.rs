@@ -31,7 +31,7 @@ fn inventory() -> Inventory {
 fn usage_requests_match_the_selected_namespaces() {
     let i = inventory();
     let kind = i.kind.as_ref().unwrap();
-    let scoped = requests("conn", kind, &i.scope, 1);
+    let scoped = requests("conn", kind, i.scope(), 1);
     assert_eq!(scoped.len(), 2);
     assert_eq!(
         scoped[0],
@@ -143,11 +143,11 @@ fn usage_batch_timings() {
     let names: Vec<_> = (0..10000).map(|id| format!("api-{id:05}")).collect();
     for count in [1, 50] {
         let mut i = inventory();
-        i.scope = (0..count).map(|id| format!("tenant-{id:02}")).collect();
+        i.set_scope((0..count).map(|id| format!("tenant-{id:02}")).collect());
         let objects = names
             .iter()
             .enumerate()
-            .map(|(index, name)| pod(&i.scope[index % count], name))
+            .map(|(index, name)| pod(&i.scope()[index % count], name))
             .collect();
         i.apply(
             2,
@@ -160,7 +160,7 @@ fn usage_batch_timings() {
         i.sort(Column::Cpu);
         for pass in 0..3 {
             let mut batches: Vec<_> = i
-                .scope
+                .scope()
                 .iter()
                 .map(|ns| Batch {
                     namespace: Some(ns.clone()),
@@ -168,7 +168,7 @@ fn usage_batch_timings() {
                 })
                 .collect();
             for (index, name) in names.iter().enumerate() {
-                let mut s = sample(&i.scope[index % count], name);
+                let mut s = sample(&i.scope()[index % count], name);
                 s.containers[0].cpu = Some(((index * 73 + pass / 2) % 997) as f64 / 1000.);
                 batches[index % count].samples.push(s);
             }
@@ -220,8 +220,8 @@ fn same_position_watch_updates_keep_the_row_current_and_drop_obsolete_metrics() 
 fn coalesces_fifty_scopes_and_clears_only_the_failed_batch() {
     use gpui_pods::inventory::usage::Batch;
     let mut i = inventory();
-    i.scope = (0..50).map(|id| format!("tenant-{id:02}")).collect();
-    let objects = i.scope.iter().map(|ns| pod(ns, "api")).collect();
+    i.set_scope((0..50).map(|id| format!("tenant-{id:02}")).collect());
+    let objects = i.scope().iter().map(|ns| pod(ns, "api")).collect();
     i.apply(
         2,
         Change::Snapshot {
@@ -232,7 +232,7 @@ fn coalesces_fifty_scopes_and_clears_only_the_failed_batch() {
     );
     i.sort(Column::Cpu);
     let batches = i
-        .scope
+        .scope()
         .iter()
         .enumerate()
         .map(|(index, ns)| {

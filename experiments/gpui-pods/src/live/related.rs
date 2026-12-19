@@ -40,7 +40,7 @@ impl Explorer {
             .state
             .related
             .as_ref()
-            .is_some_and(|r| Some(&r.pods.scope) == scope.as_ref())
+            .is_some_and(|r| Some(r.pods.scope()) == scope.as_deref())
         {
             if self.state.dependencies.as_ref().is_some_and(|n| n.manual)
                 && let Some(r) = &mut self.state.related
@@ -198,7 +198,8 @@ impl Explorer {
                 if this.state.generation == generation && this.state.support_epoch == epoch {
                     this.state.support_epoch += 1;
                     this.state.usage.clear();
-                    this.state.failed_support = this.state.related.take().map(|r| r.pods.scope);
+                    this.state.failed_support =
+                        this.state.related.take().map(|r| r.pods.into_scope());
                     this.clear_usage_totals();
                     cx.notify();
                 }

@@ -134,7 +134,7 @@ fn follow_controllers_selectors_and_custom_direct_owners_without_discovering_arb
 fn retarget_and_search_reject_outdated_sources_and_use_selected_scope() {
     let k = "HorizontalPodAutoscaler";
     let mut inv = source(k, Projection::Table);
-    inv.scope = vec!["a".into()];
+    inv.set_scope(vec!["a".into()]);
     snapshot(
         &mut inv,
         1,
@@ -145,7 +145,7 @@ fn retarget_and_search_reject_outdated_sources_and_use_selected_scope() {
     );
     let mut links = Links::for_view(&inv, &catalog()).unwrap();
     assert_eq!(links.sources.len(), 1);
-    assert_eq!(links.sources[0].scope, ["a"]);
+    assert_eq!(links.sources[0].scope(), ["a"]);
     install(
         &mut links,
         "StatefulSet",

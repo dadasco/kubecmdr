@@ -97,7 +97,7 @@ fn projections_are_local_only_and_use_the_same_resource_validation() {
     assert!(serde_json::from_value::<Payload>(json!({"type":"projected"})).is_err());
     let mut w = Watch::new(1);
     let mut inv = Inventory::connected(1, kind(), vec!["team-01".into()]);
-    let mut batch = Incoming::new(1, kind(), inv.scope.clone(), 3);
+    let mut batch = Incoming::new(1, kind(), inv.scope().to_vec(), 3);
     assert!(batch.extend(vec![pod(1, 0), pod(2, 0), json!({})]));
     assert!(w.accept(packet(1, batch), &mut inv));
     assert_eq!(inv.visible.len(), 1);

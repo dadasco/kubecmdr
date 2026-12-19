@@ -196,7 +196,7 @@ impl Explorer {
                 this.filter_routes(&q, cx);
                 return;
             }
-            if q != this.inv.query {
+            if q != this.inv.query() {
                 this.inv.filter(&q);
                 if this.inv.filter_changes_usage()
                     && this.state.connection.is_some()
