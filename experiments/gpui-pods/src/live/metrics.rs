@@ -5,13 +5,22 @@ use gpui_pods::{
     pod_metrics::{Metrics, Reading, scaled},
 };
 
+#[path = "cloud.rs"]
+mod cloud;
+
 #[derive(Default)]
 pub(super) struct View {
     data: Metrics,
+    cloud: cloud::Source,
     pending: bool,
     cursor: Option<(usize, i64)>,
     keyboard_cursor: bool,
     request: Option<Request>,
+}
+impl View {
+    fn chart_data(&self) -> &Metrics {
+        self.cloud.history.as_ref().unwrap_or(&self.data)
+    }
 }
 async fn sample(host: &Host, command: &Value, generation: u64) -> Option<Reading> {
     let mut feed = host.stream(command.clone()).ok()?;
@@ -76,6 +85,7 @@ impl Explorer {
             }
         });
         view.request = Some(Request { token, _task: task });
+        self.poll_cloud(cx);
         cx.notify();
     }
     fn active_metrics(&mut self, generation: u64, token: &Rc<()>) -> Option<&mut View> {
@@ -103,7 +113,11 @@ impl Explorer {
         let status = if view.pending {
             "Refreshing…"
         } else {
-            "Auto-refresh · 30s"
+            if view.cloud.history.is_some() {
+                "Containers · 30s"
+            } else {
+                "Auto-refresh · 30s"
+            }
         };
         let label = data.sampled.map_or_else(
             || status.to_owned(),
@@ -130,6 +144,9 @@ impl Explorer {
                             }),
                     ),
             );
+        if self.state.gke {
+            body = body.child(view.cloud.selector(cx))
+        }
         if let Some(problem) = data.problem {
             body = body.child(
                 div()
@@ -138,7 +155,7 @@ impl Explorer {
                     .child(problem.message()),
             );
         }
-        if !data.history.is_empty() {
+        if !view.chart_data().history.is_empty() {
             let charts = if width >= 550. {
                 line().items_start()
             } else {
@@ -203,13 +220,25 @@ fn display(v: Option<f64>) -> String {
     v.map(amount).unwrap_or_else(|| "—".into())
 }
 fn chart(view: &View, index: usize, width: f32, cx: &mut Context<Explorer>) -> Stateful<Div> {
-    let data = &view.data;
+    let data = view.chart_data();
     let (glyph, label, unit, color) = if index == 0 {
         ("Cpu", "CPU usage", "mCPU", 0x087d70)
     } else {
         ("MemoryStick", "Memory working set", "MiB", 0x7555b3)
     };
-    let latest = data.latest().values[index]
+    let cloud = data.window_end.is_some();
+    let label = if cloud && index == 1 {
+        "Memory used"
+    } else {
+        label
+    };
+    let recent = if cloud {
+        data.most_recent(index)
+    } else {
+        Some(data.latest())
+    };
+    let latest = recent
+        .and_then(|p| p.values[index])
         .map(|v| format!("{} {unit}", amount(v)))
         .unwrap_or_else(|| "—".to_owned());
     let segments = data.segments(index);
@@ -221,7 +250,9 @@ fn chart(view: &View, index: usize, width: f32, cx: &mut Context<Explorer>) -> S
     let point_to_read = selected.copied().unwrap_or_else(|| data.latest());
     let amount_read = point_to_read.values[index]
         .map_or_else(|| "No data".to_owned(), |v| format!("{} {unit}", amount(v)));
-    let caption = if selected.is_some() {
+    let caption = if segments.is_empty() {
+        "No samples".to_string()
+    } else if selected.is_some() {
         format!("{} · {amount_read}", timestamp(point_to_read.checked))
     } else if data.history.len() == 1 {
         "First reading".to_string()
@@ -251,7 +282,10 @@ fn chart(view: &View, index: usize, width: f32, cx: &mut Context<Explorer>) -> S
             };
             let fraction = f32::from(event.position.x - b.left() - px(3.))
                 / f32::from((b.size.width - px(6.)).max(px(1.)));
-            let cursor = view.data.nearest(fraction).map(|p| (index, p.checked));
+            let cursor = view
+                .chart_data()
+                .nearest(fraction)
+                .map(|p| (index, p.checked));
             view.keyboard_cursor = false;
             if cursor != view.cursor {
                 view.cursor = cursor;
@@ -273,7 +307,7 @@ fn chart(view: &View, index: usize, width: f32, cx: &mut Context<Explorer>) -> S
             let Some(view) = this.state.panel.as_mut().and_then(|p| p.metrics.as_mut()) else {
                 return;
             };
-            let history = &view.data.history;
+            let history = &view.chart_data().history;
             let Some(last) = history.len().checked_sub(1) else {
                 return;
             };
@@ -297,8 +331,8 @@ fn chart(view: &View, index: usize, width: f32, cx: &mut Context<Explorer>) -> S
                 "end" => last,
                 _ => return,
             };
-            view.keyboard_cursor = true;
             view.cursor = Some((index, history[next].checked));
+            view.keyboard_cursor = true;
             cx.stop_propagation();
             cx.notify()
         }))
@@ -321,6 +355,14 @@ fn chart(view: &View, index: usize, width: f32, cx: &mut Context<Explorer>) -> S
                         .child(latest),
                 ),
         );
+    if cloud {
+        card = card.child(div().text_size(px(11.)).text_color(rgb(MUTED)).child(
+            recent.map_or_else(
+                || "No samples".to_string(),
+                |p| format!("Last sample · {}", timestamp(p.checked)),
+            ),
+        ))
+    }
     if !segments.is_empty() {
         card = card
             .child(

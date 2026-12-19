@@ -35,8 +35,24 @@ pub struct Point {
     pub checked: i64,
     pub values: [Option<f64>; 2],
 }
+#[cfg(all(feature = "live", not(target_family = "wasm")))]
+pub use kubecmdr_core::HistoryPoint;
+#[cfg(not(all(feature = "live", not(target_family = "wasm"))))]
+#[derive(serde::Deserialize)]
+pub struct HistoryPoint {
+    pub timestamp: i64,
+    pub cpu: Option<f64>,
+    pub memory: Option<f64>,
+}
+#[derive(serde::Deserialize)]
+pub struct CloudHistory {
+    pub end: i64,
+    pub partial: bool,
+    pub points: Vec<HistoryPoint>,
+}
 #[derive(Default)]
 pub struct Metrics {
+    pub window_end: Option<i64>,
     pub history: VecDeque<Point>,
     pub sampled: Option<i64>,
     pub containers: Vec<ContainerUsage>,
@@ -49,6 +65,45 @@ pub fn scaled(c: &ContainerUsage) -> [Option<f64>; 2] {
     ]
 }
 impl Metrics {
+    pub fn from_history(data: CloudHistory) -> Option<Self> {
+        let end = data.end;
+        let start = end.checked_sub(3_600_000)?;
+        let mut history = VecDeque::new();
+        for p in data.points {
+            if p.timestamp <= start || p.timestamp > end {
+                continue;
+            }
+            // The engine delivers one minute bucket per point, in time order.
+            if history
+                .back()
+                .is_some_and(|last: &Point| p.timestamp - last.checked < 60000)
+            {
+                return None;
+            }
+            history.push_back(Point {
+                checked: p.timestamp,
+                values: [
+                    add(Some(0.), p.cpu.map(|v| v * 1000.)),
+                    add(Some(0.), p.memory.map(|v| v * 1024.)),
+                ],
+            })
+        }
+        history
+            .iter()
+            .any(|point| point.values.iter().any(Option::is_some))
+            .then_some(Self {
+                window_end: Some(end),
+                history,
+                ..Default::default()
+            })
+    }
+    pub fn most_recent(&self, index: usize) -> Option<Point> {
+        self.history
+            .iter()
+            .rev()
+            .find(|p| p.values[index].is_some())
+            .copied()
+    }
     pub fn latest(&self) -> Point {
         self.history.back().copied().unwrap_or_default()
     }
@@ -99,6 +154,9 @@ impl Metrics {
         });
     }
     fn range(&self) -> Option<(i64, i64)> {
+        if let Some(end) = self.window_end {
+            return Some((end - 3_600_000, end));
+        }
         let end = self.history.back()?.checked;
         Some((self.history.front()?.checked.min(end - 30000), end))
     }
@@ -119,11 +177,10 @@ impl Metrics {
     /// Normalized chart points. Never draw across an unavailable or missed sample.
     pub fn segments(&self, index: usize) -> Vec<Vec<(f32, f32)>> {
         let mut segments: Vec<Vec<_>> = vec![];
-        let Some(first) = self.history.front() else {
+        let Some((start, end)) = self.range() else {
             return segments;
         };
-        let end = self.latest().checked;
-        let start = first.checked.min(end - 30000);
+
         let max = self
             .history
             .iter()

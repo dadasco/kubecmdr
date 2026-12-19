@@ -10,6 +10,7 @@ const calls = [],
   views = [],
   errors = [];
 const reads = [],
+  historyRequests = [],
   metricsRequests = [],
   logRequests = [],
   usageRequests = [];
@@ -21,6 +22,23 @@ await page.addInitScript(() => {
   window.stopped = 0;
   const originalFetch = window.fetch;
   window.fetch = (input, init) => {
+    if (
+      window.holdHistory &&
+      input === "/api/v1/subscribe" &&
+      JSON.parse(init.body).type === "podHistory"
+    ) {
+      window.loadingHistory = true;
+      return new Promise((_, reject) => {
+        init.signal.addEventListener(
+          "abort",
+          () => {
+            window.cancelledHistory = true;
+            reject(new DOMException("cancelled", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }
     if (
       window.holdMetrics &&
       input === "/api/v1/subscribe" &&
@@ -151,7 +169,7 @@ await page.route("**/*", async (route) => {
     });
   if (path === "/api/v1/mode") return reply(hosted ? "hosted" : "localWeb");
   if (path === "/api/v1/session" && hosted)
-    return reply({ tab: "webtab", csrf: "fixture", remaining: 120 });
+    return reply({ tab: "webtab", csrf: "fixture", remaining: 300 });
   if (path === "/api/v1/close") return route.fulfill({ status: 204 });
   if (path === "/api/v1/launch")
     return reply({ token: "fixture", csrf: "fixture" });
@@ -282,6 +300,29 @@ await page.route("**/*", async (route) => {
       logout: { type: "loggedOut" },
     }[body.type];
     if (value) return reply(value);
+  }
+  if (path === "/api/v1/subscribe" && body.type === "podHistory") {
+    historyRequests.push(body);
+    const end = Math.floor(Date.now() / 60000) * 60000;
+    const points = Array.from({ length: 60 }, (_, i) => ({
+      timestamp: end - (59 - i) * 60000,
+      cpu: i === 23 ? null : 0.1 + Math.sin(i / 3) * 0.07,
+      memory: 0.25 + i / 400,
+      ready: null,
+    }));
+    const packet =
+      historyRequests.length === 2
+        ? { error: { code: "forbidden", retryable: false } }
+        : {
+            sequence: 1,
+            generation: body.object.view.generation,
+            subscription: "history",
+            payload: { type: "metricHistory", end, points, partial: false },
+          };
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body: JSON.stringify(packet) + "\n",
+    });
   }
   if (path === "/api/v1/subscribe" && body.type === "podMetrics") {
     metricsRequests.push(body);
@@ -696,6 +737,7 @@ try {
   await click(530, 78);
   await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
   assert.equal(await page.locator("canvas").count(), 0);
+  assert.equal(historyRequests.length, 0);
   hosted = true;
   expire = false;
   const before = calls.length;
@@ -723,6 +765,44 @@ try {
   const count = reads.length;
   await click(280, 143);
   assert.equal(reads.length, count + 1);
+  await click(722, 515);
+  await shot("gke");
+  assert.deepEqual(historyRequests, [
+    { type: "podHistory", object: reads.at(-1).object },
+  ]);
+  if (process.argv.includes("--timers")) {
+    const samples = metricsRequests.length;
+    const batches = usageRequests.length;
+    await pause(65000);
+    assert(metricsRequests.length >= samples + 2);
+    assert(usageRequests.length >= batches + 4);
+    assert.equal(historyRequests.length, 2);
+    console.log("Usage, container and Monitoring polls verified");
+    const afterDenial = metricsRequests.length;
+    await pause(63000);
+    assert(metricsRequests.length >= afterDenial + 2);
+    assert.equal(await page.locator("canvas").count(), 1);
+    assert.equal(historyRequests.length, 2);
+    console.log("Automatic retries stopped after denial");
+  } else {
+    await click(1105, 477);
+  }
+  await shot("gke-denied");
+  assert.equal(historyRequests.length, 2);
+  await page.evaluate(() => {
+    window.holdHistory = true;
+  });
+  await click(1105, 477);
+  assert(await page.evaluate(() => window.loadingHistory));
+  await click(416, 592);
+  await shot("gke-live");
+  assert(await page.evaluate(() => window.cancelledHistory));
+  await page.evaluate(() => {
+    window.holdHistory = false;
+  });
+  await click(320, 592);
+  await shot("gke-restored");
+  assert.equal(historyRequests.length, 3);
   assert.deepEqual(errors, []);
 } finally {
   console.log({

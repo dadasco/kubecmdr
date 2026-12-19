@@ -82,9 +82,14 @@ async function start() {
       const request: Subscription = JSON.parse(input);
       if (
         signal.aborted ||
-        !["view", "namespaces", "podLogs", "podUsage", "podMetrics"].includes(
-          request.type,
-        )
+        ![
+          "view",
+          "namespaces",
+          "podLogs",
+          "podUsage",
+          "podMetrics",
+          "podHistory",
+        ].includes(request.type)
       )
         throw new Error("Unavailable");
       const controller = new AbortController();
@@ -95,7 +100,19 @@ async function start() {
       return nextId;
     },
     async gpuiNext(id: number) {
-      const result = await streams.get(id)?.frames.next();
+      const result = await streams
+        .get(id)
+        ?.frames.next()
+        .catch((error: unknown) => {
+          const failure = error && typeof error === "object" ? error : {};
+          throw JSON.stringify({
+            code:
+              "code" in failure && typeof failure.code === "string"
+                ? failure.code
+                : "network",
+            retryable: !("retryable" in failure) || failure.retryable !== false,
+          });
+        });
       if (!result || result.done || signal.aborted || !streams.has(id)) return;
       return JSON.stringify(result.value);
     },

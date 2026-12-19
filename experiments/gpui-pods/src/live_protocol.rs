@@ -104,6 +104,7 @@ pub enum Payload {
         chunk: String,
     },
     PodMetrics(crate::pod_metrics::Reading),
+    MetricHistory(crate::pod_metrics::CloudHistory),
     PodUsage {
         samples: Vec<crate::inventory::usage::PodUsageSample>,
     },
@@ -184,11 +185,39 @@ impl Watch {
                 }
             }
             Payload::End => self.fail(),
-            Payload::Log { .. } | Payload::PodUsage { .. } | Payload::PodMetrics(_) => {
+            Payload::Log { .. }
+            | Payload::PodUsage { .. }
+            | Payload::PodMetrics(_)
+            | Payload::MetricHistory(_) => {
                 return false;
             }
         }
         self.last = p.sequence;
         true
+    }
+}
+
+/// Keep the stable code and retry flag only. Never display arbitrary transport error text.
+#[derive(Deserialize, Debug)]
+pub struct FeedFailure {
+    pub code: String,
+    pub retryable: bool,
+}
+impl FeedFailure {
+    pub fn interrupted() -> Self {
+        Self {
+            code: "network".into(),
+            retryable: true,
+        }
+    }
+    pub fn history_message(&self) -> &'static str {
+        match self.code.as_str() {
+            "forbidden" => "Check monitoring.timeSeries.list access and Pod read permissions.",
+            "insufficient_scope" | "reauthenticate" | "unauthorized" => {
+                "Sign in again with monitoring.read access."
+            }
+            "api_disabled" => "Enable the Cloud Monitoring API in the consuming project.",
+            _ => "Refresh to try again.",
+        }
     }
 }

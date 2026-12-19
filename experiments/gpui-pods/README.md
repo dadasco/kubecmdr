@@ -35,9 +35,13 @@ The Pod table polls the Metrics API every 15 seconds when available. Scope chang
 
 Open Metrics for a selected Pod to see millicores and memory working set per container. This tab refreshes every 30 seconds. The charts keep up to 240 checks from the last hour while open. Missing or partial readings leave gaps. Point at a chart or focus it and use the arrow keys, Home and End to inspect readings. Escape clears the chart cursor.
 
-Use React for editing YAML, cloud metrics history, operations, dashboards and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
+On Google cluster connections the Metrics tab also requests the last hour of Pod data from Cloud Monitoring at one-minute intervals. Choose Live to cancel history reads and display local readings. Missing history falls back to live data. The per-container table always uses the Metrics API. If access is denied, use Refresh after resolving permissions.
+
+Use React for editing YAML, operations, dashboards and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
 
 ### Verify connected behavior
+
+Pass `--timers` to `node tests/connected.mjs` to include two additional minutes of Chrome checks for real polling intervals and suppressed retries after a simulated access denial.
 
 To time the Rust inventory update separately, run `cargo test --locked --release --features live --test usage -- --ignored --nocapture` in this directory. The test applies three synthetic batches of 10,000 Pods sorted by CPU, first in one namespace and then across 50 namespaces. The second repeats the first and the third changes the values. The reported times exclude network, decoding and rendering.
 

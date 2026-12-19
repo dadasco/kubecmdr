@@ -1,5 +1,5 @@
 //! The existing page host owns authentication, retry and transport cancellation.
-use gpui_pods::live_protocol::Packet;
+use gpui_pods::live_protocol::{FeedFailure, Packet};
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
@@ -31,8 +31,19 @@ impl Drop for Cancel {
 }
 impl Stream {
     pub async fn next(&mut self) -> Option<Packet> {
-        let data = next_frame(self.0.0).await.ok()?.as_string()?;
-        serde_json::from_str(&data).ok()
+        self.next_result().await.ok()
+    }
+    pub async fn next_result(&mut self) -> Result<Packet, FeedFailure> {
+        let data = next_frame(self.0.0)
+            .await
+            .map_err(|e| {
+                e.as_string()
+                    .and_then(|v| serde_json::from_str(&v).ok())
+                    .unwrap_or_else(FeedFailure::interrupted)
+            })?
+            .as_string()
+            .ok_or_else(FeedFailure::interrupted)?;
+        serde_json::from_str(&data).map_err(|_| FeedFailure::interrupted())
     }
 }
 impl Host {

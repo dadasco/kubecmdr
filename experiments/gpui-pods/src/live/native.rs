@@ -1,5 +1,5 @@
 //! One engine owner per GPUI window. Dropping a subscription aborts its producer.
-use gpui_pods::live_protocol::{Packet, Payload};
+use gpui_pods::live_protocol::{FeedFailure, Packet, Payload};
 use kubecmdr_core::{Command, SessionId, Subscription};
 use kubecmdr_engine::Engine;
 use kubecmdr_local::{LocalHost, Profile};
@@ -27,7 +27,7 @@ impl Drop for Session {
     }
 }
 pub struct Stream {
-    rx: async_channel::Receiver<Packet>,
+    rx: async_channel::Receiver<Result<Packet, FeedFailure>>,
     worker: tokio::task::JoinHandle<()>,
 }
 impl Drop for Stream {
@@ -37,7 +37,13 @@ impl Drop for Stream {
 }
 impl Stream {
     pub async fn next(&mut self) -> Option<Packet> {
-        self.rx.recv().await.ok()
+        self.next_result().await.ok()
+    }
+    pub async fn next_result(&mut self) -> Result<Packet, FeedFailure> {
+        self.rx
+            .recv()
+            .await
+            .unwrap_or_else(|_| Err(FeedFailure::interrupted()))
     }
 }
 impl Host {
@@ -103,16 +109,34 @@ impl Host {
                 | Subscription::PodLogs { .. }
                 | Subscription::PodUsage { .. }
                 | Subscription::PodMetrics { .. }
+                | Subscription::PodHistory { .. }
         ) {
             return Err(());
         }
         let (tx, rx) = async_channel::bounded(2);
         let session = self.0.clone();
         let worker = self.1.spawn(async move {
-            let Ok(mut feed) = session.engine.subscribe(session.owner, sub).await else {
-                return;
+            let failure = |e: kubecmdr_core::AppError| {
+                Err(FeedFailure {
+                    code: e.code,
+                    retryable: e.retryable,
+                })
             };
-            while let Some(Ok(frame)) = feed.recv().await {
+            let mut feed = match session.engine.subscribe(session.owner, sub).await {
+                Ok(feed) => feed,
+                Err(e) => {
+                    let _ = tx.send(failure(e)).await;
+                    return;
+                }
+            };
+            while let Some(result) = feed.recv().await {
+                let frame = match result {
+                    Ok(frame) => frame,
+                    Err(e) => {
+                        let _ = tx.send(failure(e)).await;
+                        return;
+                    }
+                };
                 let payload = match frame.payload {
                     kubecmdr_core::Payload::Change { change } => Payload::Change { change },
                     kubecmdr_core::Payload::Status { message } => Payload::Status { message },
@@ -127,15 +151,24 @@ impl Host {
                         containers,
                         partial,
                     }),
+                    kubecmdr_core::Payload::MetricHistory {
+                        end,
+                        points,
+                        partial,
+                    } => Payload::MetricHistory(gpui_pods::pod_metrics::CloudHistory {
+                        end,
+                        points,
+                        partial,
+                    }),
                     kubecmdr_core::Payload::End => Payload::End,
                     _ => break,
                 };
                 if tx
-                    .send(Packet {
+                    .send(Ok(Packet {
                         generation: frame.generation,
                         sequence: frame.sequence,
                         payload,
-                    })
+                    }))
                     .await
                     .is_err()
                 {
@@ -303,6 +336,17 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             let reply = host.call(panel.command(read)).await.unwrap();
             panel.finish(read, Some(reply));
         }
+        // A non-GKE fixture has no monitoring source. Preserve the engine retry
+        // flag through the native adapter without exposing an error body.
+        let mut history = host.stream(panel.history().unwrap()).unwrap();
+        let failure =
+            tokio::time::timeout(std::time::Duration::from_secs(5), history.next_result())
+                .await
+                .unwrap()
+                .err()
+                .unwrap();
+        assert_eq!(failure.code, "unavailable");
+        assert!(!failure.retryable);
         let mut metrics = host.stream(panel.metrics().unwrap()).unwrap();
         let frame = tokio::time::timeout(std::time::Duration::from_secs(5), metrics.next())
             .await

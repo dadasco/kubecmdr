@@ -87,6 +87,11 @@ impl Inspection {
             .filter_map(|s| s.entry.row.pod.as_ref())
             .flat_map(|pod| pod.containers.iter().map(|c| c.name.as_str()))
     }
+    pub fn history(&self) -> Option<Value> {
+        self.kind
+            .pods()
+            .then(|| json!({"type":"podHistory","object":self.target}))
+    }
     pub fn metrics(&self) -> Option<Value> {
         self.kind
             .pods()

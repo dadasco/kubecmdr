@@ -18,6 +18,7 @@ pub(super) struct Live {
     find: Entity<Field>,
     host: Option<Host>,
     connection: Option<String>,
+    gke: bool,
     kinds: Vec<Kind>,
     choices: Vec<Choice>,
     pub(super) cluster: String,
@@ -139,6 +140,7 @@ impl Explorer {
                 find,
                 host: Host::new().ok(),
                 connection: None,
+                gke: false,
                 kinds: vec![],
                 choices: vec![],
                 cluster: "Choose cluster".into(),
@@ -213,6 +215,7 @@ impl Explorer {
         self.picker.update(cx, |f, cx| f.clear(cx));
         self.search.update(cx, |f, cx| f.clear(cx));
         self.nav.update(cx, |f, cx| f.clear(cx));
+        self.state.gke = false;
         let old = self.state.connection.take();
         cx.notify();
         cx.spawn(async move |weak, cx| {
@@ -221,6 +224,7 @@ impl Explorer {
                     .call(json!({"type":"disconnect","connection":id}))
                     .await;
             }
+            let gke = choice.command["selection"]["type"] == "google";
             let result = resolve(host, choice.command).await;
             let _ = weak.update(cx, |this, cx| {
                 this.state.busy = false;
@@ -243,6 +247,7 @@ impl Explorer {
                         namespace,
                         identity,
                     }) => {
+                        this.state.gke = gke;
                         this.state.connection = Some(connection.clone());
                         if let Some(request) = identity {
                             this.guard_identity(connection, request, cx);
