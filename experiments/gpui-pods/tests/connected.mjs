@@ -23,6 +23,7 @@ const forwardTest = process.argv.includes("--forwards");
 const fileTest = process.argv.includes("--files");
 const accessDisabled = process.argv.includes("--access-disabled");
 const localOps = [];
+let fileScenario = "";
 let enabled = false,
   fileAllowed = true,
   listeners = [];
@@ -639,10 +640,13 @@ async function handleRoute(route) {
                       item("etc", "directory"),
                       item(".hidden", "regular"),
                       item("link", "link"),
-                      item("plain", "regular"),
+                      item(
+                        "plain",
+                        fileScenario === "link" ? "link" : "regular",
+                      ),
                       item("data", "regular"),
                     ]
-                  : [item("demo", "regular")],
+                  : [item("demo.yaml", "regular")],
               partial: body.path === "/",
             }
           : body.action === "usage"
@@ -651,9 +655,15 @@ async function handleRoute(route) {
               ? { type: "binary" }
               : {
                   type: "text",
-                  text: "demo 🌱\n".repeat(30000),
-                  truncated: true,
+                  text: body.path.endsWith(".yaml")
+                    ? "name: example\ncount: 2\n"
+                    : "demo 🌱\n".repeat(30000),
+                  truncated: !body.path.endsWith(".yaml"),
                 };
+      if (body.action === "list" && fileScenario === "omit")
+        result.entries = [];
+      if (body.action === "list" && fileScenario === "invalid")
+        result.entries = null;
       const frames = [{ type: "podFiles", result }, { type: "end" }];
       return route.fulfill({
         contentType: "application/x-ndjson",
@@ -6233,42 +6243,18 @@ async function accessInteractions() {
     assert.deepEqual(localOps, [
       { type: "fileAccess", connection: "c", enable: false },
     ]);
-    await click(281, 638);
+    await click(281, 656);
     await shot("file-root");
     assert.equal(localOps[1].enable, true);
     assert.equal(localOps[2].path, "/");
     assert.equal(localOps[2].container, "app");
     assert.deepEqual(localOps[2].object, reads[0].object);
-    await click(760, 674);
+    await click(943, 598);
     assert.equal(localOps.at(-1).action, "usage");
-    await click(263, 680);
+    await click(304, 673);
     assert.equal(localOps.length, 4, "metadata only for links");
-    await click(258, 652);
+    await click(304, 647);
     assert.equal(localOps.at(-1).path, "/data");
-    await click(258, 703);
-    await shot("file-preview");
-    assert.equal(localOps.at(-1).path, "/plain");
-    assert.equal(localOps.at(-1).action, "preview");
-    await click(1151, 553);
-    assert.deepEqual(
-      localOps.slice(-2).map((c) => c.action),
-      ["list", "preview"],
-    );
-    await click(258, 625);
-    assert.equal(localOps.at(-1).path, "/etc");
-    await click(258, 625);
-    assert.equal(localOps.at(-1).path, "/etc/demo");
-    await click(242, 590);
-    assert.equal(localOps.at(-1).path, "/");
-    await click(367, 555);
-    assert.equal(localOps.at(-1).container, "setup");
-    await click(324, 555);
-    assert.equal(localOps.at(-1).container, "app");
-    await click(1050, 555);
-    await click(261, 650);
-    assert.equal(localOps.at(-1).path, "/.hidden");
-    await click(1050, 555);
-    assert.equal(localOps.at(-1).action, "list");
     await page.evaluate(() => {
       const previous = window.fetch;
       window.fetch = (url, init) => {
@@ -6276,8 +6262,9 @@ async function accessInteractions() {
           url === "/api/v1/subscribe" &&
           JSON.parse(init.body).type === "podFiles"
         ) {
-          if (JSON.parse(init.body).action !== "usage")
+          if (JSON.parse(init.body).action !== window.stallFileAction)
             return previous(url, init);
+          window.fileAttempts = (window.fileAttempts || 0) + 1;
           window.fileWaiting = true;
           return new Promise((_, reject) =>
             init.signal.addEventListener("abort", () => {
@@ -6289,7 +6276,149 @@ async function accessInteractions() {
         return previous(url, init);
       };
     });
-    await click(760, 674);
+    const checkCancelled = async () => {
+      await page.waitForFunction(() => window.fileCancelled, undefined, {
+        timeout: 4000,
+      });
+      await page.evaluate(() => {
+        window.fileCancelled = false;
+        window.fileWaiting = false;
+      });
+    };
+    await page.evaluate(() => {
+      window.stallFileAction = "preview";
+    });
+    await click(306, 699);
+    assert(await page.evaluate(() => window.fileWaiting));
+    await click(639, 650);
+    await checkCancelled();
+    await page.evaluate(() => {
+      window.stallFileAction = "";
+    });
+    await click(306, 699);
+    await shot("file-preview");
+    assert.equal(localOps.at(-1).path, "/plain");
+    assert.equal(localOps.at(-1).action, "preview");
+    fileScenario = "omit";
+    const beforeRefresh = localOps.length;
+    await click(1151, 553);
+    await shot("file-partial");
+    assert.equal(localOps.length, beforeRefresh + 1);
+    assert.equal(localOps.at(-1).action, "list");
+    fileScenario = "";
+    await click(1151, 553);
+    assert.deepEqual(
+      localOps.slice(-2).map((c) => c.action),
+      ["list", "preview"],
+    );
+    const preview = () =>
+      capture(page, { clip: { x: 565, y: 585, width: 590, height: 190 } });
+    const first = await preview();
+    const beforePage = localOps.length;
+    const numbers = () =>
+      capture(page, { clip: { x: 541, y: 700, width: 54, height: 75 } });
+    const topLines = await numbers();
+    await page.keyboard.press("PageDown");
+    await shot("file-scroll");
+    assert(
+      !topLines.equals(await numbers()),
+      "scroll inside the docked preview",
+    );
+    await page.keyboard.press("Home");
+    await pause(300);
+    assert(topLines.equals(await numbers()), "return to the first line");
+    await click(727, 677);
+    assert(!first.equals(await preview()), "show page two");
+    await click(579, 677);
+    await page.mouse.move(260, 621);
+    await pause(250);
+    assert.equal(
+      localOps.length,
+      beforePage,
+      "paging does not reread the container",
+    );
+    await page.evaluate(() => {
+      window.stallFileAction = "list";
+    });
+    await click(259, 621);
+    assert(await page.evaluate(() => window.fileWaiting));
+    await click(259, 621);
+    await checkCancelled();
+    assert.equal(
+      await page.evaluate(() => window.fileAttempts),
+      2,
+      "collapse cancels without a second list",
+    );
+    await page.evaluate(() => {
+      window.stallFileAction = "";
+    });
+    fileScenario = "invalid";
+    await click(259, 621);
+    assert(
+      first.equals(await preview()),
+      "failed expansion keeps the open file",
+    );
+    fileScenario = "";
+    await click(259, 621);
+    await shot("file-expanded");
+    assert.equal(localOps.at(-1).path, "/etc");
+    assert(
+      first.equals(await preview()),
+      "expanding a folder preserves the preview",
+    );
+    fileScenario = "link";
+    const beforeLink = localOps.length;
+    await click(1151, 553);
+    assert.equal(
+      localOps.length,
+      beforeLink + 1,
+      "do not preview a replacement link",
+    );
+    assert.equal(localOps.at(-1).action, "list");
+    fileScenario = "";
+    await click(259, 621);
+    await click(320, 647);
+    await shot("file-yaml");
+    assert.equal(localOps.at(-1).path, "/etc/demo.yaml");
+    assert(
+      await hasColors(await preview(), [0xac400f, 0x0a624f]),
+      "YAML palette",
+    );
+    const count = localOps.length;
+    await click(299, 621);
+    await click(283, 594);
+    assert.equal(localOps.length, count, "reuse the parent listings");
+    await click(357, 555);
+    await shot("file-picker");
+    await click(275, 618);
+    assert.equal(localOps.at(-1).container, "setup");
+    assert.equal(localOps.at(-1).path, "/");
+    await click(324, 555);
+    await page.keyboard.press("ArrowUp");
+    await pause(200);
+    await page.keyboard.press("Enter");
+    await pause(420);
+    assert.equal(localOps.at(-1).container, "app");
+    await click(1050, 555);
+    await click(305, 647);
+    assert.equal(localOps.at(-1).path, "/.hidden");
+    await click(1050, 555);
+    await shot("file-hidden-off");
+    await page.evaluate(() => {
+      window.stallFileAction = "usage";
+    });
+    await click(943, 598);
+    assert(await page.evaluate(() => window.fileWaiting));
+    await shot("file-waiting");
+    await click(983, 599);
+    await checkCancelled();
+    await click(943, 598);
+    assert(await page.evaluate(() => window.fileWaiting));
+    await click(356, 556);
+    await click(275, 618);
+    await checkCancelled();
+    assert.equal(localOps.at(-1).container, "setup");
+    await click(943, 598);
     assert(await page.evaluate(() => window.fileWaiting));
     const oldGeneration = localOps.at(-1).object.view.generation;
     await page.evaluate(() => {
@@ -6338,7 +6467,7 @@ async function accessInteractions() {
       window.fileCancelled = false;
       window.fileWaiting = false;
     });
-    await click(760, 674);
+    await click(943, 598);
     assert(await page.evaluate(() => window.fileWaiting));
     await click(260, 515);
     await page.waitForFunction(() => window.fileCancelled, undefined, {

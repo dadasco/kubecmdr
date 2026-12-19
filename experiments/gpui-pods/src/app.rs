@@ -1,3 +1,5 @@
+#[cfg(any(feature = "volume-browser", feature = "pod-files"))]
+mod file_browser;
 mod input;
 mod style;
 mod table;

@@ -198,11 +198,11 @@ Run `GPUI_POD_FILES=1 bash experiments/gpui-pods/build-live.sh`. You can combine
 
 Select a Pod and open **Files**. Review the warning before choosing **Enable Files**. This permits Kubernetes exec for all accessible containers on this connection until disconnect. **Even reads can run untrusted image code and reveal mounted Secrets or service account tokens.** Use trusted workloads only. [Pod Files requirements](../../README.md#pod-files) cover permissions and compatible utilities.
 
-- Choose a running Linux container. Select a directory to open it and use the path above the list to move back. **Show hidden** includes dotfiles. Each listing holds at most 5,000 entries or 2 MiB. The summary counts visible immediate entries.
-- Select a regular file for a text preview up to 1 MiB. Binary files show a notice. Links and special files show metadata only. Refresh rechecks the parent listing before repeating a preview.
+- Choose a running Linux container. Expand folders in the tree to browse several branches without losing the current preview. Select a folder to list its contents. Use the path above the list to move back. **Show hidden** includes dotfiles. Each listing holds at most 5,000 entries or 2 MiB. The summary counts visible immediate entries.
+- Select a regular file for a text preview up to 1 MiB. Use **Previous** and **Next** to read 500 lines at a time. YAML files use syntax highlighting. Binary files show a notice. Links and special files show metadata only. Refresh rechecks the parent listing before repeating a preview.
 - **Calculate total size** requests recursive disk usage including hidden files and nested mounts. **Cancel** stops waiting. A remote utility can continue after cancellation. Changing container, refreshing the Pod or leaving the tab releases the prior request.
 
-The preview keeps one directory and its selected preview in memory. It uses a path bar and a virtual list. React still offers a multi-branch tree and YAML highlighting. Container file browsing is separate from shell access and persistent volume browsing.
+The tree loads folders on demand and reuses their listings until refreshed. Refreshing a folder clears its cached descendants. Changing containers clears the tree and preview. Container files and [volumes](#optional-volume-browser) share the view. Their permissions and sessions remain separate.
 
 From `experiments/gpui-pods`, run `cargo test --locked --release --features port-forwards,pod-files`. Use `node tests/connected.mjs --forwards` and `node tests/connected.mjs --files` with both switches enabled. Rebuild without the switches and run `node tests/connected.mjs --access-disabled`. These checks use synthetic hosts.
 

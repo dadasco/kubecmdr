@@ -1,7 +1,8 @@
-//! Read-only container file projection. Names are individual path components.
+//! Read-only Pod and volume file projection. Names are individual path components.
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 #[derive(Deserialize)]
 pub struct Entry {
     pub name: String,
@@ -123,13 +124,11 @@ impl Preview {
             truncated,
         })
     }
-    #[cfg(feature = "volume-browser")]
     pub fn pages(&self) -> usize {
         self.starts
             .last()
             .map_or(0, |(_, n)| (*n as usize).div_ceil(500))
     }
-    #[cfg(feature = "volume-browser")]
     pub fn page(&self, page: usize) -> std::ops::Range<usize> {
         let at = |page: usize| {
             self.starts
@@ -137,13 +136,11 @@ impl Preview {
         };
         at(page)..at(page.saturating_add(1))
     }
-    #[cfg(feature = "volume-browser")]
     pub fn offset(&self, i: usize) -> usize {
         self.starts
             .get(i)
             .map_or(self.text.len(), |(n, _)| *n as usize)
     }
-    #[cfg(feature = "volume-browser")]
     pub fn page_text(&self, page: usize) -> &str {
         let rows = self.page(page);
         &self.text[self.offset(rows.start)..self.offset(rows.end)]
@@ -172,4 +169,122 @@ pub fn size(n: u64) -> String {
         value /= 1024.;
     }
     unreachable!()
+}
+
+pub struct Folder {
+    expanded: bool,
+    pub listing: Listing,
+    pub visible: Visible,
+}
+pub struct Row {
+    pub parent: Rc<str>,
+    pub index: Option<usize>,
+    pub depth: usize,
+}
+#[derive(Default)]
+pub struct Tree {
+    folders: HashMap<Rc<str>, Folder>,
+    pub rows: Vec<Row>,
+    pub hidden: bool,
+}
+impl Tree {
+    pub fn list(&self, path: &str) -> Option<&Folder> {
+        self.folders.get(path)
+    }
+    pub fn insert(&mut self, path: &str, value: Value) -> bool {
+        let Some(listing) = Listing::parse(value) else {
+            return false;
+        };
+        self.remove(path);
+        let visible = listing.visible(self.hidden);
+        self.folders.insert(
+            path.into(),
+            Folder {
+                expanded: true,
+                listing,
+                visible,
+            },
+        );
+        self.rebuild();
+        true
+    }
+    pub fn open(&self, path: &str) -> bool {
+        self.list(path).is_some_and(|f| f.expanded)
+    }
+    pub fn toggle(&mut self, path: &str) {
+        if let Some(folder) = self.folders.get_mut(path) {
+            folder.expanded = !folder.expanded;
+            self.rebuild()
+        }
+    }
+    pub fn reveal(&mut self, path: &str) {
+        let mut current = path;
+        let mut changed = false;
+        loop {
+            if let Some(folder) = self.folders.get_mut(current)
+                && !folder.expanded
+            {
+                folder.expanded = true;
+                changed = true;
+            }
+            if current == "/" {
+                break;
+            }
+            let Some((parent, _)) = current.rsplit_once('/') else {
+                break;
+            };
+            current = if parent.is_empty() { "/" } else { parent };
+        }
+        if changed {
+            self.rebuild()
+        }
+    }
+    pub fn invalidate(&mut self, path: &str) {
+        self.remove(path);
+        self.rebuild()
+    }
+    fn remove(&mut self, path: &str) {
+        self.folders.retain(|p, _| {
+            path != "/" && &**p != path && !p.strip_prefix(path).is_some_and(|s| s.starts_with('/'))
+        })
+    }
+    pub fn show_hidden(&mut self, hidden: bool) {
+        self.hidden = hidden;
+        for f in self.folders.values_mut() {
+            f.visible = f.listing.visible(hidden)
+        }
+        self.rebuild()
+    }
+    // Keep one directory path per listing, and never recurse on a storage-controlled path.
+    fn rebuild(&mut self) {
+        self.rows.clear();
+        let mut stack = vec![Row {
+            parent: "/".into(),
+            index: None,
+            depth: 0,
+        }];
+        while let Some(row) = stack.pop() {
+            let path = match row.index {
+                None => Some("/".to_owned()),
+                Some(i) => {
+                    let e = &self.folders[&row.parent].listing.entries[i];
+                    (e.kind == "directory")
+                        .then(|| child(&row.parent, &e.name))
+                        .flatten()
+                }
+            };
+            if let Some((parent, folder)) = path
+                .as_deref()
+                .and_then(|p| self.folders.get_key_value(p))
+                .filter(|(_, f)| f.expanded)
+            {
+                stack.extend(folder.visible.indices.iter().rev().map(|&i| Row {
+                    parent: parent.clone(),
+                    index: Some(i),
+                    depth: row.depth + 1,
+                }));
+            }
+            self.rows.push(row)
+        }
+    }
 }
