@@ -100,6 +100,10 @@ impl Tab {
             }
         } else if m.platform || m.alt || !self.marked.is_empty() {
             return;
+        } else if m.shift && matches!(key, "pageup" | "pagedown") {
+            let step = i32::from(self.term.screen().size().0) - 1;
+            self.term.scroll(if key == "pageup" { step } else { -step });
+            self.selection = None;
         } else if let Some(data) = gpui_pods::terminal::key(
             key,
             m.control,

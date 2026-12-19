@@ -289,6 +289,32 @@ fn focus_reports_are_negotiated_per_tab_and_reset_with_the_terminal() {
 }
 
 #[test]
+fn shell_keyboard_encodes_modifiers_and_reserves_local_history() {
+    for (name, ctrl, shift, expected) in [
+        ("backspace", true, false, "\x08"),
+        ("delete", true, false, "\x1b[3;5~"),
+        ("f2", false, true, "\x1b[1;2Q"),
+        ("f12", true, true, "\x1b[24;6~"),
+        ("f7", false, false, "\x1b[18~"),
+        ("pageup", true, false, "\x1b[5;5~"),
+        ("pagedown", true, false, "\x1b[6;5~"),
+        ("3", true, false, "\x1b"),
+        ("7", true, false, "\x1f"),
+        ("8", true, false, "\x7f"),
+    ] {
+        assert_eq!(
+            key(name, ctrl, shift, true).as_deref(),
+            Some(expected),
+            "{name}"
+        );
+    }
+    for name in ["pageup", "pagedown", "insert"] {
+        assert_eq!(key(name, false, true, false), None);
+    }
+    assert_eq!(key("insert", true, false, false), None);
+}
+
+#[test]
 fn pixel_mode_distinguishes_motion_inside_one_cell_and_resets() {
     let mut t = ready();
     t.accept(output(2, b"\x1b[?1002;1006h\x1b[?10"));

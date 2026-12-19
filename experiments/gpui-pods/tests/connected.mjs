@@ -7840,6 +7840,8 @@ async function shellInteractions() {
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+Backspace");
+  await page.keyboard.press("Shift+F2");
   await page.keyboard.press("Enter");
   await pause(500);
   const controls = await commands();
@@ -7853,7 +7855,7 @@ async function shellInteractions() {
     .filter((c) => c.type === "shellInput")
     .map((c) => atob(c.data))
     .join("");
-  assert.equal(input, "abc\x1b[A\t\x03\r");
+  assert.equal(input, "abc\x1b[A\t\x03\x08\x1b[1;2Q\r");
   const inputs = async () =>
     (await commands()).filter((c) => c.type === "shellInput");
   await page.keyboard.press("Shift+Tab");
@@ -7930,6 +7932,13 @@ async function shellInteractions() {
     "the latest prompt survives local scrolling",
   );
   const beforePixels = (await sent()).length;
+  await page.keyboard.press("Shift+PageUp");
+  await pause(250);
+  assert(!bottom.equals(await grid()), "Shift+PageUp reads older output");
+  await page.keyboard.press("Shift+PageDown");
+  await pause(250);
+  assert(bottom.equals(await grid()), "Shift+PageDown restores the prompt");
+  assert.equal((await sent()).length, beforePixels, "history keys stay local");
   await output("\x1b[?1002;1016h");
   await drag();
   const pixels = (await sent()).slice(beforePixels);
