@@ -32,8 +32,8 @@ pub enum Stage {
     Sending(Action),
     Done(Action),
     Denied,
-    Rejected,
-    Unknown,
+    Rejected(Action),
+    Unknown(Action),
     Stale,
     ReadFailed,
 }
@@ -44,6 +44,11 @@ pub fn replicas(value: &str) -> Option<i32> {
     } else {
         None
     }
+}
+
+pub struct Notice {
+    pub text: String,
+    pub error: bool,
 }
 
 pub struct Session {
@@ -184,17 +189,57 @@ impl Session {
         self.stage = if v["type"] == format!("{}{suffix}", self.reply) {
             Stage::Done(a)
         } else {
-            Stage::Unknown
+            Stage::Unknown(a)
         }
     }
     pub fn failed(&mut self, code: &str) {
-        if matches!(self.stage, Stage::Sending(_)) {
+        if let Stage::Sending(a) = self.stage {
             self.stage = match code {
                 "forbidden" => Stage::Denied,
-                "rejected" | "notFound" | "invalidResource" => Stage::Rejected,
-                _ => Stage::Unknown,
+                "rejected" | "notFound" | "invalidResource" => Stage::Rejected(a),
+                _ => Stage::Unknown(a),
             }
         }
+    }
+    pub fn notification(&self) -> Option<Notice> {
+        let target = || format!("{}/{}", self.namespace(), self.name());
+        let text = match self.stage {
+            Stage::Done(action) => {
+                let operation = if action == Delete {
+                    "Deletion"
+                } else {
+                    action.label()
+                };
+                format!("{operation} requested for {}.", target())
+            }
+            Stage::ReadFailed => format!(
+                "Could not read replicas for {}. Refresh and try again.",
+                target()
+            ),
+            Stage::Denied => format!("Access denied for {}.", target()),
+            Stage::Rejected(action) => {
+                let label = if self.kind == "Deployment" {
+                    "deployment"
+                } else {
+                    self.kind
+                };
+                format!(
+                    "{} rejected for {}. Refresh and check the {label}.",
+                    action.label(),
+                    target()
+                )
+            }
+            Stage::Unknown(action) => format!(
+                "Could not confirm {} for {}. Check live status before retrying.",
+                action.label().to_ascii_lowercase(),
+                target()
+            ),
+            _ => return None,
+        };
+        Some(Notice {
+            text,
+            error: !matches!(self.stage, Stage::Done(_)),
+        })
     }
     pub fn invalidate(&mut self) {
         if matches!(self.stage, Stage::Menu | Stage::Reading | Stage::Confirm(_)) {

@@ -63,6 +63,7 @@ pub(super) struct Panel {
     metadata: Option<metadata::Metadata>,
     edit_result: Option<&'static str>,
     edit_trigger: FocusHandle,
+    action_trigger: FocusHandle,
     restore_edit_focus: bool,
     yaml_copy: CopyStatus,
     yaml_scroll: UniformListScrollHandle,
@@ -337,6 +338,7 @@ impl Explorer {
             metadata: None,
             edit_result: None,
             edit_trigger: cx.focus_handle().tab_index(0).tab_stop(true),
+            action_trigger: cx.focus_handle().tab_index(0).tab_stop(true),
             restore_edit_focus: false,
             yaml_copy: CopyStatus::Idle,
             yaml_scroll: UniformListScrollHandle::new(),
@@ -574,9 +576,10 @@ impl Explorer {
                     )
                 },
             )
-            .when(self.actions_available(), |el| {
+            .when_some(panel.filter(|_| self.actions_available()), |el, panel| {
                 el.child(
                     control("workload-actions", "Workload actions")
+                        .track_focus(&panel.action_trigger)
                         .child("Actions")
                         .on_click(cx.listener(|this, _, w, cx| this.open_actions(w, cx))),
                 )

@@ -312,9 +312,10 @@ impl Explorer {
                 .flex_shrink_0()
                 .overflow_y_scroll()
                 .children(failures.iter().map(|f| {
-                    alert_notice(
+                    notice_bar(
                         SharedString::from(format!("forward-alert-{}", f.id)),
                         f.message.clone(),
+                        true,
                         self.dismiss_forward_button(&f.id, cx),
                     )
                 })),

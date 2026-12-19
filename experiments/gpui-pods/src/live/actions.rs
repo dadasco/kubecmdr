@@ -90,17 +90,13 @@ impl Explorer {
         if self.action_sending() {
             return;
         }
-        let refresh = self.state.actions.as_ref().is_some_and(|d| {
-            matches!(
-                d.session.stage,
-                Stage::Done(_) | Stage::Unknown | Stage::Denied | Stage::Rejected
-            )
-        });
         self.drop_actions(cx);
-        w.focus(&self.focus, cx);
-        if refresh {
-            self.refresh(cx);
-            self.fetch(Read::Details, cx);
+        if let Some(panel) = &self.state.panel
+            && self.actions_available()
+        {
+            w.focus(&panel.action_trigger, cx);
+        } else {
+            w.focus(&self.focus, cx);
         }
     }
     fn choose_action(&mut self, a: Action, w: &mut Window, cx: &mut Context<Self>) {
@@ -147,7 +143,7 @@ impl Explorer {
         cx.spawn(async move |weak, cx| {
             let deadline = cx.background_executor().timer(Duration::from_secs(30));
             let reply = bounded(&host, cmd, deadline).await;
-            let _ = weak.update(cx, |this, cx| {
+            let _ = weak.update_in(cx, |this, w, cx| {
                 this.guard_actions(cx);
                 let Some(d) = this
                     .state
@@ -166,12 +162,17 @@ impl Explorer {
                             d.focus = true
                         }
                     }
-                    RequestKind::Submit => {
-                        Host::protect_draft(false);
-                        match reply {
-                            Ok(value) => d.session.finish(value),
-                            Err(code) => d.session.failed(&code),
-                        }
+                    RequestKind::Submit => match reply {
+                        Ok(value) => d.session.finish(value),
+                        Err(code) => d.session.failed(&code),
+                    },
+                }
+                if let Some(notice) = d.session.notification() {
+                    this.close_actions(w, cx);
+                    this.state.action_notice = Some(notice);
+                    if matches!(kind, RequestKind::Submit) {
+                        this.refresh(cx);
+                        this.fetch(Read::Details, cx);
                     }
                 }
                 cx.notify()
@@ -230,42 +231,40 @@ impl Explorer {
         match s.stage {
             Stage::Menu => {
                 for action in [Restart, Scale, Delete] {
-                    panel = panel.child(d.menu_item(action,cx));
+                    panel = panel.child(d.menu_item(action, cx));
                 }
             }
             Stage::Reading => panel = panel.child("Loading replicas…"),
-            Stage::Stale => panel = panel.child(
-                "The selected resource is no longer available. Refresh before trying again.",
-            ),
-            Stage::ReadFailed => panel = panel.child("Could not read replicas. Refresh and try again."),
-            Stage::Denied => panel=panel.child("Kubernetes denied access to this workload."),
-            Stage::Rejected => panel=panel.child("Request rejected. Refresh and check the workload before trying again."),
-            Stage::Unknown => panel = panel.child(
-                "Could not confirm the result. Check the workload before requesting another change.",
-            ),
+            Stage::Stale => {
+                panel = panel.child(
+                    "The selected resource is no longer available. Refresh before trying again.",
+                )
+            }
             Stage::Sending(_) => panel = panel.child("Waiting for Kubernetes…"),
-            Stage::Done(action) => {
-                let message = match action {
-                    Restart => "Restart requested.",
-                    Scale => "Scale request accepted.",
-                    Delete => "Deletion requested.",
-                };
-                panel = panel.child(message);
+            Stage::Done(_)
+            | Stage::ReadFailed
+            | Stage::Denied
+            | Stage::Rejected(_)
+            | Stage::Unknown(_) => {
+                // Completed requests are shown in the resource view.
+                return div();
             }
             Stage::Confirm(action) => {
                 let enabled = s.allowed(&d.input.read(cx).text);
-                let submit = control("submit-action",action.label())
+                let submit = control("submit-action", action.label())
                     .child(action.label())
                     .bg(rgb(TINT))
                     .text_color(rgb(ACCENT))
                     .when(!enabled, inactive)
-                    .when(enabled, |el| el.on_click(cx.listener(move |this,event:&ClickEvent,w,cx| {
-                        if event.click_count() <= 1 {
-                            this.submit_action(action,w,cx)
-                        }
-                    })));
+                    .when(enabled, |el| {
+                        el.on_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
+                            if event.click_count() <= 1 {
+                                this.submit_action(action, w, cx)
+                            }
+                        }))
+                    });
                 buttons = buttons.child(submit);
-                panel = d.confirmation(panel,action,cx);
+                panel = d.confirmation(panel, action, cx);
             }
         }
         column()

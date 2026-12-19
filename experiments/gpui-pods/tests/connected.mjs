@@ -1050,6 +1050,11 @@ async function handleRoute(route) {
       )
     ) {
       actionCalls.push(body);
+      if (body.type === "restartStatefulSet")
+        return route.fulfill({
+          status: 409,
+          json: { code: "rejected", message: "fixture failure" },
+        });
       const kind = body.object.view.resource;
       const prefix = kind === "Deployment" ? "deployment" : "statefulSet";
       for (const action of ["Restart", "Scale", "Delete"]) {
@@ -6360,6 +6365,13 @@ async function openFixturePage(viewport) {
       return;
     if (expire && m.text().includes("401 (Unauthorized)")) return;
     if (
+      actionTest &&
+      actionCalls.at(-1)?.type === "restartStatefulSet" &&
+      m.location().url.endsWith("/api/v1/call") &&
+      m.text().includes("409 (Conflict)")
+    )
+      return;
+    if (
       invalidDraft &&
       m.location().url.endsWith("/api/v1/yaml/review") &&
       m.text().includes("403 (Forbidden)")
@@ -7050,6 +7062,11 @@ async function yamlInteractions() {
 }
 
 async function actionInteractions() {
+  const hasNotice = async (color) =>
+    hasColors(
+      await capture(page, { clip: { x: 235, y: 102, width: 900, height: 50 } }),
+      [color],
+    );
   await click(39, 320);
   await click(285, 142);
   await shot("action-panel");
@@ -7088,6 +7105,9 @@ async function actionInteractions() {
   const target = reads.at(-1).object;
   await page.keyboard.type("0");
   await shot("action-zero");
+  const deploymentViews = () =>
+    views.filter((request) => request.view.resource === "Deployment").length;
+  const beforeScale = deploymentViews();
   await click(785, 512);
   await shot("action-scaled");
   assert.deepEqual(actionCalls.at(-1), {
@@ -7097,8 +7117,10 @@ async function actionInteractions() {
     resourceVersion: "42",
   });
   assert.equal(actionCalls.length, 5);
-  await page.keyboard.press("Escape");
-  await pause(500);
+  assert.equal(deploymentViews(), beforeScale + 1, "Refresh once after submit");
+  assert(await hasNotice(0xebfaf5), "Scale status appears above the table");
+  await click(1164, 121);
+  assert(!(await hasNotice(0xebfaf5)), "Dismiss scale status");
   denied = false;
   await click(63, 406);
   await click(286, 142);
@@ -7121,9 +7143,10 @@ async function actionInteractions() {
     object: set,
   });
   assert.equal(actionCalls.length, 9);
-  await page.keyboard.press("Escape");
-  await pause(500);
-  await click(1050, 477);
+  assert(await hasNotice(0xebfaf5), "Deletion status");
+  await page.keyboard.press("Enter");
+  await pause(450);
+  assert.equal(actionCalls.length, 12, "Return focus to Actions after refresh");
   await click(433, 399);
   await shot("action-restart");
   const latest = reads.at(-1).object;
@@ -7134,6 +7157,15 @@ async function actionInteractions() {
     object: latest,
   });
   assert.equal(actionCalls.length, 13);
+  await shot("action-rejected");
+  assert(
+    await hasNotice(0xfff8ed),
+    "Rejected restart replaces deletion status",
+  );
+  assert(!(await hasNotice(0xebfaf5)));
+  await click(39, 320);
+  assert(!(await hasNotice(0xfff8ed)), "Clear notification on navigation");
+  assert.equal(actionCalls.length, 13, "Never retry a mutation");
   // A failed host response forwards the stable code only, never the body.
   const code = await page.evaluate(async (object) => {
     const original = window.fetch;

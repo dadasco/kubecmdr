@@ -61,6 +61,7 @@ pub(super) struct Live {
     pub(super) routes: Option<routes::Browse>,
     calendar: Option<calendar::Calendar>,
     pub(super) actions: Option<Box<details::actions::Dialog>>,
+    action_notice: Option<gpui_pods::workload_actions::Notice>,
     pub(super) editor: Option<Box<details::edit::Editor>>,
     panel: Option<details::Panel>,
     secret: Option<secrets::Panel>,
@@ -383,6 +384,7 @@ impl Explorer {
                 shells: Default::default(),
                 editable: false,
                 actions: None,
+                action_notice: None,
                 editor: None,
                 cluster_identity: Default::default(),
                 info: None,
@@ -531,6 +533,7 @@ impl Explorer {
             self.state.forwards = Default::default();
         }
         self.drop_actions(cx);
+        self.state.action_notice = None;
         self.drop_editor(cx);
         self.close();
         let local = self.state.chooser.is_local();
@@ -826,6 +829,7 @@ impl Explorer {
             // Drop old jobs before requesting any data in a new scope.
             self.state.calendar = Some(calendar::Calendar::new(cx));
         }
+        self.state.action_notice = None;
         self.state.scope = scope;
         if self.state.routes.is_some() {
             self.refresh_routes(cx)
@@ -1034,6 +1038,20 @@ impl Explorer {
         };
         if !notice.is_empty() {
             area = area.child(line().px_3().text_color(rgb(ACCENT)).child(notice))
+        }
+        if let Some(result) = &self.state.action_notice {
+            let dismiss = control("dismiss-action-notice", "Dismiss notification")
+                .tooltip(|_, cx| cx.new(|_| Tip("Dismiss notification".into())).into())
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.state.action_notice = None;
+                    cx.notify()
+                }));
+            area = area.child(notice_bar(
+                "action-notice".into(),
+                result.text.clone(),
+                result.error,
+                dismiss,
+            ));
         }
         if self.inv.kind.as_ref().is_some_and(Kind::cronjobs) && !self.state.expanded {
             area = area.child(self.cron_toggle(cx));
