@@ -86,6 +86,13 @@ async function start() {
     "disconnect",
   ]);
   if (mode === "localWeb") commands.add("localChoices").add("oidcInfo");
+  const profileCommands = new Set([
+    "activateAdc",
+    "signInStatus",
+    "signInCancel",
+    "forget",
+    "oidcSet",
+  ]);
   const workloads = new Set<string>();
   if (__GPUI_WORKLOAD_ACTIONS__) {
     for (const kind of ["Deployment", "StatefulSet"]) {
@@ -113,6 +120,29 @@ async function start() {
   ]);
   let editable = false;
   Object.assign(globalThis, {
+    // Use the browser host's popup reservation and URL check. Never accept
+    // a URL from the view or return the authorization URL to WASM.
+    async gpuiStartLogin() {
+      if (
+        mode !== "localWeb" ||
+        signal.aborted ||
+        connection ||
+        !host.openSignIn
+      )
+        throw new Error("Unavailable");
+      const reply = await host.call({ type: "signInStart" });
+      if (reply.type !== "signInStart") throw new Error("Unavailable");
+      try {
+        if (signal.aborted || connection) throw new Error("Unavailable");
+        await host.openSignIn(reply.attempt);
+        return reply.attempt.id;
+      } catch {
+        await host
+          .call({ type: "signInCancel", attempt: reply.attempt.id })
+          .catch(() => {});
+        throw new Error("Unavailable");
+      }
+    },
     async gpuiOpenForward(owner: string, id: string) {
       const current = issued.get(id);
       if (
@@ -149,11 +179,17 @@ async function start() {
               command.type === "stopForward") &&
             command.connection === connection);
       const shell = shells && controls.has(command.type);
+      const profile =
+        !connection &&
+        (mode === "localWeb"
+          ? profileCommands.has(command.type)
+          : command.type === "logout");
       if (
         signal.aborted ||
         (!commands.has(command.type) &&
           !edit &&
           !workload &&
+          !profile &&
           !shell &&
           !files &&
           !forward)
@@ -211,7 +247,15 @@ async function start() {
         // unneeded object documents and YAML into WASM for this check.
         return presenceOnly ? "present" : JSON.stringify(reply);
       } catch (error) {
-        if (edit || workload || shell || files || forward) {
+        if (
+          profile ||
+          command.type === "oidcInfo" ||
+          edit ||
+          workload ||
+          shell ||
+          files ||
+          forward
+        ) {
           throw error &&
             typeof error === "object" &&
             "code" in error &&

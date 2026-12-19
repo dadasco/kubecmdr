@@ -377,6 +377,60 @@ const sources = {
     },
   ],
 };
+const credentials = process.argv.includes("--credentials");
+const profileCalls = [];
+const googleAccount = { id: "google-new", label: "Team", provider: "google" };
+const adcAccount = { id: "adc-new", label: "Work", provider: "adc" };
+let accounts = [],
+  signedIn = false,
+  share = false,
+  storageRevision = 11,
+  denyChange = false;
+function profileReply(cmd) {
+  profileCalls.push(cmd);
+  switch (cmd.type) {
+    case "sources":
+      return { ...sources, accounts };
+    case "localChoices":
+      return {
+        type: "localChoices",
+        adc: { id: "adc-shown", label: "profile/fixture.json" },
+        saved: [],
+      };
+    case "signInStart":
+      return {
+        type: "signInStart",
+        attempt: {
+          id: "issued",
+          url: "https://accounts.google.com/o/oauth2/v2/auth?fixture",
+        },
+      };
+    case "signInStatus":
+      if (signedIn) accounts = [googleAccount];
+      return { type: "signInStatus", account: signedIn ? googleAccount : null };
+    case "signInCancel":
+      return { type: "signInCancelled" };
+    case "activateAdc":
+      accounts = [adcAccount];
+      return { type: "adcActivated", account: adcAccount };
+    case "forget":
+      accounts = accounts.filter((a) => a.id !== cmd.account);
+      return { type: "forgotten" };
+    case "oidcInfo":
+      return {
+        type: "oidcInfo",
+        state: "ready",
+        share,
+        eligible: true,
+        revision: storageRevision,
+      };
+    case "oidcSet":
+      storageRevision++;
+      if (denyChange) return { type: "error" };
+      share = cmd.share;
+      return { type: "oidcDone" };
+  }
+}
 let savedProfile = false,
   rejectChoice;
 let hosted = false,
@@ -572,6 +626,10 @@ async function handleRoute(route) {
   }
   if (path === "/api/v1/call") {
     calls.push(body.type);
+    if (credentials && !hosted) {
+      const response = profileReply(body);
+      if (response) return reply(response);
+    }
     if (body.type === rejectChoice)
       return reply({ type: "error", message: "Fixture denied" });
     if (
@@ -604,6 +662,7 @@ async function handleRoute(route) {
         return reply({ type: prefix + "Restarted" });
       errors.push("unknown action");
     }
+    if (body.type === "disconnect") selection = undefined;
     if (body.type === "connect") selection = body.selection;
     if (body.type === "details" || body.type === "events") {
       const { view, name, uid, namespace } = body.object;
@@ -902,7 +961,10 @@ async function handleRoute(route) {
       oidcInfo: {
         type: "oidcInfo",
         revoked,
-        state: revoked ? "reconnect" : "ready",
+        state: revoked ? "reconnect" : selection ? "ready" : "none",
+        eligible: false,
+        share: false,
+        revision: 0,
       },
       localChoices: {
         type: "localChoices",
@@ -3568,10 +3630,120 @@ async function newProfile(token) {
   await page.close();
   await openFixturePage(viewport);
   hosted = !token;
+  selection = undefined;
   const suffix = token ? "#" + token.repeat(64) : "";
+  const start = calls.length;
+  const ready = hosted ? "capabilities" : "localChoices";
   await page.goto("http://127.0.0.1:4197/assets/gpui.html" + suffix);
-  await page.waitForFunction(() => !!window.gpuiCall);
+  for (let n = 0; n < 60 && !calls.includes(ready, start); n++)
+    await pause(200);
+  assert(calls.includes(ready, start), "Missing profile response");
   await pause(500);
+}
+async function credentialInteractions() {
+  const commands = (type) => profileCalls.filter((c) => c.type === type);
+  await page.evaluate(() => {
+    window.opened = [];
+    window.open = () => ({
+      location: { replace: (url) => window.opened.push(url) },
+      closed: false,
+      close: () => (window.loginClosed = true),
+    });
+  });
+  await click(420, 192);
+  await shot("credentials-google");
+  await click(451, 278);
+  await shot("credentials-waiting");
+  assert.deepEqual(await page.evaluate(() => window.opened), [
+    "https://accounts.google.com/o/oauth2/v2/auth?fixture",
+  ]);
+  await click(810, 514);
+  assert.deepEqual(commands("signInCancel"), [
+    { type: "signInCancel", attempt: "issued" },
+  ]);
+  assert(await page.evaluate(() => window.loginClosed));
+  await shot("credentials-cancelled");
+  assert(await hasColors(await capture(page), [0xfff8ed]));
+  assert.equal(commands("projects").length, 0);
+  signedIn = true;
+  await click(451, 278);
+  await shot("credentials-projects");
+  assert.deepEqual(commands("projects").at(-1), {
+    type: "projects",
+    account: "google-new",
+  });
+  await click(385, 90);
+  await shot("credentials-account");
+  await click(855, 192);
+  await shot("credentials-remove");
+  assert(!calls.includes("forget"));
+  await click(359, 283);
+  assert(!calls.includes("forget"));
+  await click(855, 192);
+  await click(455, 283);
+  assert.deepEqual(commands("forget"), [
+    { type: "forget", account: "google-new" },
+  ]);
+  await click(430, 246);
+  await shot("credentials-adc");
+  await click(409, 369);
+  assert.deepEqual(commands("activateAdc"), [
+    { type: "activateAdc", source: "adc-shown" },
+  ]);
+  assert.deepEqual(commands("projects").at(-1), {
+    type: "projects",
+    account: "adc-new",
+  });
+  accounts = [];
+  await newProfile("f");
+  await click(430, 298);
+  await shot("credentials-storage");
+  await click(386, 414);
+  assert.deepEqual(commands("oidcSet").at(-1), {
+    type: "oidcSet",
+    source: "s",
+    share: true,
+    expected: 11,
+  });
+  rejectChoice = "connect";
+  await click(430, 486);
+  assert.deepEqual(calls.slice(-2), ["connect", "oidcInfo"]);
+  rejectChoice = undefined;
+  denyChange = true;
+  await click(386, 414);
+  await shot("credentials-conflict");
+  assert(share);
+  denyChange = false;
+  await click(386, 414);
+  assert.deepEqual(
+    commands("oidcSet").map((c) => c.expected),
+    [11, 12, 13],
+  );
+  assert(!share);
+  await newProfile();
+  await assert.rejects(
+    page.evaluate(() => window.gpuiStartLogin()),
+    /Unavailable/,
+  );
+  for (const type of [
+    "signInStatus",
+    "signInCancel",
+    "activateAdc",
+    "forget",
+    "oidcSet",
+  ]) {
+    await assert.rejects(
+      page.evaluate(
+        (type) => window.gpuiCall(JSON.stringify({ type }), 0, false),
+        type,
+      ),
+      /Unavailable/,
+    );
+  }
+  await click(1154, 22);
+  await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+  assert(calls.includes("logout"));
+  assert.deepEqual(errors, []);
 }
 async function chooserInteractions() {
   assert(await hasColors(await capture(page), [0xfaf8f7, 0xffebdb, 0x29252f]));
@@ -3601,7 +3773,7 @@ async function chooserInteractions() {
   await newProfile("d");
   await openContext();
   await shot("connections-failed");
-  assert.equal(calls.at(-1), "connect");
+  assert.deepEqual(calls.slice(-2), ["connect", "oidcInfo"]);
   assert(await hasColors(await capture(page), [0xfff8ed]));
   const before = calls.length;
   await click(430, 470);
@@ -3644,6 +3816,7 @@ async function interactions() {
     await pause(200);
   await shot("sources");
   assert(!page.url().includes("#"));
+  if (credentials) return credentialInteractions();
   if (process.argv.includes("--connections")) return chooserInteractions();
   assert(!calls.includes("connect"));
   await page.evaluate(() => {

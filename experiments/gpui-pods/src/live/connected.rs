@@ -265,6 +265,10 @@ impl Explorer {
         })
         .detach();
         cx.observe(&picker, |this, field, cx| {
+            this.state
+                .chooser
+                .directory
+                .filter_confirmation(&field.read(cx).text);
             if let Some(p) = &mut this.state.namespaces {
                 p.filter(&field.read(cx).text);
             }
@@ -413,6 +417,7 @@ impl Explorer {
         self.drop_actions(cx);
         self.drop_editor(cx);
         self.close();
+        self.leave_provider();
         self.state.busy = true;
         self.state.notice = match choice.command["type"].as_str() {
             Some("sources") => "Loading connections…",
@@ -478,7 +483,8 @@ impl Explorer {
                 match result {
                     Err(()) => {
                         this.state.notice =
-                            "Unable to open this source. Check access and try again."
+                            "Unable to open this source. Check access and try again.";
+                        this.scan_storage(cx);
                     }
                     Ok(Destination::Home(page)) => {
                         this.state.notice = "";

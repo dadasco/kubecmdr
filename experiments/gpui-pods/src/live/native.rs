@@ -20,6 +20,7 @@ pub fn timestamp(ms: i64) -> String {
 #[derive(Clone)]
 pub struct Host(Arc<Session>, std::rc::Rc<tokio::runtime::Runtime>);
 struct Session {
+    local: LocalHost,
     engine: Engine,
     owner: SessionId,
 }
@@ -70,7 +71,11 @@ impl Host {
             .build()
             .map_err(|_| ())?;
         Ok(Self(
-            Arc::new(Session { engine, owner }),
+            Arc::new(Session {
+                engine,
+                owner,
+                local,
+            }),
             std::rc::Rc::new(runtime),
         ))
     }
@@ -130,6 +135,12 @@ impl Host {
                     | Command::Sources
                     | Command::OidcInfo { .. }
                     | Command::LocalChoices
+                    | Command::ActivateAdc { .. }
+                    | Command::SignInStart
+                    | Command::SignInStatus { .. }
+                    | Command::SignInCancel { .. }
+                    | Command::Forget { .. }
+                    | Command::OidcSet { .. }
                     | Command::Projects { .. }
                     | Command::Clusters { .. }
                     | Command::Connect { .. }
@@ -996,4 +1007,181 @@ fn first_context(result: &Value) -> Value {
         .unwrap()
         .choice
         .command
+}
+
+#[derive(Clone, Copy)]
+pub enum ProfileFile {
+    Kubeconfig,
+    Adc,
+    OAuth,
+}
+
+impl Host {
+    async fn profile<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&LocalHost) -> kubecmdr_core::KResult<T> + Send + 'static,
+    ) -> Result<T, ()> {
+        let local = self.0.local.clone();
+        self.1
+            .spawn_blocking(move || f(&local))
+            .await
+            .map_err(|_| ())?
+            .map_err(|_| ())
+    }
+
+    pub async fn oauth_status(&self) -> Result<(bool, bool, bool), ()> {
+        self.profile(LocalHost::oauth_status).await
+    }
+
+    pub async fn reset_oauth(&self) -> Result<(), ()> {
+        self.profile(LocalHost::reset_oauth_client).await
+    }
+
+    pub async fn import_file(&self, file: ProfileFile, path: std::path::PathBuf) -> Result<(), ()> {
+        self.profile(move |local| match file {
+            ProfileFile::Kubeconfig => local.add_kubeconfig(path).map(|_| ()),
+            ProfileFile::Adc => local.set_adc(path),
+            ProfileFile::OAuth => local.set_oauth_client(path),
+        })
+        .await
+    }
+
+    pub async fn start_login(&self, cx: &mut gpui::AsyncApp) -> Result<String, ()> {
+        let reply = self
+            .invoke(serde_json::json!({"type":"signInStart"}))
+            .await
+            .map_err(|_| ())?;
+        let kubecmdr_core::Reply::SignInStart { attempt } = reply else {
+            return Err(());
+        };
+        // Only a freshly issued Google attempt can open the system browser.
+        if !attempt
+            .url
+            .starts_with("https://accounts.google.com/o/oauth2/v2/auth?")
+        {
+            let _ = self
+                .call(serde_json::json!({"type":"signInCancel","attempt":attempt.id}))
+                .await;
+            return Err(());
+        }
+        cx.update(|app| app.open_url(&attempt.url));
+        Ok(attempt.id.to_string())
+    }
+}
+
+#[test]
+fn desktop_profile_import_cancel_and_forget() {
+    use kubecmdr_core::{AccountId, AccountRef, Endpoint, ProviderKind};
+    use kubecmdr_local::{ConnectionReference, GoogleReference, References, SavedTarget};
+    use serde_json::json;
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let adc = home.path().join("profile.json");
+    let kube = home.path().join("trusted.yaml");
+    let client = home.path().join("client.json");
+    fs::write(&adc, b"{}").unwrap();
+    fs::write(&kube, include_str!("../../../../fixtures/local/mixed.yaml")).unwrap();
+    fs::write(
+        &client,
+        r#"{"installed":{"client_id":"test","client_secret":"fixture"}}"#,
+    )
+    .unwrap();
+    let id = AccountId::new();
+    Profile::Desktop
+        .save(
+            home.path(),
+            &References {
+                accounts: vec![GoogleReference {
+                    account: AccountRef {
+                        id,
+                        label: "Work".into(),
+                        provider: ProviderKind::Adc,
+                    },
+                    path: Some(adc.clone()),
+                    client_id: None,
+                    subject: "fixture".into(),
+                }],
+                saved: vec![ConnectionReference {
+                    label: "Development".into(),
+                    target: SavedTarget::Google {
+                        account: id,
+                        project: "sample".into(),
+                        location: "west".into(),
+                        cluster: "api".into(),
+                        endpoint: Endpoint::Dns,
+                    },
+                }],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let host = Host::at(home.path()).unwrap();
+    host.1.block_on(async {
+        host.import_file(ProfileFile::Kubeconfig, kube.clone())
+            .await
+            .unwrap();
+        host.import_file(ProfileFile::Adc, adc.clone())
+            .await
+            .unwrap();
+        assert!(
+            host.import_file(ProfileFile::OAuth, adc.clone())
+                .await
+                .is_err()
+        );
+        host.import_file(ProfileFile::OAuth, client.clone())
+            .await
+            .unwrap();
+        let (custom, valid, _) = host.oauth_status().await.unwrap();
+        assert!(custom && valid);
+        // The local callback is cancelled without opening a browser or exchanging credentials.
+        let issued = host.call(json!({"type":"signInStart"})).await.unwrap();
+        let attempt = &issued["attempt"]["id"];
+        assert!(attempt.is_string());
+        assert_eq!(
+            host.call(json!({"type":"signInStatus","attempt":attempt}))
+                .await
+                .unwrap()["account"],
+            Value::Null
+        );
+        assert_eq!(
+            host.call(json!({"type":"signInCancel","attempt":attempt}))
+                .await
+                .unwrap()["type"],
+            "signInCancelled"
+        );
+        assert!(
+            host.call(json!({"type":"signInStatus","attempt":attempt}))
+                .await
+                .is_err()
+        );
+        host.reset_oauth().await.unwrap();
+        assert!(!host.oauth_status().await.unwrap().0);
+        let sources = host.call(json!({"type":"sources"})).await.unwrap();
+        assert!(
+            sources["sources"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["contexts"][0]["name"] == "test")
+        );
+        let local = host.call(json!({"type":"localChoices"})).await.unwrap();
+        assert_eq!(local["saved"][0]["selection"]["account"], json!(id));
+        assert_eq!(local["adc"]["label"], adc.display().to_string());
+        assert!(
+            host.call(json!({"type":"activateAdc","source":local["adc"]["id"]}))
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            host.call(json!({"type":"forget","account":id}))
+                .await
+                .unwrap()["type"],
+            "forgotten"
+        );
+        let profile = Profile::Desktop.load(home.path()).unwrap();
+        assert!(profile.accounts.is_empty() && profile.saved.is_empty());
+        assert_eq!(profile.kubeconfigs, vec![kube]);
+        assert_eq!(fs::read(adc).unwrap(), b"{}");
+        assert!(client.is_file());
+    });
 }

@@ -12,7 +12,15 @@ pub struct Entry {
     pub detail: String,
     pub choice: Choice,
 }
+impl Entry {
+    pub fn matches(&self, query: &str) -> bool {
+        query.is_empty()
+            || self.title.to_lowercase().contains(query)
+            || self.detail.to_lowercase().contains(query)
+    }
+}
 pub struct Source {
+    pub id: String,
     pub label: String,
     pub contexts: Vec<Entry>,
 }
@@ -22,6 +30,9 @@ pub struct Connections {
     pub sources: Vec<Source>,
     pub accounts: Vec<Entry>,
     pub saved: Vec<Entry>,
+    pub adc: Option<Choice>,
+    local: bool,
+    forget: Option<String>,
 }
 
 fn items(v: &Value) -> impl Iterator<Item = &Value> {
@@ -48,6 +59,7 @@ pub fn sources(result: &Value) -> Vec<Source> {
                 })
                 .collect();
             Some(Source {
+                id: source.into(),
                 label: label.into(),
                 contexts,
             })
@@ -146,11 +158,82 @@ impl Connections {
                 })
             })
             .collect();
+        let adc = local["adc"]["id"]
+            .as_str()
+            .zip(local["adc"]["label"].as_str())
+            .map(|(id, label)| Choice {
+                label: label.to_owned(),
+                command: json!({"type":"activateAdc","source":id}),
+            });
         Self {
+            local: matches!(caps["mode"].as_str(), Some("desktop" | "localWeb")),
+            forget: None,
+            adc,
             providers,
             sources: sources(result),
             accounts,
             saved,
         }
+    }
+    pub fn account(&self, id: &str) -> Option<&Entry> {
+        self.accounts
+            .iter()
+            .find(|e| e.choice.command["account"] == id)
+    }
+    pub fn request_forget(&mut self, id: &str) {
+        self.forget = (self.local && self.account(id).is_some()).then(|| id.to_owned());
+    }
+    pub fn forgetting(&self) -> Option<&str> {
+        self.forget.as_deref()
+    }
+    pub fn filter_confirmation(&mut self, query: &str) {
+        if let Some(id) = self.forgetting() {
+            if !self
+                .account(id)
+                .is_some_and(|entry| entry.matches(&query.trim().to_lowercase()))
+            {
+                self.cancel_forget();
+            }
+        }
+    }
+    pub fn cancel_forget(&mut self) {
+        self.forget = None;
+    }
+    pub fn confirm_forget(&mut self, id: &str) -> Option<Value> {
+        if self.forget.take().as_deref() != Some(id) {
+            return None;
+        }
+        self.account(id)?;
+        Some(json!({"type":"forget","account":id}))
+    }
+}
+
+pub struct Sharing {
+    pub eligible: bool,
+    pub shared: bool,
+    pub reason: String,
+    revision: u64,
+}
+impl Sharing {
+    pub fn parse(info: &Value) -> Option<Self> {
+        if info["type"] != "oidcInfo"
+            || !matches!(
+                info["state"].as_str(),
+                Some("ready" | "login" | "reconnect" | "unsaved" | "noRefresh")
+            )
+        {
+            return None;
+        }
+        Some(Self {
+            eligible: info["eligible"].as_bool()?,
+            shared: info["share"].as_bool()?,
+            reason: info["reason"].as_str().unwrap_or_default().into(),
+            revision: info["revision"].as_u64()?,
+        })
+    }
+    pub fn toggle(&self, source: &str) -> Option<Value> {
+        (self.eligible || self.shared).then(|| {
+            json!({"type":"oidcSet","source":source,"expected":self.revision,"share":!self.shared})
+        })
     }
 }

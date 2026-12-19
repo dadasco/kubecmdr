@@ -222,3 +222,14 @@ extern "C" {
     #[wasm_bindgen(catch,js_name=gpuiOpenForward)]
     pub async fn open_forward(owner: &str, id: &str) -> Result<JsValue, JsValue>;
 }
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch,js_name=gpuiStartLogin)]
+    async fn start_login() -> Result<JsValue, JsValue>;
+}
+impl Host {
+    pub async fn start_login(&self, _cx: &mut gpui::AsyncApp) -> Result<String, ()> {
+        start_login().await.map_err(|_| ())?.as_string().ok_or(())
+    }
+}

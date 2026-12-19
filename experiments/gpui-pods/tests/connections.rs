@@ -57,3 +57,75 @@ fn desktop_respects_available_providers() {
     assert_eq!(page.providers, [Provider::Kubeconfig]);
     assert_eq!(page.sources[0].contexts[0].choice.label, "sample · sandbox");
 }
+
+#[test]
+fn profile_actions_use_displayed_identifiers_and_require_confirmation() {
+    let caps = json!({"mode":"localWeb","providers":["adc","google"]});
+    let mut page = Connections::new(
+        &caps,
+        &sources(),
+        &json!({"adc":{"id":"adc-source","label":"fixture.json"}}),
+    );
+    assert_eq!(
+        page.adc.as_ref().unwrap().command,
+        json!({"type":"activateAdc","source":"adc-source"})
+    );
+    assert!(page.confirm_forget("a").is_none());
+    page.request_forget("b");
+    assert_eq!(
+        page.confirm_forget("b"),
+        Some(json!({"type":"forget","account":"b"}))
+    );
+    assert!(page.confirm_forget("b").is_none());
+    page.request_forget("a");
+    page.cancel_forget();
+    assert!(page.confirm_forget("a").is_none());
+    page.request_forget("absent");
+    assert!(page.confirm_forget("absent").is_none());
+    let mut hosted = Connections::new(
+        &json!({"mode":"hosted"}),
+        &sources(),
+        &json!({"adc":{"id":"s","label":"example"}}),
+    );
+    assert!(hosted.adc.is_none());
+    hosted.request_forget("a");
+    assert!(hosted.confirm_forget("a").is_none());
+}
+
+#[test]
+fn oidc_choice_uses_revision_and_allows_only_valid_transitions() {
+    use gpui_pods::live_protocol::connections::Sharing;
+    let mut info =
+        json!({"type":"oidcInfo","state":"ready","share":false,"eligible":false,"revision":7});
+    let private = Sharing::parse(&info).unwrap();
+    assert!(private.toggle("s").is_none());
+    info["share"] = json!(true);
+    assert_eq!(
+        Sharing::parse(&info).unwrap().toggle("s"),
+        Some(json!({"type":"oidcSet","source":"s","expected":7,"share":false}))
+    );
+    info["state"] = json!("none");
+    assert!(Sharing::parse(&info).is_none());
+    info["state"] = json!("ready");
+    info["eligible"] = json!(true);
+    info["share"] = json!(false);
+    assert_eq!(
+        Sharing::parse(&info).unwrap().toggle("s").unwrap()["share"],
+        true
+    );
+    info["revision"] = json!(null);
+    assert!(Sharing::parse(&info).is_none());
+}
+
+#[test]
+fn filtering_out_the_selected_provider_cancels_removal() {
+    let mut result = sources();
+    result["accounts"][1]["label"] = json!("Team");
+    let mut page = Connections::new(&json!({"mode":"desktop"}), &result, &json!({}));
+    page.request_forget("a");
+    page.filter_confirmation("team");
+    assert_eq!(page.forgetting(), Some("a"));
+    page.filter_confirmation("adc");
+    assert!(page.forgetting().is_none());
+    assert!(page.confirm_forget("a").is_none());
+}

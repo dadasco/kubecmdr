@@ -11,7 +11,7 @@ bash experiments/gpui-pods/build-live.sh desktop
 experiments/gpui-pods/target/release/kubecmdr-gpui
 ```
 
-The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. Configure accounts and trusted kubeconfigs through the supported app. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. The cluster menu disconnects and returns to the chooser.
+The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. The cluster menu disconnects and returns to the chooser.
 
 ```sh
 npm run build:web
@@ -27,9 +27,17 @@ On a development hosted server built with the same feature and both sets of web 
 
 Open a saved cluster directly or expand **Kubeconfig** to choose a context under its source file. Each context shows its default namespace when available. Choose an account to browse projects and cluster endpoints. Larger lists include a search field. Use **Reload connections** inside a provider after updating the profile. A failed connection leaves the choices available.
 
-Desktop and local web use separate profiles. Set up Google Sign-In, Application Default Credentials and trusted files in the supported React app for the same profile. Account removal and credential changes remain there. Signed-in hosted sessions show Google accounts only. The YAML indicator reflects the current build and host capability. After connecting, the header lists enabled preview features.
+Desktop and local web use separate profiles. Changes here apply to the same profile in React.
 
-Run `node tests/connected.mjs --connections` from this directory after building the connected web preview. The test uses synthetic accounts and contexts, captures desktop-width and narrow views and checks recovery from a connection failure and unavailable capabilities.
+- Expand **Google Sign-In** to start or cancel authorization. If your browser keeps the Google tab open after cancellation, close it. On desktop, open **Advanced** to import a Google Desktop OAuth client JSON or switch back to a built-in client when available.
+- Expand **Application Default Credentials (ADC)** and check the displayed file before choosing **Use ADC**. Desktop can select an `authorized_user` JSON file or a trusted kubeconfig using native file dialogs.
+- For local web, supply any custom files at server startup using [local web options](../../docs/guides/local-web.md) such as `--oauth-client FILE`, `--adc FILE` and `--kubeconfig FILE`.
+- In **Kubeconfig**, review the OIDC storage setting for each eligible file. Saving refreshed tokens to the file lets other tools reuse credentials for all OIDC users in that file. Leave it off to keep new tokens private.
+- To remove an account, choose the trash icon, check the account and provider, then choose **Forget account**. This removes its saved connections and disconnects sessions using this account in this app. External files stay in place.
+
+Hosted sessions show Google accounts and **Sign out**. The YAML indicator reflects the current build and host capability. After connecting, the header lists enabled preview features.
+
+Run `node tests/connected.mjs --connections` from this directory after building the connected web preview. The test uses synthetic accounts and contexts, captures desktop-width and narrow views and checks recovery from a connection failure and unavailable capabilities. Run `node tests/connected.mjs --credentials` for sign-in, cancellation, account removal, ADC activation, OIDC conflicts and hosted sign-out with simulated host replies.
 
 The browser uses a 40 KiB Latin subset of Inter for chooser headings. The [generator](fonts/semibold.py) derives it from the pinned cosmic-text 0.19.0 `fonts/InterVariable.ttf` and verifies the input digest. To reproduce it with FontTools 4.61.1, run `python3 fonts/semibold.py PATH_TO_INTER_VARIABLE_TTF`. The [Inter license](fonts/Inter-LICENSE) ships with the web preview. Normal builds use the checked-in face and do not require Python.
 

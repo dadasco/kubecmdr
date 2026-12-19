@@ -2,6 +2,9 @@
 use super::*;
 use gpui_pods::live_protocol::connections::{Connections, Entry, Provider};
 
+#[path = "profile.rs"]
+mod profile;
+
 #[derive(Default, PartialEq, Eq)]
 enum Mode {
     #[default]
@@ -13,7 +16,9 @@ enum Mode {
 
 #[derive(Default)]
 pub(super) struct Chooser {
-    directory: Connections,
+    pub(super) directory: Connections,
+    setup: profile::Setup,
+    oauth: Option<(bool, bool, bool)>,
     mode: Mode,
     yaml: bool,
     open: Option<Provider>,
@@ -40,8 +45,13 @@ impl Chooser {
                 .await
                 .unwrap_or_default()
         };
+        #[cfg(not(target_family = "wasm"))]
+        let oauth = Some(host.oauth_status().await?);
+        #[cfg(target_family = "wasm")]
+        let oauth = None;
         Ok(Self {
             mode,
+            oauth,
             yaml: cfg!(feature = "yaml-edits") && caps["yamlEdits"] == true,
             directory: Connections::new(&caps, &sources, &local),
             ..Default::default()
@@ -152,7 +162,11 @@ impl Explorer {
     pub(in crate::workspace) fn show_connections(&self) -> bool {
         self.state.connection.is_none()
     }
-    fn connection_header(&self) -> Div {
+    pub(super) fn leave_provider(&mut self) {
+        self.state.chooser.setup = profile::Setup::default();
+        self.state.chooser.directory.cancel_forget();
+    }
+    fn connection_header(&self, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
         let mode = match page.mode {
             Mode::Hosted => Some("Hosted"),
@@ -199,6 +213,18 @@ impl Explorer {
                     "YAML editing disabled"
                 })
             })
+            .when(page.mode == Mode::Hosted, |el| {
+                el.child(
+                    control("sign-out", "Sign out")
+                        .bg(rgb(RAISED))
+                        .text_color(rgb(LIGHT))
+                        .border_color(rgb(0x514853))
+                        .hover(|el| el.bg(rgb(0x514853)))
+                        .child(icon("LogOut").text_color(rgb(LIGHT)))
+                        .when(self.width > 500., |el| el.child("Sign out"))
+                        .on_click(cx.listener(|this, _, _, cx| this.sign_out(cx))),
+                )
+            })
     }
     fn select_entry(
         &self,
@@ -219,16 +245,21 @@ impl Explorer {
         let mut list = group();
         let mut shown = 0;
         for (i, e) in entries.iter().enumerate() {
-            if !q.is_empty()
-                && !e.title.to_lowercase().contains(q)
-                && !e.detail.to_lowercase().contains(q)
-            {
+            if !e.matches(q) {
                 continue;
             }
             let button = row((symbol, i), &e.title, &e.detail, Some(symbol), None);
-            list =
-                list.child(divider(div(), shown).child(self.select_entry(button, &e.choice, cx)));
+            let button = self.select_entry(button, &e.choice, cx);
+            let item = if symbol == "UserRound" {
+                self.account_row(i, e, button, cx)
+            } else {
+                div().child(button)
+            };
+            list = list.child(divider(item, shown));
             shown += 1;
+        }
+        if symbol == "UserRound" {
+            list = self.account_confirmation(list, cx);
         }
         list.when(shown == 0, |el| {
             el.child(div().p_2().text_color(rgb(MUTED)).child("No matches."))
@@ -256,7 +287,7 @@ impl Explorer {
             let hint = if page.mode == Mode::LocalWeb {
                 "Use ~/.kube/config or configure a file at server startup. For GKE contexts that require an executable, use Google Sign-In."
             } else {
-                "Use ~/.kube/config or choose a trusted file in the main kubecmdr app. For GKE contexts that require an executable, use Google Sign-In."
+                "Use ~/.kube/config or select a file. For GKE contexts that require an executable, use Google Sign-In."
             };
             panel = panel.child(div().text_color(rgb(MUTED)).child(hint));
             let mut first = 0;
@@ -270,7 +301,7 @@ impl Explorer {
                 panel = panel.child(self.picker.clone());
             }
             let q = self.picker.read(cx).text.trim().to_lowercase();
-            for source in &directory.sources {
+            for (index, source) in directory.sources.iter().enumerate() {
                 let mut file = column().flex_shrink_0().child(
                     div()
                         .rounded(px(6.))
@@ -282,6 +313,7 @@ impl Explorer {
                         .text_color(rgb(MUTED))
                         .child(source.label.clone()),
                 );
+                file = self.storage(file, &source.id, index, cx);
                 let mut shown = 0;
                 for (i, entry) in source.contexts.iter().enumerate() {
                     if search
@@ -316,30 +348,16 @@ impl Explorer {
             if directory.sources.is_empty() {
                 panel = panel.child("No readable contexts.");
             }
-        } else {
-            let adc = provider == Provider::Adc;
-            let label = if adc { "ADC" } else { "Google" };
-            let hint = if adc {
-                "Set up Application Default Credentials in the main kubecmdr app, then reload connections."
-            } else {
-                "Sign in with Google in the main kubecmdr app, then reload connections."
-            };
-            panel = panel.child(div().text_color(rgb(MUTED)).child(hint));
-            for (i, entry) in directory
-                .accounts
-                .iter()
-                .enumerate()
-                .filter(|(_, e)| e.detail == label)
+            #[cfg(not(target_family = "wasm"))]
             {
-                let button = row(
-                    ("provider-account", i),
-                    &entry.title,
-                    &entry.detail,
-                    None,
-                    None,
+                panel = panel.child(
+                    line().child(self.file_picker(crate::adapter::ProfileFile::Kubeconfig, cx)),
                 );
-                panel = panel.child(self.select_entry(button, &entry.choice, cx));
             }
+        } else if provider == Provider::Adc {
+            panel = self.adc_panel(panel, cx);
+        } else {
+            panel = self.google_panel(panel, cx);
         }
         panel.child(line().child(self.reload_sources(cx)))
     }
@@ -371,6 +389,9 @@ impl Explorer {
                         return;
                     }
                     this.state.chooser.open = (!open).then_some(provider);
+                    this.state.chooser.directory.cancel_forget();
+                    this.state.notice = "";
+                    this.scan_storage(cx);
                     this.picker.update(cx, |field, cx| field.clear(cx));
                     cx.notify()
                 }),
@@ -527,7 +548,21 @@ impl Explorer {
                     .bg(rgb(if busy { TINT } else { 0xfff8ed }))
                     .border_color(rgb(if busy { 0xe4a178 } else { 0xecd7ba }))
                     .text_color(rgb(if busy { ACCENT } else { 0x794610 }))
-                    .child(self.state.notice),
+                    .child(
+                        line()
+                            .flex_wrap()
+                            .justify_between()
+                            .child(div().min_w_0().child(self.state.notice))
+                            .when(page.setup.attempt.is_some(), |el| {
+                                el.child(
+                                    control("cancel-login", "Cancel sign-in")
+                                        .child("Cancel sign-in")
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.cancel_login(cx)),
+                                        ),
+                                )
+                            }),
+                    ),
             );
             if !busy && page.open.is_none() && page.cloud.is_none() {
                 body = body.child(line().child(self.reload_sources(cx)));
@@ -576,7 +611,7 @@ impl Explorer {
             .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::tab_focus))
-            .child(self.connection_header())
+            .child(self.connection_header(cx))
             .child(
                 column()
                     .flex_1()
