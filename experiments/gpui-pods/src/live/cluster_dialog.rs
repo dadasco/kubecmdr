@@ -456,7 +456,7 @@ impl Explorer {
             Panel::Add => {
                 let body = column().flex_shrink_0();
                 if let Some(list) = &self.state.chooser.cloud {
-                    self.cloud_choices(body, list, cx)
+                    self.gke_form(body, list, cx)
                 } else {
                     self.directory(body, cx)
                 }

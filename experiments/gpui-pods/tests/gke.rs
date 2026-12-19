@@ -80,3 +80,39 @@ fn discovery_rejects_mismatched_results_and_distinguishes_empty_lists() {
         .unwrap();
     assert_eq!(list[0].id, "my-project");
 }
+
+#[cfg(all(feature = "live", not(target_family = "wasm")))]
+#[test]
+fn desktop_wire_format_round_trips_the_selected_target() {
+    use kubecmdr_core::{
+        AccountId, ClusterInfo, ClusterPage, Command, Endpoint as HostEndpoint, Reply, Selection,
+    };
+    let account = AccountId::new();
+    let mut f = Form::new(&account.to_string());
+    f.project_changed("team");
+    let request = f.find().unwrap();
+    assert!(
+        matches!(serde_json::from_value::<Command>(request.clone()).unwrap(),
+        Command::Clusters { account: id, project } if id == account && project == "team")
+    );
+    let reply = Reply::Clusters {
+        page: ClusterPage {
+            unreachable: vec![],
+            clusters: vec![ClusterInfo {
+                project: "team".into(),
+                name: "app".into(),
+                location: "east".into(),
+                status: "RUNNING".into(),
+                endpoints: vec![HostEndpoint::Ip],
+            }],
+        },
+    };
+    f.finish(&request, serde_json::to_value(reply).unwrap());
+    f.select(0);
+    let command = serde_json::from_value::<Command>(f.connect().unwrap().command).unwrap();
+    assert!(
+        matches!(command, Command::Connect { selection: Selection::Google {
+        account: id, project, location, cluster, endpoint: HostEndpoint::Ip,
+    }} if id == account && project == "team" && location == "east" && cluster == "app")
+    );
+}

@@ -4,6 +4,8 @@ use gpui_pods::live_protocol::connections::{Connections, Entry, Provider};
 
 #[path = "clusters.rs"]
 pub(super) mod clusters;
+#[path = "gke.rs"]
+mod gke;
 #[path = "profile.rs"]
 mod profile;
 #[path = "recovery.rs"]
@@ -30,7 +32,7 @@ pub(super) struct Chooser {
     yaml: bool,
     open: Option<Provider>,
     pub(super) license: bool,
-    pub(super) cloud: Option<Vec<Choice>>,
+    cloud: Option<gke::Picker>,
 }
 
 impl Chooser {
@@ -562,46 +564,6 @@ impl Explorer {
         body
     }
 
-    fn cloud_choices(&self, body: Div, choices: &[Choice], cx: &mut Context<Self>) -> Div {
-        let mut body = body
-            .child(
-                line().child(
-                    control("back-connections", "Back to connections")
-                        .child(icon("ArrowLeft"))
-                        .child("Connections")
-                        .on_click(cx.listener(|this, _, _, cx| this.reload_chooser(cx))),
-                ),
-            )
-            .child(section(
-                if choices
-                    .first()
-                    .is_some_and(|c| c.command["type"] == "clusters")
-                {
-                    "PROJECTS"
-                } else {
-                    "CLUSTERS"
-                },
-            ))
-            .child(self.picker.clone());
-        let q = self.picker.read(cx).text.trim().to_lowercase();
-        let mut list = group();
-        let mut shown = 0;
-        for (i, c) in choices.iter().enumerate() {
-            if !q.is_empty() && !c.label.to_lowercase().contains(&q) {
-                continue;
-            }
-            let button = row(("cloud", i), &c.label, "", Some("Cloud"), None);
-            list = list.child(divider(div(), shown).child(self.select_entry(button, c, cx)));
-            shown += 1;
-        }
-        if shown > 0 {
-            body = body.child(div().mt_2().child(list));
-        } else if !choices.is_empty() {
-            body = body.child(div().mt_2().text_color(rgb(MUTED)).child("No matches."));
-        }
-        body
-    }
-
     pub(in crate::workspace) fn connections(
         &self,
         header: crate::WindowHeader,
@@ -622,7 +584,7 @@ impl Explorer {
         } else if let Some(recovery) = &page.recovery {
             self.recovery_panel(body, recovery, cx)
         } else if let Some(cloud) = &page.cloud {
-            self.cloud_choices(body, cloud, cx)
+            self.gke_form(body, cloud, cx)
         } else {
             self.directory(body, cx)
         };

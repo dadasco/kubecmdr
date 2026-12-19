@@ -14,36 +14,6 @@ pub mod connections;
 pub mod gke;
 pub mod recovery;
 pub mod secrets;
-pub fn cloud_choices(command: &Value, result: &Value) -> Vec<Choice> {
-    let mut out = vec![];
-    let account = &command["account"];
-    for project in result["projects"].as_array().into_iter().flatten() {
-        if let Some(id) = project["id"].as_str() {
-            out.push(Choice {
-                label: id.into(),
-                command: json!({"type":"clusters","account":account,"project":id}),
-            })
-        }
-    }
-    for cluster in result["page"]["clusters"].as_array().into_iter().flatten() {
-        for endpoint in cluster["endpoints"].as_array().into_iter().flatten() {
-            if let (Some(name), Some(location), Some(endpoint)) = (
-                cluster["name"].as_str(),
-                cluster["location"].as_str(),
-                endpoint.as_str(),
-            ) {
-                out.push(Choice {
-                    label: format!("{name} · {location} · {endpoint}"),
-                    command: json!({"type":"connect","selection":{
-                        "type":"google","account":account,"project":command["project"],
-                        "cluster":name,"location":location,"endpoint":endpoint
-                    }}),
-                });
-            }
-        }
-    }
-    out
-}
 pub fn subscription(connection: &str, k: &Kind, scope: &[String], generation: u64) -> Value {
     let mut view =
         json!({"connection":connection,"resource":k.id,"namespace":null,"generation":generation});

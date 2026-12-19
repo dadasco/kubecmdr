@@ -54,8 +54,12 @@ impl Field {
     }
     #[cfg(feature = "live")]
     pub fn display_name(cx: &mut Context<Self>) -> Self {
+        Self::form_input("Display name", cx)
+    }
+    #[cfg(feature = "live")]
+    pub fn form_input(placeholder: &'static str, cx: &mut Context<Self>) -> Self {
         let mut f = Self::value(cx);
-        f.placeholder = "Display name";
+        f.placeholder = placeholder;
         f.clear_on_escape = false;
         f
     }

@@ -136,7 +136,7 @@ impl Host {
     pub async fn call(&self, command: Value) -> Result<Value, ()> {
         let read = matches!(
             command["type"].as_str(),
-            Some("details" | "events" | "revealSecret")
+            Some("details" | "events" | "revealSecret" | "projects" | "clusters")
         )
         .then(|| Cancel(begin_read()));
         let data = call_host(command.to_string(), read.as_ref().map_or(0, |c| c.0), false)

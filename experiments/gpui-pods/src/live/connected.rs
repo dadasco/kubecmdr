@@ -3,7 +3,7 @@ use super::*;
 use crate::adapter::Host;
 use cloud::Target;
 use gpui_pods::{
-    live_protocol::{Choice, Health, Payload, Watch, cloud_choices, subscription},
+    live_protocol::{Choice, Health, Payload, Watch, subscription},
     navigation::{Catalog, Item, Matches},
     resources::{Kind, SECTIONS, discover},
 };
@@ -108,7 +108,6 @@ enum Advisory {
 enum Destination {
     Recover(Recovery),
     Home(Chooser),
-    Choices(Vec<Choice>),
     Connected {
         connection: String,
         kinds: Vec<Kind>,
@@ -143,7 +142,6 @@ async fn resolve(host: Host, choice: &Choice, local: bool) -> Result<Destination
     };
     match result["type"].as_str() {
         Some("sources") => Chooser::load(host, result).await.map(Destination::Home),
-        Some("projects" | "clusters") => Ok(Destination::Choices(cloud_choices(command, &result))),
         Some("connected") => {
             let connection = result["connection"].as_str().ok_or(())?.to_owned();
             let namespace = result["namespace"].as_str().unwrap_or_default().to_owned();
@@ -487,7 +485,9 @@ impl Explorer {
         }
     }
     fn choose(&mut self, choice: Choice, cx: &mut Context<Self>) {
-        if self.adding_cluster() && choice.command["type"] != "connect" {
+        if choice.command["type"] == "projects" {
+            self.open_gke(choice, cx);
+        } else if self.adding_cluster() && choice.command["type"] != "connect" {
             self.browse_clusters(choice, cx);
         } else {
             self.navigate(choice, None, cx)
@@ -670,15 +670,6 @@ impl Explorer {
                         this.state.notice = "";
                         page.restore_tab_saved(this.state.chooser.take_tab_saved());
                         this.state.chooser = page;
-                    }
-                    Ok(Destination::Choices(list)) => {
-                        this.state.notice = if list.is_empty() {
-                            "No matches available for this account."
-                        } else {
-                            ""
-                        };
-                        this.state.chooser.cloud = Some(list);
-                        this.state.chooser.license = false;
                     }
                     Ok(Destination::Connected {
                         editable,

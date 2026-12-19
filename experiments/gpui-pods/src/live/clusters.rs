@@ -120,12 +120,6 @@ impl Explorer {
                         this.state.chooser = page;
                         this.refresh_cluster_label();
                     }
-                    Ok(Destination::Choices(choices)) => {
-                        if choices.is_empty() {
-                            this.state.notice = "No matches available for this account.";
-                        }
-                        this.state.chooser.cloud = Some(choices);
-                    }
                     _ => {
                         this.state.notice =
                             "Unable to open this source. Check access and try again."

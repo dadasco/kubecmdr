@@ -1067,6 +1067,36 @@ async function handleRoute(route) {
       const response = profileReply(body);
       if (response) return reply(response);
     }
+    if (process.argv.includes("--gke-picker") && body.type === "clusters") {
+      if (body.project === "empty")
+        return reply({
+          type: "clusters",
+          page: { clusters: [], unreachable: [] },
+        });
+      if (body.project === "partial")
+        return reply({
+          type: "clusters",
+          page: {
+            clusters: [
+              {
+                project: "partial",
+                location: "west",
+                name: "demo",
+                status: "ERROR",
+                endpoints: [],
+              },
+              {
+                project: "partial",
+                location: "east",
+                name: "demo",
+                status: "RUNNING",
+                endpoints: ["ip"],
+              },
+            ],
+            unreachable: ["zone-b"],
+          },
+        });
+    }
     if (body.type === rejectChoice)
       return reply({ type: "error", message: "Fixture denied" });
     if (
@@ -1416,11 +1446,14 @@ async function handleRoute(route) {
         page: {
           clusters: [
             {
+              project: "project-a",
               name: "fixture-cluster",
               location: "location-a",
+              status: "RUNNING",
               endpoints: ["dns"],
             },
           ],
+          unreachable: [],
         },
       },
       capabilities: {
@@ -3126,10 +3159,7 @@ async function cloudInteractions() {
   await page.goto("http://127.0.0.1:4197/assets/gpui.html");
   for (let n = 0; n < 60 && calls.length === before; n++) await pause(200);
   await pause(500);
-  for (const step of ["projects", "clusters", "connect"]) {
-    await click(430, 192);
-    assert(calls.slice(before).includes(step));
-  }
+  await connectGoogle();
   await click(39, 126);
   await shot("info-cloud");
   assert.deepEqual(historyRequests, [
@@ -4737,11 +4767,7 @@ async function volumeInteractions() {
   assert(await hasColors(await capture(page), [0xfff1ce]));
   volumeMode = "bound";
   await newProfile();
-  for (const step of ["projects", "clusters", "connect"]) {
-    const from = calls.length;
-    await click(430, 192);
-    assert(calls.includes(step, from));
-  }
+  await connectGoogle();
   for (const type of ["inspectReleasedVolume", "createVolumePriority"])
     await denied(type);
   await click(65, 412);
@@ -5054,10 +5080,7 @@ async function clusterInteractions() {
   await shot("cluster-invalidated");
   const before = clusterCalls.length;
   await newProfile();
-  for (const step of ["projects", "clusters", "connect"]) {
-    await click(430, 192);
-    assert(clusterCalls.slice(before).some((c) => c.type === step));
-  }
+  await connectGoogle();
   for (const type of ["saveConnection", "editConnection", "removeConnection"]) {
     await assert.rejects(
       page.evaluate(
@@ -5494,13 +5517,142 @@ async function checkSessionEnded(mode) {
     assert.equal(await main.getByRole("link").count(), 0);
   }
 }
+async function connectGoogle() {
+  const captureStep = (name) =>
+    process.argv.includes("--gke-picker") ? shot(name) : undefined;
+  const start = calls.length;
+  await click(430, 192);
+  assert(calls.includes("projects", start));
+  await captureStep("gke-project");
+  await click(756, 214);
+  await captureStep("gke-suggestions");
+  await click(423, 263);
+  await captureStep("gke-chosen");
+  await click(824, 214);
+  await captureStep("gke-results");
+  assert(calls.includes("clusters", start));
+  await click(431, 263);
+  await captureStep("gke-details");
+  assert(!calls.includes("connect", start));
+  await click(739, 438);
+  assert(calls.includes("connect", start));
+}
 async function interactions() {
+  if (process.argv.includes("--gke-picker")) {
+    await newProfile();
+    await connectGoogle();
+    assert.deepEqual(selection, {
+      type: "google",
+      account: "g",
+      project: "project-a",
+      location: "location-a",
+      cluster: "fixture-cluster",
+      endpoint: "dns",
+    });
+    const key = async (value) => {
+      await page.keyboard.press(value);
+      await pause(180);
+    };
+    const project = async (name) => {
+      await click(420, 215);
+      await key("ControlOrMeta+a");
+      await page.keyboard.type(name);
+      await key("Enter");
+      await pause(400);
+    };
+    await click(247, 22);
+    await key("End");
+    await key("ArrowUp");
+    await key("Enter");
+    await shot("gke-add");
+    await click(430, 425);
+    await shot("gke-add-form");
+    assert.equal(calls.filter((c) => c === "projects").length, 2);
+    assert.equal(calls.filter((c) => c === "connect").length, 1);
+    await key("Escape");
+    assert(!calls.includes("disconnect"));
+    await newProfile();
+    await click(430, 192);
+    await page.evaluate(() => {
+      const original = window.fetch;
+      window.fetch = (url, init) => {
+        if (
+          url === "/api/v1/call" &&
+          JSON.parse(init.body).project === "pending"
+        ) {
+          window.pendingClusters = true;
+          return new Promise((_, reject) => {
+            init.signal.addEventListener("abort", () => {
+              window.cancelledClusters = true;
+              reject(new DOMException("cancelled", "AbortError"));
+            });
+          });
+        }
+        return original(url, init);
+      };
+    });
+    await project("pending");
+    assert(await page.evaluate(() => window.pendingClusters));
+    await click(382, 90);
+    assert(await page.evaluate(() => window.cancelledClusters));
+    await click(430, 192);
+    await project("empty");
+    await shot("gke-empty");
+    await project("partial");
+    await shot("gke-partial");
+    assert(await hasColors(await capture(page), [0xfff8ed]));
+    await click(420, 305);
+    await shot("gke-unsupported");
+    await click(740, 534);
+    assert.equal(selection, undefined);
+    await click(420, 357);
+    await shot("gke-ip");
+    await click(740, 534);
+    assert.deepEqual(selection, {
+      type: "google",
+      account: "g",
+      project: "partial",
+      location: "east",
+      cluster: "demo",
+      endpoint: "ip",
+    });
+
+    rejectChoice = "projects";
+    await newProfile();
+    await click(430, 192);
+    await shot("gke-project-failure");
+    assert(await hasColors(await capture(page), [0xfff8ed]));
+    rejectChoice = "clusters";
+    await project(" manual-team ");
+    await shot("gke-failure");
+    assert(await hasColors(await capture(page), [0xfff8ed]));
+    await page.setViewportSize({ width: 390, height: 720 });
+    await shot("gke-narrow");
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await pause(350);
+    await click(402, 359);
+    await page.keyboard.type(" west ");
+    await key("Tab");
+    await page.keyboard.type(" manual ");
+    await shot("gke-manual");
+    await click(409, 416);
+    await shot("gke-endpoints");
+    await click(423, 488);
+    await click(736, 417);
+    assert.deepEqual(selection, {
+      type: "google",
+      account: "g",
+      project: "manual-team",
+      location: "west",
+      cluster: "manual",
+      endpoint: "ip",
+    });
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.argv.includes("--hosted-logout")) {
     await newProfile();
-    for (const step of ["projects", "clusters", "connect"]) {
-      await click(430, 192);
-      assert(calls.includes(step));
-    }
+    await connectGoogle();
     await shot("hosted-connected");
     assert.equal(
       await page.evaluate(() => window.gpuiPanelLayout()),
@@ -6336,10 +6488,7 @@ async function interactions() {
   await page.goto("http://127.0.0.1:4197/assets/gpui.html");
   for (let n = 0; n < 60 && calls.length === before; n++) await pause(200);
   await pause(500);
-  for (const step of ["projects", "clusters", "connect"]) {
-    await click(430, 192);
-    assert(calls.slice(before).includes(step));
-  }
+  await connectGoogle();
   assert.deepEqual(selection, {
     type: "google",
     account: "g",
