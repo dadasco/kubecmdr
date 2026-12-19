@@ -2414,7 +2414,14 @@ async function handleRoute(route) {
                 type: "upsert",
                 generation,
                 resourceVersion: "6",
-                object: objects[0],
+                object: {
+                  ...objects[0],
+                  metadata: {
+                    ...objects[0].metadata,
+                    uid: "middle",
+                    name: "middle",
+                  },
+                },
               },
             },
           ]
@@ -4025,7 +4032,21 @@ async function idleInteractions() {
   await click(1140, 65);
   const recent = await sample();
   await page.setViewportSize({ width: 540, height: 800 });
+  await pause(500);
+  const age = page
+    .getByRole("table")
+    .getByRole("row")
+    .nth(1)
+    .getByRole("cell")
+    .last();
+  const firstAge = await age.textContent();
   const clipped = await sample();
+  assert.match(firstAge, /^\d+s$/);
+  assert.notEqual(
+    await age.textContent(),
+    firstAge,
+    "offscreen Age stays current without GPU redraws",
+  );
   await page.mouse.move(312, 280);
   await page.mouse.wheel(1140, 0);
   const revealed = await sample();
@@ -4404,6 +4425,23 @@ async function metadataInteractions() {
   assert.deepEqual(errors, []);
 }
 async function tableInteractions() {
+  const table = page.getByRole("table", { name: "Pods", exact: true });
+  assert.equal(await table.count(), 1);
+  assert.equal(await table.getAttribute("aria-rowcount"), "514");
+  const rows = table.getByRole("row");
+  assert((await rows.count()) > 2 && (await rows.count()) < 50);
+  assert.equal(await rows.nth(1).getAttribute("aria-rowindex"), "2");
+  assert.match(
+    await rows.nth(1).getByRole("cell").first().innerText(),
+    /checkout-api-.*s7nzh/,
+  );
+  assert.match(
+    await rows.nth(2).getByRole("cell").nth(2).innerText(),
+    /bootstrap/,
+  );
+  const heading = (name) =>
+    table.getByRole("columnheader", { name, exact: true });
+  assert.equal(await heading("Name").getAttribute("aria-sort"), "ascending");
   await page.mouse.move(258, 169);
   await pause(900);
   const clip = { x: 235, y: 152, width: 440, height: 151 };
@@ -4416,6 +4454,9 @@ async function tableInteractions() {
   await shot("name-tip");
   const popup = await capture(page, { clip });
   assert(await hasColors(popup, [0x29252f]), "Reveal clipped names");
+  await page.setViewportSize({ width: 1200, height: 150 });
+  await pause(350);
+  assert.equal(await rows.count(), 2, "one visible resource and the header");
   await page.setViewportSize({ width: 650, height: 800 });
   await pause(450);
   await click(42, 115);
@@ -4426,6 +4467,10 @@ async function tableInteractions() {
   };
   for (let i = 0; i < 9; i++) await page.keyboard.press("Tab");
   await shot("heading-age");
+  assert.equal(
+    await page.getByRole("status").textContent(),
+    "Age, sort button",
+  );
   assert(await hasColors(await header(), [0xffebdb]), "Tab should reveal Age");
   await page.keyboard.press("Enter");
   await pause(250);
@@ -4435,6 +4480,12 @@ async function tableInteractions() {
       [0xac400f],
     ),
     "Activate Age sort with Enter",
+  );
+  assert.equal(await heading("Age").getAttribute("aria-sort"), "ascending");
+  assert.equal(await heading("Name").getAttribute("aria-sort"), "none");
+  assert.equal(
+    await page.getByRole("status").textContent(),
+    "Age, ascending, sort button",
   );
   for (let i = 0; i < 9; i++) await page.keyboard.press("Shift+Tab");
   await shot("heading-name");
@@ -4456,6 +4507,11 @@ async function tableInteractions() {
   await releasePrimaryChange();
   await page.keyboard.press("Enter");
   await shot("heading-status");
+  assert.equal(await table.count(), 0);
+  assert.equal(
+    await page.getByRole("columnheader", { name: "Status" }).count(),
+    1,
+  );
   assert(
     await hasColors(
       await capture(page, {
@@ -5496,6 +5552,14 @@ async function aboutInteractions() {
   await click(266, 142);
   await pause(300);
   assert.match(await announcement.textContent(), /^Pod example-pod, default, /);
+  assert.equal(
+    await page
+      .getByRole("table")
+      .getByRole("row")
+      .nth(1)
+      .getAttribute("aria-current"),
+    "true",
+  );
   const subscriptions = views.length;
   const details = reads.length;
   const inspector = () =>
@@ -5503,6 +5567,7 @@ async function aboutInteractions() {
   const before = await inspector();
   await click(32, 22);
   await shot("about-inspector");
+  assert.equal(await page.getByRole("table").count(), 0);
   assert(!before.equals(await inspector()));
   await click(1151, 64);
   await click(1172, 477);
@@ -5521,7 +5586,18 @@ async function aboutInteractions() {
   await click(266, 142);
   await page.keyboard.press("ArrowDown");
   await pause(300);
-  assert.match(await announcement.textContent(), /^Pod zz-extra-0, default, /);
+  assert.match(
+    await announcement.textContent(),
+    /^Pod zz-extra-0, default, .*2 of 513$/,
+  );
+  assert.equal(
+    await page
+      .getByRole("table")
+      .getByRole("row")
+      .nth(2)
+      .getAttribute("aria-current"),
+    "true",
+  );
   await page.setViewportSize({ width: 390, height: 640 });
   await newProfile();
   const compact = () =>
@@ -6036,6 +6112,16 @@ async function interactions() {
     await page.mouse.wheel(0, 2741);
     await page.mouse.move(110, 510);
     await shot("anchor-start");
+    const firstRow = await page
+      .getByRole("table")
+      .getByRole("row")
+      .nth(1)
+      .elementHandle();
+    const firstIndex = Number(await firstRow.getAttribute("aria-rowindex"));
+    assert(firstIndex > 2);
+    const firstName = await firstRow.evaluate(
+      (row) => row.cells[0].textContent,
+    );
     const names = () =>
       capture(page, { clip: { x: 226, y: 142, width: 101, height: 321 } });
     const cells = () =>
@@ -6044,6 +6130,14 @@ async function interactions() {
     const columns = await cells();
     await releasePrimaryChange();
     await shot("anchor-add");
+    assert.equal(
+      await firstRow.getAttribute("aria-rowindex"),
+      String(firstIndex + 1),
+    );
+    assert.equal(
+      await firstRow.evaluate((row) => row.cells[0].textContent),
+      firstName,
+    );
     assert(
       (await names()).equals(initial),
       "inserting above visible range must preserve names and fractional offset",
@@ -6062,10 +6156,29 @@ async function interactions() {
     assert((await names()).equals(initial), "recycle slot");
     await releasePrimaryChange();
     await shot("anchor-relist");
+    assert.equal(
+      await firstRow.getAttribute("aria-rowindex"),
+      String(firstIndex),
+    );
+    assert.equal(await firstRow.evaluate((row) => row.isConnected), true);
     assert((await names()).equals(initial), "reordered relist rebinds by UID");
     await page.mouse.move(311, 300);
     await page.mouse.wheel(0, -30000);
     await pause(450);
+    const second = await page
+      .getByRole("table")
+      .getByRole("row")
+      .nth(2)
+      .elementHandle();
+    assert.equal(await second.getAttribute("aria-rowindex"), "3");
+    await releasePrimaryChange();
+    assert.equal(await second.getAttribute("aria-rowindex"), "4");
+    assert.equal(
+      await second.evaluate(
+        (row) => row.isConnected && row.cells[0].textContent,
+      ),
+      "zz-extra-0",
+    );
     await click(271, 128);
     assert.equal(reads.at(-1)?.object.uid, "id-example-pod");
     assert.deepEqual(errors, []);
@@ -6139,10 +6252,13 @@ async function interactions() {
   await click(1160, 115); // Age is the last sortable column.
   await page.keyboard.press("Tab");
   const first = await indicators();
+  const indicatorName = await page.getByRole("status").textContent();
+  assert.match(indicatorName, /\(.+\) · .+, image$/);
   assert(await hasColors(first, tip));
   assert(await page.evaluate(() => document.hasFocus()));
   await page.keyboard.press("Tab");
   const next = await indicators();
+  assert.notEqual(await page.getByRole("status").textContent(), indicatorName);
   assert(await hasColors(next, tip));
   assert(!first.equals(next));
   await shot("indicator-keyboard");

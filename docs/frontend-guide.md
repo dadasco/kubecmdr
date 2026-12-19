@@ -68,6 +68,8 @@ Check new GPUI timings with the [four-size benchmark](../experiments/gpui-pods/t
 
 When changing [name filtering](../experiments/gpui-pods/src/inventory.rs), compare the visible order, usage maxima, status and width against a full rebuild after each edit. Run the [100,000-Pod search probe](../experiments/gpui-pods/README.md#verify-connected-behavior). Include a namespace change, a live replacement and a search that goes from no results back to several matches.
 
+Test the [browser resource table](../experiments/gpui-pods/src/table/web.rs) with `--table`, `--anchor`, `--about`, `--idle` and `--paging`. Check the accessible names, sort direction, row position and selected resource. Keep the same DOM row for a visible resource across watch updates. Verify that a single visible row works and a clipped Age cell updates without canvas redraws. For 10,000 Pods the accessible table should contain only the rendered rows. Verify navigation with a screen reader on each supported platform.
+
 Run `--anchor` to check the [scrolled resource table](../experiments/gpui-pods/src/inventory/viewport.rs) across browsers. Compare name positions during inserts, deletes, slot reuse and reversed snapshot order. Check that the Containers column gives back space after the last wide Pod disappears. Cover keyboard selection and a changing sort value in the [inventory tests](../experiments/gpui-pods/tests/inventory.rs).
 
 Compare [CronJob projections](../experiments/gpui-pods/tests/calendar.rs) with the [React week calculation](../src/cronWeek.ts). Test both skipped and repeated local hours, missing zones, suspension and unsupported schedules. Exercise the connected calendar with `--calendar` on all three engines.

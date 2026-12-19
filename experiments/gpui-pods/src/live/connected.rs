@@ -360,8 +360,18 @@ impl Explorer {
                             if this.inv.totals_expired(now) {
                                 this.refresh_totals(cx);
                             }
-                            if expired || this.ages.due(now.div_euclid(1000)) {
+                            let seconds = now.div_euclid(1000);
+                            let redraw = expired || this.ages.due(seconds);
+                            if redraw {
                                 cx.notify()
+                            }
+                            // The accessible Age column can be scrolled off the canvas.
+                            #[cfg(target_family = "wasm")]
+                            if !redraw
+                                && let Some(table) = &mut this.web_table
+                                && table.ages.due(seconds)
+                            {
+                                table.publish(&this.inv);
                             }
                         }
                     })
@@ -438,6 +448,8 @@ impl Explorer {
             brand_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             #[cfg(target_family = "wasm")]
             about: None,
+            #[cfg(target_family = "wasm")]
+            web_table: None,
             #[cfg(not(target_family = "wasm"))]
             opening_about: None,
             logo: Arc::new(Image::from_bytes(

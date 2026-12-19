@@ -1,5 +1,7 @@
 use crate::{style::*, workspace::Explorer};
 pub(crate) mod nodes;
+#[cfg(all(feature = "live", target_family = "wasm"))]
+pub(crate) mod web;
 use gpui::{prelude::*, *};
 use gpui_pods::inventory::{Column, Entry};
 const ROW_HEIGHT: f32 = 27.;
@@ -138,7 +140,7 @@ fn indicators(
             // The row already scopes this ID by UID.
             .id(tip.clone())
             .role(accesskit::Role::Image)
-            .aria_label(tip.clone())
+            .focus_label(tip.clone(), "image")
             .track_focus(&focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, w, cx| {
                 if event.keystroke.key == "escape" {
@@ -173,7 +175,7 @@ fn indicators(
 }
 impl Explorer {
     pub fn table(
-        &self,
+        &mut self,
         width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -274,7 +276,21 @@ impl Explorer {
                 cell(w[index])
                     .id(("heading", stable))
                     .role(accesskit::Role::Button)
-                    .focus_label(title.clone(), "sort button")
+                    .focus_label(
+                        if self.inv.column == key {
+                            format!(
+                                "{title}, {}",
+                                if self.inv.descending {
+                                    "descending"
+                                } else {
+                                    "ascending"
+                                }
+                            )
+                        } else {
+                            title.clone()
+                        },
+                        "sort button",
+                    )
                     .track_focus(&focus)
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(TINT)))
@@ -297,6 +313,11 @@ impl Explorer {
                         cx.notify()
                     })),
             );
+        }
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        {
+            // Empty lists have no row processor invocation.
+            self.web_table = Some(web::Table::default());
         }
         let list = uniform_list(
             "pods",
@@ -322,6 +343,11 @@ impl Explorer {
                     // GPUI measures row zero separately before rendering the viewport.
                     if range.start != 0 || range.len() > 1 || this.inv.visible.len() <= 1 {
                         this.viewport.capture(&this.inv, range.start);
+                    }
+                    // Save the final layout range, even if only row zero fits.
+                    #[cfg(target_family = "wasm")]
+                    if let Some(table) = &mut this.web_table {
+                        table.range = range.clone();
                     }
                     this.ages = gpui_pods::inventory::AgeClock::new(now);
                     let left: f32 = (-this.table_horizontal.offset().x).into();

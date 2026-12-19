@@ -47,6 +47,8 @@ pub struct Explorer {
     brand_focus: FocusHandle,
     #[cfg(all(feature = "live", target_family = "wasm"))]
     about: Option<Entity<crate::about::About>>,
+    #[cfg(all(feature = "live", target_family = "wasm"))]
+    pub(crate) web_table: Option<crate::table::web::Table>,
     #[cfg(all(feature = "live", not(target_family = "wasm")))]
     pub(crate) opening_about: Option<Task<()>>,
     menu: Option<Menu>,
@@ -1208,7 +1210,17 @@ impl Explorer {
 impl Render for Explorer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(all(feature = "live", target_family = "wasm"))]
-        crate::web_focus::after_render(w, cx);
+        {
+            crate::web_focus::after_render(w, cx);
+            self.web_table = None;
+            cx.defer_in(w, |this, _, _| {
+                if let Some(table) = &mut this.web_table {
+                    table.publish(&this.inv);
+                } else {
+                    crate::table::web::clear();
+                }
+            });
+        }
         self.width = w.viewport_size().width.into();
         self.height = w.viewport_size().height.into();
         let header = crate::WindowHeader::new(
@@ -1361,7 +1373,17 @@ impl Render for Explorer {
                 let inv = &this.inv;
                 if let Some(id) = inv.selected() {
                     let kind = inv.kind.as_ref().map_or("Pod", |k| k.kind.as_str());
-                    query.label(&format!("{kind} {}", inv.entry(id).row_label()), "");
+                    if let Some(position) = inv.position(id) {
+                        query.label(
+                            &format!(
+                                "{kind} {}, {} of {}",
+                                inv.entry(id).row_label(),
+                                position + 1,
+                                inv.visible.len()
+                            ),
+                            "",
+                        );
+                    }
                 }
             },
         ));
@@ -1418,9 +1440,22 @@ impl Render for Explorer {
                 el.child(self.popup(Menu::Cluster, header, cx))
             });
         #[cfg(feature = "live")]
-        let root = root.children(self.cluster_dialog(cx));
+        let cluster_dialog = self.cluster_dialog(cx);
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        if cluster_dialog.is_some() || self.menu.is_some() || self.overlay || about_open {
+            self.web_table = None;
+        }
+        #[cfg(feature = "live")]
+        let root = root.children(cluster_dialog);
         #[cfg(feature = "volume-browser")]
-        let root = root.children(self.volume_overlay(cx));
+        let root = {
+            let overlay = self.volume_overlay(cx);
+            #[cfg(target_family = "wasm")]
+            if overlay.is_some() {
+                self.web_table = None;
+            }
+            root.children(overlay)
+        };
         #[cfg(all(feature = "live", target_family = "wasm"))]
         let root = root.children(self.about.clone());
         root.into_any_element()

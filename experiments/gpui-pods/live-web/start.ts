@@ -31,6 +31,69 @@ function sessionEnded(hosted: boolean) {
   document.body.replaceChildren(main);
 }
 
+// Keep the virtual cursor on unchanged rows during watches and age ticks.
+// The canvas owns input and focus. This table adds no extra tab stops.
+function resourceTable() {
+  let previous = "";
+  let visible = new Map<string, HTMLTableRowElement>();
+  return (data: string) => {
+    if (previous === data) return;
+    previous = data;
+    const container = document.getElementById("resource-table");
+    if (!container) return;
+    if (!data) {
+      visible.clear();
+      container.replaceChildren();
+      return;
+    }
+    const [name, count, columns, rows]: [
+      string,
+      number,
+      [string, string][],
+      [[string, string | null, string], number, boolean, string[]][],
+    ] = JSON.parse(data);
+    let table = container.querySelector("table");
+    if (!table || table.getAttribute("aria-label") !== name) {
+      visible.clear();
+      table = document.createElement("table");
+      table.setAttribute("aria-label", name);
+      table.createTHead().insertRow().setAttribute("aria-rowindex", "1");
+      table.createTBody();
+      container.replaceChildren(table);
+    }
+    table.setAttribute("aria-rowcount", String(count));
+    const head = table.tHead!.rows[0];
+    while (head.cells.length > columns.length) head.deleteCell(-1);
+    columns.forEach(([title, sort], index) => {
+      const cell =
+        head.cells[index] ?? head.appendChild(document.createElement("th"));
+      cell.scope = "col";
+      cell.setAttribute("aria-sort", sort);
+      if (cell.textContent !== title) cell.textContent = title;
+    });
+    const body = table.tBodies[0];
+    const next = new Map<string, HTMLTableRowElement>();
+    for (const [identity] of rows) {
+      const key = JSON.stringify(identity);
+      next.set(key, visible.get(key) ?? document.createElement("tr"));
+    }
+    for (const [key, row] of visible) if (!next.has(key)) row.remove();
+    visible = next;
+    rows.forEach(([identity, position, current, values], index) => {
+      const row = visible.get(JSON.stringify(identity))!;
+      if (body.rows[index] !== row)
+        body.insertBefore(row, body.rows[index] ?? null);
+      row.setAttribute("aria-rowindex", String(position));
+      row.setAttribute("aria-current", String(current));
+      while (row.cells.length > values.length) row.deleteCell(-1);
+      values.forEach((value, i) => {
+        const cell = row.cells[i] ?? row.insertCell();
+        if (cell.textContent !== value) cell.textContent = value;
+      });
+    });
+  };
+}
+
 async function start() {
   if (
     location.search === "?ended=hosted" ||
@@ -142,7 +205,9 @@ async function start() {
     else if (signal.aborted) expired();
   });
   let startupFailed = false;
+  const updateTable = resourceTable();
   function expired() {
+    updateTable("");
     if (startupFailed) return;
     conceal();
     window.removeEventListener("beforeunload", guard);
@@ -221,6 +286,9 @@ async function start() {
   let editable = false;
   const panels = mode === "localWeb" ? host.layout : undefined;
   Object.assign(globalThis, {
+    gpuiResourceTable(data: string) {
+      if (!signal.aborted) updateTable(data);
+    },
     gpuiAnnounceFocus(label: string) {
       if (signal.aborted) return;
       const status = document.getElementById("focus-label");

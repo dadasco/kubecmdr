@@ -10,7 +10,8 @@ main a {
   color: #ac400f;
 }
 
-#focus-label {
+#focus-label,
+#resource-table {
   position: absolute;
   width: 1px;
   height: 1px;

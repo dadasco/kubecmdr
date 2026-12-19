@@ -113,6 +113,13 @@ export async function measure(page, resetConnection) {
         longestGapMs: Math.round(run.longestGapMs),
       });
       await page.waitForTimeout(350);
+      const table = page.getByRole("table", { name: "Pods", exact: true });
+      assert.equal(await table.getAttribute("aria-rowcount"), "10001");
+      const mounted = await table.getByRole("row").count();
+      assert(
+        mounted > 1 && mounted < 50,
+        "only viewport rows enter the accessibility tree",
+      );
     }
   }
   console.log(

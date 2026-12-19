@@ -56,6 +56,7 @@
   - Wrap wide characters by their console width in GPUI Pod logs and keep the active search result in view as the window changes size.
   - Close the active GPUI volume browser with Command-W on macOS and run the same session cleanup as the native close button.
   - Read the highlighted cluster, namespace and Google picker choices during GPUI browser keyboard navigation.
+  - Expose visible GPUI resource rows, sort direction, container descriptions and selection to browser screen readers.
   - Announce GPUI browser focus changes and selected resources through a single status region.
   - Test a standalone [hosted GPUI image](docs/guides/hosted.md#test-the-standalone-gpui-image) with the existing HTTPS and authorization fixtures.
   - Package a local native GPUI preview with `npm run bundle:gpui` in a separate directory from release builds.
