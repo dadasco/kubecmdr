@@ -380,12 +380,27 @@ async function start() {
           files ||
           forward
         ) {
-          throw error &&
+          const code =
+            error &&
             typeof error === "object" &&
             "code" in error &&
             typeof error.code === "string"
-            ? error.code
-            : "";
+              ? error.code
+              : "";
+          if (edit && command.type === "reviewYaml") {
+            if (
+              (code === "invalid_yaml" || code === "invalidFields") &&
+              error &&
+              typeof error === "object" &&
+              "message" in error &&
+              typeof error.message === "string" &&
+              error.message.length <= 256
+            )
+              throw reviewError(error.message);
+            // The tagged form is reserved for the Rust diagnostic formatter.
+            if (code.startsWith("invalid_yaml:")) throw "invalid_yaml";
+          }
+          throw code;
         }
         if (
           presenceOnly &&
@@ -492,7 +507,7 @@ async function start() {
     },
     gpuiCancel,
   });
-  const { default: init } = await import(
+  const { default: init, reviewError } = await import(
     /* @vite-ignore */ "/assets/gpui-pods.js" as string
   );
   if (!signal.aborted) await init();

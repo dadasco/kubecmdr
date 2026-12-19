@@ -79,8 +79,12 @@ pub fn field_label(pointer: &str) -> String {
     label
 }
 
+mod diagnostic;
+pub use diagnostic::{Diagnostic, review_error};
+
 pub enum Effect {
     Stay,
+    Invalid(Diagnostic),
     Draft(String),
     Finished(Value),
 }
@@ -196,7 +200,14 @@ impl Session {
             }
             self.fail(action, "")
         } else {
-            self.fail(action, &reply.unwrap_err())
+            let code = reply.unwrap_err();
+            if action == Some(Review)
+                && let Some(error) = Diagnostic::from_code(&code)
+            {
+                self.clear("");
+                return Effect::Invalid(error);
+            }
+            self.fail(action, &code)
         }
         Effect::Stay
     }

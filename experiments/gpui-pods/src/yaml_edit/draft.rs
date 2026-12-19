@@ -1,5 +1,6 @@
 //! Visual state for an unsaved draft. Search never moves the input selection
 //! or adds an entry to the undo history.
+use super::{Buffer, Diagnostic};
 use crate::{
     inspection::Syntax,
     text_search::{Hits, pattern},
@@ -10,6 +11,7 @@ use std::{ops::Range, sync::Arc};
 pub struct DraftView {
     baseline: Arc<str>,
     dirty: Vec<bool>,
+    error: Option<Diagnostic>,
     pub syntax: Syntax,
     query: String,
     sensitive: bool,
@@ -24,6 +26,7 @@ impl DraftView {
         let mut view = Self {
             baseline,
             dirty: vec![],
+            error: None,
             syntax: Syntax::default(),
             query: String::new(),
             sensitive: false,
@@ -36,7 +39,18 @@ impl DraftView {
         view
     }
 
+    pub fn report(&mut self, error: Diagnostic, buffer: &Buffer, text: &str) -> Option<usize> {
+        self.error = Some(error);
+        error.offset(buffer, text)
+    }
+    pub fn error(&self) -> Option<Diagnostic> {
+        self.error
+    }
+    pub fn clear_error(&mut self) {
+        self.error = None;
+    }
     pub fn changed(&mut self, text: &str) {
+        self.clear_error();
         self.syntax = Syntax::new(text);
         self.dirty.clear();
         if self.baseline.as_ref() != text {

@@ -30,11 +30,13 @@ let enabled = false,
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
 const stallApply = process.argv.includes("--yaml-stall");
+const invalidDraft = process.argv.includes("--yaml-invalid");
 const tallDraft = process.argv.includes("--yaml-find-long");
 const draftFind = tallDraft || process.argv.includes("--yaml-find");
 const localReview = process.argv.includes("--yaml-local");
 const longReview = process.argv.includes("--yaml-long");
 const yamlEdit =
+  invalidDraft ||
   draftFind ||
   localReview ||
   longReview ||
@@ -45,9 +47,16 @@ const yamlDenied = yamlDisabled || process.argv.includes("--yaml-denied");
 const edits = [];
 const baseline =
   "kind: Pod\nmetadata:\n  name: example-pod\n" +
-  (tallDraft
-    ? "# " + "ab".repeat(24000) + "needle\n" + "# filler\n".repeat(85)
-    : "");
+  (invalidDraft
+    ? "  labels:\n    app: web\n    tier: frontend\n    environment: staging\nspec:\n  containers:\n" +
+      Array.from(
+        { length: 24 },
+        (_, i) =>
+          "    - name: worker-" + i + "\n      image: example.test/worker:v1\n",
+      ).join("")
+    : tallDraft
+      ? "# " + "ab".repeat(24000) + "needle\n" + "# filler\n".repeat(85)
+      : "");
 let decision = "preview";
 const anchorTest = process.argv.includes("--anchor");
 const calendarTest = process.argv.includes("--calendar");
@@ -741,6 +750,16 @@ async function handleRoute(route) {
           edit: "edit-1",
         });
       case "reviewYaml":
+        if (invalidDraft && body.yaml.includes("    app: demo"))
+          return route.fulfill({
+            status: 403,
+            json: {
+              code: "invalid_yaml",
+              operation: "edit_yaml",
+              retryable: false,
+              message: "Duplicate mapping key (line 6, column 5).",
+            },
+          });
         if (decision === "conflict") {
           rows.unshift({
             path: "/metadata/annotations/example.test~1owner",
@@ -5728,6 +5747,12 @@ async function openFixturePage(viewport) {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (expire && m.text().includes("401 (Unauthorized)")) return;
+    if (
+      invalidDraft &&
+      m.location().url.endsWith("/api/v1/yaml/review") &&
+      m.text().includes("403 (Forbidden)")
+    )
+      return;
     if (m.type() === "error" || m.text().startsWith("pods:"))
       errors.push(m.text().slice(0, 200));
   });
@@ -5913,6 +5938,57 @@ async function yamlInteractions() {
   }
   assert.equal(edits[0]?.type, "beginYaml");
   assert.deepEqual(edits[0].object, reads[0].object);
+  if (invalidDraft) {
+    await page.keyboard.press("Control+Home");
+    for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("app: demo");
+    const draft = baseline.replace("    tier:", "    app: demo\n    tier:");
+    await page.keyboard.press("Control+End");
+    await click(1090, 697);
+    await shot("editor-invalid");
+    assert.equal(edits[1]?.yaml, draft);
+    const gutter = () =>
+      capture(page, { clip: { x: 45, y: 200, width: 60, height: 110 } });
+    assert(
+      await hasColors(await gutter(), [0xc94855, 0xfff0ef]),
+      "show the invalid line with context",
+    );
+    await page.keyboard.press("Control+End");
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("Control+Home");
+    await page.keyboard.press("Backspace");
+    await pause(350);
+    assert(
+      await hasColors(await capture(page), [0xc94855]),
+      "keep validation when nothing changed",
+    );
+    await click(1090, 691);
+    assert.equal(edits[2]?.yaml, draft);
+    await page.keyboard.type("example-");
+    await pause(350);
+    const fixed = await gutter();
+    assert(
+      !(await hasColors(fixed, [0xc94855])),
+      "clear validation after editing",
+    );
+    assert(
+      await hasColors(fixed, [0x2eab76]),
+      "restore the changed line marker",
+    );
+    await click(1090, 697);
+    assert.deepEqual(
+      edits.map((e) => e.type),
+      ["beginYaml", "reviewYaml", "reviewYaml", "reviewYaml"],
+    );
+    assert.equal(
+      edits[3].yaml,
+      draft.replace("app: demo", "example-app: demo"),
+    );
+    assert.deepEqual(errors, []);
+    return;
+  }
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Tab");
   await page.keyboard.type("labels: {app: demo}");

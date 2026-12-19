@@ -2,7 +2,7 @@
 use super::*;
 use gpui_pods::{
     inspection::{YamlStyle, paint_yaml},
-    yaml_edit::{Buffer, DraftView},
+    yaml_edit::{Buffer, Diagnostic, DraftView},
 };
 use std::sync::Arc;
 
@@ -78,6 +78,32 @@ impl Field {
         if let Some(doc) = &mut self.document {
             doc.locked = locked;
         }
+    }
+    pub fn draft_error(&self) -> Option<Diagnostic> {
+        self.document.as_ref()?.view.error()
+    }
+    pub fn clear_draft_error(&mut self, cx: &mut Context<Self>) {
+        if let Some(doc) = &mut self.document
+            && doc.view.error().is_some()
+        {
+            doc.view.clear_error();
+            cx.notify();
+        }
+    }
+    pub fn report_draft_error(&mut self, error: Diagnostic, cx: &mut Context<Self>) {
+        let doc = self.document.as_mut().unwrap();
+        if let Some(head) = doc.view.report(error, &doc.buffer, &self.text) {
+            self.anchor = head;
+            self.head = head;
+            self.marked = None;
+            doc.restore_caret = false;
+            doc.scroll.scroll_to_item_strict(
+                doc.buffer.line(head).saturating_sub(1),
+                ScrollStrategy::Top,
+            );
+            doc.follow = Some(head..head);
+        }
+        cx.notify();
     }
     pub fn draft_status(&self) -> (String, bool) {
         let view = &self.document.as_ref().unwrap().view;
@@ -227,6 +253,7 @@ impl Field {
                     .map(|i| {
                         let r = doc.buffer.range(i);
                         let text: SharedString = this.text[r.clone()].to_owned().into();
+                        let invalid = doc.view.error().and_then(Diagnostic::row) == Some(i);
                         let dirty = doc.view.dirty(i);
                         // Locate the visible columns once on wide lines. Keep match
                         // decoration proportional to the viewport even for a 1 MiB scalar.
@@ -364,7 +391,13 @@ impl Field {
                                     .text_right()
                                     .mr(px(1.))
                                     .text_color(rgb(MUTED))
-                                    .when(dirty, |el| {
+                                    .when(invalid, |el| {
+                                        el.border_l(px(3.))
+                                            .border_color(rgb(0xc94855))
+                                            .bg(rgb(0xfff0ef))
+                                            .text_color(rgb(0x97252c))
+                                    })
+                                    .when(dirty && !invalid, |el| {
                                         el.border_l(px(3.))
                                             .border_color(rgb(0x2eab76))
                                             .bg(rgb(0xedf9f3))
@@ -398,6 +431,9 @@ impl Field {
             .cursor_text()
             .role(accesskit::Role::MultilineTextInput)
             .aria_label("YAML draft")
+            .when_some(doc.view.error(), |el, error| {
+                el.aria_description(error.to_string())
+            })
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(

@@ -53,7 +53,12 @@ impl Editor {
                 || self.discard
                 || self.session.preview.is_some()
                 || self.session.pending.is_some();
-            f.update(cx, |field, _| field.lock(locked));
+            f.update(cx, |field, cx| {
+                field.lock(locked);
+                if self.session.locked || self.session.pending.is_some() {
+                    field.clear_draft_error(cx);
+                }
+            });
         }
         cx.notify()
     }
@@ -295,6 +300,11 @@ impl Explorer {
                 e.session.invalidate();
                 e.session.notice =
                     "Cannot verify the result. Check the current resource before editing again.";
+            }
+            Effect::Invalid(error) => {
+                if let Some(field) = &e.draft {
+                    field.update(cx, |f, cx| f.report_draft_error(error, cx));
+                }
             }
             Effect::Stay => {}
         }

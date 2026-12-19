@@ -140,6 +140,8 @@ impl Host {
     }
     async fn invoke(&self, command: Value) -> Result<kubecmdr_core::Reply, String> {
         let request: Command = serde_json::from_value(command).map_err(|_| String::new())?;
+        #[cfg(feature = "yaml-edits")]
+        let reviewing = matches!(request, Command::ReviewYaml { .. });
         let editing = cfg!(feature = "yaml-edits")
             && matches!(
                 request,
@@ -243,7 +245,13 @@ impl Host {
             }
         }
         let _cancel = Cancel(worker.abort_handle());
-        worker.await.map_err(|_| String::new())?.map_err(|e| e.code)
+        worker.await.map_err(|_| String::new())?.map_err(|e| {
+            #[cfg(feature = "yaml-edits")]
+            if reviewing && matches!(e.code.as_str(), "invalid_yaml" | "invalidFields") {
+                return gpui_pods::yaml_edit::review_error(&e.message);
+            }
+            e.code
+        })
     }
     pub async fn call(&self, command: Value) -> Result<Value, ()> {
         serde_json::to_value(self.invoke(command).await.map_err(|_| ())?).map_err(|_| ())
@@ -832,6 +840,10 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             let mut request=panel.command(Read::Details);
             request["type"]=json!("beginYaml");
             let Effect::Draft(yaml)=session.finish(Ok(host.operation(request).await.unwrap()),0) else {panic!("expected a draft")};
+            let invalid=session.request(Action::Review,"kind: Pod\nkind: Pod\n",1).unwrap();
+            let Effect::Invalid(error)=session.finish(host.operation(invalid).await,1) else {panic!("expected a duplicate key")};
+            assert_eq!(error.to_string(),"Duplicate mapping key (line 2, column 1).");
+            assert!(!api.trace.lock().unwrap().iter().any(|r| r.method=="PATCH"));
             let draft=yaml.replace("metadata:", "metadata:\n  labels:\n    app: demo");
             let review=session.request(Action::Review,&draft,1).unwrap();
             session.finish(Ok(host.operation(review).await.unwrap()),2);

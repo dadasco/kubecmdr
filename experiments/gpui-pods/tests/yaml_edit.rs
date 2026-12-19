@@ -387,3 +387,123 @@ fn malformed_or_expired_local_reviews_never_authorize_writes() {
         assert!(s.request(Apply, "x: 2", 300_001).is_none());
     }
 }
+
+#[test]
+fn review_errors_keep_safe_locations_until_the_draft_changes() {
+    use gpui_pods::yaml_edit::{Buffer, DraftView, review_error};
+    let text = "a:\n  é🦀name: demo\n";
+    let mut s = draft();
+    let mut view = DraftView::new(text, "".into());
+    let buffer = Buffer::new(text);
+    for (message, expected, offset) in [
+        (
+            "The YAML patch exceeds 5,000 operations.",
+            "The YAML patch exceeds 5,000 operations.",
+            None,
+        ),
+        (
+            "The YAML review exceeds the 4 MiB display limit.",
+            "The YAML review exceeds the 4 MiB display limit.",
+            None,
+        ),
+        (
+            "The YAML patch exceeds the 2 MiB limit.",
+            "The YAML patch exceeds the 2 MiB limit.",
+            None,
+        ),
+        (
+            "Duplicate mapping key (line 2, column 5).",
+            "Duplicate mapping key (line 2, column 5).",
+            Some(text.find("name").unwrap()),
+        ),
+        (
+            "private text (line 2, column 99).",
+            "Invalid YAML (line 2, column 99).",
+            Some(text.len() - 1),
+        ),
+        (
+            "Invalid YAML syntax (line 3, column 1).",
+            "Invalid YAML syntax (line 3, column 1).",
+            Some(text.len()),
+        ),
+        (
+            "Invalid YAML syntax (line 5, column 1).",
+            "Invalid YAML syntax (line 5, column 1).",
+            None,
+        ),
+        (
+            "Remove the protected status field from the draft.",
+            "Remove the protected status field from the draft.",
+            None,
+        ),
+    ] {
+        s.request(Review, text, 0).unwrap();
+        let code = review_error(message);
+        assert!(!code.contains("private"));
+        let Effect::Invalid(error) = s.finish(Err(code), 1) else {
+            panic!("missing diagnostic")
+        };
+        assert_eq!(error.to_string(), expected);
+        assert_eq!(view.report(error, &buffer, text), offset);
+        view.search(text, "demo", false);
+        assert_eq!(view.error(), Some(error));
+        assert!(s.notice.is_empty() && s.can_review(text));
+        assert!(s.request(Apply, text, 2).is_none());
+        view.changed("a: new");
+        assert!(view.error().is_none());
+    }
+}
+
+#[test]
+fn malformed_or_stale_validation_errors_cannot_move_the_cursor() {
+    use gpui_pods::yaml_edit::review_error;
+    for message in [
+        "private",
+        "private (line 0, column 1).",
+        "private (line 2, column 0).",
+        "private (line 999999999999999999999, column 1).",
+        "private (line 1, column 3). trailing",
+    ] {
+        assert_eq!(review_error(message), "invalid_yaml");
+    }
+    let mut s = draft();
+    s.request(Review, "x: 2", 0).unwrap();
+    s.invalidate();
+    assert!(matches!(
+        s.finish(
+            Err(review_error("Invalid YAML syntax (line 1, column 2).")),
+            1
+        ),
+        Effect::Stay
+    ));
+    assert!(s.locked);
+}
+
+#[test]
+fn validation_identifies_only_known_protected_metadata() {
+    use gpui_pods::yaml_edit::review_error;
+    let mut s = draft();
+    for field in [
+        "uid",
+        "resourceVersion",
+        "generation",
+        "managedFields",
+        "creationTimestamp",
+        "deletionTimestamp",
+        "deletionGracePeriodSeconds",
+        "selfLink",
+        "finalizers",
+    ] {
+        let message = format!("Remove the protected metadata.{field} field from the draft.");
+        s.request(Review, "x: 2", 0).unwrap();
+        let Effect::Invalid(error) = s.finish(Err(review_error(&message)), 1) else {
+            panic!("missing diagnostic");
+        };
+        assert_eq!(error.to_string(), message);
+        assert!(error.row().is_none());
+    }
+    assert_eq!(
+        review_error("Remove the protected metadata.private field from the draft."),
+        "invalid_yaml"
+    );
+}

@@ -55,7 +55,10 @@ impl Buffer {
         } else {
             (row + 1).min(self.len() - 1)
         };
-        let line = self.range(other);
+        self.offset(text, other, col)
+    }
+    pub(super) fn offset(&self, text: &str, row: usize, col: usize) -> usize {
+        let line = self.range(row);
         text[line.clone()]
             .char_indices()
             .nth(col)

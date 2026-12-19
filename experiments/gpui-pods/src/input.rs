@@ -105,16 +105,22 @@ impl Field {
             if doc.locked {
                 return false;
             }
-            let Some(head) = doc.buffer.replace(&mut self.text, range, s) else {
+            // Deleting past either end or retyping a selection must preserve
+            // validation and redo history when the draft bytes haven't changed.
+            let head = if &self.text[range.clone()] == s {
+                range.end
+            } else if let Some(head) = doc.buffer.replace(&mut self.text, range, s) {
+                doc.view.changed(&self.text);
+                doc.geometry.clear();
+                head
+            } else {
                 doc.oversized = true;
                 return false;
             };
-            doc.view.changed(&self.text);
             doc.oversized = false;
             self.marked = None;
             self.head = head;
             self.anchor = self.head;
-            doc.geometry.clear();
             doc.reveal(self.head);
             return true;
         }

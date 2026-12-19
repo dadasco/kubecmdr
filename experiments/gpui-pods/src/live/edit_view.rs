@@ -166,6 +166,7 @@ impl Editor {
     }
     fn footer(&self, cx: &mut Context<Explorer>) -> Div {
         let ready = self.session.pending.is_none();
+        let error = self.draft.as_ref().and_then(|f| f.read(cx).draft_error());
         let footer = line()
             .flex_wrap()
             .justify_end()
@@ -175,17 +176,35 @@ impl Editor {
             .bg(rgb(BG))
             .border_t_1()
             .border_color(rgb(LINE))
-            .child(div().flex_1().min_w(px(260.)).text_color(rgb(MUTED)).child(
-                if let Some(p) = &self.session.preview
-                    && self.session.notice.is_empty()
-                    && ready
-                {
-                    let n = p.rows.len();
-                    format!("{n} field change{}", if n == 1 { "" } else { "s" })
-                } else {
-                    self.status(cx).to_owned()
-                },
-            ));
+            .child(
+                column()
+                    .flex_1()
+                    .min_w(px(260.))
+                    .text_color(rgb(MUTED))
+                    .when_some(error, |el, error| {
+                        let message = error.to_string();
+                        el.child(
+                            div()
+                                .id("draft-error")
+                                .role(accesskit::Role::Alert)
+                                .aria_label(message.clone())
+                                .mb(px(3.))
+                                .text_color(rgb(0xa72935))
+                                .child(message),
+                        )
+                    })
+                    .child(
+                        if let Some(p) = &self.session.preview
+                            && self.session.notice.is_empty()
+                            && ready
+                        {
+                            let n = p.rows.len();
+                            format!("{n} field change{}", if n == 1 { "" } else { "s" })
+                        } else {
+                            self.status(cx).to_owned()
+                        },
+                    ),
+            );
         let mut buttons = line()
             .flex_wrap()
             .max_w_full()
