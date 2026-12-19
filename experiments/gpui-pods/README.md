@@ -106,6 +106,8 @@ Overview lists the first 12 labels and annotations in each group. Choose **Show 
 
 In YAML and Logs, press **Cmd+F** or **Ctrl+F** to search for up to 4,096 UTF-8 bytes of literal text. **Find** highlights literal matches and keeps the surrounding lines visible. Press **Enter** or **Shift+Enter** to move between results, use **Aa** to match case and **Escape** to clear. **Filter** shows only matching lines. YAML keeps the original line numbers, including when a long line spans several rows of up to 4,096 characters. Keys, values and comments use the same colors as in React. Large or densely formatted documents switch to plain text and retain search highlighting. **Copy YAML** always copies the complete host document, including lines hidden by the filter.
 
+The YAML tab shows **Edit YAML** when editing is available and **Copy YAML** beside it. In a narrow window, look for the pencil and copy icons. If your browser blocks clipboard access, the viewer selects the YAML. Press **Cmd+C** or **Ctrl+C** while the selection is highlighted. **Escape**, moving focus, changing tabs or refreshing clears the selection. The manifest may contain sensitive values and the clipboard can retain them after the panel closes.
+
 Networking lists Pod and host addresses, DNS settings, aliases and port bindings. Storage pairs each volume with its mounts and devices. Use the keyboard or wheel to scroll large volume lists and long values. Storage shows reference names and selected public fields for projected sources and CSI drivers. Unknown drivers show their type only. This filtering applies to the Storage tab. Treat the full Pod YAML as sensitive. Scheduling separates placement from constraints, including required and preferred affinity rules.
 
 In Containers, expand an application, init, sidecar or ephemeral container for its runtime, health and configuration. The first failing container opens automatically. Use Current logs, Previous logs or View metrics to follow that container into the corresponding tab. Environment literals in this view stay hidden until you select Reveal. Opening another literal, collapsing a container, refreshing or leaving the tab hides them again. Secret and ConfigMap references show names and keys only. The full YAML can still contain sensitive literals.
@@ -259,6 +261,8 @@ The Rust terminal keeps 2,000 scrollback rows per tab. It reports mouse buttons,
 From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the standard bundle. Both use a synthetic host.
 
 ### Verify connected behavior
+
+Run `node tests/connected.mjs --yaml-copy` with the connected browser build. The fixture checks clipboard feedback, the keyboard fallback, filtered content and stale replies using synthetic YAML and a simulated clipboard.
 
 Run `node tests/connected.mjs --scalers` to check target changes, denied workload reads, refresh and cancellation with 10,000 synthetic Pods. Run `cargo test --locked --release --test workload_usage repeated_targets -- --nocapture` to time three membership and usage updates for 1,000 autoscalers sharing a CronJob with 10,000 Jobs.
 

@@ -127,6 +127,11 @@ impl Explorer {
             return false;
         };
         let m = e.keystroke.modifiers;
+        #[cfg(target_family = "wasm")]
+        if e.keystroke.key == "escape" && p.yaml_copy.selected() {
+            self.clear_yaml_selection(cx);
+            return true;
+        }
         if e.keystroke.key == "f" && (m.control || m.platform) && !m.alt && !m.shift {
             field.update(cx, |field, cx| field.focus_search(w, cx));
             return true;
@@ -189,7 +194,7 @@ impl Explorer {
                 logs.sensitive,
                 logs.tail.status(),
                 logs.tail.active_row(),
-                copy,
+                Some(copy),
             )
         } else if let Some(s) = p.data.details.value.as_ref() {
             (
@@ -198,7 +203,7 @@ impl Explorer {
                 p.yaml_sensitive,
                 s.status(),
                 s.active_row(),
-                "Copy YAML",
+                None,
             )
         } else {
             return div();
@@ -242,27 +247,18 @@ impl Explorer {
             .child(button("Clear search", "X").on_click(
                 cx.listener(move |_, _, _, cx| field.update(cx, |field, cx| field.clear(cx))),
             ))
-            .child(
-                button(copy, "Copy")
-                    .when(p.tab == "YAML", |el| el.ml(Length::Auto))
-                    .child(copy)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let Some(p) = this.state.panel.as_ref() else {
-                            return;
-                        };
-                        let text = if let Some(logs) = &p.logs {
-                            logs.tail.text()
-                        } else if p.tab == "YAML"
-                            && let Some(s) = &p.data.details.value
+            .when_some(copy, |el, copy| {
+                el.child(button(copy, "Copy").child(copy).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        if let Some(logs) = this.state.panel.as_ref().and_then(|p| p.logs.as_ref())
                         {
-                            s.yaml().to_owned()
-                        } else {
-                            return;
-                        };
-                        if !text.is_empty() {
-                            cx.write_to_clipboard(ClipboardItem::new_string(text))
+                            let text = logs.tail.text();
+                            if !text.is_empty() {
+                                cx.write_to_clipboard(ClipboardItem::new_string(text))
+                            }
                         }
-                    })),
-            )
+                    },
+                )))
+            })
     }
 }

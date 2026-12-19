@@ -196,7 +196,9 @@ impl Explorer {
         self.menu = None;
         self.drag = None;
         w.focus(&self.focus, cx);
-        self.state.panel.as_mut().unwrap().edit_result = None;
+        let panel = self.state.panel.as_mut().unwrap();
+        panel.edit_result = None;
+        panel.yaml_copy = CopyStatus::Idle;
         let search = cx.new(|cx| Field::new("Search…", false, cx));
         cx.observe(&search, |this, search, cx| {
             if let Some(editor) = &this.state.editor

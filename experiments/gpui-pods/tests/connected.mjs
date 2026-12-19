@@ -29,6 +29,7 @@ let enabled = false,
   listeners = [];
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
+const yamlCopy = process.argv.includes("--yaml-copy");
 const stallApply = process.argv.includes("--yaml-stall");
 const discardDraft = process.argv.includes("--yaml-discard");
 const invalidDraft = process.argv.includes("--yaml-invalid");
@@ -5117,6 +5118,7 @@ async function interactions() {
   }
   if (forwardTest || fileTest || accessDisabled) return accessInteractions();
   if (shellTest || shellDisabled) return shellInteractions();
+  if (yamlCopy) return yamlCopyInteractions();
   if (yamlEdit || yamlDenied) return yamlInteractions();
   if (process.argv.includes("--idle")) return idleInteractions();
   if (graphTest) return graphInteractions();
@@ -5381,7 +5383,7 @@ async function interactions() {
   const yamlText = async () => {
     await pause(250);
     return capture(page, {
-      clip: { x: 229, y: 580, width: 515, height: 205 },
+      clip: { x: 229, y: 631, width: 515, height: 169 },
     });
   };
   const doc = await yamlText();
@@ -5399,9 +5401,9 @@ async function interactions() {
   await page.keyboard.press("Shift+Enter");
   assert(firstName.equals(await yamlText()));
   await shot("yaml-find");
-  await click(714, 552);
+  await click(714, 610);
   assert(doc.equals(await yamlText()));
-  await click(714, 552);
+  await click(714, 610);
   assert(firstName.equals(await yamlText()));
   await page.keyboard.press("Control+f");
   await page.keyboard.press("Escape");
@@ -5410,7 +5412,7 @@ async function interactions() {
   await page.keyboard.type("needle");
   await shot("yaml-wide");
   const area = await capture(page, {
-    clip: { x: 229, y: 580, width: 955, height: 205 },
+    clip: { x: 229, y: 631, width: 971, height: 169 },
   });
   assert(
     await hasColors(area, [0xff953c]),
@@ -5419,17 +5421,17 @@ async function interactions() {
   await page.keyboard.press("Escape");
   assert(doc.equals(await yamlText()));
   await page.keyboard.type("IMAGE");
-  await click(667, 552);
+  await click(667, 610);
   await shot("yaml-search");
   assert(!doc.equals(await yamlText()));
-  await click(1151, 551);
+  await click(280, 552);
   assert.deepEqual(await page.evaluate(() => window.copied), [yaml]);
   const previous = reads.length;
   await click(1105, 477);
   assert.equal(reads.length, previous + 1);
   assert.equal(reads.at(-1).type, "details");
   await click(1145, 65);
-  await click(1151, 551);
+  await click(280, 552);
   assert.deepEqual(await page.evaluate(() => window.copied), [yaml, yaml]);
   await page.setViewportSize({ width: 700, height: 800 });
   await shot("narrow-details");
@@ -5766,6 +5768,31 @@ const browser = await launch();
 async function openFixturePage(viewport) {
   page = await browser.newPage({ viewport });
   await page.addInitScript(installSpies);
+  if (yamlCopy)
+    await page.addInitScript(() => {
+      // Capture the browser's real copy shortcut without touching the OS clipboard.
+      window.addEventListener(
+        "copy",
+        (event) => {
+          let value;
+          Object.defineProperties(event, {
+            clipboardData: {
+              value: {
+                setData(type, text) {
+                  if (type === "text/plain") value = text;
+                },
+              },
+            },
+            preventDefault: {
+              value: () => {
+                window.manualCopy = value;
+              },
+            },
+          });
+        },
+        true,
+      );
+    });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (expire && m.text().includes("401 (Unauthorized)")) return;
@@ -5935,6 +5962,111 @@ async function draftInteractions() {
   assert.deepEqual(errors, []);
 }
 
+async function yamlCopyInteractions() {
+  await click(261, 142);
+  await click(832, 515);
+  const originalReads = reads.length;
+  const copy = () => click(280, 552);
+  const manual = async (trusted = true) => {
+    await page.evaluate(() => {
+      window.manualCopy = null;
+    });
+    if (trusted) await page.keyboard.press("ControlOrMeta+c");
+    else
+      await page.evaluate(() =>
+        window.dispatchEvent(new ClipboardEvent("copy")),
+      );
+    return page.evaluate(() => window.manualCopy);
+  };
+  const bar = () =>
+    capture(page, { clip: { x: 364, y: 535, width: 427, height: 33 } });
+  const idle = await bar();
+  await copy();
+  await shot("yaml-copied");
+  assert.deepEqual(await page.evaluate(() => window.copied), [yaml]);
+  const copied = await bar();
+  assert(!copied.equals(idle), "show confirmation beside Copy YAML");
+  assert.equal(await manual(), null);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => {
+      throw new Error("blocked");
+    };
+  });
+  await copy();
+  await shot("yaml-selected");
+  assert(
+    !(await bar()).equals(copied),
+    "explain manual copy when permission is denied",
+  );
+  assert(
+    await hasColors(await capture(page), [0xc9defc]),
+    "highlight selected YAML",
+  );
+  assert.equal(await manual(false), null);
+  assert.equal(
+    await manual(),
+    yaml,
+    "keyboard copy uses the exact host snapshot",
+  );
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("image");
+  await pause(350);
+  assert.equal(await manual(), null, "search owns the keyboard");
+  await click(667, 616);
+  await copy();
+  assert.equal(await manual(), yaml, "filtered view still copies all lines");
+  await page.keyboard.press("Escape");
+  await pause(300);
+  assert.equal(await manual(), null);
+  assert.equal(reads.length, originalReads);
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () =>
+      new Promise((_, reject) => {
+        window.deny = () => reject(new Error("delayed"));
+      });
+  });
+  await copy();
+  await page.evaluate(() => {
+    window.firstDeny = window.deny;
+  });
+  await copy();
+  await page.evaluate(() => window.firstDeny());
+  await pause(300);
+  assert.equal(
+    await manual(),
+    null,
+    "a newer request supersedes a pending one",
+  );
+  await click(1105, 477);
+  await page.evaluate(() => window.deny());
+  await pause(300);
+  assert.equal(reads.length, originalReads + 1);
+  assert.equal(
+    await manual(),
+    null,
+    "ignore old clipboard failures after refresh",
+  );
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => {
+      throw new Error("blocked");
+    };
+  });
+  await copy();
+  assert.equal(await manual(), yaml);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await pause(300);
+  assert.equal(await manual(), null, "window blur clears the selection");
+  await copy();
+  assert.equal(await manual(), yaml);
+  await click(270, 515);
+  assert.equal(await manual(), null, "leaving YAML clears the selection");
+  await click(832, 515);
+  assert.equal(await manual(), null);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("yaml-copy-narrow");
+  assert.deepEqual(errors, []);
+}
+
 async function discardInteractions() {
   const key = async (value) => {
     await page.keyboard.press(value);
@@ -6015,9 +6147,14 @@ async function yamlInteractions() {
   await click(261, 142);
   await click(832, 515);
   await shot("editor-tab");
-  await click(1145, 552);
+  if (process.argv.includes("--yaml-edit")) {
+    await click(395, 552);
+    assert.deepEqual(await page.evaluate(() => window.copied), [yaml]);
+  }
+  await click(280, 552);
   await shot("editor-draft");
   if (yamlDenied) {
+    assert.deepEqual(await page.evaluate(() => window.copied), [yaml]);
     await assert.rejects(
       page.evaluate(
         (object) =>

@@ -242,7 +242,22 @@ async function start() {
       conceal = callback;
     },
     gpuiSecretVisible: visible,
-    async gpuiCopySecret(text: string) {
+    gpuiOnYamlCopy(selection: () => string | undefined) {
+      // GPUI paints a canvas, so the browser has no DOM range to copy.
+      // Resolve the current selection only inside an actual copy gesture.
+      window.addEventListener(
+        "copy",
+        (event) => {
+          if (!event.isTrusted || !event.clipboardData || !visible()) return;
+          const text = selection();
+          if (text === undefined) return;
+          event.clipboardData.setData("text/plain", text);
+          event.preventDefault();
+        },
+        { signal },
+      );
+    },
+    async gpuiCopyText(text: string) {
       if (!visible()) throw new Error("Unavailable");
       await navigator.clipboard.writeText(text);
     },

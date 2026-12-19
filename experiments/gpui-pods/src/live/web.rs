@@ -13,8 +13,10 @@ extern "C" {
     fn on_conceal(callback: JsValue);
     #[wasm_bindgen(js_name=gpuiSecretVisible)]
     pub fn secret_visible() -> bool;
-    #[wasm_bindgen(catch,js_name=gpuiCopySecret)]
-    pub async fn copy_secret(text: &str) -> Result<(), JsValue>;
+    #[wasm_bindgen(js_name=gpuiCopyText)]
+    fn write_text(text: &str) -> web_sys::js_sys::Promise;
+    #[wasm_bindgen(js_name=gpuiOnYamlCopy)]
+    fn on_yaml_copy(callback: JsValue);
     #[wasm_bindgen(js_name=gpuiProtectDraft)]
     fn protect(active: bool);
     #[wasm_bindgen(js_name=gpuiTimestamp)]
@@ -31,6 +33,14 @@ extern "C" {
     async fn read_page(id: u32) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_name=gpuiCancel)]
     fn cancel(id: u32);
+}
+pub fn copy_text(text: &str) -> wasm_bindgen_futures::JsFuture {
+    write_text(text).into()
+}
+pub fn observe_yaml_copy(callback: impl FnMut() -> Option<String> + 'static) {
+    on_yaml_copy(
+        Closure::wrap(Box::new(callback) as Box<dyn FnMut() -> Option<String>>).into_js_value(),
+    );
 }
 pub fn observe_conceal(callback: impl FnMut() + 'static) {
     on_conceal(Closure::wrap(Box::new(callback) as Box<dyn FnMut()>).into_js_value());

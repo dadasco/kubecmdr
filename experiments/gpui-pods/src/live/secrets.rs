@@ -83,7 +83,10 @@ impl Explorer {
             let weak = cx.weak_entity();
             let mut app = cx.to_async();
             crate::adapter::observe_conceal(move || {
-                let _ = weak.update(&mut app, |this, cx| this.hide_secret(cx));
+                let _ = weak.update(&mut app, |this, cx| {
+                    this.clear_yaml_selection(cx);
+                    this.hide_secret(cx);
+                });
             });
         }
     }
@@ -283,7 +286,7 @@ impl Explorer {
                 if started.elapsed() >= LIFETIME {
                     return;
                 }
-                let failed = crate::adapter::copy_secret(&text).await.is_err();
+                let failed = crate::adapter::copy_text(&text).await.is_err();
                 let _ = weak.update(cx, |this, cx| {
                     let Some(panel) = &mut this.state.secret else {
                         return;

@@ -32,6 +32,10 @@ mod search;
 #[cfg(feature = "pod-shells")]
 #[path = "shells.rs"]
 pub(super) mod shells;
+#[path = "yaml_copy.rs"]
+mod yaml_copy;
+use yaml_copy::CopyStatus;
+
 struct Request {
     token: Rc<()>,
     _task: Task<()>,
@@ -59,6 +63,7 @@ pub(super) struct Panel {
     edit_result: Option<&'static str>,
     edit_trigger: FocusHandle,
     restore_edit_focus: bool,
+    yaml_copy: CopyStatus,
     yaml_scroll: UniformListScrollHandle,
     yaml_sensitive: bool,
     yaml_filter: bool,
@@ -214,6 +219,7 @@ impl Explorer {
         if let Some(meta) = &mut panel.metadata {
             meta.collapse();
         }
+        panel.yaml_copy = CopyStatus::Idle;
         // Retain completed snapshots. Restart pending requests against the new view.
         let retry_details = panel.details.take().is_some();
         let retry_events = panel.events.take().is_some();
@@ -294,6 +300,7 @@ impl Explorer {
             edit_result: None,
             edit_trigger: cx.focus_handle().tab_index(0).tab_stop(true),
             restore_edit_focus: false,
+            yaml_copy: CopyStatus::Idle,
             yaml_scroll: UniformListScrollHandle::new(),
             yaml_sensitive: false,
             yaml_filter: false,
@@ -310,6 +317,7 @@ impl Explorer {
             return;
         }
         if read == Read::Details {
+            panel.yaml_copy = CopyStatus::Idle;
             #[cfg(feature = "pod-files")]
             {
                 panel.suspend_files(cx);
@@ -341,6 +349,9 @@ impl Explorer {
                     return;
                 }
                 *panel.request(read) = None;
+                if read == Read::Details {
+                    panel.yaml_copy = CopyStatus::Idle;
+                }
                 panel.data.finish(read, result);
                 if read == Read::Details && !panel.data.details.failed {
                     panel.edit_result = None;
@@ -400,6 +411,7 @@ impl Explorer {
             }
         }
         panel.target = target;
+        panel.yaml_copy = CopyStatus::Idle;
         panel.tab = tab;
         #[cfg(feature = "pod-files")]
         {
@@ -808,17 +820,6 @@ impl Explorer {
         root.child(content)
     }
     fn yaml_view(&self, s: &Snapshot, p: &Panel, width: f32, cx: &mut Context<Self>) -> Div {
-        let tools = self
-            .search_bar(p, cx)
-            .pt_1()
-            .when(self.can_edit_yaml(), |el| {
-                el.child(
-                    control("edit-yaml", "Edit YAML")
-                        .track_focus(&p.edit_trigger)
-                        .child("Edit YAML")
-                        .on_click(cx.listener(|this, _, w, cx| this.open_editor(w, cx))),
-                )
-            });
         let list = uniform_list(
             "yaml-lines",
             s.len(),
@@ -832,13 +833,6 @@ impl Explorer {
                 range
                     .map(|pos| {
                         let (n, value) = snap.line(pos).unwrap_or_default();
-                        let hits = snap.highlights(pos);
-                        let reveal = if panel.yaml_reveal == Some(pos) {
-                            panel.yaml_reveal = None;
-                            Some(&panel.yaml_horizontal)
-                        } else {
-                            None
-                        };
                         line()
                             .h(px(21.))
                             .whitespace_nowrap()
@@ -850,7 +844,24 @@ impl Explorer {
                                     .text_color(rgb(MUTED))
                                     .child(n.to_string()),
                             )
-                            .child(search::yaml_line(snap, pos, value, hits, reveal, w))
+                            .child(if panel.yaml_copy.selected() {
+                                StyledText::new(value.to_owned()).with_highlights([(
+                                    0..value.len(),
+                                    HighlightStyle {
+                                        background_color: Some(rgb(0xc9defc).into()),
+                                        ..Default::default()
+                                    },
+                                )])
+                            } else {
+                                let hits = snap.highlights(pos);
+                                let reveal = if panel.yaml_reveal == Some(pos) {
+                                    panel.yaml_reveal = None;
+                                    Some(&panel.yaml_horizontal)
+                                } else {
+                                    None
+                                };
+                                search::yaml_line(snap, pos, value, hits, reveal, w)
+                            })
                     })
                     .collect()
             }),
@@ -859,7 +870,8 @@ impl Explorer {
         .size_full();
         column()
             .flex_1()
-            .child(tools)
+            .child(self.yaml_actions(p, cx))
+            .child(self.search_bar(p, cx))
             .when_some(p.edit_result, |el, msg| {
                 el.child(line().px_3().text_color(rgb(GREEN)).child(msg))
             })
