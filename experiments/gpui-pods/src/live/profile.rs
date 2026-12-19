@@ -464,7 +464,14 @@ impl Explorer {
                     .tab_index(0)
                     .cursor_pointer()
                     .role(accesskit::Role::CheckBox)
-                    .aria_label(label)
+                    .focus_label(
+                        label,
+                        if info.shared {
+                            "checkbox, checked"
+                        } else {
+                            "checkbox, unchecked"
+                        },
+                    )
                     .focus_visible(|e| e.bg(rgb(TINT)))
                     .child(
                         line()
@@ -621,7 +628,14 @@ impl Explorer {
                     .tab_index(0)
                     .cursor_pointer()
                     .role(accesskit::Role::Button)
-                    .aria_label("Advanced")
+                    .focus_label(
+                        "Advanced",
+                        if advanced {
+                            "button, expanded"
+                        } else {
+                            "button, collapsed"
+                        },
+                    )
                     .focus_visible(|el| el.bg(rgb(TINT)))
                     .child(if advanced { "▼" } else { "▶" })
                     .child("Advanced")

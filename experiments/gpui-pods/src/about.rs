@@ -125,7 +125,7 @@ impl Render for About {
         let terms = column()
             .id("about-license")
             .track_focus(&self.terms)
-            .aria_label("License and third-party notices")
+            .focus_label("License and third-party notices", "")
             .border_t_1()
             .border_color(rgb(LINE))
             .overflow_y_scroll()

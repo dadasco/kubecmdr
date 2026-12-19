@@ -59,6 +59,10 @@ Use these npm commands from the repository root in PowerShell or a macOS shell. 
 
 For a combined build, run `node tests/connected.mjs --yaml-edit --with-files` from the preview directory. Use `--with-files` with the other YAML checks too, since the Files tab changes the position of YAML.
 
+### Browser keyboard feedback
+
+When you move focus in the browser, the page announces the current control through a status region. This includes shared buttons, connection choices, text fields and the name, namespace and status of a selected resource. Arrow keys move the selection in the resource table. The status region contains one label at a time and clears on session expiry. It does not expose a navigable copy of the entire canvas. Desktop uses GPUI’s native accessibility support.
+
 ### About kubecmdr
 
 Select the kubecmdr logo on Connections or in the resource explorer to see the application version, license and third-party notices. On desktop, About opens in a separate window. Selecting the logo again brings that window forward. On macOS, use **kubecmdr → About kubecmdr** or **Help → About kubecmdr**. **File → Close Window** closes the active window. Edit commands follow the focused text field, YAML editor or Pod shell. Use View to toggle full screen and Window to minimize or zoom. Closing the explorer closes About.

@@ -345,7 +345,7 @@ impl Render for Tab {
         let mut surface = div()
             .id("shell-terminal")
             .role(accesskit::Role::Terminal)
-            .aria_label("Pod shell")
+            .focus_label("Pod shell", "terminal")
             .size_full()
             .track_focus(&self.focus)
             .font_family(FONT)

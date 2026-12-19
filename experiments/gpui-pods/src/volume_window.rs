@@ -264,7 +264,9 @@ impl Browser {
 }
 
 impl Render for Browser {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_family = "wasm")]
+        crate::web_focus::after_render(_w, cx);
         use Phase::*;
         let info = &self.info;
         let title = format!("{} / {} / {}", info.cluster, info.namespace, info.claim);

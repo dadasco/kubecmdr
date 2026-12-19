@@ -451,7 +451,7 @@ impl Field {
             .size_full()
             .cursor_text()
             .role(accesskit::Role::MultilineTextInput)
-            .aria_label("YAML draft")
+            .focus_label("YAML draft", "text editor")
             .when_some(doc.view.error(), |el, error| {
                 el.aria_description(error.to_string())
             })

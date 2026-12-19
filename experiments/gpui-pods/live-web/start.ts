@@ -221,6 +221,11 @@ async function start() {
   let editable = false;
   const panels = mode === "localWeb" ? host.layout : undefined;
   Object.assign(globalThis, {
+    gpuiAnnounceFocus(label: string) {
+      if (signal.aborted) return;
+      const status = document.getElementById("focus-label");
+      if (status && status.textContent !== label) status.textContent = label;
+    },
     gpuiPanelLayout() {
       if (panels && !signal.aborted) return JSON.stringify(panels.values);
     },

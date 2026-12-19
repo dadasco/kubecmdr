@@ -194,7 +194,7 @@ impl Explorer {
         };
         button
             .track_focus(&c.trigger)
-            .aria_label(label)
+            .focus_label(label, "button")
             .when(self.menu != Some(Menu::Cluster), |el| {
                 el.tooltip(move |_, cx| cx.new(|_| Tip(tip.clone())).into())
             })

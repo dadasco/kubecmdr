@@ -506,7 +506,7 @@ impl Explorer {
             .id("about")
             .track_focus(&self.brand_focus)
             .role(accesskit::Role::Button)
-            .aria_label(crate::about::TITLE)
+            .focus_label(crate::about::TITLE, "button")
             .cursor_pointer()
             .rounded_md()
             .focus_visible(|el| el.bg(rgb(RAISED)));
@@ -1201,6 +1201,8 @@ impl Explorer {
 }
 impl Render for Explorer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        crate::web_focus::after_render(w, cx);
         self.width = w.viewport_size().width.into();
         self.height = w.viewport_size().height.into();
         let header = crate::WindowHeader::new(
@@ -1344,6 +1346,19 @@ impl Render for Explorer {
             .child(self.header(header, cx));
         #[cfg(feature = "live")]
         let root = root.children(self.identity_notice(cx));
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        let root = root.on_action(cx.listener(
+            |this, query: &crate::web_focus::DescribeFocus, w, _| {
+                if !this.focus.is_focused(w) {
+                    return;
+                }
+                let inv = &this.inv;
+                if let Some(id) = inv.selected() {
+                    let kind = inv.kind.as_ref().map_or("Pod", |k| k.kind.as_str());
+                    query.label(&format!("{kind} {}", inv.entry(id).row_label()), "");
+                }
+            },
+        ));
         #[cfg(feature = "volume-browser")]
         let root = root.children(self.volume_notices(cx));
         #[cfg(feature = "port-forwards")]

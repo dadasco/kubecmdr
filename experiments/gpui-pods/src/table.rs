@@ -274,7 +274,7 @@ impl Explorer {
                 cell(w[index])
                     .id(("heading", stable))
                     .role(accesskit::Role::Button)
-                    .aria_label(title.clone())
+                    .focus_label(title.clone(), "sort button")
                     .track_focus(&focus)
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(TINT)))
@@ -342,12 +342,7 @@ impl Explorer {
                             .w_full()
                             .id(SharedString::from(uid.clone()))
                             .role(accesskit::Role::Row)
-                            .aria_label(format!(
-                                "{} {} {}",
-                                r.name,
-                                r.namespace.as_deref().unwrap_or_default(),
-                                e.list_status().label
-                            ))
+                            .aria_label(e.row_label())
                             .cursor_pointer()
                             .h(px(ROW_HEIGHT))
                             .border_b_1()

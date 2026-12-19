@@ -385,7 +385,7 @@ impl Render for Field {
         line()
             .id("edit")
             .role(accesskit::Role::TextInput)
-            .aria_label(self.placeholder)
+            .focus_label(self.placeholder, "text field")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .map(|el| {

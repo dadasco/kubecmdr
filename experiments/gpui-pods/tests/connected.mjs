@@ -4239,6 +4239,7 @@ async function eventInteractions() {
   eventMode = "many";
   await click(52, 434);
   await click(265, 142);
+  assert.match(await page.getByRole("status").textContent(), /Ready: False$/);
   await reset();
   await click(401, 515);
   await shot("events-resource");
@@ -5448,11 +5449,18 @@ async function aboutInteractions() {
   await shot("about");
   const heading = await header();
   assert(!heading.equals(first), "open About from Connections");
+  const announcement = page.getByRole("status");
+  assert.equal(await announcement.count(), 1);
+  assert.equal(await announcement.textContent(), "Close, button");
   const terms = await panel();
   await page.keyboard.press("Tab");
   await page.keyboard.press("End");
   await shot("about-notices");
   assert(!terms.equals(await panel()), "reach the third-party notices");
+  assert.equal(
+    await announcement.textContent(),
+    "License and third-party notices",
+  );
   await page.keyboard.press("Home");
   await pause(300);
   assert(terms.equals(await panel()), "return to the license");
@@ -5460,6 +5468,7 @@ async function aboutInteractions() {
   await page.keyboard.press("Escape");
   await pause(350);
   assert(first.equals(await header()), "restore the chooser");
+  assert.equal(await announcement.textContent(), "About kubecmdr, button");
   await page.keyboard.press("Enter");
   await pause(350);
   assert(
@@ -5474,6 +5483,7 @@ async function aboutInteractions() {
   await shot("about-connected");
   await click(266, 142);
   await pause(300);
+  assert.match(await announcement.textContent(), /^Pod example-pod, default, /);
   const subscriptions = views.length;
   const details = reads.length;
   const inspector = () =>
@@ -5496,6 +5506,10 @@ async function aboutInteractions() {
   );
   assert.equal(reads.length, details, "no additional Pod reads");
   assert.equal(calls.filter((c) => c === "connect").length, 1);
+  await click(266, 142);
+  await page.keyboard.press("ArrowDown");
+  await pause(300);
+  assert.match(await announcement.textContent(), /^Pod zz-extra-0, default, /);
   await page.setViewportSize({ width: 390, height: 640 });
   await newProfile();
   const compact = () =>
@@ -5570,6 +5584,7 @@ async function checkSessionEnded(mode) {
   const main = page.getByRole("main");
   await main.waitFor({ timeout: 5000 });
   assert.equal(await page.locator("canvas").count(), 0);
+  assert.equal(await page.getByRole("status").count(), 0);
   assert.equal(await page.evaluate(() => typeof window.gpuiCall), "undefined");
   if (mode === "hosted") {
     assert.equal(

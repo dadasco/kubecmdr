@@ -13,6 +13,8 @@ mod table;
 mod volume_session;
 #[cfg(feature = "volume-browser")]
 mod volume_window;
+#[cfg(all(feature = "live", target_family = "wasm"))]
+mod web_focus;
 mod workspace;
 use gpui::{prelude::*, *};
 use workspace::Explorer;

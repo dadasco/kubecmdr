@@ -53,6 +53,7 @@
   - Use the browser’s local fonts for supported Chinese, Japanese and Korean characters missing from the GPUI preview fonts.
   - Wrap wide characters by their console width in GPUI Pod logs and keep the active search result in view as the window changes size.
   - Close the active GPUI volume browser with Command-W on macOS and run the same session cleanup as the native close button.
+  - Announce GPUI browser focus changes and selected resources through a single status region.
   - Build the GPUI desktop and browser previews from PowerShell or a Mac shell with `npm run build:gpui`.
   - Read GPUI shell history with Shift+Page Up and Shift+Page Down. Forward modified function and editing keys to terminal programs.
   - Report focus changes and pixel mouse positions to GPUI Pod shell programs that request them.

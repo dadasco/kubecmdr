@@ -176,11 +176,18 @@ fn row_button(
     line()
         .id(id)
         .role(accesskit::Role::Button)
-        .aria_label(if detail.is_empty() {
-            title.to_owned()
-        } else {
-            format!("{title}, {detail}")
-        })
+        .focus_label(
+            if detail.is_empty() {
+                title.to_owned()
+            } else {
+                format!("{title}, {detail}")
+            },
+            match expanded {
+                Some(true) => "button, expanded",
+                Some(false) => "button, collapsed",
+                None => "button",
+            },
+        )
         .focusable()
         .tab_index(0)
         .cursor_pointer()
@@ -651,7 +658,7 @@ impl Explorer {
                     .mt(px(20.))
                     .id("license")
                     .role(accesskit::Role::Button)
-                    .aria_label(label)
+                    .focus_label(label, "button")
                     .focusable()
                     .tab_index(0)
                     .cursor_pointer()

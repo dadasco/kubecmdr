@@ -102,11 +102,28 @@ pub fn line() -> Div {
 pub fn column() -> Div {
     div().flex().flex_col().min_h_0().min_w_0()
 }
+pub trait FocusLabel: StatefulInteractiveElement + Sized {
+    fn focus_label(self, label: impl Into<SharedString>, _role: &'static str) -> Self {
+        let label = label.into();
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        let element = {
+            let name = label.clone();
+            self.on_action(move |query: &crate::web_focus::DescribeFocus, _, _| {
+                query.label(&name, _role);
+            })
+        };
+        #[cfg(not(all(feature = "live", target_family = "wasm")))]
+        let element = self;
+        element.aria_label(label)
+    }
+}
+impl<T: StatefulInteractiveElement> FocusLabel for T {}
+
 pub fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
     line()
         .id(id)
         .role(accesskit::Role::Button)
-        .aria_label(label)
+        .focus_label(label, "button")
         .focusable()
         .tab_index(0)
         .cursor_pointer()
