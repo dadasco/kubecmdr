@@ -460,18 +460,19 @@ async function start() {
             typeof error.code === "string"
               ? error.code
               : "";
-          if (edit && command.type === "reviewYaml") {
-            if (
-              (code === "invalid_yaml" || code === "invalidFields") &&
+          if (
+            edit &&
+            (command.type === "reviewYaml" || command.type === "applyYaml")
+          ) {
+            const message =
               error &&
               typeof error === "object" &&
               "message" in error &&
               typeof error.message === "string" &&
               error.message.length <= 256
-            )
-              throw reviewError(error.message);
-            // The tagged form is reserved for the Rust diagnostic formatter.
-            if (code.startsWith("invalid_yaml:")) throw "invalid_yaml";
+                ? error.message
+                : "";
+            throw editError(code, message, command.type === "reviewYaml");
           }
           throw code;
         }
@@ -591,7 +592,7 @@ async function start() {
     transport?.closeTab?.();
     throw error;
   }
-  const { default: init, reviewError } = await import(
+  const { default: init, editError } = await import(
     /* @vite-ignore */ "/assets/gpui-pods.js" as string
   ).catch(failed);
   if (!signal.aborted)

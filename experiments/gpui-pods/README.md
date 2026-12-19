@@ -241,6 +241,8 @@ If **Review changes** finds a YAML error, read the message above the footer stat
 
 Both review modes explain that Apply sets [`kubecmdr.io/last-edited-at`](../../docs/guides/yaml-editing.md#latest-yaml-edit-time) using the Kubernetes API server time. The key stays out of editable YAML and the field count. Check the returned YAML after Apply to see the timestamp. Reviewing or cancelling leaves the saved time unchanged.
 
+If the API response lacks a valid Date header or the server preview changes the timestamp, the editor keeps your draft and explains why the change stopped. Review again after the server issue is resolved. If you added the managed key yourself, remove it before reviewing.
+
 **Local review only** means kubecmdr could not verify the API server for an eligible namespaced resource. The [local comparison](../../docs/guides/yaml-editing.md#local-review-only) sends no patch. **Apply without preview** sends a live change that the server may reject or modify. Choose **Back to editor** if you need a server preview. A change to the review mode or local patch requires a new confirmation.
 
 If a field conflicts, compare **Original**, **Current** and **Draft**. Choose **Use current value** to keep the live value in your draft. Under **Edits changed by Kubernetes**, compare your draft with the Kubernetes preview and revise those edits in the editor. Apply stays disabled until you have a review without conflicts. A changed or expired review needs fresh confirmation. If the result is uncertain, check the resource before trying again. Copy a draft before closing a stale editor. Authentication loss can end the session without saving.
@@ -251,6 +253,7 @@ For isolated verification, run the following in `experiments/gpui-pods` after th
 cargo test --locked --release --features yaml-edits
 node tests/connected.mjs --yaml-edit
 node tests/connected.mjs --yaml-invalid
+node tests/connected.mjs --yaml-time
 node tests/connected.mjs --yaml-discard
 node tests/connected.mjs --yaml-find
 node tests/connected.mjs --yaml-find-long

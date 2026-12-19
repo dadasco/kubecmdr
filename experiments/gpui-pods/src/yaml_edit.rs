@@ -86,7 +86,7 @@ pub fn field_label(pointer: &str) -> String {
 }
 
 mod diagnostic;
-pub use diagnostic::{Diagnostic, review_error};
+pub use diagnostic::{Diagnostic, edit_error, review_error};
 
 pub enum Effect {
     Stay,
@@ -237,7 +237,9 @@ impl Session {
             self.fail(action, "")
         } else {
             let code = reply.unwrap_err();
-            if action == Some(Review)
+            if (action == Some(Review)
+                || (matches!(action, Some(Apply | ApplyLocal))
+                    && code.starts_with("invalid_yaml:")))
                 && let Some(error) = Diagnostic::from_code(&code)
             {
                 self.clear("");

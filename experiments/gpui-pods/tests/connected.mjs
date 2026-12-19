@@ -43,9 +43,13 @@ const discardDraft = process.argv.includes("--yaml-discard");
 const invalidDraft = process.argv.includes("--yaml-invalid");
 const tallDraft = process.argv.includes("--yaml-find-long");
 const draftFind = tallDraft || process.argv.includes("--yaml-find");
+const editTime = process.argv.includes("--yaml-time");
+const timeKey = "kubecmdr.io/last-edited-at";
+const serverTime = "2026-12-19T14:32:08Z";
 const localReview = process.argv.includes("--yaml-local");
 const longReview = process.argv.includes("--yaml-long");
 const yamlEdit =
+  editTime ||
   discardDraft ||
   invalidDraft ||
   draftFind ||
@@ -790,6 +794,20 @@ async function handleRoute(route) {
         (body.type === "reviewYaml" ? "/api/v1/yaml/review" : "/api/v1/call")
     )
       errors.push("unexpected YAML command");
+    if (editTime && [2, 3, 5].includes(edits.length)) {
+      const altered = edits.length === 3;
+      return route.fulfill({
+        status: 403,
+        json: {
+          code: altered ? "invalidFields" : "editUnavailable",
+          operation: "edit_yaml",
+          retryable: false,
+          message: altered
+            ? "Kubernetes removed or changed kubecmdr.io/last-edited-at during preview. Cannot apply this YAML edit."
+            : "Cannot timestamp this edit. The Kubernetes Date header is missing or invalid.",
+        },
+      });
+    }
     const rows = [
       {
         path: "/metadata/labels/app",
@@ -903,9 +921,13 @@ async function handleRoute(route) {
               uid: "id-example-pod",
               namespace: "default",
               name: "example-pod",
+              labels: { app: "demo" },
+              annotations: { [timeKey]: serverTime },
             },
           },
-          yaml: baseline,
+          yaml:
+            baseline +
+            `  labels: {app: demo}\n  annotations:\n    ${timeKey}: "${serverTime}"\n`,
           written: true,
           adjusted: false,
         });
@@ -6730,12 +6752,21 @@ async function openFixturePage(viewport) {
       m.text().includes("409 (Conflict)")
     )
       return;
-    if (
-      invalidDraft &&
-      m.location().url.endsWith("/api/v1/yaml/review") &&
-      m.text().includes("403 (Forbidden)")
-    )
-      return;
+    if (m.text().includes("403 (Forbidden)")) {
+      const url = m.location().url;
+      if (
+        (invalidDraft || (editTime && [2, 3].includes(edits.length))) &&
+        url.endsWith("/api/v1/yaml/review")
+      )
+        return;
+      if (
+        editTime &&
+        edits.length === 5 &&
+        edits.at(-1)?.type === "applyYaml" &&
+        url.endsWith("/api/v1/call")
+      )
+        return;
+    }
     if (m.type() === "error" || m.text().startsWith("pods:"))
       errors.push(m.text().slice(0, 200));
   });
@@ -7160,6 +7191,54 @@ async function yamlInteractions() {
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Tab");
   await page.keyboard.type("labels: {app: demo}");
+  if (editTime) {
+    const draft = baseline + "  labels: {app: demo}";
+    const review = async () => {
+      await click(1090, 697);
+      assert.deepEqual(edits.at(-1), {
+        type: "reviewYaml",
+        edit: "edit-1",
+        yaml: draft,
+      });
+    };
+    const failure = async (name) => {
+      await shot("editor-time-" + name);
+      assert(
+        await hasColors(await capture(page), [0xa72935], 5),
+        "show the timestamp failure",
+      );
+      assert(
+        await page.evaluate(
+          () =>
+            !window.dispatchEvent(
+              new Event("beforeunload", { cancelable: true }),
+            ),
+        ),
+      );
+    };
+    await review();
+    await failure("review");
+    await review();
+    await failure("admission");
+    await review();
+    await click(1105, 697);
+    assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-4" });
+    await failure("apply");
+    await review();
+    await click(1105, 697);
+    assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-6" });
+    await shot("editor-time-success");
+    await click(395, 552);
+    assert(
+      (await page.evaluate(() => window.copied.at(-1))).includes(
+        timeKey + ': "' + serverTime + '"',
+      ),
+    );
+    assert.equal(edits.length, 7);
+    assert.equal(reads.length, 1);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (discardDraft) return discardInteractions();
   if (draftFind) {
     await draftInteractions();
