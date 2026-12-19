@@ -1,6 +1,6 @@
 use crate::{style::*, workspace::Explorer};
 use gpui::{prelude::*, *};
-use gpui_pods::inventory::{COLUMNS, Column, Entry};
+use gpui_pods::inventory::{Column, Entry};
 fn widths(total: f32) -> [f32; 10] {
     let mut w = [110., 99., 97., 145., 78., 62., 81., 94., 152., 62.];
     let extra = (total - w.iter().sum::<f32>()).max(0.) / 10.;
@@ -83,7 +83,25 @@ fn indicators(e: &Entry) -> Div {
 }
 impl Explorer {
     pub fn table(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
-        let w = widths(width);
+        let columns = self.inv.columns();
+        let w = if self.inv.kind.as_ref().is_none_or(|k| k.pods()) {
+            widths(width).to_vec()
+        } else {
+            let mut widths: Vec<f32> = columns
+                .iter()
+                .map(|(key, title)| match key {
+                    Column::Name => 212.,
+                    Column::Age => 72.,
+                    Column::Ready => 90.,
+                    _ => 150f32.max(title.len() as f32 * 8. + 40.),
+                })
+                .collect();
+            let extra = (width - widths.iter().sum::<f32>()).max(0.) / widths.len() as f32;
+            for w in &mut widths {
+                *w += extra;
+            }
+            widths
+        };
         let table_width = w.iter().sum::<f32>();
         let mut header = line()
             .gap_0()
@@ -94,12 +112,12 @@ impl Explorer {
             .text_size(px(12.))
             .border_b_1()
             .border_color(rgb(LINE));
-        for (index, (key, title)) in COLUMNS.into_iter().enumerate() {
+        for (index, (key, title)) in columns.iter().cloned().enumerate() {
             header = header.child(
                 cell(w[index])
                     .id(("heading", index))
                     .role(accesskit::Role::Button)
-                    .aria_label(title)
+                    .aria_label(title.clone())
                     .focusable()
                     .tab_index(0)
                     .cursor_pointer()
@@ -128,13 +146,21 @@ impl Explorer {
             "pods",
             self.inv.visible.len(),
             cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                this.first = range.start;
-                this.trial.rendered = range.len();
-                if this.feed.sequence == 121 && range.contains(&181) {
-                    let row = &this.inv.entry(this.inv.visible[181]).row;
-                    this.trial.visible_change =
-                        row.uid == "fixture-181" && row.status == "ContainerCreating";
+                #[cfg(not(feature = "live"))]
+                {
+                    this.first = range.start;
+                    this.trial.rendered = range.len();
+                    if this.feed.sequence == 121 && range.contains(&181) {
+                        let row = &this.inv.entry(this.inv.visible[181]).row;
+                        this.trial.visible_change =
+                            row.uid == "fixture-181" && row.status == "ContainerCreating";
+                    }
                 }
+                #[cfg(feature = "live")]
+                let now = web_time::SystemTime::now()
+                    .duration_since(web_time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs() as i64;
                 let selected = this.inv.selected();
                 let max = this.inv.maxima;
                 range
@@ -171,7 +197,7 @@ impl Explorer {
                                     cx.notify()
                                 }
                             }));
-                        for (index, (key, _)) in COLUMNS.iter().enumerate() {
+                        for (index, (key, _)) in columns.iter().enumerate() {
                             let base = cell(w[index]);
                             item = item.child(match key {
                                 Column::Name => base
@@ -184,7 +210,9 @@ impl Explorer {
                                     base.child(r.namespace.clone().unwrap_or_default())
                                 }
                                 Column::Containers => base.child(indicators(e)),
-                                Column::Status => base.child(badge(&r.status)),
+                                Column::Status if !e.value(*key).is_empty() => {
+                                    base.child(badge(e.value(*key)))
+                                }
                                 Column::Restarts => base.child(r.restarts.unwrap_or(0).to_string()),
                                 Column::Cpu => base.child(usage(e.cpu, max[0], "m")),
                                 Column::Memory => base.child(usage(e.memory, max[1], " Mi")),
@@ -202,9 +230,23 @@ impl Explorer {
                                         .text_ellipsis()
                                         .child(e.owner.clone()),
                                 ),
+                                #[cfg(feature = "live")]
                                 Column::Age => {
-                                    base.child(age(r.age_seconds.unwrap_or(0) + this.tick / 10))
+                                    base.child(e.age_at(now).map(age).unwrap_or_else(|| "—".into()))
                                 }
+                                #[cfg(not(feature = "live"))]
+                                Column::Age => base.child(
+                                    r.age_seconds
+                                        .map(|n| age(n + this.tick / 10))
+                                        .unwrap_or_else(|| "—".into()),
+                                ),
+                                _ => base.child(
+                                    div()
+                                        .min_w_0()
+                                        .overflow_hidden()
+                                        .text_ellipsis()
+                                        .child(e.value(*key).to_owned()),
+                                ),
                             });
                         }
                         item
@@ -216,7 +258,9 @@ impl Explorer {
         .flex_1()
         .min_h_0()
         .w_full();
-        let empty = if !self.inv.query.is_empty() || self.inv.pending {
+        let empty = if self.inv.kind.is_some() && !self.inv.has_snapshot() {
+            ""
+        } else if !self.inv.query.is_empty() || self.inv.pending {
             "No matching resources."
         } else {
             "No resources in this scope."

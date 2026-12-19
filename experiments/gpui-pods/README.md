@@ -1,8 +1,45 @@
-# GPUI Pods preview
+# GPUI resource explorer
 
-Opt-in development application for synthetic Pods. React remains the supported interface for every host until full application parity is demonstrated and approved. This experiment has no connection to a Kubernetes cluster, kubecmdr server or credential store. It shares the portable model, source artwork and one Rust view tree across desktop and WebAssembly. No production entry point changes.
+React remains the supported default on desktop, local web and hosted web until full application parity is demonstrated and approved. This directory has two separate executables. Only `kubecmdr-gpui` connects to a profile. The `gpui-pods` benchmark uses synthetic data exclusively.
 
-## Run locally
+## Connected preview
+
+Use the [workstation setup](../../CONTRIBUTING.md#prepare-a-workstation), including npm ci, a current Rust toolchain, the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130. From the repository root in Bash, build one or both targets. Use Git Bash with the native Rust toolchain on Windows. The desktop and local server require macOS or Windows.
+
+```sh
+bash experiments/gpui-pods/build-live.sh desktop
+experiments/gpui-pods/target/release/kubecmdr-gpui
+```
+
+The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. Configure accounts and trusted kubeconfigs through the supported app. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. The cluster menu disconnects and returns to the chooser.
+
+```sh
+npm run build:web
+bash experiments/gpui-pods/build-live.sh web
+KUBECMDR_GPUI=1 cargo run --locked -p kubecmdr-server --features gpui-ui -- local
+```
+
+Open the private, single-use link printed in the terminal. The local server uses its separate profile. Without the environment variable the terminal issues regular React links. Without the Cargo feature the server embeds only the regular web build. Rebuild the preview and restart the feature-enabled server after changes.
+
+On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in returns to React at the root. Reopen the preview path after signing in. The browser uses the existing session and transport code. Never publish private launch links, captures of real workloads or credentials.
+
+The connected explorer supports discovery, name filtering, sorting, namespace selection, refresh, incremental watches and a resizable field summary. Enter a namespace manually when discovery is unavailable. Generic kinds show their API group and version. Secret rows use the engine's key summary. The interface offers no reveal, edit, shell, forwarding, file or other mutation commands. Standard host authorization still applies. The preview is not an authorization boundary.
+
+Use React for full details, metrics, YAML, logs, operations, dashboards and account recovery. The connected view leaves usage cells empty until metrics are implemented. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
+
+### Verify connected behavior
+
+From this directory, after building web and installing the Chrome test dependency below, run the following checks. The native tests need loopback sockets. The Chrome test intercepts requests with synthetic local and hosted replies.
+
+```sh
+cargo test --release --locked --features live
+node tests/connected.mjs
+cargo test --manifest-path ../../Cargo.toml --locked -p kubecmdr-server --features gpui-ui --lib
+```
+
+A passing synthetic run does not demonstrate production memory savings, accessibility parity, Windows compatibility or support across browsers. Keep the experiment out of release artifacts.
+
+## Synthetic Pods preview
 
 Use the repository's [workstation setup](../../CONTRIBUTING.md#prepare-a-workstation), including npm ci, a current Rust toolchain, the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130. Run these commands in this directory with Bash. Use a separate absolute target path if overriding CARGO_TARGET_DIR.
 
@@ -19,7 +56,7 @@ Try [stale data](http://127.0.0.1:4190/?scenario=stale), [GKE history](http://12
 
 Select a row or use the up and down keys with the workspace focused. Escape clears a nonempty field, dismisses a picker or closes details. Use the cluster selector to switch between two synthetic contexts. Drag a divider or focus it and use arrows, Home or End. Double-click to reset. Layout preferences use the browser key `gpui-pods-fixture-layout` or the file `.kubecmdr-gpui-fixture-layout` under HOME on macOS and LOCALAPPDATA on Windows. The `test` flag bypasses preferences and logs fixture state.
 
-## Verify
+### Verify synthetic behavior
 
 ```sh
 cargo test --release --locked

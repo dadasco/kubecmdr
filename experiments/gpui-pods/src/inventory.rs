@@ -1,4 +1,4 @@
-use crate::fixture::NOW;
+use crate::{fixture::NOW, resources::Kind};
 use kubecmdr_model::{Change, Row, WorkloadStatus, resource_row, workload_status};
 use serde_json::Value;
 use std::{cmp::Ordering, collections::HashMap};
@@ -15,6 +15,15 @@ pub enum Column {
     Ports,
     Owner,
     Age,
+    ClusterIp,
+    ExternalIp,
+    Config(usize),
+    Address,
+    Version,
+    Schedule,
+    Claim,
+    ClaimNamespace,
+    Ready,
 }
 pub const COLUMNS: [(Column, &str); 10] = [
     (Column::Name, "Name"),
@@ -31,6 +40,7 @@ pub const COLUMNS: [(Column, &str); 10] = [
 
 pub struct Entry {
     pub raw: Value,
+    created: Option<i64>,
     pub row: Row,
     pub pending: bool,
     pub cpu: Option<u32>,
@@ -40,12 +50,28 @@ pub struct Entry {
     ready: Option<(u32, u32)>,
 }
 impl Entry {
-    fn new(raw: Value) -> Self {
-        let row = resource_row(&raw, Some(NOW));
+    fn new(raw: Value, live: bool) -> Self {
+        let row = resource_row(&raw, (!live).then_some(NOW));
         let pending = workload_status(&raw) == Some(WorkloadStatus::Pending);
-        let pod = row.pod.as_ref().unwrap();
-        let ports = pod.ports.join(", ");
-        let owner = pod.controlled_by.clone().unwrap_or_default();
+        let ports = row
+            .pod
+            .as_ref()
+            .map(|p| p.ports.join(", "))
+            .or_else(|| row.service.as_ref().map(|s| s.ports.clone()))
+            .unwrap_or_default();
+        let owner = row
+            .pod
+            .as_ref()
+            .and_then(|p| p.controlled_by.clone())
+            .unwrap_or_default();
+        // Connected views retain only the projection. The synthetic inspector needs its fixture.
+        let created = row
+            .created_at
+            .as_deref()
+            .filter(|_| live)
+            .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
+            .map(|d| d.timestamp());
+        let raw = if live { Value::Null } else { raw };
         let ready = row
             .ready
             .as_deref()
@@ -53,6 +79,7 @@ impl Entry {
             .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
         Self {
             raw,
+            created,
             row,
             pending,
             cpu: None,
@@ -60,6 +87,60 @@ impl Entry {
             ports,
             owner,
             ready,
+        }
+    }
+    pub fn age_at(&self, now: i64) -> Option<u64> {
+        self.created.map(|t| now.saturating_sub(t).max(0) as u64)
+    }
+    pub fn value(&self, key: Column) -> &str {
+        use Column::*;
+        let r = &self.row;
+        match key {
+            Name => &r.name,
+            Namespace => r.namespace.as_deref().unwrap_or("—"),
+            Status => r
+                .list_status
+                .as_ref()
+                .map(|s| s.label.as_str())
+                .or_else(|| r.node.as_ref().map(|n| n.readiness.as_str()))
+                .unwrap_or(&r.status),
+            Claim => r.claim_name.as_deref().unwrap_or("—"),
+            ClaimNamespace => r.claim_namespace.as_deref().unwrap_or("—"),
+            Ready | Containers => r.ready.as_deref().unwrap_or("—"),
+            Address => r
+                .node
+                .as_ref()
+                .and_then(|n| n.ip_address.as_deref())
+                .unwrap_or("—"),
+            Version => r
+                .node
+                .as_ref()
+                .and_then(|n| n.kube_version.as_deref())
+                .unwrap_or("—"),
+            Schedule => match r.node.as_ref() {
+                Some(n) if n.schedulable => "Yes",
+                Some(_) => "No",
+                None => "—",
+            },
+            ClusterIp => r
+                .service
+                .as_ref()
+                .map(|s| s.cluster_ip.as_str())
+                .unwrap_or("—"),
+            ExternalIp => r
+                .service
+                .as_ref()
+                .map(|s| s.external_ip.as_str())
+                .unwrap_or("—"),
+            Config(i) => r
+                .configuration
+                .as_ref()
+                .and_then(|c| c.cells.get(i))
+                .map(|c| c.value.as_str())
+                .unwrap_or("—"),
+            Ports => &self.ports,
+            Owner => &self.owner,
+            _ => "—",
         }
     }
     fn sample(&mut self, generation: u64, epoch: u32) {
@@ -74,10 +155,14 @@ fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
     let ord = match key {
         Column::Name => x.name.cmp(&y.name),
         Column::Namespace => x.namespace.cmp(&y.namespace),
-        Column::Containers => a.ready.cmp(&b.ready),
+        Column::Containers | Column::Ready => a.ready.cmp(&b.ready),
         Column::Restarts => x.restarts.cmp(&y.restarts),
-        Column::Age => x.age_seconds.cmp(&y.age_seconds),
-        Column::Status => x.status.cmp(&y.status),
+        Column::Age => a
+            .created
+            .map(std::cmp::Reverse)
+            .cmp(&b.created.map(std::cmp::Reverse))
+            .then_with(|| x.age_seconds.cmp(&y.age_seconds)),
+
         Column::Ports => a.ports.cmp(&b.ports),
         Column::Owner => a.owner.cmp(&b.owner),
         Column::Cpu | Column::Memory => {
@@ -91,6 +176,7 @@ fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
             }
             p.cmp(&q)
         }
+        _ => a.value(key).cmp(b.value(key)),
     };
     (if desc { ord.reverse() } else { ord })
         .then_with(|| x.name.cmp(&y.name))
@@ -99,6 +185,7 @@ fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
 }
 
 pub struct Inventory {
+    pub kind: Option<Kind>,
     generation: u64,
     last: u64,
     loaded: bool,
@@ -118,6 +205,7 @@ pub struct Inventory {
 impl Inventory {
     pub fn new(generation: u64) -> Self {
         Self {
+            kind: None,
             generation,
             last: 0,
             loaded: false,
@@ -133,6 +221,20 @@ impl Inventory {
             descending: false,
             maxima: [1; 2],
             epoch: 0,
+        }
+    }
+    pub fn connected(generation: u64, kind: Kind, scope: Vec<String>) -> Self {
+        Self {
+            kind: Some(kind),
+            scope,
+            ..Self::new(generation)
+        }
+    }
+    pub fn columns(&self) -> Vec<(Column, String)> {
+        if let Some(kind) = &self.kind {
+            kind.columns(self.slots.iter().flatten().next())
+        } else {
+            COLUMNS.iter().map(|(c, s)| (*c, s.to_string())).collect()
         }
     }
     pub fn entry(&self, id: usize) -> &Entry {
@@ -151,6 +253,14 @@ impl Inventory {
         let (uid, id) = self.selection.as_ref()?;
         let entry = self.slots.get(*id)?.as_ref()?;
         (&entry.row.uid == uid && self.matches(entry)).then_some(*id)
+    }
+    pub fn has_snapshot(&self) -> bool {
+        self.loaded || !self.keys.is_empty()
+    }
+    pub fn restart(&mut self, generation: u64) {
+        self.generation = generation;
+        self.last = 0;
+        self.loaded = false;
     }
     pub fn relist(&mut self, generation: u64, snapshot: Change) -> bool {
         if generation <= self.generation
@@ -186,6 +296,9 @@ impl Inventory {
             && e.row.name.contains(&self.query)
     }
     pub fn resample(&mut self, epoch: u32) {
+        if self.kind.is_some() {
+            return;
+        }
         self.epoch = epoch;
         for e in self.slots.iter_mut().flatten() {
             e.sample(self.generation, epoch)
@@ -242,17 +355,31 @@ impl Inventory {
     }
     fn put(&mut self, object: Value, incremental: bool) {
         let meta = &object["metadata"];
-        if object["kind"] != "Pod"
-            || object["apiVersion"] != "v1"
-            || ["name", "uid", "namespace"]
-                .iter()
-                .any(|&k| meta[k].as_str().is_none_or(str::is_empty))
+        if ["name", "uid"]
+            .iter()
+            .any(|&key| meta[key].as_str().is_none_or(str::is_empty))
         {
             return;
         }
-        let mut e = Entry::new(object);
-        e.sample(self.generation, self.epoch);
-        let key = format!("{}/{}", e.row.namespace.as_ref().unwrap(), e.row.name);
+        if let Some(kind) = &self.kind {
+            if !kind.accepts(&object, &self.scope) {
+                return;
+            }
+        } else if object["kind"] != "Pod"
+            || object["apiVersion"] != "v1"
+            || meta["namespace"].as_str().is_none_or(str::is_empty)
+        {
+            return;
+        }
+        let mut e = Entry::new(object, self.kind.is_some());
+        if self.kind.is_none() {
+            e.sample(self.generation, self.epoch)
+        }
+        let key = format!(
+            "{}/{}",
+            e.row.namespace.as_deref().unwrap_or_default(),
+            e.row.name
+        );
         let mut rescale = false;
         let id = if let Some(&id) = self.keys.get(&key) {
             if incremental {
@@ -313,11 +440,11 @@ impl Inventory {
             Change::Delete {
                 generation,
                 name,
-                namespace: Some(ns),
+                namespace,
                 uid,
                 ..
             } if self.loaded && generation == self.generation => {
-                let key = format!("{ns}/{name}");
+                let key = format!("{}/{name}", namespace.unwrap_or_default());
                 if let Some(&id) = self.keys.get(&key)
                     && self.entry(id).row.uid == uid
                 {

@@ -1,0 +1,86 @@
+import { createHost } from "../../../src/web";
+import type { Command, Frame, Subscription } from "../../../src/host";
+
+async function start() {
+  const host = await createHost();
+  if (!host.session) {
+    const signIn = document.createElement("button");
+    signIn.textContent = "Sign in to kubecmdr";
+    signIn.onclick = async () => {
+      try {
+        const reply = await host.call({ type: "signInStart" });
+        if (reply.type === "signInStart")
+          await host.openSignIn?.(reply.attempt);
+      } catch {
+        signIn.textContent = "Sign-in failed. Try again";
+      }
+    };
+    document.body.replaceChildren(signIn);
+    return;
+  }
+  const { signal, mode } = host.session;
+  const streams = new Map<
+    number,
+    { controller: AbortController; frames: AsyncIterator<Frame> }
+  >();
+  let nextId = 0;
+  function gpuiCancel(id: number) {
+    const stream = streams.get(id);
+    streams.delete(id);
+    stream?.controller.abort();
+    void stream?.frames.return?.().catch(() => {});
+  }
+  function expired() {
+    for (const id of streams.keys()) gpuiCancel(id);
+    document.body.replaceChildren("Session ended. Open kubecmdr again.");
+    // Unload the WASM heap and detached input handlers, including on history restores.
+    if (document.visibilityState !== "hidden") location.replace("/");
+  }
+  if (signal.aborted) return expired();
+  signal.addEventListener("abort", expired, { once: true });
+  window.addEventListener("pageshow", () => {
+    if (signal.aborted) expired();
+  });
+  const commands = new Set([
+    "sources",
+    "projects",
+    "clusters",
+    "connect",
+    "kinds",
+    "disconnect",
+  ]);
+  if (mode === "localWeb") commands.add("localChoices").add("oidcInfo");
+  Object.assign(globalThis, {
+    async gpuiCall(input: string) {
+      const command: Command = JSON.parse(input);
+      if (signal.aborted || !commands.has(command.type))
+        throw new Error("Unavailable");
+      return JSON.stringify(await host.call(command));
+    },
+    gpuiSubscribe(input: string) {
+      const request: Subscription = JSON.parse(input);
+      if (signal.aborted || !["view", "namespaces"].includes(request.type))
+        throw new Error("Unavailable");
+      const controller = new AbortController();
+      const frames = host
+        .subscribe(request, controller.signal)
+        [Symbol.asyncIterator]();
+      streams.set(++nextId, { controller, frames });
+      return nextId;
+    },
+    async gpuiNext(id: number) {
+      const result = await streams.get(id)?.frames.next();
+      if (!result || result.done || signal.aborted || !streams.has(id)) return;
+      return JSON.stringify(result.value);
+    },
+    gpuiCancel,
+  });
+  const { default: init } = await import(
+    /* @vite-ignore */ "/assets/gpui-pods.js" as string
+  );
+  if (!signal.aborted) await init();
+}
+start().catch(() => {
+  document.body.textContent =
+    "Could not start the resource explorer. Check browser support and open a fresh launch link.";
+});

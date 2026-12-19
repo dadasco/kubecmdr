@@ -1,0 +1,241 @@
+//! One engine owner per GPUI window. Dropping a subscription aborts its producer.
+use gpui_pods::live_protocol::{Packet, Payload};
+use kubecmdr_core::{Command, SessionId, Subscription};
+use kubecmdr_engine::Engine;
+use kubecmdr_local::{LocalHost, Profile};
+use serde_json::Value;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct Host(Arc<Session>, std::rc::Rc<tokio::runtime::Runtime>);
+struct Session {
+    engine: Engine,
+    owner: SessionId,
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.engine.expire(self.owner)
+    }
+}
+pub struct Stream {
+    rx: async_channel::Receiver<Packet>,
+    worker: tokio::task::JoinHandle<()>,
+}
+impl Drop for Stream {
+    fn drop(&mut self) {
+        self.worker.abort()
+    }
+}
+impl Stream {
+    pub async fn next(&mut self) -> Option<Packet> {
+        self.rx.recv().await.ok()
+    }
+}
+impl Host {
+    pub fn new() -> Result<Self, ()> {
+        let home = std::env::home_dir().ok_or(())?;
+        Self::at(&home)
+    }
+    fn at(home: &std::path::Path) -> Result<Self, ()> {
+        let mut local = LocalHost::new(Profile::Desktop, home).map_err(|_| ())?;
+        if let Some(json) = option_env!("KUBECMDR_DESKTOP_OAUTH_JSON") {
+            local = local.with_desktop_client(json)
+        }
+        let engine = Engine::default();
+        let owner = engine.register_with_options(local.registry().map_err(|_| ())?, false, false);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .map_err(|_| ())?;
+        Ok(Self(
+            Arc::new(Session { engine, owner }),
+            std::rc::Rc::new(runtime),
+        ))
+    }
+    pub async fn call(&self, command: Value) -> Result<Value, ()> {
+        let request: Command = serde_json::from_value(command).map_err(|_| ())?;
+        if !matches!(
+            request,
+            Command::Sources
+                | Command::OidcInfo { .. }
+                | Command::LocalChoices
+                | Command::Projects { .. }
+                | Command::Clusters { .. }
+                | Command::Connect { .. }
+                | Command::Kinds { .. }
+                | Command::Disconnect { .. }
+        ) {
+            return Err(());
+        }
+        let session = self.0.clone();
+        let reply = self
+            .1
+            .spawn(async move { session.engine.call(session.owner, request).await })
+            .await
+            .map_err(|_| ())?
+            .map_err(|_| ())?;
+        serde_json::to_value(reply).map_err(|_| ())
+    }
+    pub fn stream(&self, request: Value) -> Result<Stream, ()> {
+        let sub: Subscription = serde_json::from_value(request).map_err(|_| ())?;
+        if !matches!(
+            sub,
+            Subscription::View { .. } | Subscription::Namespaces { .. }
+        ) {
+            return Err(());
+        }
+        let (tx, rx) = async_channel::bounded(2);
+        let session = self.0.clone();
+        let worker = self.1.spawn(async move {
+            let Ok(mut feed) = session.engine.subscribe(session.owner, sub).await else {
+                return;
+            };
+            while let Some(Ok(frame)) = feed.recv().await {
+                let payload = match frame.payload {
+                    kubecmdr_core::Payload::Change { change } => Payload::Change { change },
+                    kubecmdr_core::Payload::Status { message } => Payload::Status { message },
+                    kubecmdr_core::Payload::End => Payload::End,
+                    _ => break,
+                };
+                if tx
+                    .send(Packet {
+                        generation: frame.generation,
+                        sequence: frame.sequence,
+                        payload,
+                    })
+                    .await
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Ok(Stream { rx, worker })
+    }
+}
+
+#[test]
+fn isolated_desktop_profile_and_read_boundary() {
+    use serde_json::json;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join(".kube")).unwrap();
+    std::fs::write(
+        home.path().join(".kube/config"),
+        include_str!("../../../../fixtures/local/mixed.yaml"),
+    )
+    .unwrap();
+    let host = Host::at(home.path()).unwrap();
+    host.1.block_on(async {
+        let result = host.call(json!({"type":"sources"})).await.unwrap();
+        assert_eq!(result["sources"][0]["contexts"][0]["name"], "test");
+        assert!(!result.to_string().contains("fake-only"));
+        let selection = gpui_pods::live_protocol::choices(&result).remove(0).command;
+        assert!(matches!(
+            serde_json::from_value(selection),
+            Ok(Command::Connect { .. })
+        ));
+        assert!(host.call(json!({"type":"logout"})).await.is_err());
+        assert_eq!(
+            host.call(json!({"type":"sources"})).await.unwrap()["type"],
+            "sources"
+        );
+        let view = kubecmdr_core::View {
+            connection: kubecmdr_core::ConnectionId::new(),
+            resource: kubecmdr_core::ResourceId::new(),
+            namespace: None,
+            generation: 1,
+        };
+        assert!(host.stream(json!({"type":"podUsage","view":view})).is_err());
+    })
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+mod fixture_api {
+    include!("../../../../crates/cluster/tests/support/yaml.rs");
+}
+
+#[test]
+fn desktop_profile_discovers_lists_and_watches_pods() {
+    use gpui_pods::{
+        inventory::Inventory,
+        live_protocol::{Health, Watch, choices, subscription},
+        resources,
+    };
+    use serde_json::json;
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".kube");
+    std::fs::create_dir(&dir).unwrap();
+    // Keep the fixture server alive on its own runtime, like a remote API.
+    let server = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let api = server.block_on(fixture_api::Server::start(|r| {
+        let pod = |phase: &str, rv: &str| {
+            json!({
+               "metadata":{"name":"api","namespace":"default","uid":"sample","resourceVersion":rv},
+               "status":{"phase":phase}
+            })
+        };
+        let body = match r.path.split('?').next()? {
+            "/api/v1" => json!({"resources":[
+              {"name":"pods","namespaced":true,"kind":"Pod","verbs":["list","watch"]}
+            ]}),
+            "/apis" => json!({"groups":[]}),
+            "/api/v1/namespaces/default/pods" if r.path.contains("watch=") => {
+                let event = json!({"type":"MODIFIED","object":pod("Running","2")});
+                return Some((200, format!("{event}\n")));
+            }
+            "/api/v1/namespaces/default/pods" => json!({
+                "metadata":{"resourceVersion":"1"},"items":[pod("Pending","1")]
+            }),
+            _ => return Some((404, "{}".into())),
+        };
+        Some((200, body.to_string()))
+    }));
+    std::fs::write(dir.join("ca.pem"), &api.ca).unwrap();
+    let config = include_str!("../../../../fixtures/local/mixed.yaml")
+        .replace("    exec: {command: never-run}", "")
+        .replace(
+            "https://fixture.invalid",
+            &format!("{}, certificate-authority: ca.pem", api.endpoint),
+        );
+    std::fs::write(dir.join("config"), config).unwrap();
+    let host = Host::at(home.path()).unwrap();
+    host.1.block_on(async {
+        let sources = host.call(json!({"type":"sources"})).await.unwrap();
+        let reply = host
+            .call(choices(&sources).remove(0).command)
+            .await
+            .unwrap();
+        let id = reply["connection"].as_str().unwrap();
+        let mut reply = host
+            .call(json!({"type":"kinds","connection":id}))
+            .await
+            .unwrap();
+        let kind =
+            resources::discover(serde_json::from_value(reply["kinds"].take()).unwrap()).remove(0);
+        assert!(kind.pods());
+        let scope = vec!["default".to_owned()];
+        let mut feed = host.stream(subscription(id, &kind, &scope, 1)).unwrap();
+        let mut inv = Inventory::connected(1, kind, scope);
+        let mut watch = Watch::new(1);
+        for phase in ["Pending", "Pending", "Running"] {
+            let frame = tokio::time::timeout(std::time::Duration::from_secs(5), feed.next())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(watch.accept(frame, &mut inv));
+            assert_eq!(inv.entry(inv.visible[0]).row.status, phase);
+        }
+        assert_eq!(watch.health, Health::Live);
+        drop(feed);
+        host.call(json!({"type":"disconnect","connection":id}))
+            .await
+            .unwrap();
+        assert!(api.trace.lock().unwrap().iter().all(|r| r.method == "GET"));
+    });
+}

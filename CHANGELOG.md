@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. It lists and watches discovered resources, filters by namespace and shows read-only summaries. React remains the default.
+
 - Clarified when a withdrawal blocks a merge in the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md). The [activation record](docs/cla-activation.md) keeps collection closed.
 
 - Require both [native platform checks](docs/guides/branch-protection.md#native-parity-checks) alongside the four App checks. The policy App rejects skipped tests and mismatched workflow evidence.

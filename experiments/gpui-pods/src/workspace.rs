@@ -1,11 +1,12 @@
 use crate::{input::Field, style::*};
 use gpui::{prelude::*, *};
-use gpui_pods::{
-    fixture::{Feed, namespace},
-    inventory::Inventory,
-    layout::Layout,
-};
+#[cfg(not(feature = "live"))]
+use gpui_pods::fixture::{Feed, namespace};
+use gpui_pods::{inventory::Inventory, layout::Layout};
 use std::{sync::Arc, time::Duration};
+#[cfg(feature = "live")]
+#[path = "live/connected.rs"]
+mod connected;
 
 #[derive(PartialEq, Clone, Copy)]
 enum Menu {
@@ -14,19 +15,26 @@ enum Menu {
     Namespace,
 }
 pub struct Explorer {
+    #[cfg(feature = "live")]
+    state: connected::Live,
     pub inv: Inventory,
     pub scroll: UniformListScrollHandle,
     pub focus: FocusHandle,
     pub tick: u64,
+    #[cfg(not(feature = "live"))]
     pub first: usize,
     pub layout: Layout,
     pub test: bool,
+    #[cfg(not(feature = "live"))]
     pub gke: bool,
+    #[cfg(not(feature = "live"))]
     pub scenario: String,
     pub search: Entity<Field>,
     nav: Entity<Field>,
     picker: Entity<Field>,
+    #[cfg(not(feature = "live"))]
     pub feed: Feed,
+    #[cfg(not(feature = "live"))]
     pub trial: crate::bench::Trial,
     logo: Arc<Image>,
     menu: Option<Menu>,
@@ -35,9 +43,12 @@ pub struct Explorer {
     drag: Option<(bool, f32)>,
     width: f32,
     pub height: f32,
+    #[cfg(not(feature = "live"))]
     pub panel: Option<gpui_pods::inspector::Inspector>,
+    #[cfg(not(feature = "live"))]
     pub find: Entity<Field>,
 }
+#[cfg(not(feature = "live"))]
 const SECTIONS: &[(&str, &str, &[&str])] = &[
     ("Server", "CLUSTER", &["Info", "Nodes", "Events", "FluxCD"]),
     (
@@ -81,6 +92,7 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
     ("Layers", "DISCOVERED", &["CustomResourceDefinitions"]),
 ];
 impl Explorer {
+    #[cfg(not(feature = "live"))]
     pub fn new(args: &str, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let param = |name: &str| {
             args.split('&')
@@ -208,6 +220,7 @@ impl Explorer {
     pub fn top(&self) {
         self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top)
     }
+    #[cfg(not(feature = "live"))]
     pub fn select(&mut self, slot: usize) {
         if self.inv.selected() != Some(slot) {
             self.panel = Some(gpui_pods::inspector::Inspector::new(
@@ -217,7 +230,8 @@ impl Explorer {
             self.inv.select(slot)
         }
     }
-    fn refresh(&mut self) {
+    #[cfg(not(feature = "live"))]
+    fn refresh(&mut self, _cx: &mut Context<Self>) {
         self.feed.generation += 1;
         self.feed.sequence = 0;
         let snapshot = self.feed.snapshot();
@@ -277,6 +291,8 @@ impl Explorer {
                 }
             }
             "enter" if self.menu == Some(Menu::Resource) => {
+                #[cfg(feature = "live")]
+                self.first_match(cx);
                 self.menu = None;
                 w.focus(&self.focus, cx)
             }
@@ -301,6 +317,15 @@ impl Explorer {
         cx.notify()
     }
     fn namespaces(&self, q: &str) -> Vec<String> {
+        #[cfg(feature = "live")]
+        let mut names: Vec<_> = self
+            .state
+            .namespaces
+            .iter()
+            .filter(|n| n.contains(q))
+            .cloned()
+            .collect();
+        #[cfg(not(feature = "live"))]
         let mut names: Vec<_> = (0..50)
             .filter(|_| self.scenario != "namespace-denied")
             .map(namespace)
@@ -326,13 +351,21 @@ impl Explorer {
         } else {
             scopes.push(name)
         }
-        self.panel = None;
-        self.inv.set_scope(scopes);
+        #[cfg(not(feature = "live"))]
+        {
+            self.panel = None;
+            self.inv.set_scope(scopes);
+        }
+        #[cfg(feature = "live")]
+        self.open_scope(scopes, cx);
         self.top();
         self.picker.update(cx, |f, cx| f.clear(cx));
         cx.notify()
     }
     fn header(&self, cx: &mut Context<Self>) -> Div {
+        #[cfg(feature = "live")]
+        let cluster = self.state.cluster.clone();
+        #[cfg(not(feature = "live"))]
         let cluster = if self.gke {
             "synthetic-gke"
         } else {
@@ -356,7 +389,11 @@ impl Explorer {
                     .when(self.width >= 600., |el| {
                         el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
                             if cfg!(target_family = "wasm") {
-                                "Local web"
+                                if cfg!(feature = "live") {
+                                    "Web"
+                                } else {
+                                    "Local web"
+                                }
                             } else {
                                 "Desktop"
                             },
@@ -378,19 +415,28 @@ impl Explorer {
                     .rounded(px(6.))
                     .bg(rgb(RAISED))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(cluster)
+                    .max_w(px((self.width - 270.).max(130.)))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(cluster),
+                    )
                     .child(icon("ChevronDown").text_color(rgb(LIGHT)))
                     .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Cluster, w, cx))),
             )
             .child(div().flex_1())
             .child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
             .when(self.width >= 680., |el| {
-                el.child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(rgb(0xcebfb8))
-                        .child("Synthetic data · Read only"),
-                )
+                el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
+                    if cfg!(feature = "live") {
+                        "Read only"
+                    } else {
+                        "Synthetic data · Read only"
+                    },
+                ))
             })
     }
     fn toolbar(&self, cx: &mut Context<Self>) -> Div {
@@ -401,6 +447,15 @@ impl Explorer {
             1 => self.inv.scope[0].clone(),
             n => format!("{n} namespaces"),
         };
+        let caption = self
+            .inv
+            .kind
+            .as_ref()
+            .map(|k| k.title())
+            .unwrap_or("Pods".into());
+        #[cfg(feature = "live")]
+        let status = self.state.watch.health.label();
+        #[cfg(not(feature = "live"))]
         let status = match self.scenario.as_str() {
             "stale" => "Disconnected · stale",
             "denied" => "Manual refresh",
@@ -439,7 +494,10 @@ impl Explorer {
         bar = if hidden {
             bar.child(
                 control("resource", "Resource kind")
-                    .child("Pods")
+                    .max_w(px(if compact { 92. } else { 220. }))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(caption)
                     .child(icon("ChevronDown"))
                     .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Resource, w, cx))),
             )
@@ -449,24 +507,29 @@ impl Explorer {
                     .text_size(px(18.))
                     .mr(px(4.))
                     .font_weight(FontWeight::BOLD)
-                    .child("Pods"),
+                    .max_w(px(if compact { 92. } else { 220. }))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(caption),
             )
         };
-        bar.child(
-            control("ns", ns.clone())
-                .w(px(if compact { 107. } else { 143. }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .child(ns),
-                )
-                .child(icon("ChevronDown"))
-                .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Namespace, w, cx))),
-        )
+        bar.when(self.inv.kind.as_ref().is_none_or(|k| k.namespaced), |bar| {
+            bar.child(
+                control("ns", ns.clone())
+                    .w(px(if compact { 107. } else { 143. }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(ns),
+                    )
+                    .child(icon("ChevronDown"))
+                    .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Namespace, w, cx))),
+            )
+        })
         .child(
             div()
                 .w(px(350.))
@@ -492,11 +555,12 @@ impl Explorer {
                 .child(icon("RefreshCw"))
                 .when(!compact, |el| el.child("Refresh"))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.refresh();
+                    this.refresh(cx);
                     cx.notify()
                 })),
         )
     }
+    #[cfg(not(feature = "live"))]
     fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let query = self.nav.read(cx).text.to_ascii_lowercase();
         let mut menu = column()
@@ -599,6 +663,11 @@ impl Explorer {
                 cx.notify()
             }));
         if menu == Menu::Cluster {
+            #[cfg(feature = "live")]
+            {
+                panel = self.cluster_menu(panel, cx);
+            }
+            #[cfg(not(feature = "live"))]
             for (flag, name) in [(false, "synthetic-local"), (true, "synthetic-gke")] {
                 panel = panel.child(
                     control(name, name)
@@ -612,7 +681,7 @@ impl Explorer {
                             this.gke = flag;
                             this.scenario = "live".into();
                             this.inv.scope.clear();
-                            this.refresh();
+                            this.refresh(cx);
                             cx.notify()
                         })),
                 );
@@ -622,6 +691,11 @@ impl Explorer {
         let q = self.picker.read(cx).text.trim().to_ascii_lowercase();
         let mut options = column().id("options").overflow_y_scroll().mt_1();
         if menu == Menu::Resource {
+            #[cfg(feature = "live")]
+            {
+                options = self.resource_options(options, &q, cx);
+            }
+            #[cfg(not(feature = "live"))]
             if "pods".contains(&q) {
                 options = options.child(
                     control("pods-option", "Pods")
@@ -631,7 +705,7 @@ impl Explorer {
                 )
             }
         } else {
-            if self.scenario == "namespace-denied" {
+            if self.discovery_denied() {
                 options = options.child(
                     div()
                         .px_2()
@@ -665,7 +739,21 @@ impl Explorer {
         }
         panel.child(self.picker.clone()).child(options)
     }
+    fn discovery_denied(&self) -> bool {
+        #[cfg(not(feature = "live"))]
+        {
+            self.scenario == "namespace-denied"
+        }
+        #[cfg(feature = "live")]
+        {
+            self.state.namespaces.is_empty()
+        }
+    }
     fn sidebar_width(&self) -> f32 {
+        #[cfg(feature = "live")]
+        if self.inv.kind.is_none() {
+            return 0.;
+        }
         if self.narrow || self.layout.closed {
             0.
         } else {
@@ -759,59 +847,65 @@ impl Render for Explorer {
             self.overlay = false
         }
         let sidebar = self.sidebar_width();
-        if self.test {
-            let s = format!(
-                "pods:{}",
-                serde_json::json!({"generation":self.feed.generation,"rows":self.inv.visible.len(),"uid":self.inv.selected().map(|i|&self.inv.entry(i).row.uid),"desc":self.inv.descending,"overlay":self.overlay,"first":self.first,"tick":self.tick,"scenario":self.scenario,"gke":self.gke,"tab":self.panel.as_ref().map(|p|p.tab),"stale":self.panel.as_ref().is_some_and(|p|p.error.is_some()),"expanded":self.panel.as_ref().is_some_and(|p|p.expanded)})
-            );
-            #[cfg(target_family = "wasm")]
-            web_sys::console::log_1(&s.into());
-            #[cfg(not(target_family = "wasm"))]
-            if self.tick % 10 == 0 {
-                println!("{s}")
+        #[cfg(feature = "live")]
+        let area = self.connected_area(sidebar, cx);
+        #[cfg(not(feature = "live"))]
+        let area = {
+            if self.test {
+                let s = format!(
+                    "pods:{}",
+                    serde_json::json!({"generation":self.feed.generation,"rows":self.inv.visible.len(),"uid":self.inv.selected().map(|i|&self.inv.entry(i).row.uid),"desc":self.inv.descending,"overlay":self.overlay,"first":self.first,"tick":self.tick,"scenario":self.scenario,"gke":self.gke,"tab":self.panel.as_ref().map(|p|p.tab),"stale":self.panel.as_ref().is_some_and(|p|p.error.is_some()),"expanded":self.panel.as_ref().is_some_and(|p|p.expanded)})
+                );
+                #[cfg(target_family = "wasm")]
+                web_sys::console::log_1(&s.into());
+                #[cfg(not(target_family = "wasm"))]
+                if self.tick % 10 == 0 {
+                    println!("{s}")
+                }
             }
-        }
-        let mut area = column()
-            .flex_1()
-            .h_full()
-            .bg(rgb(WHITE))
-            .child(self.toolbar(cx));
-        if self.inv.pending {
-            area = area.child(
-                control("clear", "Clear Pending filter")
-                    .child("Status · Pending")
-                    .child(icon("X"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.inv.pending = false;
-                        this.inv.rebuild();
-                        cx.notify()
-                    })),
-            )
-        }
-        if self.scenario == "stale" {
-            area = area.child(
-                line()
-                    .text_color(rgb(ACCENT))
-                    .px_3()
-                    .child("Watch interrupted. Showing stale data. Refresh to retry."),
-            )
-        }
-        if matches!(self.scenario.as_str(), "expired" | "error" | "denied") {
-            area = area.child(line().px_3().text_color(rgb(ACCENT)).child(
-                match self.scenario.as_str() {
-                    "expired" => "Session expired. Refresh to restart the fixture.",
-                    "error" => "Unable to list Pods. Refresh to retry.",
-                    _ => "Watch denied. Refresh manually to update the list.",
-                },
-            ));
-        }
-        let slot = self.inv.selected();
-        if slot.is_none() || !self.panel.as_ref().is_some_and(|p| p.expanded) {
-            area = area.child(self.table(self.width - sidebar, cx));
-        }
-        if let Some(slot) = slot {
-            area = area.child(self.details(slot, self.width - sidebar, cx))
-        }
+            let mut area = column()
+                .flex_1()
+                .h_full()
+                .bg(rgb(WHITE))
+                .child(self.toolbar(cx));
+            if self.inv.pending {
+                area = area.child(
+                    control("clear", "Clear Pending filter")
+                        .child("Status · Pending")
+                        .child(icon("X"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.inv.pending = false;
+                            this.inv.rebuild();
+                            cx.notify()
+                        })),
+                )
+            }
+            if self.scenario == "stale" {
+                area = area.child(
+                    line()
+                        .text_color(rgb(ACCENT))
+                        .px_3()
+                        .child("Watch interrupted. Showing stale data. Refresh to retry."),
+                )
+            }
+            if matches!(self.scenario.as_str(), "expired" | "error" | "denied") {
+                area = area.child(line().px_3().text_color(rgb(ACCENT)).child(
+                    match self.scenario.as_str() {
+                        "expired" => "Session expired. Refresh to restart the fixture.",
+                        "error" => "Unable to list Pods. Refresh to retry.",
+                        _ => "Watch denied. Refresh manually to update the list.",
+                    },
+                ));
+            }
+            let slot = self.inv.selected();
+            if slot.is_none() || !self.panel.as_ref().is_some_and(|p| p.expanded) {
+                area = area.child(self.table(self.width - sidebar, cx));
+            }
+            if let Some(slot) = slot {
+                area = area.child(self.details(slot, self.width - sidebar, cx))
+            }
+            area
+        };
         let body = div()
             .flex()
             .flex_1()

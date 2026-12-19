@@ -1,37 +1,17 @@
 #![cfg_attr(target_family = "wasm", no_main)]
+#[cfg(not(feature = "live"))]
 mod bench;
-mod input;
+#[cfg(not(feature = "live"))]
 mod panel;
-mod style;
-mod table;
-mod workspace;
-use gpui::{prelude::*, *};
-use workspace::Explorer;
-fn launch(app: Application, args: String) {
-    app.with_quit_mode(QuitMode::LastWindowClosed)
-        .run(move |cx| {
-            #[cfg(target_family = "wasm")]
-            cx.text_system()
-                .add_fonts(vec![std::borrow::Cow::Borrowed(
-                    include_bytes!(env!("POD_FONT")).as_slice(),
-                )])
-                .expect("Inter font");
-            let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    ..Default::default()
-                },
-                move |w, cx| {
-                    w.set_window_title("kubecmdr · Synthetic Pods");
-                    cx.new(|cx| Explorer::new(&args, w, cx))
-                },
-            )
-            .detach_and_log_err(cx);
-            cx.activate(true)
-        });
+#[cfg(not(feature = "live"))]
+include!("app.rs");
+
+// Never let an all-features build give the fixture binary access to a profile.
+#[cfg(all(feature = "live", not(target_family = "wasm")))]
+fn main() {
+    eprintln!("Build gpui-pods without the live feature to run the synthetic preview.");
 }
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(not(feature = "live"), not(target_family = "wasm")))]
 fn main() {
     launch(
         gpui_platform::application(),
@@ -42,7 +22,7 @@ fn main() {
             .join("&"),
     )
 }
-#[cfg(target_family = "wasm")]
+#[cfg(all(not(feature = "live"), target_family = "wasm"))]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     gpui_platform::web_init();

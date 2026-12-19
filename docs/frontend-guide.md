@@ -2,6 +2,10 @@
 
 Start with [setup](../CONTRIBUTING.md) and the [request trace](../ARCHITECTURE.md). Keep React function components typed with explicit props. Use type-only imports for [host contracts](../src/host.ts). Narrow discriminated replies before rendering and keep transport details in the adapters.
 
+## GPUI development preview
+
+[Build the opt-in resource explorer](../experiments/gpui-pods/README.md#connected-preview) to exercise the shared Rust view on desktop and in the browser. Keep the React implementation fully operational until application parity. Mirror resource columns in the [GPUI discovery schema](../experiments/gpui-pods/src/resources.rs) and cover both scoped and cluster-wide behavior in [resource tests](../experiments/gpui-pods/tests/resources.rs). Test with synthetic profiles. The separate Pods benchmark has no live connections.
+
 ## Example change
 
 To add a Configuration column, trace the discovered kind through [configuration.rs](../crates/model/src/configuration.rs), `Row.configuration.cells` and [Explorer](../src/Explorer.tsx). Preserve the distinction between absent data and zero. Keep sensitive values out of the model. Reuse [Metadata](../src/Metadata.tsx) for expandable metadata and [ResizeHandle](../src/ResizeHandle.tsx) inside the existing panel sizing context.

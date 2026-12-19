@@ -29,6 +29,7 @@ impl Field {
             geometry: None,
         }
     }
+    #[cfg(not(feature = "live"))]
     pub fn set(&mut self, s: &str, cx: &mut Context<Self>) {
         self.clear(cx);
         self.replace(None, s);

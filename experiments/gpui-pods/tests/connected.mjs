@@ -1,0 +1,284 @@
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import assert from "node:assert/strict";
+const { chromium } = createRequire(
+  resolve("../../target/browser/package.json"),
+)("playwright-core");
+const browser = await chromium.launch({ channel: "chrome" });
+const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+const calls = [],
+  views = [],
+  errors = [];
+const kinds = [
+  ["Namespace", "Cluster"],
+  ["Node", "Cluster"],
+  ["Pod", "Workloads"],
+  ["Service", "Network"],
+  ["Secret", "Configuration"],
+  ["Widget", "generic", "example.test"],
+].map(([kind, section, group = ""]) => ({
+  kind,
+  section,
+  group,
+  namespaced: !["Namespace", "Node"].includes(kind),
+  id: kind,
+  version: "v1",
+  plural: kind.toLowerCase() + "s",
+  watchable: true,
+}));
+const sources = {
+  type: "sources",
+  accounts: [],
+  sources: [
+    {
+      id: "s",
+      label: "sandbox",
+      contexts: [{ name: "sample", namespace: "default" }],
+    },
+  ],
+};
+let hosted = false,
+  selection,
+  expire = false,
+  revoked = false;
+page.on("pageerror", (e) => errors.push(e.message));
+page.on("console", (m) => {
+  if (expire && m.text().includes("401 (Unauthorized)")) return;
+  if (m.type() === "error" || m.text().startsWith("pods:"))
+    errors.push(m.text().slice(0, 200));
+});
+await page.route("**/*", async (route) => {
+  const req = route.request(),
+    url = new URL(req.url()),
+    path = url.pathname;
+  const reply = (json) => route.fulfill({ json });
+  if (url.origin !== "http://127.0.0.1:4197") return route.abort();
+  if (path === "/")
+    return route.fulfill({ body: "Session ended", contentType: "text/html" });
+  if (path === "/favicon.ico") return route.fulfill({ status: 204 });
+  if (path.startsWith("/assets/") && !path.includes(".."))
+    return route.fulfill({
+      path: resolve(
+        "../../dist/gpui/" +
+          (path === "/assets/gpui.html" ? "index.html" : path.slice(1)),
+      ),
+    });
+  if (path === "/api/v1/mode") return reply(hosted ? "hosted" : "localWeb");
+  if (path === "/api/v1/session" && hosted)
+    return reply({ tab: "webtab", csrf: "fixture", remaining: 120 });
+  if (path === "/api/v1/close") return route.fulfill({ status: 204 });
+  if (path === "/api/v1/launch")
+    return reply({ token: "fixture", csrf: "fixture" });
+  const body = req.postDataJSON();
+  if (
+    (hosted
+      ? req.headers()["x-kubecmdr-tab"] !== "webtab"
+      : req.headers().authorization !== "Bearer fixture") ||
+    req.headers()["x-kubecmdr-csrf"] !== "fixture"
+  )
+    errors.push("missing authentication");
+  if (expire) return route.fulfill({ status: 401 });
+  if (path === "/api/v1/call") {
+    calls.push(body.type);
+    if (body.type === "connect") selection = body.selection;
+    const value = {
+      sources: hosted
+        ? {
+            type: "sources",
+            accounts: [{ id: "g", label: "Team", provider: "google" }],
+            sources: [],
+          }
+        : sources,
+      projects: {
+        type: "projects",
+        projects: [{ id: "project-a", name: "Team" }],
+      },
+      clusters: {
+        type: "clusters",
+        page: {
+          clusters: [
+            {
+              name: "fixture-cluster",
+              location: "location-a",
+              endpoints: ["dns"],
+            },
+          ],
+        },
+      },
+      capabilities: {
+        type: "capabilities",
+        mode: "hosted",
+        providers: ["google"],
+      },
+      oidcInfo: {
+        type: "oidcInfo",
+        revoked,
+        state: revoked ? "reconnect" : "ready",
+      },
+      localChoices: { type: "localChoices", saved: [] },
+      connect: {
+        type: "connected",
+        connection: "c",
+        namespace: "default",
+        oidc: !hosted,
+      },
+      kinds: { type: "kinds", kinds },
+      disconnect: { type: "disconnected" },
+      logout: { type: "loggedOut" },
+    }[body.type];
+    if (value) return reply(value);
+  }
+  if (path === "/api/v1/subscribe") {
+    const { generation, resource, namespace } = body.view;
+    views.push(body);
+    const k = kinds.find((k) => k.id === resource);
+    const objects = (
+      k.kind === "Namespace"
+        ? ["default", "team"]
+        : ["example-" + resource.toLowerCase()]
+    ).map((name) => ({
+      apiVersion: k.group ? k.group + "/v1" : "v1",
+      kind: k.kind,
+      metadata: {
+        uid: "id-" + name,
+        name,
+        namespace: k.namespaced ? namespace || "default" : undefined,
+        resourceVersion: "1",
+        creationTimestamp: "2026-01-01T10:00:00Z",
+      },
+      ...(k.kind === "Secret"
+        ? { keys: ["demo"] }
+        : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
+    }));
+    const frames = [
+      {
+        type: "change",
+        change: { type: "snapshot", generation, resourceVersion: "1", objects },
+      },
+      { type: "status", message: "Watch unavailable. Use manual refresh." },
+      { type: "end" },
+    ];
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        frames
+          .map(
+            (payload, i) =>
+              JSON.stringify({
+                generation,
+                sequence: i + 1,
+                subscription: "test",
+                payload,
+              }) + "\n",
+          )
+          .join("") + "\n",
+    });
+  }
+  errors.push("unexpected request " + path);
+  return route.abort();
+});
+const pause = (ms) => page.waitForTimeout(ms);
+async function shot(name) {
+  await pause(400);
+  await page.screenshot({ path: "../../target/live-" + name + ".png" });
+}
+const click = async (x, y) => {
+  await page.mouse.click(x, y);
+  await pause(420);
+};
+try {
+  await page.goto("http://127.0.0.1:4197/assets/gpui.html#" + "a".repeat(64));
+  for (let n = 0; n < 60 && !calls.includes("localChoices"); n++)
+    await pause(200);
+  await shot("sources");
+  assert(!page.url().includes("#"));
+  assert(!calls.includes("connect"));
+  await click(90, 184);
+  await shot("list");
+  assert(
+    views.some(
+      (r) => r.view.resource === "Pod" && r.view.namespace === "default",
+    ),
+  );
+  await click(306, 151);
+  await shot("details");
+
+  await click(1145, 65);
+  assert(views.at(-1).view.generation > views.at(-2).view.generation);
+  for (const [y, kind] of [
+    [155, "Node"],
+    [325, "Secret"],
+    [382, "Widget"],
+    [268, "Service"],
+  ]) {
+    await click(52, y);
+    const view = views.at(-1).view;
+    assert.equal(view.resource, kind);
+    assert.equal(view.namespace, kind === "Node" ? null : "default");
+  }
+  await shot("service");
+  await click(394, 64);
+  await shot("scope");
+  await page.keyboard.type("team");
+  await pause(250);
+  await page.keyboard.press("Enter");
+  await pause(450);
+  assert.deepEqual(views.at(-1).namespaces, ["default", "team"]);
+  await page.keyboard.press("Escape");
+  await pause(250);
+  await click(290, 22);
+  await click(310, 66);
+  assert(calls.includes("disconnect"));
+  assert.equal(
+    (await page.evaluate(() => document.querySelectorAll("canvas").length)) > 0,
+    true,
+  );
+  assert(calls.includes("oidcInfo"));
+  await click(90, 184);
+  revoked = true;
+  for (
+    let n = 0;
+    n < 40 && calls.filter((c) => c === "disconnect").length < 2;
+    n++
+  )
+    await pause(150);
+  assert.equal(calls.filter((c) => c === "disconnect").length, 2);
+  await pause(450);
+  assert.deepEqual(errors, []);
+  expire = true;
+  await click(530, 78);
+  await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+  assert.equal(await page.locator("canvas").count(), 0);
+  hosted = true;
+  expire = false;
+  const before = calls.length;
+  await page.goto("http://127.0.0.1:4197/assets/gpui.html");
+  for (let n = 0; n < 60 && calls.length === before; n++) await pause(200);
+  await pause(500);
+  for (const step of ["projects", "clusters", "connect"]) {
+    await click(90, 184);
+    assert(calls.slice(before).includes(step));
+  }
+  assert.deepEqual(selection, {
+    type: "google",
+    account: "g",
+    project: "project-a",
+    location: "location-a",
+    cluster: "fixture-cluster",
+    endpoint: "dns",
+  });
+  assert(
+    !calls
+      .slice(before)
+      .some((type) => ["oidcInfo", "localChoices"].includes(type)),
+  );
+  assert.equal(views.at(-1).view.resource, "Pod");
+  assert.deepEqual(errors, []);
+} finally {
+  console.log({
+    calls,
+    views: views.map((v) => v.view.resource),
+    errors: errors.slice(0, 5),
+  });
+  await browser.close();
+}

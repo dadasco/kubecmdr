@@ -22,6 +22,12 @@ flowchart TD
   Google --> APIs[Google APIs]
 ```
 
+## Experimental GPUI clients
+
+The [opt-in explorer](experiments/gpui-pods/README.md#connected-preview) shares one Rust view and projected inventory across native and WASM builds. The [native adapter](experiments/gpui-pods/src/live/native.rs) registers a Desktop engine owner and forwards bounded view streams. The [browser bridge](experiments/gpui-pods/live-web/start.ts) uses the existing web host for authentication, stream validation, retry and expiry. The server feature `gpui-ui` adds a separate browser entry point while preserving React at the root.
+
+The explorer drops the previous watch on a resource or scope switch. A generation and a sequence number reject late packets. A replacement snapshot reconciles selection by UID. Connected rows discard the source object after projection. The synthetic performance harness has a separate entry point and no host adapter.
+
 ## Sessions and trust
 
 [Core](crates/core/src) defines the wire protocol, registry and session types. The [engine](crates/engine/src) resolves a connection against its session owner before accessing a cluster. The [local host](crates/local/src/host.rs) handles trusted kubeconfig, ADC and desktop OAuth sources with separate desktop and loopback profiles. The OS keychain protects local Google refresh tokens. On macOS and Windows, the [OIDC provider](crates/local/src/oidc/session.rs) shares renewal by file and user while keeping browser login attempts separate for each session. [Credential storage](docs/guides/oidc.md#decide-whether-to-share-tokens) defaults to private records. The [native adapter](crates/local/src/oidc/private.rs) keeps existing macOS Keychain records intact. Windows stores a key per record in Credential Manager and authenticated ciphertext in the profile directory, bound to the profile and record ID. Both hosts share the YAML editor and lock by file across profiles before replacing an eligible kubeconfig. An identity change cancels the affected connections. The host checks a snapshot of the displayed settings before launching browser sign-in. The [Google client](crates/google/src) handles OAuth, GKE discovery and Monitoring calls.
