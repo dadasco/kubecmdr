@@ -6,6 +6,8 @@ Start with [setup](../CONTRIBUTING.md) and the [request trace](../ARCHITECTURE.m
 
 [Build the opt-in resource explorer](../experiments/gpui-pods/README.md#connected-preview) to exercise the shared Rust view on desktop and in the browser. Keep the React implementation fully operational until application parity. Use [webTransport.ts](../src/webTransport.ts) for shared browser behavior. Run `node --test scripts/runtime-scope.test.mjs` to check the GPUI module graph and dependency restrictions.
 
+On a startup failure, release only the affected tab. Exercise the React model failure with `npm test -- --run src/launch.test.ts` and the GPUI renderer failure with `node tests/connected.mjs --startup-failure` from the experiment directory. Check that polling stops and the error message stays visible.
+
 Test the [server build modes](../experiments/gpui-pods/README.md#connected-preview) with `cargo test --locked -p kubecmdr-server` first using the default features, then with `--features gpui-ui` and `--features gpui-only`. The latter also works in a clean checkout with only the GPUI browser assets built. Keep release builds on the default until platform parity is verified.
 
 Compare [GPUI About](../experiments/gpui-pods/README.md#about-kubecmdr) with [React About](../src/About.tsx). Verify the release version against the application package, check that the GPUI notices include Lucide and Feather, scroll to the final notice and close with the keyboard. Check that the open Pod and its watch survive. On desktop, reopen About to verify window reuse, then close the explorer and verify that About closes too.

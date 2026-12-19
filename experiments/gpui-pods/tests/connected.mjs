@@ -5266,6 +5266,29 @@ async function chooserInteractions() {
 async function interactions() {
   // Start hosted checks directly. A local page can still be sending its
   // authenticated shutdown request while the next page is navigating.
+  if (process.argv.includes("--startup-failure")) {
+    hosted = true;
+    const releases = [];
+    await page.route("**/assets/gpui-pods.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: 'export default function init(){throw Error("synthetic")}',
+      }),
+    );
+    await page.route("**/api/v1/close", (route) => {
+      releases.push(route.request().headers()["x-kubecmdr-tab"] === "webtab");
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto("http://127.0.0.1:4197/assets/gpui.html");
+    await page
+      .getByText("Could not start the resource explorer", { exact: false })
+      .waitFor({ timeout: 5000 });
+    await pause(5500);
+    assert.deepEqual(releases, [true]);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (cloudInfo) {
     largeSnapshot = false;
     return cloudInteractions();

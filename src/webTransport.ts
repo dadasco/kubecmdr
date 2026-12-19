@@ -11,6 +11,8 @@ export interface WebSession {
 }
 
 interface BrowserHost extends Omit<Host, "evaluate"> {
+  /** Release only this tab if its renderer fails to initialize. */
+  closeTab?(): void;
   subscribe(request: Subscription, signal: AbortSignal, pages?: boolean): ReturnType<Host["subscribe"]>;
   call(command: Command, inspectorSignal?: AbortSignal): Promise<Reply>;
 }
@@ -58,6 +60,7 @@ export async function webHost(session?: WebSession): Promise<BrowserHost> {
   }
   let connection = new AbortController();
   const host: BrowserHost = {
+    closeTab: expire,
     openVolumeWindow: () =>
       openWebVolume(host, AbortSignal.any([ended.signal, connection.signal])),
     async call(command, inspectorSignal) {

@@ -21,7 +21,8 @@ async function start() {
     __GPUI_VOLUME_BROWSER__ && location.search === "?volume"
       ? await receiveVolume()
       : undefined;
-  const host = child?.host ?? (await createHost());
+  const transport = child ? undefined : await createHost();
+  const host = child?.host ?? transport!;
   if (!child && !host.session) {
     const signIn = document.createElement("button");
     signIn.textContent = "Sign in to kubecmdr";
@@ -127,7 +128,9 @@ async function start() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) conceal();
   });
+  let startupFailed = false;
   function expired() {
+    if (startupFailed) return;
     conceal();
     window.removeEventListener("beforeunload", guard);
     for (const id of reads.keys()) gpuiCancel(id);
@@ -522,10 +525,19 @@ async function start() {
     },
     gpuiCancel,
   });
+  function failed(error: unknown): never {
+    // Suppress the normal expiry redirect to avoid a reload loop on a bad build.
+    startupFailed = true;
+    transport?.closeTab?.();
+    throw error;
+  }
   const { default: init, reviewError } = await import(
     /* @vite-ignore */ "/assets/gpui-pods.js" as string
-  );
-  if (!signal.aborted) await init();
+  ).catch(failed);
+  if (!signal.aborted)
+    await Promise.resolve()
+      .then(() => init())
+      .catch(failed);
 }
 start().catch(() => {
   document.body.textContent =

@@ -5,10 +5,22 @@ import * as transport from "./webTransport";
 export type { WebSession } from "./webTransport";
 export { receiveVolume } from "./volumeWeb";
 
+async function withModel(
+  host: Awaited<ReturnType<typeof transport.createHost>>,
+) {
+  const { closeTab, ...client } = host;
+  try {
+    return { ...client, evaluate: await loadModel() };
+  } catch (error) {
+    closeTab?.();
+    throw error;
+  }
+}
+
 export async function webHost(session?: transport.WebSession) {
-  return { ...(await transport.webHost(session)), evaluate: await loadModel() };
+  return withModel(await transport.webHost(session));
 }
 
 export async function createHost() {
-  return { ...(await transport.createHost()), evaluate: await loadModel() };
+  return withModel(await transport.createHost());
 }
