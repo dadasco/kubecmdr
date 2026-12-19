@@ -7,14 +7,8 @@ pub const TITLE: &str = "About kubecmdr";
 const VERSION: &str = concat!("Version ", env!("KUBECMDR_VERSION"));
 const TERMS: &str = concat!(
     include_str!("../../../LICENSE"),
-    "\n\n@xterm/xterm ",
-    env!("XTERM_VERSION"),
-    "\n",
-    include_str!("../../../node_modules/@xterm/xterm/LICENSE"),
-    "\n@xterm/addon-fit ",
-    env!("FIT_VERSION"),
-    "\n",
-    include_str!("../../../node_modules/@xterm/addon-fit/LICENSE"),
+    "\n\nLucide 1.91.0\n",
+    include_str!("../assets/Lucide-LICENSE"),
 );
 const MONO: &str = if cfg!(target_family = "wasm") {
     "Fira Mono"
@@ -286,14 +280,9 @@ mod tests {
             VERSION,
             format!("Version {}", manifest["version"].as_str().unwrap())
         );
-        assert_eq!(
-            TERMS,
-            format!(
-                "{}\n\n@xterm/xterm 6.0.0\n{}\n@xterm/addon-fit 0.11.0\n{}",
-                include_str!("../../../LICENSE"),
-                include_str!("../../../node_modules/@xterm/xterm/LICENSE"),
-                include_str!("../../../node_modules/@xterm/addon-fit/LICENSE")
-            )
-        );
+        assert!(TERMS.starts_with(include_str!("../../../LICENSE")));
+        assert!(TERMS.contains("Lucide 1.91.0"));
+        assert!(TERMS.contains("2026 Lucide Icons and Contributors"));
+        assert!(TERMS.contains("2013-present Cole Bemis"));
     }
 }

@@ -23,5 +23,5 @@ if [[ "${1:-}" != desktop ]]; then
   node bundle.mjs
   wasm-bindgen --out-name gpui-pods --target web --no-typescript --out-dir ../../dist/gpui/assets "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/kubecmdr-gpui.wasm"
   cp "${fonts[0]}/FiraMono-LICENSE" ../../dist/gpui/assets/
-  cp "${fonts[0]}/Inter-LICENSE" ../../node_modules/lucide-react/LICENSE ../../dist/gpui/assets/
+  cp "${fonts[0]}/Inter-LICENSE" assets/Lucide-LICENSE ../../dist/gpui/assets/
 fi
