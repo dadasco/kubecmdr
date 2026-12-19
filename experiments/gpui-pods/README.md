@@ -134,6 +134,20 @@ If the watch becomes stale, reopen the dialog after refreshing. If a submission 
 
 From `experiments/gpui-pods`, run `cargo test --locked --release --features workload-actions` against the temporary profile. Use `node tests/connected.mjs --workload-actions` with the enabled browser build and `node tests/connected.mjs --actions-disabled` with the standard build. Both use a synthetic host.
 
+### Optional Pod shells
+
+From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/build-live.sh`. Rebuild and restart the feature-enabled server for the local web preview. This option is independent of YAML editing and workload actions. Hosted web keeps shells disabled. To return to the standard preview, rebuild without any of the three switches.
+
+**A shell can change the container and access its data and credentials.** Use a disposable environment. Follow the [Pod shell prerequisites](../../README.md#pod-shells). In Pods, select a Pod, open Containers and expand a running container. Choose **Start Pod Shell**. Verify the cluster, namespace, Pod and container in the dock before typing or pasting. Local web allows two active sessions.
+
+- Tab sends completion. Shift+Tab leaves the terminal. Drag to select text. Use platform copy and paste shortcuts. Ctrl+C interrupts the running process when the shortcut is not copying a selection.
+- Drag the top edge of the dock or focus it and use the arrow keys. You can maximize or collapse the dock. A collapsed or background shell remains connected while you browse other resources.
+- Close each tab when done. A connection change or loss of identity drops sessions. The client never reconnects a shell automatically. Closing the stream cannot guarantee that remote processes exit.
+
+The Rust terminal keeps 1,000 scrollback rows per tab. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement full xterm compatibility, mouse reporting or terminal search. Keep using React for the supported terminal.
+
+From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the standard bundle. Both use a synthetic host.
+
 ### Verify connected behavior
 
 Run `node tests/connected.mjs --scalers` to check target changes, denied workload reads, refresh and cancellation with 10,000 synthetic Pods. Run `cargo test --locked --release --test workload_usage repeated_targets -- --nocapture` to time three membership and usage updates for 1,000 autoscalers sharing a CronJob with 10,000 Jobs.
@@ -254,4 +268,4 @@ The Firefox test process uses a disposable home directory. WebKit captures read 
 
 ## Dependencies and notices
 
-The separate [lockfile](Cargo.lock) records source checksums. The regex crate provides Unicode case matching for escaped literals. [GPUI and gpui_platform](https://github.com/zed-industries/gpui) 0.3.0 provide rendering and windowing. The web build embeds Inter Regular from cosmic-text 0.19.0 under the SIL Open Font License. Lucide icons come from the repository's locked lucide-react dependency. Node and React generate the SVG bytes at build time only. The web build copies the Inter and Lucide license files. The wheel is the project's own artwork. Complete the [intake and distribution review](../../docs/open-source-policy.md) before adoption, including transitive dependencies, native notices, compatibility and advisories.
+The separate [lockfile](Cargo.lock) records source checksums. The regex crate provides Unicode case matching for escaped literals. [GPUI and gpui_platform](https://github.com/zed-industries/gpui) 0.3.0 provide rendering and windowing. The web build embeds Inter Regular from cosmic-text 0.19.0 under the SIL Open Font License. Lucide icons come from the repository's locked lucide-react dependency. Node and React generate the SVG bytes at build time only. The web build copies the Inter and Lucide license files. The desktop and browser Pod shell builds add [vt100 0.16.2](https://github.com/doy/vt100-rust) (MIT) and its parser [vte 0.15.0](https://github.com/alacritty/vte) (Apache-2.0 or MIT) to the preview lockfile. They reuse [base64 0.22.1](https://github.com/marshallpierce/rust-base64) (MIT or Apache-2.0) for shell frames. The browser build also embeds Fira Mono Medium from cosmic-text and copies its SIL Open Font License. The wheel is the project's own artwork. Complete the [intake and distribution review](../../docs/open-source-policy.md) before adoption, including transitive dependencies, native notices, compatibility and advisories.

@@ -313,7 +313,28 @@ impl Explorer {
         }
         cx.notify()
     }
+    fn tab_focus(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key != "tab" {
+            return;
+        }
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control || modifiers.platform || modifiers.alt {
+            return;
+        }
+        // The web platform checks propagation to prevent the browser
+        // moving focus a second time after GPUI handles Tab.
+        cx.stop_propagation();
+        if modifiers.shift {
+            w.focus_prev(cx)
+        } else {
+            w.focus_next(cx)
+        }
+    }
     fn key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(feature = "pod-shells")]
+        if self.terminal_focused(w, cx) {
+            return;
+        }
         #[cfg(feature = "live")]
         if self.menu.is_none() && !self.overlay && self.search_shortcut(event, w, cx) {
             cx.stop_propagation();
@@ -348,20 +369,7 @@ impl Explorer {
                 }
                 w.focus(&self.focus, cx)
             }
-            "tab" => {
-                let modifiers = event.keystroke.modifiers;
-                if modifiers.control || modifiers.platform || modifiers.alt {
-                    return;
-                }
-                // The web platform checks propagation to prevent the browser
-                // moving focus a second time after GPUI handles Tab.
-                cx.stop_propagation();
-                if modifiers.shift {
-                    w.focus_prev(cx)
-                } else {
-                    w.focus_next(cx)
-                }
-            }
+            "tab" => self.tab_focus(event, w, cx),
             #[cfg(not(feature = "live"))]
             "enter"
                 if self.menu == Some(Menu::Namespace)
@@ -517,15 +525,7 @@ impl Explorer {
             .when(self.width >= 680., |el| {
                 el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
                     #[cfg(feature = "live")]
-                    if cfg!(feature = "workload-actions") && self.state.editable {
-                        "YAML editing · Actions"
-                    } else if cfg!(feature = "workload-actions") {
-                        "Workload actions"
-                    } else if self.state.editable {
-                        "YAML editing"
-                    } else {
-                        "Read only"
-                    },
+                    self.permissions_label(),
                     #[cfg(not(feature = "live"))]
                     "Synthetic data · Read only",
                 ))
@@ -1000,6 +1000,24 @@ impl Render for Explorer {
             self.ages = Default::default();
             return self.edit_area(w, cx).into_any_element();
         }
+        #[cfg(feature = "pod-shells")]
+        let dock = self.render_dock(w, cx);
+        #[cfg(feature = "pod-shells")]
+        let dock = match dock {
+            Some(dock) if self.dock_maximized() => {
+                self.ages = Default::default();
+                return column()
+                    .size_full()
+                    .track_focus(&self.focus)
+                    .on_key_down(cx.listener(Self::tab_focus))
+                    .text_size(px(13.))
+                    .line_height(px(18.))
+                    .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
+                    .child(dock)
+                    .into_any_element();
+            }
+            dock => dock,
+        };
         self.narrow = self.width <= 910.;
         if !self.narrow {
             self.overlay = false
@@ -1070,7 +1088,7 @@ impl Render for Explorer {
             .min_h_0()
             .when(sidebar > 0., |el| el.child(self.nav(cx)))
             .child(area);
-        column()
+        let root = column()
             .size_full()
             .relative()
             .overflow_hidden()
@@ -1081,7 +1099,9 @@ impl Render for Explorer {
             .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
-            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _w, cx| {
+                #[cfg(feature = "pod-shells")]
+                this.drag_dock(e, _w, cx);
                 if let Some((details, offset)) = this.drag {
                     if e.pressed_button != Some(MouseButton::Left) {
                         this.drag = None;
@@ -1105,30 +1125,34 @@ impl Render for Explorer {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, _, _| {
+                    #[cfg(feature = "pod-shells")]
+                    this.finish_dock_drag();
                     if this.drag.take().is_some() {
                         this.save()
                     }
                 }),
             )
             .child(self.header(cx))
-            .child(body)
-            .when(self.overlay, |el| {
-                el.child(
-                    div()
-                        .absolute()
-                        .top(px(85.))
-                        .bottom_0()
-                        .left_0()
-                        .occlude()
-                        .shadow_lg()
-                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                            this.overlay = false;
-                            cx.notify()
-                        }))
-                        .child(self.nav(cx)),
-                )
-            })
-            .when_some(self.menu, |el, m| el.child(self.popup(m, cx)))
-            .into_any_element()
+            .child(body);
+        #[cfg(feature = "pod-shells")]
+        let root = root.when_some(dock, |el, dock| el.child(dock));
+        root.when(self.overlay, |el| {
+            el.child(
+                div()
+                    .absolute()
+                    .top(px(85.))
+                    .bottom_0()
+                    .left_0()
+                    .occlude()
+                    .shadow_lg()
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.overlay = false;
+                        cx.notify()
+                    }))
+                    .child(self.nav(cx)),
+            )
+        })
+        .when_some(self.menu, |el, m| el.child(self.popup(m, cx)))
+        .into_any_element()
     }
 }

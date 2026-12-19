@@ -14,6 +14,7 @@
   - Keep your place in a scrolled resource table as watches add or remove rows above it. The Containers column shrinks when the widest Pod leaves the list.
   - Explore Kustomization and HelmRelease dependency graphs in GPUI. Search for individual Pods in groups and expand release inventories in place.
   - Trace FluxCD sources to managed resources across namespaces. Expand branches on demand, follow health and revisions, and inspect discovered resources from the tree.
+  - Open [Pod shells](experiments/gpui-pods/README.md#optional-pod-shells) in a resizable GPUI dock on desktop or local web. This requires a separate build switch and Kubernetes exec access. Hosted web and standard previews keep shells disabled.
   - In builds with [workload actions](experiments/gpui-pods/README.md#optional-workload-actions), check permissions and confirm a Deployment or StatefulSet restart, replica change or deletion.
   - Try [YAML editing](experiments/gpui-pods/README.md#optional-yaml-editor) in a separately enabled desktop or browser build. Review field changes, resolve conflicts and confirm Apply. Standard GPUI builds remain read-only.
   - Switch CronJobs between List and Calendar. Inspect planned starts by local hour, including clock changes, frequent jobs and warnings for unknown schedules.

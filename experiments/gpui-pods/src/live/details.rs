@@ -23,6 +23,9 @@ mod metrics;
 mod pod;
 #[path = "search.rs"]
 mod search;
+#[cfg(feature = "pod-shells")]
+#[path = "shells.rs"]
+pub(super) mod shells;
 struct Request {
     token: Rc<()>,
     _task: Task<()>,

@@ -13,6 +13,8 @@ pub mod pod_logs;
 pub mod pod_metrics;
 pub mod resources;
 pub mod status;
+#[cfg(feature = "pod-shells")]
+pub mod terminal;
 mod text_search;
 pub mod trends;
 pub mod workload_actions;

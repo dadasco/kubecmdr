@@ -3,6 +3,7 @@ import { createHost } from "../../../src/web";
 import type { Command, Frame, Resource, Subscription } from "../../../src/host";
 
 declare const __GPUI_WORKLOAD_ACTIONS__: boolean;
+declare const __GPUI_POD_SHELLS__: boolean;
 declare const __GPUI_YAML_EDITS__: boolean;
 async function start() {
   const host = await createHost();
@@ -87,6 +88,8 @@ async function start() {
       }
     }
   }
+  const shells = __GPUI_POD_SHELLS__ && mode === "localWeb";
+  const controls = new Set(["shellInput", "shellResize", "shellClose"]);
   const yaml = new Set([
     "beginYaml",
     "reviewYaml",
@@ -97,6 +100,7 @@ async function start() {
   ]);
   let editable = false;
   Object.assign(globalThis, {
+    gpuiShells: () => shells && !signal.aborted,
     gpuiProtectDraft(active: boolean) {
       if (active && !signal.aborted)
         window.addEventListener("beforeunload", guard);
@@ -111,7 +115,11 @@ async function start() {
       const command: Command = JSON.parse(input);
       const edit = __GPUI_YAML_EDITS__ && editable && yaml.has(command.type);
       const workload = workloads.has(command.type);
-      if (signal.aborted || (!commands.has(command.type) && !edit && !workload))
+      const shell = shells && controls.has(command.type);
+      if (
+        signal.aborted ||
+        (!commands.has(command.type) && !edit && !workload && !shell)
+      )
         throw new Error("Unavailable");
       const read = reads.get(id);
       if (id && !read) throw new Error("Read cancelled");
@@ -129,7 +137,7 @@ async function start() {
         // unneeded object documents and YAML into WASM for this check.
         return presenceOnly ? "present" : JSON.stringify(reply);
       } catch (error) {
-        if (edit || workload) {
+        if (edit || workload || shell) {
           throw error &&
             typeof error === "object" &&
             "code" in error &&
@@ -157,20 +165,21 @@ async function start() {
       const request: Subscription = JSON.parse(input);
       if (
         signal.aborted ||
-        ![
-          "view",
-          "namespaces",
-          "podLogs",
-          "podUsage",
-          "clusterInfo",
-          "routes",
-          "flux",
-          "fluxGraph",
-          "workloads",
-          "podMetrics",
-          "podHistory",
-          "clusterHistory",
-        ].includes(request.type)
+        (!(shells && !pages && request.type === "podShell") &&
+          ![
+            "view",
+            "namespaces",
+            "podLogs",
+            "podUsage",
+            "clusterInfo",
+            "routes",
+            "flux",
+            "fluxGraph",
+            "workloads",
+            "podMetrics",
+            "podHistory",
+            "clusterHistory",
+          ].includes(request.type))
       )
         throw new Error("Unavailable");
       const controller = new AbortController();

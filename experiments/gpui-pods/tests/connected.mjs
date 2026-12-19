@@ -19,6 +19,8 @@ const fluxTest =
   process.argv.includes("--flux-stall");
 const fluxRequests = [];
 let fluxScenario = "ready";
+const shellTest = process.argv.includes("--shells");
+const shellDisabled = process.argv.includes("--shells-disabled");
 const stallApply = process.argv.includes("--yaml-stall");
 const yamlEdit = stallApply || process.argv.includes("--yaml-edit");
 const yamlDenied = process.argv.includes("--yaml-denied");
@@ -3520,6 +3522,7 @@ async function interactions() {
     assert.deepEqual(errors, []);
     return;
   }
+  if (shellTest || shellDisabled) return shellInteractions();
   if (yamlEdit || yamlDenied) return yamlInteractions();
   if (process.argv.includes("--idle")) return idleInteractions();
   if (graphTest) return graphInteractions();
@@ -4449,5 +4452,219 @@ async function actionInteractions() {
     }
   }, latest);
   assert.equal(code, "rejected");
+  assert.deepEqual(errors, []);
+}
+
+async function shellInteractions() {
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.shells = [];
+    window.controls = [];
+    window.fetch = (url, init) => {
+      const body = init?.body && JSON.parse(init.body);
+      if (
+        url === "/api/v1/call" &&
+        ["shellInput", "shellResize", "shellClose"].includes(body.type)
+      ) {
+        window.controls.push(body);
+        return Promise.resolve(Response.json({ type: "shellAck" }));
+      }
+      if (url !== "/api/v1/subscribe" || body.type !== "podShell")
+        return original(url, init);
+      const id = "tty-" + (window.shells.length + 1);
+      const record = { body, id, sequence: 0, aborted: false };
+      window.shells.push(record);
+      init.signal.addEventListener("abort", () => (record.aborted = true));
+      const stream = new ReadableStream({
+        start(controller) {
+          record.send = (payload) => {
+            const frame = {
+              subscription: id,
+              generation: body.object.view.generation,
+              sequence: ++record.sequence,
+              payload,
+            };
+            controller.enqueue(
+              new TextEncoder().encode(JSON.stringify(frame) + "\n"),
+            );
+          };
+          record.ready = () => {
+            record.send({ type: "shellReady" });
+            record.send({
+              type: "shellOutput",
+              data: btoa("\x1b[32mfixture\x1b[0m $ "),
+            });
+          };
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, {
+          headers: { "Content-Type": "application/x-ndjson" },
+        }),
+      );
+    };
+  });
+  const commands = () => page.evaluate(() => window.controls);
+  const launches = () => page.evaluate(() => window.shells.map((s) => s.body));
+  const assertBlocked = async () => {
+    assert.equal(await page.evaluate(() => window.gpuiShells()), false);
+    await assert.rejects(
+      page.evaluate(() =>
+        window.gpuiSubscribe(JSON.stringify({ type: "podShell" }), false),
+      ),
+      /Unavailable/,
+    );
+    await assert.rejects(
+      page.evaluate(() =>
+        window.gpuiCall(JSON.stringify({ type: "shellInput" }), 0, false),
+      ),
+      /Unavailable/,
+    );
+  };
+  await click(265, 142);
+  await click(343, 515);
+  await click(609, 647);
+  assert.deepEqual(await launches(), [], "Waiting container must not launch");
+  await click(267, 565);
+  await shot("shell-start");
+  await click(605, 605);
+  await shot("shell-pending");
+  if (shellDisabled) {
+    await assertBlocked();
+    assert.deepEqual(await launches(), []);
+    assert.deepEqual(errors, []);
+    return;
+  }
+  assert.deepEqual(await launches(), [
+    { type: "podShell", object: reads[0].object, container: "app" },
+  ]);
+  await page.keyboard.type("early");
+  assert.deepEqual(await commands(), []);
+  await page.evaluate(() => window.shells[0].ready());
+  await shot("shell-ready");
+  await page.keyboard.type("abc");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Enter");
+  await pause(500);
+  const controls = await commands();
+  assert.equal(controls[0]?.type, "shellResize");
+  assert(controls[0].cols > 20 && controls[0].rows > 4);
+  for (const cmd of controls) {
+    assert.equal(cmd.shell, "tty-1");
+    assert.equal(cmd.connection, "c");
+  }
+  const input = controls
+    .filter((c) => c.type === "shellInput")
+    .map((c) => atob(c.data))
+    .join("");
+  assert.equal(input, "abc\x1b[A\t\x03\r");
+  const inputs = async () =>
+    (await commands()).filter((c) => c.type === "shellInput");
+  await page.keyboard.press("Shift+Tab");
+  await pause(180);
+  assert.equal(
+    (await inputs()).length,
+    controls.filter((c) => c.type === "shellInput").length,
+  );
+  await click(605, 457);
+  assert.equal((await launches()).length, 2);
+  await page.evaluate(() => window.shells[1].ready());
+  await shot("shell-second");
+  await click(605, 457);
+  assert.equal((await launches()).length, 2, "browser session limit");
+  await click(188, 562);
+  await page.keyboard.type("y");
+  await pause(300);
+  assert.equal((await inputs()).at(-1).shell, "tty-2");
+  await click(105, 562);
+  await page.keyboard.type("x");
+  await pause(300);
+  assert.equal((await inputs()).at(-1).shell, "tty-1");
+  assert.equal(atob((await inputs()).at(-1).data), "x");
+  await click(1086, 562);
+  await shot("shell-max");
+  const size = () =>
+    commands().then((cs) =>
+      cs.filter((c) => c.type === "shellResize" && c.shell === "tty-1").at(-1),
+    );
+  assert(
+    (await size()).rows > controls[0].rows,
+    "maximize resizes the active TTY",
+  );
+  await click(1086, 18);
+  assert.equal((await size()).rows, controls[0].rows);
+  await click(1156, 562);
+  const count = (await inputs()).length;
+  await page.keyboard.type("z");
+  await pause(300);
+  assert.equal(
+    (await inputs()).length,
+    count,
+    "hidden terminal must not accept input",
+  );
+  await shot("shell-collapsed");
+  await click(1160, 781);
+  await shot("shell-expanded");
+  await page.evaluate(() => {
+    let s = window.shells[1];
+    s.send({ type: "shellExit", code: 0 });
+    s.send({ type: "end" });
+  });
+  await pause(450);
+  await click(188, 562);
+  await shot("shell-exited");
+  await page.keyboard.type("q");
+  await pause(200);
+  assert.equal((await inputs()).length, count);
+  await click(105, 562);
+  await click(630, 65);
+  await click(241, 562);
+  await page.keyboard.type("d");
+  await pause(250);
+  assert.equal(
+    (await inputs()).length,
+    count,
+    "closing another tab must not focus the live shell",
+  );
+  await click(150, 562);
+  const closes = () =>
+    commands().then((cs) =>
+      cs.filter((c) => c.type === "shellClose").map((c) => c.shell),
+    );
+  assert.deepEqual(await closes(), ["tty-1"]);
+  assert.equal(await page.evaluate(() => window.shells[0].aborted), true);
+  await click(605, 605);
+  assert.equal((await launches()).length, 3);
+  await page.evaluate(() => window.shells[2].ready());
+  await pause(350);
+  await click(831, 368);
+  await click(106, 562);
+  await page.keyboard.press("Meta+f");
+  await page.keyboard.type("b");
+  await pause(350);
+  assert.equal((await inputs()).at(-1).shell, "tty-3");
+  assert.equal(atob((await inputs()).at(-1).data), "b");
+  revoked = true;
+  await page.waitForFunction(() => window.shells[2].aborted, undefined, {
+    timeout: 7500,
+  });
+  for (let n = 0; n < 40 && !calls.includes("disconnect"); n++)
+    await pause(100);
+  assert.deepEqual(await closes(), ["tty-1", "tty-3"]);
+  // Complete the local disconnect and chooser refresh before switching the
+  // simulated origin's authentication mode. Late local requests use a bearer token.
+  await pause(450);
+  expire = true;
+  await click(530, 78);
+  await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+  expire = false;
+  assert(calls.includes("disconnect"));
+  revoked = false;
+  hosted = true;
+  await page.goto("http://127.0.0.1:4197/assets/gpui.html");
+  await page.waitForFunction(() => !!window.gpuiShells);
+  await assertBlocked();
   assert.deepEqual(errors, []);
 }

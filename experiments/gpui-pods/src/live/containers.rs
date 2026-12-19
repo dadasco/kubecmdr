@@ -98,6 +98,30 @@ impl Explorer {
                             })),
                     )
                 }
+                #[cfg(feature = "pod-shells")]
+                if self.state.host.as_ref().is_some_and(Host::shells) {
+                    let expected = panel.data.command(Read::Details)["object"].take();
+                    let name = c.name.to_owned();
+                    let allowed = self.shell_available(panel, c, cx);
+                    actions = actions
+                        .child(
+                            control(("start-shell", i), format!("Start Pod Shell for {name}"))
+                                .child("Start Pod Shell")
+                                .when(allowed.is_none(), |el| {
+                                    el.on_click(cx.listener(
+                                        move |this, event: &ClickEvent, w, cx| {
+                                            if event.click_count() <= 1 {
+                                                this.launch_shell(&expected, &name, w, cx)
+                                            }
+                                        },
+                                    ))
+                                })
+                                .when(allowed.is_some(), inactive),
+                        )
+                        .when_some(allowed, |el, reason| {
+                            el.child(div().text_color(rgb(MUTED)).child(reason))
+                        });
+                }
                 card = card.child(actions);
                 let mut fields = if width >= 900. {
                     line().items_start()

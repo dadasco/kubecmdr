@@ -39,6 +39,8 @@ mod routes;
 mod usage;
 
 pub(super) struct Live {
+    #[cfg(feature = "pod-shells")]
+    shells: details::shells::Dock,
     pub(super) flux: Option<flux::Browse>,
     pub(super) info: Option<info::Dashboard>,
     pub(super) routes: Option<routes::Browse>,
@@ -138,6 +140,25 @@ async fn resolve(host: Host, command: Value) -> Result<Destination, ()> {
 }
 
 impl Explorer {
+    pub(super) fn permissions_label(&self) -> String {
+        let mut items = Vec::new();
+        if self.state.editable {
+            items.push("YAML editing");
+        }
+        if cfg!(feature = "workload-actions") {
+            items.push("Workload actions");
+        }
+        #[cfg(feature = "pod-shells")]
+        if self.state.host.as_ref().is_some_and(Host::shells) {
+            items.push("Pod shells");
+        }
+        if items.is_empty() {
+            "Read only".into()
+        } else {
+            items.join(" · ")
+        }
+    }
+
     pub fn new(_args: &str, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = Self::root_focus(w, cx);
         Self::protect_window(w, cx);
@@ -278,6 +299,8 @@ impl Explorer {
         .detach();
         let mut this = Self {
             state: Live {
+                #[cfg(feature = "pod-shells")]
+                shells: Default::default(),
                 editable: false,
                 actions: None,
                 editor: None,
@@ -361,6 +384,8 @@ impl Explorer {
         };
         self.menu = None;
         self.overlay = false;
+        #[cfg(feature = "pod-shells")]
+        self.close_shells(cx);
         self.drop_actions(cx);
         self.drop_editor(cx);
         self.close();

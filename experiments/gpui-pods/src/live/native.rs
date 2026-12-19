@@ -104,7 +104,15 @@ impl Host {
                     | Command::DeleteStatefulSet { .. }
                     | Command::RestartStatefulSet { .. }
             );
+        let shell = cfg!(feature = "pod-shells")
+            && matches!(
+                request,
+                Command::ShellInput { .. }
+                    | Command::ShellResize { .. }
+                    | Command::ShellClose { .. }
+            );
         if !editing
+            && !shell
             && !workload
             && !matches!(
                 request,
@@ -351,6 +359,9 @@ fn isolated_desktop_profile_and_read_boundary() {
         let shell=json!({"type":"podShell","object":{"view":view,"name":"api","namespace":"default","uid":"sample"},"container":"app"});
         assert!(matches!(serde_json::from_value(shell.clone()), Ok(Subscription::PodShell{..})));
         assert!(host.stream(shell).is_err());
+        let close = json!({"type":"shellClose","connection":view.connection,"shell":kubecmdr_core::SubscriptionId::new()});
+        let err = host.operation(close).await.unwrap_err();
+        assert_eq!(!err.is_empty(),cfg!(feature="pod-shells"));
     })
 }
 
@@ -713,5 +724,132 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
                 (r.method=="POST" && r.path=="/apis/authorization.k8s.io/v1/selfsubjectaccessreviews")
                 || (r.method=="PUT" && r.path=="/apis/apps/v1/namespaces/default/deployments/web/scale")
             )) || (cfg!(feature="yaml-edits") && r.method=="PATCH" && r.path.starts_with("/api/v1/namespaces/default/pods/api?"))));
+    });
+}
+#[cfg(feature = "pod-shells")]
+pub struct ShellStream(kubecmdr_core::Feed);
+#[cfg(feature = "pod-shells")]
+impl ShellStream {
+    pub async fn read(&mut self) -> Result<Value, String> {
+        let frame = self
+            .0
+            .recv()
+            .await
+            .ok_or_else(String::new)?
+            .map_err(|e| e.code)?;
+        serde_json::to_value(frame).map_err(|_| String::new())
+    }
+}
+#[cfg(feature = "pod-shells")]
+impl Host {
+    pub fn shells(&self) -> bool {
+        true
+    }
+    pub async fn open_shell(&self, cmd: Value) -> Result<ShellStream, String> {
+        let sub = serde_json::from_value(cmd).map_err(|_| String::new())?;
+        if !matches!(sub, Subscription::PodShell { .. }) {
+            return Err(String::new());
+        }
+        let session = self.0.clone();
+        self.1
+            .spawn(async move { session.engine.subscribe(session.owner, sub).await })
+            .await
+            .map_err(|_| String::new())?
+            .map(ShellStream)
+            .map_err(|e| e.code)
+    }
+}
+
+#[cfg(all(test, feature = "pod-shells"))]
+#[allow(dead_code)]
+mod shell_tty {
+    include!("../../../../fixtures/cluster/shell_tty.rs");
+}
+
+#[cfg(all(test, feature = "pod-shells"))]
+#[test]
+fn desktop_pty_round_trip() {
+    use gpui_pods::{
+        live_protocol::{choices, subscription},
+        terminal::{Phase, Terminal},
+    };
+    use serde_json::json;
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".kube");
+    std::fs::create_dir(&dir).unwrap();
+    let server = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let mut api = server.block_on(shell_tty::start(vec![
+        shell_tty::Tty::Echo,
+        shell_tty::Tty::Echo,
+    ]));
+    std::fs::write(dir.join("ca.pem"), &api.cert).unwrap();
+    let config = include_str!("../../../../fixtures/local/mixed.yaml")
+        .replace("    exec: {command: never-run}", "")
+        .replace(
+            "https://fixture.invalid",
+            &format!("{}, certificate-authority: ca.pem", api.endpoint),
+        );
+    std::fs::write(dir.join("config"), config).unwrap();
+    let host = Host::at(home.path()).unwrap();
+    let round_trip = async {
+        let sources = host.call(json!({"type":"sources"})).await.unwrap();
+        let reply = host
+            .call(choices(&sources).remove(0).command)
+            .await
+            .unwrap();
+        let id = reply["connection"].as_str().unwrap();
+        let mut catalog = host
+            .call(json!({"type":"kinds","connection":id}))
+            .await
+            .unwrap();
+        let kinds: Vec<Kind> = serde_json::from_value(catalog["kinds"].take()).unwrap();
+        let kind = kinds.iter().find(|k| k.pods()).unwrap();
+        let view = subscription(id, kind, &["prod".into()], 7)["view"].take();
+        let cmd = json!({
+            "type":"podShell",
+            "object":{"view":view,"name":"api","namespace":"prod","uid":"old"},
+            "container":"worker"
+        });
+        for close in [false, true] {
+            let mut stream = host.open_shell(cmd.clone()).await.unwrap();
+            let mut t = Terminal::new(id.into(), 7);
+            t.accept(stream.read().await.unwrap());
+            assert_eq!(t.phase(), Phase::Active);
+            if close {
+                let reply = host.operation(t.close().unwrap()).await.unwrap();
+                assert_eq!(reply["type"], "shellAck");
+            } else {
+                t.resize(100, 33);
+                let resize = t.next_control().unwrap();
+                t.ack(host.operation(resize).await);
+                let (_, resize) = api.received.recv().await.unwrap();
+                assert_eq!(resize[0], 4);
+                let size: Value = serde_json::from_slice(&resize[1..]).unwrap();
+                assert_eq!(size, json!({"Width":100,"Height":33}));
+                t.input(b"hello");
+                let input = t.next_control().unwrap();
+                t.ack(host.operation(input).await);
+                t.accept(stream.read().await.unwrap());
+                assert_eq!(t.screen().contents(), "hello");
+                t.input(b"exit");
+                let exit = t.next_control().unwrap();
+                t.ack(host.operation(exit).await);
+                while t.open() {
+                    t.accept(stream.read().await.unwrap())
+                }
+                assert_eq!(t.phase(), Phase::Exited(Some(0)));
+                assert_eq!(t.screen().contents(), "hello🌱");
+            }
+            api.closed.recv().await.unwrap();
+        }
+    };
+    host.1.block_on(async {
+        tokio::time::timeout(std::time::Duration::from_secs(12), round_trip)
+            .await
+            .unwrap()
     });
 }

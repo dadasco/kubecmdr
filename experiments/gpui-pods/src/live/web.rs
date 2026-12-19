@@ -178,3 +178,41 @@ impl Host {
             .map_err(|_| ())
     }
 }
+#[cfg(feature = "pod-shells")]
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name=gpuiShells)]
+    fn can_shell() -> bool;
+}
+#[cfg(feature = "pod-shells")]
+pub struct ShellStream(Cancel);
+#[cfg(feature = "pod-shells")]
+impl ShellStream {
+    pub async fn read(&mut self) -> Result<Value, String> {
+        let data = next_frame(self.0.0, false)
+            .await
+            .map_err(|e| {
+                e.as_string()
+                    .and_then(|v| serde_json::from_str::<FeedFailure>(&v).ok())
+                    .map(|e| e.code)
+                    .unwrap_or_default()
+            })?
+            .as_string()
+            .ok_or_else(String::new)?;
+        serde_json::from_str(&data).map_err(|_| String::new())
+    }
+}
+#[cfg(feature = "pod-shells")]
+impl Host {
+    pub fn shells(&self) -> bool {
+        can_shell()
+    }
+    pub async fn open_shell(&self, cmd: Value) -> Result<ShellStream, String> {
+        if !self.shells() || cmd["type"] != "podShell" {
+            return Err(String::new());
+        }
+        subscribe(cmd.to_string(), false)
+            .map(|id| ShellStream(Cancel(id)))
+            .map_err(|_| String::new())
+    }
+}
