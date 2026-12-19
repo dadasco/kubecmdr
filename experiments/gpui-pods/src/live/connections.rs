@@ -26,6 +26,7 @@ pub(super) struct Chooser {
     recovery: Option<recovery::Page>,
     oauth: Option<(bool, bool, bool)>,
     mode: Mode,
+    signed_out: bool,
     yaml: bool,
     open: Option<Provider>,
     pub(super) license: bool,
@@ -95,11 +96,19 @@ impl Chooser {
         let oauth = Some(host.oauth_status().await?);
         #[cfg(target_family = "wasm")]
         let oauth = None;
+        let signed_out =
+            cfg!(target_family = "wasm") && mode == Mode::Hosted && caps["signedOut"] == true;
+        let mut directory = Connections::new(&caps, &sources, &local);
+        if signed_out {
+            directory.providers = vec![Provider::Google];
+        }
         Ok(Self {
             mode,
+            signed_out,
+            open: signed_out.then_some(Provider::Google),
             oauth,
             yaml: cfg!(feature = "yaml-edits") && caps["yamlEdits"] == true,
-            directory: Connections::new(&caps, &sources, &local),
+            directory,
             ..Default::default()
         })
     }
@@ -258,7 +267,7 @@ impl Explorer {
                     "YAML editing disabled"
                 })
             })
-            .when(page.mode == Mode::Hosted, |el| {
+            .when(page.mode == Mode::Hosted && !page.signed_out, |el| {
                 el.child(
                     control("sign-out", "Sign out")
                         .bg(rgb(RAISED))
@@ -404,7 +413,9 @@ impl Explorer {
         } else {
             panel = self.google_panel(panel, cx);
         }
-        panel.child(line().child(self.reload_sources(cx)))
+        panel.when(!page.signed_out, |el| {
+            el.child(line().child(self.reload_sources(cx)))
+        })
     }
     fn providers(&self, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
@@ -496,7 +507,7 @@ impl Explorer {
                 cx,
             ));
         }
-        if page.mode == Mode::Hosted {
+        if page.mode == Mode::Hosted && !page.signed_out {
             body = body.child(
                 div()
                     .mt_2()
@@ -618,7 +629,12 @@ impl Explorer {
                             }),
                     ),
             );
-            if !busy && page.recovery.is_none() && page.open.is_none() && page.cloud.is_none() {
+            if !busy
+                && !page.signed_out
+                && page.recovery.is_none()
+                && page.open.is_none()
+                && page.cloud.is_none()
+            {
                 body = body.child(line().child(self.reload_sources(cx)));
             }
         }

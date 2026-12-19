@@ -551,6 +551,29 @@ impl Explorer {
         panel.child(actions)
     }
 
+    #[cfg(target_family = "wasm")]
+    fn hosted_login(&mut self, cx: &mut Context<Self>) {
+        if !self.state.chooser.signed_out || self.state.busy {
+            return;
+        }
+        let Some(host) = self.state.host.clone() else {
+            return;
+        };
+        self.state.busy = true;
+        self.state.notice = "Waiting for Google…";
+        // Full-page redirect. Only the local browser flow polls an attempt ID.
+        self.state.chooser.task = Some(cx.spawn(async move |weak, cx| {
+            if host.start_login(cx, || true).await.is_err() {
+                let _ = weak.update(cx, |this, cx| {
+                    this.state.busy = false;
+                    this.state.notice = "Could not start Google Sign-In. Try again.";
+                    cx.notify();
+                });
+            }
+        }));
+        cx.notify();
+    }
+
     pub(super) fn google_panel(&self, mut panel: Div, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
         if page.mode == Mode::LocalWeb {
@@ -560,6 +583,15 @@ impl Explorer {
         let valid = page.oauth.is_none_or(|(_, valid, _)| valid);
         let mut sign_in = primary("google-start", "Sign in with Google")
             .child(icon("ArrowRight").text_color(rgb(WHITE)));
+        #[cfg(target_family = "wasm")]
+        if page.signed_out {
+            let button = if self.state.busy {
+                inactive(sign_in)
+            } else {
+                sign_in.on_click(cx.listener(|this, _, _, cx| this.hosted_login(cx)))
+            };
+            return panel.child(line().child(button));
+        }
         if valid {
             sign_in = sign_in
                 .on_click(cx.listener(|this, _, _, cx| this.profile_action(Action::Login, cx)));

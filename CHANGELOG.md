@@ -36,6 +36,7 @@
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
   - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
+  - Start hosted sign-in from the [GPUI Connections screen](experiments/gpui-pods/README.md#connections-screen) with the Google panel open.
   - Return to GPUI after hosted Google sign-in when the user starts in the [GPUI browser explorer](experiments/gpui-pods/README.md#connected-preview).
   - Release the browser tab’s session when either renderer fails to start. Hosted sessions in other tabs stay open.
   - Use the [standalone browser build](experiments/gpui-pods/README.md#connected-preview) to run GPUI without building or embedding the React client.

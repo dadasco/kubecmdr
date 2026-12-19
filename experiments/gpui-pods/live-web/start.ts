@@ -23,23 +23,12 @@ async function start() {
       : undefined;
   const transport = child ? undefined : await createHost("gpui");
   const host = child?.host ?? transport!;
-  if (!child && !host.session) {
-    const signIn = document.createElement("button");
-    signIn.textContent = "Sign in to kubecmdr";
-    signIn.onclick = async () => {
-      try {
-        const reply = await host.call({ type: "signInStart" });
-        if (reply.type === "signInStart")
-          await host.openSignIn?.(reply.attempt);
-      } catch {
-        signIn.textContent = "Sign-in failed. Try again";
-      }
-    };
-    document.body.replaceChildren(signIn);
-    return;
-  }
-  const signal = child ? host.volumeClosed! : host.session!.signal;
-  const mode = child ? "volume" : host.session!.mode;
+  // A signed-out hosted page can render Connections and start the fixed
+  // Google redirect. It owns neither a tab credential nor an engine.
+  const mode = child ? "volume" : (host.session?.mode ?? "signedOut");
+  const signal = child
+    ? host.volumeClosed!
+    : (host.session?.signal ?? new AbortController().signal);
   let volumeOwner = new AbortController();
   const windows = new Map<number, VolumeLauncher>();
   if (__GPUI_VOLUME_BROWSER__)
@@ -141,8 +130,10 @@ async function start() {
   }
   if (signal.aborted) return expired();
   signal.addEventListener("abort", expired, { once: true });
-  window.addEventListener("pageshow", () => {
-    if (signal.aborted) expired();
+  window.addEventListener("pageshow", (event) => {
+    // A cached sign-in screen may still be waiting for a redirect after Back.
+    if (event.persisted && mode === "signedOut") location.reload();
+    else if (signal.aborted) expired();
   });
   const commands = new Set([
     "capabilities",
@@ -207,7 +198,11 @@ async function start() {
     // a URL from the view or return the authorization URL to WASM.
     async gpuiStartLogin() {
       const owner = connection;
-      if (mode !== "localWeb" || signal.aborted || !host.openSignIn)
+      if (
+        (mode !== "localWeb" && mode !== "signedOut") ||
+        signal.aborted ||
+        !host.openSignIn
+      )
         throw new Error("Unavailable");
       const reply = await host.call({ type: "signInStart" });
       if (reply.type !== "signInStart") throw new Error("Unavailable");
@@ -271,6 +266,15 @@ async function start() {
     },
     async gpuiCall(input: string, id: number, presenceOnly: boolean) {
       const command: Command = JSON.parse(input);
+      if (mode === "signedOut") {
+        if (command.type === "capabilities") {
+          const caps = await host.call(command);
+          return JSON.stringify({ ...caps, signedOut: true });
+        }
+        if (command.type === "sources")
+          return JSON.stringify(await host.call(command));
+        throw new Error("Sign in first.");
+      }
       const volume =
         __GPUI_VOLUME_BROWSER__ &&
         (child
@@ -439,6 +443,7 @@ async function start() {
       }
     },
     gpuiSubscribe(input: string, pages: boolean) {
+      if (mode === "signedOut") throw new Error("Sign in first.");
       const request: Subscription = JSON.parse(input);
       if (
         signal.aborted ||

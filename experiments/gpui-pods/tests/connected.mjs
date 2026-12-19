@@ -5266,6 +5266,70 @@ async function chooserInteractions() {
 async function interactions() {
   // Start hosted checks directly. A local page can still be sending its
   // authenticated shutdown request while the next page is navigating.
+  if (process.argv.includes("--hosted-login")) {
+    hosted = true;
+    const attempts = [];
+    let redirected = false;
+    await page.route("**/api/v1/session", (route) =>
+      route.fulfill({ status: 401 }),
+    );
+    await page.route("**/oauth/start?*", (route) => {
+      const req = route.request();
+      attempts.push([req.method(), new URL(req.url()).search]);
+      return route.fulfill({
+        json: {
+          url:
+            attempts.length === 1
+              ? "https://example.invalid/rejected"
+              : "https://accounts.google.com/test-only",
+        },
+      });
+    });
+    await page.route("https://accounts.google.com/test-only", (route) => {
+      redirected = true;
+      return route.fulfill({
+        contentType: "text/html",
+        body: "Synthetic provider",
+      });
+    });
+    await page.goto("http://127.0.0.1:4197/assets/gpui.html");
+    await page.locator("canvas").first().waitFor({ timeout: 5000 });
+    await shot("hosted-login");
+    assert.equal(
+      await page.evaluate(async () => {
+        for (const type of [
+          "localChoices",
+          "logout",
+          "projects",
+          "connect",
+          "signInStart",
+        ]) {
+          try {
+            await window.gpuiCall(JSON.stringify({ type }), 0, false);
+            return false;
+          } catch {
+            /* signed-out tab */
+          }
+        }
+        return true;
+      }),
+      true,
+    );
+    await click(445, 233);
+    await shot("hosted-login-error");
+    assert.deepEqual(attempts, [["POST", "?ui=gpui"]]);
+    assert(!redirected);
+    await click(445, 233);
+    await page.getByText("Synthetic provider").waitFor({ timeout: 5000 });
+    assert(redirected);
+    assert.deepEqual(attempts, [
+      ["POST", "?ui=gpui"],
+      ["POST", "?ui=gpui"],
+    ]);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.argv.includes("--startup-failure")) {
     hosted = true;
     const releases = [];
@@ -6070,6 +6134,8 @@ async function openFixturePage(viewport) {
     });
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
+    if (process.argv.includes("--hosted-login") && m.text().includes("401"))
+      return;
     if (expire && m.text().includes("401 (Unauthorized)")) return;
     if (
       invalidDraft &&

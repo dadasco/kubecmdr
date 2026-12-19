@@ -44,6 +44,8 @@ Run `node tests/connected.mjs --about` for the chooser, an open Pod inspector an
 
 ### Connections screen
 
+Before hosted sign-in, Connections shows the Google panel expanded. Select **Sign in with Google** to leave the page for the provider. A failed start offers a retry without exposing local credentials or cluster controls. Run `node tests/connected.mjs --hosted-login` for the synthetic sign-in, rejected destination and retry checks.
+
 Open a saved cluster directly or expand **Kubeconfig** to choose a context under its source file. Each context shows its default namespace when available. Choose an account to browse projects and cluster endpoints. Larger lists include a search field. Use **Reload connections** inside a provider after updating the profile. A failed connection leaves the choices available.
 
 Desktop and local web use separate profiles. Changes here apply to the same profile in React.
