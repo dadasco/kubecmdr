@@ -999,6 +999,12 @@ impl Explorer {
                 } else {
                     left.min(self.width - width - 12.)
                 };
+                #[cfg(target_family = "wasm")]
+                let panel = panel.on_action(cx.listener(
+                    |this, query: &crate::web_focus::DescribeFocus, _, _| {
+                        this.namespace_focus(query)
+                    },
+                ));
                 return panel
                     .role(accesskit::Role::Dialog)
                     .aria_label("Choose namespaces")

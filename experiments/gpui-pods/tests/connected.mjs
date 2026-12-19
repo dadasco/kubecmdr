@@ -3431,6 +3431,10 @@ async function namespaceInteractions() {
   await pause(300);
   await page.keyboard.press("ArrowUp");
   await shot("namespace-end");
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /team-09999, unchecked/,
+  );
   await page.keyboard.press("Enter");
   await pause(650);
   assert.deepEqual(views.at(-1).namespaces, ["default", "team-09999"]);
@@ -5645,6 +5649,8 @@ async function interactions() {
     await click(247, 22);
     await key("End");
     await key("ArrowUp");
+    const focus = () => page.getByRole("status").textContent();
+    assert.match(await focus(), /Add cluster/);
     await key("Enter");
     await shot("gke-add");
     await click(430, 425);
@@ -5762,6 +5768,7 @@ async function interactions() {
     await key("ArrowDown");
     await key("End");
     await shot("gke-last-project");
+    assert.match(await focus(), /project-999.*1001 of 1001/);
     await key("Enter");
     await key("Enter");
     await pause(450);
@@ -5785,6 +5792,7 @@ async function interactions() {
     await page.mouse.move(22, 319);
     await key("Tab");
     await shot("gke-wheel-focus");
+    assert.match(await focus(), /cluster-per-team-996.*997 of 1000/);
     await key("Space");
     await shot("gke-wheel-selected");
     assert.equal(selection, undefined);

@@ -61,7 +61,7 @@ For a combined build, run `node tests/connected.mjs --yaml-edit --with-files` fr
 
 ### Browser keyboard feedback
 
-When you move focus in the browser, the page announces the current control through a status region. This includes shared buttons, connection choices, text fields and the name, namespace and status of a selected resource. Arrow keys move the selection in the resource table. The status region contains one label at a time and clears on session expiry. It does not expose a navigable copy of the entire canvas. Desktop uses GPUI’s native accessibility support.
+When you move focus in the browser, the page announces the current control through a status region. This includes shared buttons, connection choices, text fields and the name, namespace and status of a selected resource. Arrow keys move the selection in the resource table. The cluster switcher, namespace picker and Google project and cluster lists announce the highlighted option, including its position in long Google lists. The status region contains one label at a time and clears on session expiry. It does not expose a navigable copy of the entire canvas. Desktop uses GPUI’s native accessibility support.
 
 ### About kubecmdr
 

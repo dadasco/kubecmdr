@@ -51,23 +51,7 @@ impl Options {
                 let cursor = visible_cursor(&options.scroll, options.cursor, count);
                 range
                     .filter_map(|index| {
-                        let (title, detail, symbol, selected) = if projects {
-                            let item = p.projects.get(*p.suggestions.get(index)?)?;
-                            (
-                                &item.id,
-                                item.name.clone(),
-                                "Cloud",
-                                p.project.read(cx).text == item.id,
-                            )
-                        } else {
-                            let item = p.form.page.as_ref()?.clusters.get(index)?;
-                            (
-                                &item.name,
-                                format!("{} · {}", item.location, item.status),
-                                "Server",
-                                p.form.selected == Some(index),
-                            )
-                        };
+                        let (title, detail, symbol, selected) = p.option(projects, index, cx)?;
                         let description = format!("{title} · {detail}");
                         let button = row_button(
                             (id, index),
@@ -108,13 +92,38 @@ impl Options {
         )
         .size_full()
         .track_scroll(&self.scroll);
-        group()
+        let group = group()
             .id(if projects {
                 "project-options"
             } else {
                 "cluster-results"
             })
-            .role(accesskit::Role::ListBox)
+            .role(accesskit::Role::ListBox);
+        #[cfg(target_family = "wasm")]
+        let group = group.on_action(cx.listener(
+            move |this, query: &crate::web_focus::DescribeFocus, _, cx| {
+                let Some(p) = &this.state.chooser.cloud else {
+                    return;
+                };
+                if count == 0 {
+                    return;
+                }
+                let options = if projects {
+                    &p.projects_list
+                } else {
+                    &p.results_list
+                };
+                let index = visible_cursor(&options.scroll, options.cursor, count);
+                if let Some((title, detail, _, selected)) = p.option(projects, index, cx) {
+                    let state = if selected { "selected" } else { "option" };
+                    query.label(
+                        &format!("{title}, {detail}, {} of {count}", index + 1),
+                        state,
+                    );
+                }
+            },
+        ));
+        group
             .aria_label(if projects { "Projects" } else { "Clusters" })
             .when(!busy, |el| el.track_focus(&self.focus))
             .mt_2()
@@ -124,6 +133,31 @@ impl Options {
 }
 
 impl Picker {
+    fn option(
+        &self,
+        projects: bool,
+        index: usize,
+        cx: &App,
+    ) -> Option<(&String, String, &'static str, bool)> {
+        Some(if projects {
+            let item = self.projects.get(*self.suggestions.get(index)?)?;
+            (
+                &item.id,
+                item.name.clone(),
+                "Cloud",
+                self.project.read(cx).text == item.id,
+            )
+        } else {
+            let item = self.form.page.as_ref()?.clusters.get(index)?;
+            (
+                &item.name,
+                format!("{} · {}", item.location, item.status),
+                "Server",
+                self.form.selected == Some(index),
+            )
+        })
+    }
+
     fn choose_row(&mut self, projects: bool, index: usize, w: &mut Window, cx: &mut App) {
         if projects {
             let Some(item) = self

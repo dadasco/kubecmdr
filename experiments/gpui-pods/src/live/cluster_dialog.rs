@@ -50,7 +50,7 @@ impl Explorer {
         } else {
             header.cluster_left().min(self.width - width - 12.)
         };
-        let panel = column()
+        let mut panel = column()
             .id("cluster-popup")
             .track_focus(&c.focus)
             .absolute()
@@ -82,7 +82,7 @@ impl Explorer {
             }
             return panel
                 .role(accesskit::Role::Dialog)
-                .aria_label("Save connection")
+                .focus_label("Save connection", "dialog")
                 .p(px(10.))
                 .overflow_y_scroll()
                 .child(self.form_footer(form, "Save connection", cx));
@@ -136,6 +136,9 @@ impl Explorer {
             let name = entry
                 .map(|e| format!("{} {}", e.title, e.detail))
                 .unwrap_or_else(|| label.to_owned());
+            if i == c.cursor {
+                panel = panel.focus_label(name.clone(), "menu item");
+            }
             let mut button = control(("cluster-item", i), name)
                 .w_full()
                 .border_0()
