@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Isolated [synthetic CLA rehearsals](docs/guides/cla-review.md#private-storage-rehearsal) in a separate private EU bucket with dedicated credentials.
+
 - Distinguished GitHub Actions retention, Cloudflare R2 deletion and provider backups from Dadasco’s retention schedule in the [privacy notice](docs/contributor-privacy.md#retention-schedule). CLA collection remains closed.
 
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. It lists and watches discovered resources, filters by namespace and shows read-only details, events and searchable YAML. Pods also have container, networking, storage and scheduling views. Secrets stay on the summary view. React remains the default.
