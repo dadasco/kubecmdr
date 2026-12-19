@@ -580,7 +580,11 @@ async function handleRoute(route) {
     errors.push("missing authentication");
   if (expire) return route.fulfill({ status: 401 });
   if (path === "/api/v1/layout") {
-    if (hosted || !layoutTest || req.method() !== "POST")
+    if (
+      hosted ||
+      (!layoutTest && !process.argv.includes("--catalog")) ||
+      req.method() !== "POST"
+    )
       errors.push("unexpected layout request");
     panelWrites.push(body);
     Object.assign(savedPanels, body);
@@ -3583,6 +3587,11 @@ async function catalogInteractions() {
   assert(
     !(await hasColors(closed, [0x29252f])),
     "second toggle click should close sidebar",
+  );
+  assert.deepEqual(
+    panelWrites,
+    [{ open: false }],
+    "only collapsing the wide sidebar persists",
   );
   assert.deepEqual(errors, []);
 }
