@@ -4,7 +4,11 @@
 
 - Check copied runtime assets against both their file digests and the [locked source package](docs/open-source-policy.md#run-and-interpret-the-checks).
 
+- Exercise the decision withdrawal adapter in the [isolated CLA rehearsal](docs/guides/cla-review.md#private-storage-rehearsal) and verify that repeat requests preserve the original marker.
+
 - Added a [protected maintainer merge pilot](docs/guides/cla-review.md#protected-maintainer-pilot) with separate deployment approval and six required checks.
+
+- Added [decision withdrawal checks](docs/guides/cla-review.md#decision-withdrawal) that preserve earlier merge authorizations and verify the withdrawal marker before confirmation.
 
 - Verify [signed ruleset snapshots](docs/guides/cla-review.md#signed-ruleset-rehearsal) during read-only maintainer deployments without giving workflows administrator credentials.
 
