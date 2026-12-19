@@ -41,6 +41,8 @@ Overview lists the first 12 labels and annotations in each group. Choose **Show 
 
 In YAML and Logs, press **Cmd+F** or **Ctrl+F** to search for up to 4,096 UTF-8 bytes of literal text. **Find** highlights literal matches and keeps the surrounding lines visible. Press **Enter** or **Shift+Enter** to move between results, use **Aa** to match case and **Escape** to clear. **Filter** shows only matching lines. YAML keeps the original line numbers, including when a long line spans several rows of up to 4,096 characters. Keys, values and comments use the same colors as in React. Large or densely formatted documents switch to plain text and retain search highlighting. **Copy YAML** always copies the complete host document, including lines hidden by the filter.
 
+Networking lists Pod and host addresses, DNS settings, aliases and port bindings. Storage pairs each volume with its mounts and devices. Use the keyboard or wheel to scroll large volume lists and long values. Storage shows reference names and selected public fields for projected sources and CSI drivers. Unknown drivers show their type only. This filtering applies to the Storage tab. Treat the full Pod YAML as sensitive. Scheduling separates placement from constraints, including required and preferred affinity rules.
+
 In Containers, expand an application, init, sidecar or ephemeral container for its runtime, health and configuration. The first failing container opens automatically. Use Current logs, Previous logs or View metrics to follow that container into the corresponding tab. Environment literals in this view stay hidden until you select Reveal. Opening another literal, collapsing a container, refreshing or leaving the tab hides them again. Secret and ConfigMap references show names and keys only. The full YAML can still contain sensitive literals.
 
 Open Logs to read the last 200 lines for a container. Switch between Current and Previous instance. Follow streams new output for the current instance until you stop or leave Logs. The view retains at most 2,000 lines and 1 MiB. Wrap lines persists in the layout preferences. Very long lines break after 4,096 characters even with wrapping off.
@@ -179,6 +181,7 @@ The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From
     GPUI_ENGINE="$engine" node tests/connected.mjs --table
     GPUI_ENGINE="$engine" node tests/connected.mjs --metadata
     GPUI_ENGINE="$engine" node tests/connected.mjs --pod-page
+    GPUI_ENGINE="$engine" node tests/connected.mjs --configuration
   done
 )
 ```

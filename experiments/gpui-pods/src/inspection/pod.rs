@@ -1,6 +1,8 @@
 //! Build fields for one selected Pod when the details snapshot or tab changes.
 use crate::pod_containers::{items, state_label};
 use serde_json::Value;
+mod configuration;
+mod storage;
 
 #[derive(Debug, PartialEq)]
 pub enum Warning {
@@ -8,6 +10,7 @@ pub enum Warning {
     Container { name: String, detail: String },
 }
 
+#[derive(Debug)]
 pub struct Condition {
     pub label: String,
     pub status: String,
@@ -15,11 +18,12 @@ pub struct Condition {
     pub time: Option<String>,
 }
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 pub struct Section {
     pub title: String,
     pub fields: Vec<(String, String)>,
     pub conditions: Vec<Condition>,
+    pub mounts: Option<Vec<(String, String)>>,
 }
 impl Section {
     fn new(title: &str) -> Self {

@@ -349,8 +349,13 @@ impl Explorer {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        if let Some(logs) = self.state.panel.as_mut().and_then(|p| p.logs.as_mut()) {
-            logs.resize(width)
+        if let Some(p) = self.state.panel.as_mut() {
+            if let Some(logs) = &mut p.logs {
+                logs.resize(width)
+            }
+            if let Some(view) = &mut p.page {
+                view.resize(width)
+            }
         }
         let entry = self.inv.entry(slot);
         let row = &entry.row;
@@ -671,7 +676,7 @@ impl Explorer {
         if let Some(p) = panel
             && let Some(page) = &p.page
         {
-            content = self.pod_page(content, page, width, cx);
+            content = self.pod_page(content, page, cx);
             if tab == "Overview"
                 && let Some(metadata) = &p.metadata
             {
@@ -734,13 +739,6 @@ impl Explorer {
             } else if tab == "Containers" {
                 content =
                     self.container_view(content.track_scroll(&p.container_scroll), p, o, width, cx);
-            } else {
-                for (title, fields) in pod_fields(tab, o) {
-                    content = content.child(section(title));
-                    for (label, value) in fields {
-                        content = content.child(property(label, value))
-                    }
-                }
             }
         }
         root.child(content)
@@ -813,92 +811,4 @@ fn selected_fields(value: &Value, keys: &[(&str, &str)]) -> Fields {
         .filter(|(k, _)| !value[*k].is_null())
         .map(|(k, label)| (label.to_string(), text(&value[*k])))
         .collect()
-}
-fn pod_fields(tab: &str, o: &Value) -> Vec<(String, Fields)> {
-    let spec = &o["spec"];
-    let status = &o["status"];
-    let mut groups = vec![];
-    match tab {
-        "Networking" => {
-            let mut fields = selected_fields(status, &[("podIP", "Pod IP"), ("hostIP", "Host IP")]);
-            fields.extend(selected_fields(
-                spec,
-                &[
-                    ("hostNetwork", "Host network"),
-                    ("dnsPolicy", "DNS policy"),
-                    ("hostname", "Hostname"),
-                    ("subdomain", "Subdomain"),
-                ],
-            ));
-            for c in spec["containers"].as_array().into_iter().flatten() {
-                for port in c["ports"].as_array().into_iter().flatten() {
-                    fields.push((
-                        text(&c["name"]),
-                        format!(
-                            "{}/{}",
-                            text(&port["containerPort"]),
-                            port["protocol"].as_str().unwrap_or("TCP")
-                        ),
-                    ));
-                }
-            }
-            groups.push(("Network".into(), fields));
-        }
-        "Storage" => {
-            for volume in spec["volumes"].as_array().into_iter().flatten() {
-                let mut fields = Fields::new();
-                for (key, source) in volume
-                    .as_object()
-                    .into_iter()
-                    .flatten()
-                    .filter(|(k, _)| k.as_str() != "name")
-                {
-                    fields.push(("Source".into(), key.clone()));
-                    fields.extend(selected_fields(
-                        source,
-                        &[
-                            ("claimName", "Claim"),
-                            ("name", "Name"),
-                            ("secretName", "Secret"),
-                            ("readOnly", "Read only"),
-                        ],
-                    ));
-                }
-                for key in ["initContainers", "containers", "ephemeralContainers"] {
-                    for c in spec[key].as_array().into_iter().flatten() {
-                        for mount in c["volumeMounts"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .filter(|m| m["name"] == volume["name"])
-                        {
-                            fields.push((text(&c["name"]), text(&mount["mountPath"])));
-                        }
-                    }
-                }
-                groups.push((text(&volume["name"]), fields));
-            }
-        }
-        "Scheduling" => {
-            let fields = selected_fields(
-                spec,
-                &[
-                    ("nodeName", "Node"),
-                    ("schedulerName", "Scheduler"),
-                    ("priorityClassName", "Priority class"),
-                    ("priority", "Priority"),
-                    ("serviceAccountName", "Service account"),
-                    ("nodeSelector", "Node selector"),
-                    ("tolerations", "Tolerations"),
-                    ("affinity", "Affinity"),
-                ],
-            );
-            groups.push(("Scheduling".into(), fields));
-        }
-        _ => {}
-    }
-    if groups.is_empty() {
-        groups.push(("No entries.".into(), vec![]))
-    }
-    groups
 }

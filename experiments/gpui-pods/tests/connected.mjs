@@ -5,6 +5,9 @@ let page;
 const calls = [],
   views = [],
   errors = [];
+const configTest = process.argv.includes("--configuration");
+let manyVolumes = false;
+let manyBindings = false;
 const podPage = process.argv.includes("--pod-page");
 const metadataTest = process.argv.includes("--metadata");
 const tableTest = process.argv.includes("--table");
@@ -429,11 +432,93 @@ async function handleRoute(route) {
                   securityContext: { runAsNonRoot: true },
                 }
               : {}),
+            ...(configTest
+              ? {
+                  volumes: manyBindings
+                    ? [{ name: "cache", emptyDir: { sizeLimit: "64Mi" } }]
+                    : manyVolumes
+                      ? Array.from({ length: 1000 }, (_, i) => ({
+                          name: "volume-" + String(i).padStart(4, "0"),
+                          emptyDir: { sizeLimit: i + 1 + "Mi" },
+                        }))
+                      : [
+                          {
+                            name: "identity",
+                            projected: {
+                              sources: [
+                                {
+                                  secret: {
+                                    name: "ref",
+                                    items: [{ key: "ca", path: "ca.pem" }],
+                                  },
+                                },
+                                {
+                                  serviceAccountToken: {
+                                    path: "token",
+                                    expirationSeconds: 3600,
+                                  },
+                                },
+                              ],
+                            },
+                          },
+                          {
+                            name: "data",
+                            persistentVolumeClaim: {
+                              claimName: "store",
+                              readOnly: true,
+                            },
+                          },
+                          { name: "cache", emptyDir: { sizeLimit: "64Mi" } },
+                        ],
+                  dnsConfig: { options: [{ name: "ndots", value: "1" }] },
+                  dnsPolicy: "ClusterFirst",
+                  schedulerName: "default-scheduler",
+                  priority: 0,
+                  preemptionPolicy: "Never",
+                  nodeSelector: { pool: "batch" },
+                  tolerations: [
+                    {
+                      key: "dedicated",
+                      operator: "Exists",
+                      tolerationSeconds: 0,
+                    },
+                  ],
+                  affinity: {
+                    podAntiAffinity: {
+                      requiredDuringSchedulingIgnoredDuringExecution: [
+                        { topologyKey: "kubernetes.io/hostname" },
+                      ],
+                    },
+                  },
+                }
+              : {}),
             containers: [
               {
                 name: "app",
+                ...(configTest
+                  ? {
+                      volumeMounts: manyBindings
+                        ? Array.from({ length: 1000 }, (_, i) => ({
+                            name: "cache",
+                            mountPath: "/data/" + i,
+                          }))
+                        : [
+                            {
+                              name: "identity",
+                              mountPath: "/var/run/id",
+                              readOnly: true,
+                            },
+                          ],
+                    }
+                  : {}),
                 image: "fixture.invalid/demo:1",
-                ports: [{ containerPort: 80 }],
+                ports: manyBindings
+                  ? Array.from({ length: 1000 }, (_, i) => ({
+                      containerPort: 3000 + i,
+                    }))
+                  : configTest
+                    ? [{ name: "http", containerPort: 80, hostPort: 8080 }]
+                    : [{ containerPort: 80 }],
                 resources: { requests: { cpu: "50m", memory: "128Mi" } },
                 env: [
                   { name: "MODE", value: "demo" },
@@ -445,7 +530,18 @@ async function handleRoute(route) {
               },
             ],
             initContainers: [
-              { name: "setup", image: "fixture.invalid/demo:1" },
+              {
+                name: "setup",
+                image: "fixture.invalid/demo:1",
+                ...(configTest
+                  ? {
+                      volumeDevices: [
+                        { name: "data", devicePath: "/dev/test" },
+                      ],
+                      ports: [{ containerPort: 53, protocol: "UDP" }],
+                    }
+                  : {}),
+              },
             ],
             nodeName: "worker",
           },
@@ -476,6 +572,12 @@ async function handleRoute(route) {
                       reason: "ContainersNotReady",
                     },
                   ],
+                }
+              : {}),
+            ...(configTest
+              ? {
+                  podIPs: [{ ip: "192.0.2.1" }, { ip: "2001:db8::1" }],
+                  hostIP: "192.0.2.2",
                 }
               : {}),
             podIP: "192.0.2.1",
@@ -2127,6 +2229,98 @@ async function catalogInteractions() {
   );
   assert.deepEqual(errors, []);
 }
+async function configurationInteractions() {
+  await click(265, 142);
+  await click(1140, 477);
+  const body = () =>
+    capture(page, { clip: { x: 235, y: 195, width: 930, height: 480 } });
+  await click(435, 163);
+  await shot("networking");
+  const network = await body();
+  await click(585, 163);
+  await shot("scheduling");
+  const placement = await body();
+  assert(!placement.equals(network));
+  await click(510, 163);
+  await shot("storage");
+  const storage = await body();
+  assert(!storage.equals(network) && !storage.equals(placement));
+  assert.equal(reads.length, 1, "All tabs use one Pod snapshot");
+  await page.setViewportSize({ width: 540, height: 640 });
+  await pause(500);
+  await click(290, 181);
+  const small = () =>
+    capture(page, { clip: { x: 18, y: 233, width: 493, height: 390 } });
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+  await pause(500);
+  const firstVolume = await small();
+  await page.keyboard.press("End");
+  await shot("storage-compact-end");
+  assert(
+    !(await hasColors(await small(), [0xac400f])),
+    "Focus stays on the page rather than the first long value",
+  );
+  assert(
+    !(await small()).equals(firstVolume),
+    "End scrolls an ordinary Storage page",
+  );
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(500);
+  manyVolumes = true;
+  await click(1105, 125);
+  await pause(500);
+  assert.equal(reads.length, 2);
+  await click(510, 163);
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+  await shot("storage-grid");
+  const start = await body();
+  assert(!start.equals(storage));
+  await page.keyboard.press("End");
+  await shot("storage-end");
+  assert(!(await body()).equals(start), "End reveals the last volumes");
+  await page.keyboard.press("Home");
+  await pause(500);
+  assert((await body()).equals(start), "Home restores the first group");
+  await page.mouse.move(469, 408);
+  await page.mouse.wheel(0, 2500);
+  await pause(500);
+  assert(!(await body()).equals(start), "The large grid scrolls");
+  await page.setViewportSize({ width: 540, height: 900 });
+  await shot("storage-narrow");
+  const narrow = () =>
+    capture(page, { clip: { x: 20, y: 237, width: 495, height: 600 } });
+  const middle = await narrow();
+  await page.keyboard.press("Home");
+  await shot("storage-top");
+  assert(
+    !(await narrow()).equals(middle),
+    "Resize preserves the current group",
+  );
+  manyVolumes = false;
+  manyBindings = true;
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  await click(1105, 125);
+  await pause(500);
+  for (const [x, tabs, side, name] of [
+    [510, 7, 585, "mounts"],
+    [435, 8, 734, "ports"],
+  ]) {
+    await click(x, 163);
+    for (let i = 0; i < tabs; i++) await page.keyboard.press("Tab");
+    await shot("many-" + name);
+    const group = () =>
+      capture(page, { clip: { x: side, y: 335, width: 275, height: 203 } });
+    const first = await group();
+    await page.keyboard.press("End");
+    await shot("last-" + name);
+    assert(!(await group()).equals(first), "End reaches the final " + name);
+    await page.keyboard.press("Home");
+    await pause(500);
+    assert((await group()).equals(first), "Home restores the first " + name);
+  }
+  assert.deepEqual(errors, []);
+}
 async function podPageInteractions() {
   await click(265, 142);
   await click(1140, 477);
@@ -2185,7 +2379,7 @@ async function podPageInteractions() {
   await click(1105, 125);
   await click(832, 163);
   await click(260, 163);
-  for (let i = 0; i < 11; i++) await page.keyboard.press("Tab");
+  for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
   await shot("pod-message");
   const message = () =>
     capture(page, { clip: { x: 359, y: 399, width: 161, height: 166 } });
@@ -2393,6 +2587,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (configTest) return configurationInteractions();
   if (podPage) return podPageInteractions();
   if (metadataTest) return metadataInteractions();
   if (tableTest) return tableInteractions();
