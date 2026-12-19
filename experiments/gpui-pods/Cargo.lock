@@ -1933,6 +1933,7 @@ dependencies = [
  "futures-util",
  "gpui",
  "gpui_platform",
+ "gpui_platform_web",
  "iana-time-zone",
  "jiff 0.2.46",
  "jiff-tzdb 0.1.10",

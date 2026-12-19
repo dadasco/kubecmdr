@@ -21,5 +21,16 @@ fn main() {
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     gpui_platform::web_init();
-    launch(gpui_platform::single_threaded_web(), String::new())
+    use gpui_platform_web::{CanvasFontFallback, WebBackendPreference, WebPlatform};
+    // Keep single-threaded rendering and use local browser fonts for missing
+    // ideographs as well as emoji. No remote font requests are needed.
+    let platform = WebPlatform::new_with_backend_and_font_fallback(
+        false,
+        WebBackendPreference::Auto,
+        CanvasFontFallback::EmojiAndCjk,
+    );
+    launch(
+        Application::with_platform(std::rc::Rc::new(platform)),
+        String::new(),
+    )
 }
