@@ -114,7 +114,7 @@ impl Tail {
                     return Some(Active {
                         anchor: base + m.start as u64,
                         index: before + n,
-                        row: row + line.visible()[..m.start].chars().count() / self.columns(),
+                        row: row + line.row_for_byte(m.start, self.columns()),
                         line: i,
                         start: m.start,
                     });

@@ -32,6 +32,7 @@ let fileScenario = "";
 let enabled = false,
   fileAllowed = true,
   listeners = [];
+const consoleWrap = process.argv.includes("--console-wrap");
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
 // Enabling Pod files inserts a tab immediately before YAML.
@@ -1881,6 +1882,15 @@ async function handleRoute(route) {
   if (path === "/api/v1/subscribe" && body.type === "podLogs") {
     logRequests.push(body);
     const frames = [
+      ...(consoleWrap
+        ? [
+            {
+              type: "log",
+              chunk:
+                "界".repeat(48) + "wide-hit\n" + "W".repeat(280) + "far-hit\n",
+            },
+          ]
+        : []),
       { type: "log", chunk: "one🌱\npar" },
       { type: "log", chunk: "tial\nlast\n" },
       { type: "end" },
@@ -5687,6 +5697,7 @@ async function interactions() {
     return;
   }
   if (forwardTest || fileTest || accessDisabled) return accessInteractions();
+  if (consoleWrap) return consoleInteractions();
   if (shellTest || shellDisabled) return shellInteractions();
   if (yamlCopy) return yamlCopyInteractions();
   if (yamlEdit || yamlDenied) return yamlInteractions();
@@ -7222,6 +7233,39 @@ async function actionInteractions() {
     }
   }, latest);
   assert.equal(code, "rejected");
+  assert.deepEqual(errors, []);
+}
+
+async function consoleInteractions() {
+  await click(265, 142);
+  await click(780, 515);
+  await shot("console-wide");
+  assert.equal(logRequests.length, 1);
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("wide-hit");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await shot("console-wrap");
+  const highlighted = async (x, y, width, height) =>
+    hasColors(
+      await capture(page, { clip: { x, y, width, height } }),
+      [0xff953c],
+    );
+  assert(
+    await highlighted(12, 663, 365, 115),
+    "Full-width glyphs wrap before the hit",
+  );
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  await click(610, 550);
+  await page.keyboard.press("Control+f");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("far-hit");
+  await shot("console-unwrapped");
+  assert(
+    await highlighted(750, 609, 438, 160),
+    "Reveal the distant hit in monospace text",
+  );
+  assert.equal(logRequests.length, 1, "Reflow keeps the stream");
   assert.deepEqual(errors, []);
 }
 

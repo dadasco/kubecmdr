@@ -1,41 +1,45 @@
-//! Byte offsets for long logical lines. Only non-ASCII text needs character checkpoints.
-const STRIDE: usize = 128;
+//! Byte offsets for logical lines. ASCII rows need no per-row allocation.
+use unicode_width::UnicodeWidthChar;
 
 #[derive(Default)]
 pub(super) struct Line {
     body: String,
     start: usize,
     pub hits: Option<Box<super::search::Hits>>,
-    // ASCII offsets are already byte offsets. Store sparse offsets only for other text.
     unicode: Option<Box<Unicode>>,
 }
 
 #[derive(Default)]
 struct Unicode {
-    skipped: usize,
-    chars: usize,
-    offsets: Vec<usize>,
+    columns: usize,
+    scanned: usize,
+    used: usize,
+    // UTF-8 byte offsets of all rows after the first.
+    breaks: Vec<usize>,
 }
 impl Unicode {
-    fn append(&mut self, base: usize, s: &str) {
-        for (byte, _) in s.char_indices() {
-            if self.chars % STRIDE == 0 {
-                self.offsets.push(base + byte)
+    fn index(&mut self, text: &str, columns: usize) {
+        if self.columns != columns || self.scanned > text.len() {
+            self.columns = columns;
+            self.scanned = 0;
+            self.used = 0;
+            self.breaks.clear();
+        }
+        // Streaming often appends to the last row. Only scan the new bytes.
+        for (byte, ch) in text[self.scanned..].char_indices() {
+            let width = if columns == super::MAX_COLUMNS {
+                // In unwrapped mode this is a shaping limit in characters.
+                1
+            } else {
+                ch.width().unwrap_or(1).max(1)
+            };
+            if self.used != 0 && self.used + width > columns {
+                self.breaks.push(self.scanned + byte);
+                self.used = 0;
             }
-            self.chars += 1;
+            self.used += width;
         }
-    }
-    fn byte(&self, body: &str, pos: usize) -> usize {
-        let absolute = self.skipped + pos;
-        if absolute >= self.chars {
-            return body.len();
-        }
-        let byte = self.offsets[absolute / STRIDE];
-        byte + body[byte..]
-            .char_indices()
-            .nth(absolute % STRIDE)
-            .unwrap()
-            .0
+        self.scanned = text.len();
     }
 }
 impl Line {
@@ -71,13 +75,7 @@ impl Line {
     pub fn append(&mut self, part: &str) {
         self.hits = None;
         if self.unicode.is_none() && !part.is_ascii() {
-            let mut u = Unicode::default();
-            u.append(0, &self.body);
-            u.skipped = self.start;
-            self.unicode = Some(Box::new(u));
-        }
-        if let Some(u) = self.unicode.as_mut() {
-            u.append(self.body.len(), part)
+            self.unicode = Some(Box::default());
         }
         self.body.push_str(part)
     }
@@ -90,7 +88,8 @@ impl Line {
             self.hits = Some(hits);
         }
         if let Some(u) = self.unicode.as_mut() {
-            u.skipped += self.body[self.start..self.start + cut].chars().count();
+            // The retained prefix now starts at column zero.
+            u.columns = 0;
         }
         self.start += cut;
         // Move the surviving bytes only after a substantial fraction has expired.
@@ -102,23 +101,28 @@ impl Line {
         }
         cut
     }
-    pub fn row_count(&self, cols: usize) -> usize {
-        let visible = self.visible().len();
-        let count = self.unicode.as_ref().map_or(visible, |u| {
-            u.chars - u.skipped - (self.raw().len() - visible)
-        });
-        count.div_ceil(cols).max(1)
+    pub fn row_count(&mut self, cols: usize) -> usize {
+        let line = self.body[self.start..].trim_end_matches(['\n', '\r']);
+        if let Some(u) = &mut self.unicode {
+            u.index(line, cols);
+            u.breaks.len() + 1
+        } else {
+            line.len().div_ceil(cols).max(1)
+        }
+    }
+    pub fn row_for_byte(&self, byte: usize, cols: usize) -> usize {
+        self.unicode.as_ref().map_or_else(
+            || byte / cols,
+            |u| u.breaks.partition_point(|&start| start <= byte),
+        )
     }
     pub fn span(&self, offset: usize, cols: usize) -> std::ops::Range<usize> {
-        let line = self.visible();
-        if line.len() <= cols {
-            return 0..line.len();
+        let end = self.visible().len();
+        if let Some(u) = &self.unicode {
+            let start = if offset == 0 { 0 } else { u.breaks[offset - 1] };
+            start..u.breaks.get(offset).copied().unwrap_or(end)
+        } else {
+            offset * cols..((offset + 1) * cols).min(end)
         }
-        let at = |n: usize| {
-            self.unicode
-                .as_ref()
-                .map_or(n, |u| u.byte(&self.body, n) - self.start)
-        };
-        at(offset * cols)..at((offset + 1) * cols).min(line.len())
     }
 }

@@ -37,6 +37,7 @@ objc2-foundation = { version = "=0.3.2", default-features = false, features = ["
 vt100 = { version = "0.16", optional = true }
 base64 = { version = "0.22", optional = true }
 regex = "1"
+unicode-width = "0.2"
 async-channel = "2"
 # Keep the preview's week projection on the same IANA data on every target.
 iana-time-zone = { version = "0.1", optional = true }
