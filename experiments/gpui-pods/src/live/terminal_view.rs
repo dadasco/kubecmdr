@@ -358,6 +358,16 @@ impl Render for Tab {
             .when(!self.term.tracking_mouse(), |el| el.cursor_text())
             .overflow_hidden()
             .on_key_down(cx.listener(Self::keyboard))
+            .map(|el| {
+                #[cfg(all(feature = "live", target_os = "macos"))]
+                let el = crate::mac_menu::edit_target(
+                    el,
+                    crate::mac_menu::Target::Terminal,
+                    Self::keyboard,
+                    cx,
+                );
+                el
+            })
             .on_any_mouse_down(cx.listener(Self::down))
             .on_mouse_move(cx.listener(Self::motion))
             .on_scroll(cx.listener(Self::wheel));

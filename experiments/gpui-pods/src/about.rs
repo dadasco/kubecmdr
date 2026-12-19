@@ -182,7 +182,7 @@ impl Render for About {
 pub use desktop::install_menu;
 
 #[cfg(not(target_family = "wasm"))]
-mod desktop {
+pub(crate) mod desktop {
     use super::{About, TITLE};
     use crate::workspace::Explorer;
     use gpui::*;
@@ -261,11 +261,56 @@ mod desktop {
             });
         });
         app.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-        app.set_menus([Menu::new("kubecmdr").items([
+        #[cfg(target_os = "macos")]
+        crate::mac_menu::install(app);
+        app.set_menus(menus());
+    }
+    #[cfg(target_os = "macos")]
+    fn menus() -> Vec<Menu> {
+        crate::mac_menu::menus()
+    }
+    #[cfg(not(target_os = "macos"))]
+    fn menus() -> Vec<Menu> {
+        vec![Menu::new("kubecmdr").items([
             MenuItem::action(TITLE, ShowAbout),
             MenuItem::Separator,
             MenuItem::action("Quit kubecmdr", Quit),
-        ])]);
+        ])]
+    }
+    #[cfg(all(test, target_os = "macos"))]
+    mod tests {
+        use super::{MenuItem, Quit, menus};
+        #[test]
+        fn macos_menu_matches_the_desktop_sections_and_protected_actions() {
+            let sections = menus();
+            assert_eq!(
+                sections
+                    .iter()
+                    .map(|m| m.name.as_ref())
+                    .collect::<Vec<&str>>(),
+                ["kubecmdr", "File", "Edit", "View", "Window", "Help"]
+            );
+            let actions = |index: usize| {
+                sections[index]
+                    .items
+                    .iter()
+                    .filter_map(|item| match item {
+                        MenuItem::Action { name, .. } => Some(name.to_string()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                actions(2),
+                ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"]
+            );
+            assert!(
+                matches!(sections[0].items.last(),Some(MenuItem::Action {action,..}) if action.as_any().is::<Quit>())
+            );
+            for index in [1, 4] {
+                assert_eq!(actions(index).last().unwrap(), "Close Window");
+            }
+        }
     }
 }
 

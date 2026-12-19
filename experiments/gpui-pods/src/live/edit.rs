@@ -91,6 +91,13 @@ impl Explorer {
     pub(crate) fn can_quit(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
         self.request_exit(Exit::Quit, w, cx)
     }
+    #[cfg(target_os = "macos")]
+    pub(crate) fn close_from_menu(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.request_exit(Exit::Window, w, cx) {
+            w.remove_window();
+        }
+    }
+
     fn dismiss_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         self.request_exit(Exit::Editor, w, cx);
     }

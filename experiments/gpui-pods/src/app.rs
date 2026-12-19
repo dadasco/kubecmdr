@@ -3,6 +3,8 @@ mod about;
 #[cfg(any(feature = "volume-browser", feature = "pod-files"))]
 mod file_browser;
 mod input;
+#[cfg(all(feature = "live", target_os = "macos"))]
+mod mac_menu;
 mod style;
 mod table;
 #[cfg(feature = "volume-browser")]

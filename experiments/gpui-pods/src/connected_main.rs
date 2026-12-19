@@ -10,6 +10,10 @@ include!("app.rs");
 
 #[cfg(not(target_family = "wasm"))]
 fn main() {
+    // Give standalone macOS builds the product name before AppKit creates its menu.
+    #[cfg(target_os = "macos")]
+    objc2_foundation::NSProcessInfo::processInfo()
+        .setProcessName(&objc2_foundation::NSString::from_str("kubecmdr"));
     launch(gpui_platform::application(), String::new())
 }
 

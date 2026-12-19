@@ -384,6 +384,12 @@ impl Render for Field {
             .aria_label(self.placeholder)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .map(|el| {
+                #[cfg(all(feature = "live", target_os = "macos"))]
+                let el =
+                    crate::mac_menu::edit_target(el, crate::mac_menu::Target::Field, Self::key, cx);
+                el
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, w, cx| {

@@ -61,7 +61,7 @@ For a combined build, run `node tests/connected.mjs --yaml-edit --with-files` fr
 
 ### About kubecmdr
 
-Select the kubecmdr logo on Connections or in the resource explorer to see the application version, license and third-party notices. On desktop, About opens in a separate window. Selecting the logo again brings that window forward. The application menu also includes **About kubecmdr** on macOS. Closing the explorer closes About.
+Select the kubecmdr logo on Connections or in the resource explorer to see the application version, license and third-party notices. On desktop, About opens in a separate window. Selecting the logo again brings that window forward. On macOS, use **kubecmdr → About kubecmdr** or **Help → About kubecmdr**. **File → Close Window** closes the active window. Edit commands follow the focused text field, YAML editor or Pod shell. Use View to toggle full screen and Window to minimize or zoom. Closing the explorer closes About.
 
 On local and hosted web, About opens over the current screen. Use **Tab** to move between Close and the license. Scroll with the arrow keys, Page Up, Page Down, Home or End. Press **Escape** or select **Close** to return to the same view. An incoming Save cluster prompt waits until About closes.
 
