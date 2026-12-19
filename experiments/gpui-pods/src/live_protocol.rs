@@ -114,7 +114,7 @@ pub enum Payload {
         chunk: String,
     },
     PodMetrics(crate::pod_metrics::Reading),
-    MetricHistory(crate::pod_metrics::CloudHistory),
+    MetricHistory(crate::trends::CloudHistory),
     ClusterInfo {
         nodes: Vec<crate::inventory::nodes::NodeSummary>,
         #[serde(rename = "nodesError")]
@@ -243,9 +243,12 @@ impl FeedFailure {
             retryable: true,
         }
     }
-    pub fn history_message(&self) -> &'static str {
+    pub fn history_message(&self, pod: bool) -> &'static str {
         match self.code.as_str() {
-            "forbidden" => "Check monitoring.timeSeries.list access and Pod read permissions.",
+            "forbidden" if pod => {
+                "Check monitoring.timeSeries.list access and Pod read permissions."
+            }
+            "forbidden" => "Check monitoring.timeSeries.list access.",
             "insufficient_scope" | "reauthenticate" | "unauthorized" => {
                 "Sign in again with monitoring.read access."
             }

@@ -14,3 +14,4 @@ pub mod pod_metrics;
 pub mod resources;
 pub mod status;
 mod text_search;
+pub mod trends;

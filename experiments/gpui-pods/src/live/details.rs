@@ -38,6 +38,9 @@ pub(super) struct Panel {
     yaml_reveal: Option<usize>,
 }
 impl Panel {
+    pub(super) fn clear_chart(&mut self, i: usize) -> bool {
+        self.metrics.as_mut().is_some_and(|v| v.clear_chart(i))
+    }
     fn request(&mut self, read: Read) -> &mut Option<Request> {
         match read {
             Read::Details => &mut self.details,

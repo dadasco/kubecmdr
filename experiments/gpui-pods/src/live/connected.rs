@@ -1,6 +1,7 @@
 //! A single active inventory. GPUI owns its subscriptions and drops them on disconnect.
 use super::*;
 use crate::adapter::Host;
+use cloud::Target;
 use gpui_pods::{
     live_protocol::{Choice, Health, Payload, Watch, choices, cloud_choices, subscription},
     navigation::{Catalog, Item, Matches},
@@ -9,8 +10,12 @@ use gpui_pods::{
 use kubecmdr_model::Change;
 use serde_json::{Value, json};
 
+#[path = "cloud.rs"]
+mod cloud;
 #[path = "details.rs"]
 mod details;
+#[path = "graphs.rs"]
+mod graphs;
 #[path = "info.rs"]
 mod info;
 #[path = "namespaces.rs"]
@@ -30,6 +35,7 @@ pub(super) struct Live {
     catalog: Catalog,
     sidebar: navigation::MenuList,
     sidebar_focus: FocusHandle,
+    chart_focus: [FocusHandle; 3],
     pub(super) popup_focus: FocusHandle,
     quick: navigation::MenuList,
     choices: Vec<Choice>,
@@ -114,6 +120,18 @@ impl Explorer {
             }
         })
         .detach();
+        let chart_focus = std::array::from_fn(|i| {
+            let focus = cx.focus_handle();
+            cx.on_blur(&focus, w, move |this, _, cx| {
+                if this.state.panel.as_mut().is_some_and(|p| p.clear_chart(i))
+                    || this.state.info.as_mut().is_some_and(|d| d.clear_chart(i))
+                {
+                    cx.notify()
+                }
+            })
+            .detach();
+            focus
+        });
         let sidebar_focus = cx.focus_handle();
         cx.on_focus_out(&sidebar_focus, w, |this, _, _, cx| {
             if this.overlay {
@@ -214,6 +232,7 @@ impl Explorer {
                 catalog: Catalog::default(),
                 sidebar: Default::default(),
                 sidebar_focus,
+                chart_focus,
                 popup_focus,
                 quick: Default::default(),
                 choices: vec![],

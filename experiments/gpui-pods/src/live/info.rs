@@ -1,7 +1,12 @@
 //! Cluster Info is an alternative to an inventory watch, never a background
 //! subscription. Workloads and node metrics can fail independently.
-use super::*;
+use super::{
+    cloud::{Source, Target},
+    graphs::trend,
+    *,
+};
 use crate::{adapter::timestamp, table::nodes::allocation};
+use gpui_pods::trends::{CloudHistory, Series};
 use gpui_pods::{
     cluster_info::{Chart, Summary, Usage, status},
     inventory::{
@@ -17,12 +22,38 @@ use std::{collections::BTreeMap, rc::Rc};
 #[derive(Default)]
 pub(in crate::workspace) struct Dashboard {
     pub(super) summary: Option<Summary>,
+    history: Series<3>,
+    cloud: Source<3>,
     checked: Option<i64>,
     charts: Option<Vec<(Chart, Option<usize>)>>,
     allocations: Option<BTreeMap<String, NodeAllocation>>,
     workload_failed: bool,
     pub(super) pending: bool,
     scroll: UniformListScrollHandle,
+}
+
+impl Target<3> for Dashboard {
+    fn active(this: &mut Explorer) -> Option<&mut Self> {
+        this.state.info.as_mut()
+    }
+    fn command(this: &Explorer) -> Option<Value> {
+        let id = this.state.connection.as_ref()?;
+        Some(
+            json!({"type":"clusterHistory","view":{"connection":id,"generation":this.state.generation}}),
+        )
+    }
+    fn project(data: CloudHistory) -> Option<Series<3>> {
+        Series::cluster(data)
+    }
+    fn source(&self) -> &Source<3> {
+        &self.cloud
+    }
+    fn source_mut(&mut self) -> &mut Source<3> {
+        &mut self.cloud
+    }
+    fn local(&self) -> &Series<3> {
+        &self.history
+    }
 }
 
 impl Dashboard {
@@ -44,6 +75,13 @@ impl Dashboard {
                 }) => Some(Summary::new(nodes, nodes_error, metrics_error, now)),
                 _ => None,
             };
+            self.history.append(
+                now,
+                self.summary
+                    .as_ref()
+                    .map(Summary::values)
+                    .unwrap_or_default(),
+            );
         } else if let Some(Payload::Workloads {
             allocations,
             charts,
@@ -90,6 +128,7 @@ impl Explorer {
         self.inv = Inventory::new(self.state.generation);
         self.state.info.as_mut().unwrap().pending = true;
         self.poll_nodes(cx);
+        Dashboard::poll(self, cx);
         cx.notify();
     }
     pub(in crate::workspace) fn info_toolbar(
@@ -108,6 +147,8 @@ impl Explorer {
                         "Refreshing…"
                     } else if compact {
                         "30s"
+                    } else if self.state.info.as_ref().unwrap().cloud.history.is_some() {
+                        "Nodes · 30s"
                     } else {
                         "Auto-refresh · 30s"
                     }),
@@ -149,16 +190,20 @@ impl Explorer {
                         el.child(small(format!("Checked {}", timestamp(t))))
                     }),
             );
+        if self.state.gke {
+            body = body.child(view.selector(cx));
+        }
+        let cloud = view.cloud.history.is_some();
+        if cloud {
+            body = body.child(trends(view, &self.state.chart_focus, width, None, cx));
+        }
         if let Some(s) = &view.summary {
             for message in warnings(s) {
                 body = body.child(alert(message));
             }
-            let cards = cards(s);
-            body = body.child(if width < 630. {
-                column().flex_shrink_0().gap_2().children(cards)
-            } else {
-                line().items_stretch().gap_2().children(cards)
-            });
+            if !cloud {
+                body = body.child(trends(view, &self.state.chart_focus, width, Some(s), cx));
+            }
         } else if view.checked.is_some() {
             body = body.child(alert(
                 "Node inventory unavailable. Check access and refresh.",
@@ -504,7 +549,64 @@ fn warnings(s: &Summary) -> Vec<&'static str> {
     }
     list
 }
-fn cards(s: &Summary) -> [Div; 3] {
+fn trends(
+    view: &Dashboard,
+    focus: &[FocusHandle; 3],
+    width: f32,
+    summary: Option<&Summary>,
+    cx: &mut Context<Explorer>,
+) -> Div {
+    let mut group = if width < 630. {
+        column().flex_shrink_0().gap_2()
+    } else {
+        line().items_stretch().gap_2()
+    };
+    let metadata = [
+        ("Server", "Ready nodes", "nodes", 0x169879),
+        ("Cpu", "CPU usage", "cores", 0xe05c20),
+        (
+            "MemoryStick",
+            if summary.is_some() {
+                "Memory working set"
+            } else {
+                "Memory used"
+            },
+            "GiB",
+            0x7960d5,
+        ),
+    ];
+    let values = if let Some(s) = summary {
+        cards(s)
+    } else {
+        std::array::from_fn(|i| {
+            let latest = view.chart_data().most_recent(i);
+            let value = latest.and_then(|p| p.values[i]).map_or_else(
+                || "—".into(),
+                |v| {
+                    let unit = match i {
+                        0 => "",
+                        1 if v == 1. => " core",
+                        1 => " cores",
+                        _ => " GiB",
+                    };
+                    format!("{}{unit}", amount(v))
+                },
+            );
+            let detail = latest.map_or_else(
+                || "No samples".into(),
+                |p| format!("Last sample · {}", timestamp(p.checked)),
+            );
+            (value, detail, None)
+        })
+    };
+    for (i, (value, detail, percent)) in values.into_iter().enumerate() {
+        let (glyph, label, unit, color) = metadata[i];
+        let base = metric(glyph, label, color, value, detail, percent);
+        group = group.child(trend(view, &focus[i], i, base, (label, unit, color), cx));
+    }
+    group
+}
+fn cards(s: &Summary) -> [(String, String, Option<f64>); 3] {
     let n = s.rows.len();
     let [ready, cpu, memory] = s.percentages();
     let usage = |u: &Usage, cpu: bool, pct: Option<f64>| {
@@ -534,12 +636,7 @@ fn cards(s: &Summary) -> [Div; 3] {
         if u.reporting > 0 && u.reporting < n {
             detail += &format!(" · {} of {n} reporting", u.reporting);
         }
-        let (icon, label, color) = if cpu {
-            ("Cpu", "CPU usage", 0xe05c20)
-        } else {
-            ("MemoryStick", "Memory working set", 0x7960d5)
-        };
-        metric(icon, label, color, value, detail, pct)
+        (value, detail, pct)
     };
     let value = if s.nodes_error.is_some() {
         "—".into()
@@ -556,7 +653,7 @@ fn cards(s: &Summary) -> [Div; 3] {
         "Ready / total".into()
     };
     [
-        metric("Server", "Ready nodes", 0x169879, value, detail, ready),
+        (value, detail, ready),
         usage(&s.cpu, true, cpu),
         usage(&s.memory, false, memory),
     ]

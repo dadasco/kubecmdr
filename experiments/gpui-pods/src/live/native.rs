@@ -118,6 +118,7 @@ impl Host {
                 | Subscription::Workloads { .. }
                 | Subscription::PodUsage { .. }
                 | Subscription::PodMetrics { .. }
+                | Subscription::ClusterHistory { .. }
                 | Subscription::PodHistory { .. }
         ) {
             return Err(());
@@ -208,7 +209,7 @@ impl Host {
                         end,
                         points,
                         partial,
-                    } => Payload::MetricHistory(gpui_pods::pod_metrics::CloudHistory {
+                    } => Payload::MetricHistory(gpui_pods::trends::CloudHistory {
                         end,
                         points,
                         partial,
@@ -441,15 +442,20 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         }
         // A non-GKE fixture has no monitoring source. Preserve the engine retry
         // flag through the native adapter without exposing an error body.
-        let mut history = host.stream(panel.history().unwrap()).unwrap();
-        let failure =
-            tokio::time::timeout(std::time::Duration::from_secs(5), history.next_result())
-                .await
-                .unwrap()
-                .err()
-                .unwrap();
-        assert_eq!(failure.code, "unavailable");
-        assert!(!failure.retryable);
+        for command in [
+            panel.history().unwrap(),
+            json!({"type":"clusterHistory","view":{"connection":id,"generation":1}}),
+        ] {
+            let mut history = host.stream(command).unwrap();
+            let failure =
+                tokio::time::timeout(std::time::Duration::from_secs(5), history.next_result())
+                    .await
+                    .unwrap()
+                    .err()
+                    .unwrap();
+            assert_eq!(failure.code, "unavailable");
+            assert!(!failure.retryable);
+        }
         let mut metrics = host.stream(panel.metrics().unwrap()).unwrap();
         let frame = tokio::time::timeout(std::time::Duration::from_secs(5), metrics.next())
             .await
@@ -460,7 +466,7 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         };
         let mut summary = gpui_pods::pod_metrics::Metrics::default();
         summary.finish(Some(reading), 1767225610000);
-        assert_eq!(summary.latest().values, [Some(25.), Some(64.)]);
+        assert_eq!(summary.trend.latest().values, [Some(25.), Some(64.)]);
         let mut logs = host
             .stream(panel.logs("app", false, true).unwrap())
             .unwrap();

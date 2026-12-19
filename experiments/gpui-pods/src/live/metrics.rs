@@ -5,21 +5,47 @@ use gpui_pods::{
     pod_metrics::{Metrics, Reading, scaled},
 };
 
-#[path = "cloud.rs"]
-mod cloud;
+use super::super::{
+    cloud::{Source, Target},
+    graphs::trend,
+};
+use gpui_pods::trends::{CloudHistory, Series};
 
 #[derive(Default)]
 pub(super) struct View {
     data: Metrics,
-    cloud: cloud::Source,
+    cloud: Source<2>,
     pending: bool,
-    cursor: Option<(usize, i64)>,
-    keyboard_cursor: bool,
     request: Option<Request>,
 }
-impl View {
-    fn chart_data(&self) -> &Metrics {
-        self.cloud.history.as_ref().unwrap_or(&self.data)
+impl Target<2> for View {
+    fn active(this: &mut Explorer) -> Option<&mut Self> {
+        let p = this.state.panel.as_mut()?;
+        if p.tab != "Metrics"
+            || !p.data.matches(
+                &this.inv,
+                this.state.connection.as_deref()?,
+                this.state.generation,
+            )
+        {
+            return None;
+        }
+        p.metrics.as_mut()
+    }
+    fn command(this: &Explorer) -> Option<Value> {
+        this.state.panel.as_ref()?.data.history()
+    }
+    fn project(data: CloudHistory) -> Option<Series<2>> {
+        Series::pod(data)
+    }
+    fn source(&self) -> &Source<2> {
+        &self.cloud
+    }
+    fn source_mut(&mut self) -> &mut Source<2> {
+        &mut self.cloud
+    }
+    fn local(&self) -> &Series<2> {
+        &self.data.trend
     }
 }
 async fn sample(host: &Host, command: &Value, generation: u64) -> Option<Reading> {
@@ -85,7 +111,7 @@ impl Explorer {
             }
         });
         view.request = Some(Request { token, _task: task });
-        self.poll_cloud(cx);
+        View::poll(self, cx);
         cx.notify();
     }
     fn active_metrics(&mut self, generation: u64, token: &Rc<()>) -> Option<&mut View> {
@@ -145,7 +171,7 @@ impl Explorer {
                     ),
             );
         if self.state.gke {
-            body = body.child(view.cloud.selector(cx))
+            body = body.child(view.selector(cx))
         }
         if let Some(problem) = data.problem {
             body = body.child(
@@ -163,8 +189,8 @@ impl Explorer {
             };
             body = body.child(
                 charts
-                    .child(chart(view, 0, width, cx))
-                    .child(chart(view, 1, width, cx)),
+                    .child(chart(view, &self.state.chart_focus[0], 0, width, cx))
+                    .child(chart(view, &self.state.chart_focus[1], 1, width, cx)),
             )
         }
         if !data.containers.is_empty() {
@@ -219,7 +245,13 @@ fn sample_row(name: &str, cpu: &str, memory: &str) -> Div {
 fn display(v: Option<f64>) -> String {
     v.map(amount).unwrap_or_else(|| "—".into())
 }
-fn chart(view: &View, index: usize, width: f32, cx: &mut Context<Explorer>) -> Stateful<Div> {
+fn chart(
+    view: &View,
+    focus: &FocusHandle,
+    index: usize,
+    width: f32,
+    cx: &mut Context<Explorer>,
+) -> Stateful<Div> {
     let data = view.chart_data();
     let (glyph, label, unit, color) = if index == 0 {
         ("Cpu", "CPU usage", "mCPU", 0x087d70)
@@ -241,101 +273,7 @@ fn chart(view: &View, index: usize, width: f32, cx: &mut Context<Explorer>) -> S
         .and_then(|p| p.values[index])
         .map(|v| format!("{} {unit}", amount(v)))
         .unwrap_or_else(|| "—".to_owned());
-    let segments = data.segments(index);
-    let selected = view
-        .cursor
-        .filter(|(i, _)| *i == index)
-        .and_then(|(_, at)| data.history.iter().find(|p| p.checked == at));
-    let marker = selected.map(|p| data.position(p.checked));
-    let point_to_read = selected.copied().unwrap_or_else(|| data.latest());
-    let amount_read = point_to_read.values[index]
-        .map_or_else(|| "No data".to_owned(), |v| format!("{} {unit}", amount(v)));
-    let caption = if segments.is_empty() {
-        "No samples".to_string()
-    } else if selected.is_some() {
-        format!("{} · {amount_read}", timestamp(point_to_read.checked))
-    } else if data.history.len() == 1 {
-        "First reading".to_string()
-    } else {
-        let peak = data
-            .history
-            .iter()
-            .filter_map(|p| p.values[index])
-            .fold(0., f64::max);
-        format!("Peak · {} {unit}", amount(peak))
-    };
-    let geometry = Rc::new(std::cell::Cell::new(None::<Bounds<Pixels>>));
-    let bounds_for_mouse = geometry.clone();
     let mut card = column()
-        .id(("metric-trend", index))
-        .role(accesskit::Role::Group)
-        .aria_label(format!("{label} · {caption}"))
-        .focusable()
-        .tab_index(0)
-        .focus_visible(|e| e.border_color(rgb(ACCENT)))
-        .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
-            let Some(view) = this.state.panel.as_mut().and_then(|p| p.metrics.as_mut()) else {
-                return;
-            };
-            let Some(b) = bounds_for_mouse.get() else {
-                return;
-            };
-            let fraction = f32::from(event.position.x - b.left() - px(3.))
-                / f32::from((b.size.width - px(6.)).max(px(1.)));
-            let cursor = view
-                .chart_data()
-                .nearest(fraction)
-                .map(|p| (index, p.checked));
-            view.keyboard_cursor = false;
-            if cursor != view.cursor {
-                view.cursor = cursor;
-                cx.notify()
-            }
-        }))
-        .on_hover(cx.listener(move |this, hover: &bool, _, cx| {
-            if !*hover
-                && let Some(view) = this.state.panel.as_mut().and_then(|p| p.metrics.as_mut())
-                // GPUI ends hover when a key activates keyboard focus.
-                && !view.keyboard_cursor
-                && view.cursor.is_some_and(|(i, _)| i == index)
-            {
-                view.cursor = None;
-                cx.notify()
-            }
-        }))
-        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-            let Some(view) = this.state.panel.as_mut().and_then(|p| p.metrics.as_mut()) else {
-                return;
-            };
-            let history = &view.chart_data().history;
-            let Some(last) = history.len().checked_sub(1) else {
-                return;
-            };
-            let current = view
-                .cursor
-                .filter(|(i, _)| *i == index)
-                .and_then(|(_, at)| history.iter().position(|p| p.checked == at))
-                .unwrap_or(last);
-            let next = match event.keystroke.key.as_str() {
-                "escape" | "tab" => {
-                    view.cursor = None;
-                    if event.keystroke.key == "escape" {
-                        cx.stop_propagation()
-                    }
-                    cx.notify();
-                    return;
-                }
-                "left" | "down" => current.saturating_sub(1),
-                "right" | "up" => (current + 1).min(last),
-                "home" => 0,
-                "end" => last,
-                _ => return,
-            };
-            view.cursor = Some((index, history[next].checked));
-            view.keyboard_cursor = true;
-            cx.stop_propagation();
-            cx.notify()
-        }))
         .flex_shrink_0()
         .when(width >= 550., |e| e.flex_1())
         .border_1()
@@ -363,75 +301,5 @@ fn chart(view: &View, index: usize, width: f32, cx: &mut Context<Explorer>) -> S
             ),
         ))
     }
-    if !segments.is_empty() {
-        card = card
-            .child(
-                canvas(
-                    |_, _, _| (),
-                    move |bounds, _, window, _| {
-                        geometry.set(Some(bounds));
-                        if let Some(at) = marker {
-                            let top = point(
-                                bounds.left() + px(3.) + (bounds.size.width - px(6.)) * at,
-                                bounds.top(),
-                            );
-                            window.paint_quad(fill(
-                                Bounds::new(top, size(px(1.), bounds.size.height)),
-                                rgb(MUTED),
-                            ));
-                        }
-                        for n in 0..=2 {
-                            let origin = point(
-                                bounds.left(),
-                                bounds.top() + (bounds.size.height - px(1.)) * (n as f32 / 2.),
-                            );
-                            window.paint_quad(fill(
-                                Bounds::new(origin, size(bounds.size.width, px(1.))),
-                                rgb(LINE),
-                            ));
-                        }
-                        for segment in segments {
-                            let mut path = PathBuilder::stroke(px(2.));
-                            for (i, (x, y)) in segment.iter().enumerate() {
-                                let at = point(
-                                    bounds.left() + px(3.) + (bounds.size.width - px(6.)) * *x,
-                                    bounds.bottom() - px(4.) - (bounds.size.height - px(8.)) * *y,
-                                );
-                                if i == 0 {
-                                    path.move_to(at);
-                                } else {
-                                    path.line_to(at);
-                                }
-                                if i + 1 == segment.len() {
-                                    window.paint_quad(
-                                        fill(
-                                            Bounds::new(
-                                                at - point(px(2.5), px(2.5)),
-                                                size(px(5.), px(5.)),
-                                            ),
-                                            rgb(color),
-                                        )
-                                        .corner_radii(px(2.5)),
-                                    );
-                                }
-                            }
-                            if segment.len() > 1
-                                && let Ok(path) = path.build()
-                            {
-                                window.paint_path(path, rgb(color))
-                            }
-                        }
-                    },
-                )
-                .w_full()
-                .h(px(54.)),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(rgb(MUTED))
-                    .child(caption),
-            )
-    }
-    card
+    trend(view, focus, index, card, (label, unit, color), cx)
 }

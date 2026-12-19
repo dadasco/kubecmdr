@@ -1,6 +1,6 @@
 use gpui_pods::{
     live_protocol::FeedFailure,
-    pod_metrics::{CloudHistory, Metrics},
+    trends::{CloudHistory, Series},
 };
 use serde_json::json;
 const END: i64 = 1797645600000;
@@ -15,7 +15,7 @@ fn cloud_points_use_fixed_hour_units_and_independent_last_readings() {
     ]);
     let source: CloudHistory =
         serde_json::from_value(json!({"end":END,"points":points,"partial":true})).unwrap();
-    let m = Metrics::from_history(source).unwrap();
+    let m = Series::pod(source).unwrap();
     assert_eq!(m.history.len(), 3);
     assert_eq!(m.most_recent(0).unwrap().values[0], Some(100.));
     assert_eq!(m.most_recent(1).unwrap().values[1], Some(512.));
@@ -27,13 +27,58 @@ fn cloud_points_use_fixed_hour_units_and_independent_last_readings() {
 fn invalid_or_empty_history_falls_back_to_live() {
     let data: CloudHistory =
         serde_json::from_value(json!({"end":END,"partial":false,"points":[]})).unwrap();
-    assert!(Metrics::from_history(data).is_none());
+    assert!(Series::pod(data).is_none());
     let error: FeedFailure =
         serde_json::from_value(json!({"code":"forbidden","retryable":false})).unwrap();
     assert!(!error.retryable);
     assert!(
         error
-            .history_message()
+            .history_message(true)
             .contains("monitoring.timeSeries.list")
     );
+}
+
+#[test]
+fn cluster_trends_keep_node_counts_cores_and_gib_and_missing_buckets() {
+    let source = serde_json::from_value(json!({"end":END,"partial":true,"points":[
+        {"timestamp":END-120000,"cpu":3.0,"memory":2.5,"ready":5},
+        {"timestamp":END-60000,"cpu":null,"memory":3.5,"ready":4},
+        {"timestamp":END,"cpu":1.5,"memory":-1.0,"ready":null}
+    ]}))
+    .unwrap();
+    let series = Series::cluster(source).unwrap();
+    assert_eq!(series.latest().values, [None, Some(1.5), None]);
+    assert_eq!(series.most_recent(0).unwrap().values[0], Some(4.));
+    assert_eq!(series.most_recent(2).unwrap().values[2], Some(3.5));
+    assert_eq!(series.segments(1).len(), 2);
+    assert_eq!(series.segments(0).len(), 1);
+}
+
+#[test]
+fn cluster_live_window_is_bounded_even_with_manual_refresh_and_clock_changes() {
+    let mut series = Series::<3>::default();
+    for i in 0..300 {
+        series.append(END + i * 100, [Some(5.), None, Some(8.5)]);
+    }
+    assert_eq!(series.history.len(), 240);
+    series.append(END - 1, [None; 3]);
+    assert_eq!(series.history.len(), 1);
+    series.append(END + 3600000, [Some(1.), Some(2.), Some(3.)]);
+    assert_eq!(series.history.len(), 1);
+    assert_eq!(series.nearest(0.).unwrap().checked, END + 3600000);
+}
+
+#[test]
+fn cloud_rejects_out_of_order_points_and_handles_ready_only_samples() {
+    let data =
+        |points| serde_json::from_value(json!({"end":END,"partial":true,"points":points})).unwrap();
+    assert!(
+        Series::cluster(data(
+            json!([{"timestamp":END,"ready":2},{"timestamp":END-60000,"ready":3}])
+        ))
+        .is_none()
+    );
+    let readings = json!([{"timestamp":END,"ready":0}]);
+    assert!(Series::cluster(data(readings.clone())).is_some());
+    assert!(Series::pod(data(readings)).is_none());
 }

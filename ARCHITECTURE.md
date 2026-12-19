@@ -34,7 +34,7 @@ The [namespace picker](experiments/gpui-pods/src/live/namespaces.rs) owns a temp
 
 The [Node table](experiments/gpui-pods/src/inventory/nodes.rs) reads the existing cluster and workload summaries independently every 30 seconds. Only the active Nodes or Info view starts these reads. The host identifies these readings by name. Each poll records the watch sequence to exclude Nodes that appeared or changed identity during a read. A timeout clears only the affected summary.
 
-[Cluster Info](experiments/gpui-pods/src/live/info.rs) drops the resource watch and keeps one summary per node. The [aggregator](experiments/gpui-pods/src/cluster_info.rs) parses timestamps when readings arrive and updates totals when samples expire. Chart selections open the exact discovered resource across all namespaces. The inventory stores the shared workload status on each row so watch changes update filter membership.
+[Cluster Info](experiments/gpui-pods/src/live/info.rs) drops the resource watch and keeps one summary per node. The [aggregator](experiments/gpui-pods/src/cluster_info.rs) parses timestamps when readings arrive and updates totals when samples expire. The [trend model](experiments/gpui-pods/src/trends.rs) keeps at most 240 live checks per active view. Missing readings leave gaps. Google history uses a separate one-hour window of minute buckets. Both sources share [chart interaction](experiments/gpui-pods/src/live/graphs.rs). Chart selections open the exact discovered resource across all namespaces. The inventory stores the shared workload status on each row so watch changes update filter membership.
 
 ## Sessions and trust
 

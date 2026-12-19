@@ -10,8 +10,13 @@ const calls = [],
   views = [],
   errors = [];
 const benchmark = process.argv.includes("--paging");
+const cloudInfo =
+  process.argv.includes("--info-cloud") ||
+  process.argv.includes("--cloud-timers");
 const infoTest =
-  process.argv.includes("--info") || process.argv.includes("--info-timers");
+  cloudInfo ||
+  process.argv.includes("--info") ||
+  process.argv.includes("--info-timers");
 const namespaceTest = process.argv.includes("--namespaces");
 let largeSnapshot = true;
 const reads = [],
@@ -51,7 +56,7 @@ await page.addInitScript(() => {
     if (
       window.holdHistory &&
       input === "/api/v1/subscribe" &&
-      JSON.parse(init.body).type === "podHistory"
+      ["podHistory", "clusterHistory"].includes(JSON.parse(init.body).type)
     ) {
       window.loadingHistory = true;
       return new Promise((_, reject) => {
@@ -463,21 +468,24 @@ await page.route("**/*", async (route) => {
         }) + "\n",
     });
   }
-  if (path === "/api/v1/subscribe" && body.type === "podHistory") {
+  if (
+    path === "/api/v1/subscribe" &&
+    ["clusterHistory", "podHistory"].includes(body.type)
+  ) {
     historyRequests.push(body);
     const end = Math.floor(Date.now() / 60000) * 60000;
     const points = Array.from({ length: 60 }, (_, i) => ({
       timestamp: end - (59 - i) * 60000,
       cpu: i === 23 ? null : 0.1 + Math.sin(i / 3) * 0.07,
       memory: 0.25 + i / 400,
-      ready: null,
+      ready: body.type === "clusterHistory" ? (i >= 30 ? 9900 : 9800) : null,
     }));
     const packet =
       historyRequests.length === 2
         ? { error: { code: "forbidden", retryable: false } }
         : {
             sequence: 1,
-            generation: body.object.view.generation,
+            generation: (body.object || body).view.generation,
             subscription: "history",
             payload: { type: "metricHistory", end, points, partial: false },
           };
@@ -759,6 +767,99 @@ const click = async (x, y) => {
   await page.mouse.click(x, y);
   await pause(420);
 };
+async function cloudInteractions() {
+  hosted = true;
+  const before = calls.length;
+  await page.goto("http://127.0.0.1:4197/assets/gpui.html");
+  for (let n = 0; n < 60 && calls.length === before; n++) await pause(200);
+  await pause(500);
+  for (const step of ["projects", "clusters", "connect"]) {
+    await click(90, 184);
+    assert(calls.slice(before).includes(step));
+  }
+  await click(39, 126);
+  await shot("info-cloud");
+  assert.deepEqual(historyRequests, [
+    { type: "clusterHistory", view: nodeRequests.at(-1).view },
+  ]);
+  const plot = async () => {
+    await pause(250);
+    return page.screenshot({
+      clip: { x: 568, y: 267, width: 282, height: 80 },
+    });
+  };
+  const initial = await plot();
+  assert(await hasColors(initial, [0xe05c20]));
+  await click(690, 296);
+  const hover = await plot();
+  assert(!initial.equals(hover));
+  await page.keyboard.press("Home");
+  const first = await plot();
+  await shot("info-first");
+  assert(!hover.equals(first));
+  await page.keyboard.press("End");
+  assert(!first.equals(await plot()));
+  await click(640, 129);
+  assert(
+    initial.equals(await plot()),
+    "Clicking outside the chart should clear keyboard inspection",
+  );
+  await click(710, 285);
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Escape");
+  assert(
+    initial.equals(await plot()),
+    "Escape should restore the peak caption",
+  );
+  if (process.argv.includes("--cloud-timers")) {
+    await pause(63000);
+    assert(nodeRequests.length >= 6);
+    assert.equal(historyRequests.length, 2);
+    await pause(62000);
+    assert(nodeRequests.length >= 10);
+    assert.equal(
+      historyRequests.length,
+      2,
+      "A denied history read must not retry automatically",
+    );
+  } else {
+    await click(1145, 65);
+  }
+  await shot("info-fallback");
+  assert.equal(historyRequests.length, 2);
+  assert(
+    await hasColors(
+      await page.screenshot({
+        clip: { x: 565, y: 242, width: 290, height: 18 },
+      }),
+      [0xe05c20],
+    ),
+  );
+  await page.evaluate(() => {
+    window.holdHistory = true;
+  });
+  await click(1145, 65);
+  assert(await page.evaluate(() => window.loadingHistory));
+  await click(409, 162);
+  await shot("info-local");
+  assert(await page.evaluate(() => window.cancelledHistory));
+  await page.evaluate(() => {
+    window.holdHistory = false;
+    window.cancelledHistory = false;
+  });
+  await click(310, 162);
+  assert.equal(historyRequests.length, 3);
+  assert(await hasColors(await plot(), [0xe05c20]));
+  await page.evaluate(() => {
+    window.holdHistory = true;
+    window.loadingHistory = false;
+  });
+  await click(1145, 65);
+  assert(await page.evaluate(() => window.loadingHistory));
+  await click(39, 236);
+  assert(await page.evaluate(() => window.cancelledHistory));
+  assert.deepEqual(errors, []);
+}
 async function infoInteractions() {
   await click(39, 126);
   await shot("info");
@@ -788,9 +889,9 @@ async function infoInteractions() {
     assert.deepEqual(errors, []);
     return;
   }
-  await page.mouse.move(380, 645);
+  await page.mouse.move(380, 710);
   const rows = () =>
-    page.screenshot({ clip: { x: 240, y: 590, width: 180, height: 195 } });
+    page.screenshot({ clip: { x: 240, y: 685, width: 180, height: 105 } });
   const first = await rows();
   await page.mouse.wheel(0, 35000);
   await shot("info-scroll");
@@ -805,7 +906,7 @@ async function infoInteractions() {
   await click(1145, 65);
   assert.equal(nodeRequests.length, 4);
   assert(nodeRequests[2].view.generation > nodeRequests[0].view.generation);
-  await click(305, 414);
+  await click(305, 496);
   await shot("info-pending");
   const statuses = () =>
     page.screenshot({ clip: { x: 515, y: 140, width: 145, height: 130 } });
@@ -830,7 +931,7 @@ async function infoInteractions() {
   assert(await hasColors(await statuses(), [0xdef6eb, 0xfff1ce, 0xffebe8]));
   await click(39, 126);
   await pause(300);
-  await click(425, 464);
+  await click(425, 546);
   await shot("info-deployments");
   assert.equal(views.at(-1).view.resource, "Deployment");
   assert.equal(views.at(-1).view.namespace, null);
@@ -1034,6 +1135,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (cloudInfo) return cloudInteractions();
   if (infoTest) return infoInteractions();
   if (namespaceTest) return namespaceInteractions();
   if (process.argv.includes("--catalog")) return catalogInteractions();
@@ -1636,6 +1738,20 @@ async function interactions() {
   await click(320, 592);
   await shot("gke-restored");
   assert.equal(historyRequests.length, 3);
+  const oldReads = reads.length;
+  await click(355, 680);
+  await page.keyboard.press("Home");
+  await pause(250);
+  await page.keyboard.press("Escape");
+  await shot("metrics-escape");
+  const trends = () =>
+    page.screenshot({ clip: { x: 235, y: 630, width: 460, height: 136 } });
+  assert(await hasColors(await trends(), [0x087d70]));
+  await page.keyboard.press("Escape");
+  await shot("metrics-closed");
+  assert(!(await hasColors(await trends(), [0x087d70])));
+  await click(280, 143);
+  assert.equal(reads.length, oldReads + 1);
   assert.deepEqual(errors, []);
 }
 try {

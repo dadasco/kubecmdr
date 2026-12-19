@@ -103,6 +103,7 @@ async function start() {
           "workloads",
           "podMetrics",
           "podHistory",
+          "clusterHistory",
         ].includes(request.type)
       )
         throw new Error("Unavailable");
