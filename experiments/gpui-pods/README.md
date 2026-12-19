@@ -21,7 +21,7 @@ KUBECMDR_GPUI=1 cargo run --locked -p kubecmdr-server --features gpui-ui -- loca
 
 Open the private, single-use link printed in the terminal. The local server uses its separate profile. Without the environment variable the terminal issues regular React links. Without the Cargo feature the server embeds only the regular web build. Rebuild the preview and restart the feature-enabled server after changes.
 
-On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in returns to React at the root. Reopen the preview path after signing in. The browser uses the existing session and transport code. Never publish private launch links, captures of real workloads or credentials.
+On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in returns to React at the root. Reopen the preview path after signing in. The browser shares session and transport code with React. GPUI links the model directly, so the browser loads a single WebAssembly module. The GPUI bundle can be built before the React client. Never publish private launch links, captures of real workloads or credentials.
 
 ### About kubecmdr
 

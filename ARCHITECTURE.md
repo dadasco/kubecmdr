@@ -24,7 +24,7 @@ flowchart TD
 
 ## Experimental GPUI clients
 
-The [opt-in explorer](experiments/gpui-pods/README.md#connected-preview) shares one Rust view and projected inventory across native and WASM builds. The [native adapter](experiments/gpui-pods/src/live/native.rs) registers a Desktop engine owner and forwards bounded view streams. The [browser bridge](experiments/gpui-pods/live-web/start.ts) uses the existing web host for authentication, stream validation, retry and expiry. The server feature `gpui-ui` adds a separate browser entry point while preserving React at the root.
+The [opt-in explorer](experiments/gpui-pods/README.md#connected-preview) shares one Rust view and projected inventory across native and WASM builds. The [native adapter](experiments/gpui-pods/src/live/native.rs) registers a Desktop engine owner and forwards bounded view streams. The [browser bridge](experiments/gpui-pods/live-web/start.ts) uses the [shared web transport](src/webTransport.ts) for authentication, stream validation, retry and expiry. GPUI links the Rust model directly. Only the [React adapter](src/web.ts) loads a separate model module. The server feature `gpui-ui` adds a separate browser entry point while preserving React at the root.
 
 The [About view](experiments/gpui-pods/src/about.rs) shows the application version and embeds the application and Lucide licenses. The [build script](experiments/gpui-pods/build.rs) converts the checked-in SVGs to a static lookup table without a JavaScript runtime. It has no host. The desktop explorer owns the separate window. The web dialog preserves the mounted inventory and defers the cluster save prompt until dismissal.
 
@@ -87,7 +87,7 @@ The [server](crates/server/src) embeds the browser build. A local launch link gr
 The [GPUI panel](experiments/gpui-pods/src/live/secrets.rs) uses the same engine command as React. Its [request](experiments/gpui-pods/src/live_protocol/secrets.rs) binds a listed key to the connection, view generation, scope, object UID and resource version. The panel owns one pending read and deadline. Switching keys drops the previous read. The inventory stores summaries only. The browser bridge cancels abandoned reads and notifies the panel of blur, hidden tabs and session expiry.
 
 1. [SecretDetails](src/SecretDetails.tsx) calls [request](src/transport.ts) with `revealSecret`, the selected object, resource version and key. It expects a `secretValue` reply.
-2. [Desktop](src/desktop.ts) invokes `call` through [Tauri](src-tauri/src/commands.rs). [Web](src/web.ts) posts to `/api/v1/call` through [server routes](crates/server/src/routes.rs). Both reach [Engine::call](crates/engine/src/commands.rs).
+2. [Desktop](src/desktop.ts) invokes `call` through [Tauri](src-tauri/src/commands.rs). [Web transport](src/webTransport.ts) posts to `/api/v1/call` through [server routes](crates/server/src/routes.rs). Both reach [Engine::call](crates/engine/src/commands.rs).
 3. [Cluster::reveal_secret](crates/cluster/src/secrets.rs) uses a fresh authorized GET and verifies kind, namespace, name, UID and version. Only the requested key returns, as UTF-8 or labeled base64. A stale selection needs a refresh.
 4. The panel shows one key for up to 30 seconds from the request. Blur, a hidden document, session abort or changed selection or version invalidates the disclosure. Clipboard copies can outlive it. Core Secrets have no YAML, editing or Events tabs.
 

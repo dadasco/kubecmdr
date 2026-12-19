@@ -4,7 +4,7 @@ Start with [setup](../CONTRIBUTING.md) and the [request trace](../ARCHITECTURE.m
 
 ## GPUI development preview
 
-[Build the opt-in resource explorer](../experiments/gpui-pods/README.md#connected-preview) to exercise the shared Rust view on desktop and in the browser. Keep the React implementation fully operational until application parity.
+[Build the opt-in resource explorer](../experiments/gpui-pods/README.md#connected-preview) to exercise the shared Rust view on desktop and in the browser. Keep the React implementation fully operational until application parity. Use [webTransport.ts](../src/webTransport.ts) for shared browser behavior. Run `node --test scripts/runtime-scope.test.mjs` to check the GPUI module graph and dependency restrictions.
 
 Compare [GPUI About](../experiments/gpui-pods/README.md#about-kubecmdr) with [React About](../src/About.tsx). Verify the release version against the application package, check that the GPUI notices include Lucide and Feather, scroll to the final notice and close with the keyboard. Check that the open Pod and its watch survive. On desktop, reopen About to verify window reuse, then close the explorer and verify that About closes too.
 

@@ -56,7 +56,7 @@ type Response = {
 };
 
 export async function openWebVolume(
-  host: Host,
+  host: Pick<Host, "call" | "subscribe">,
   connection: AbortSignal,
   gpui = false,
 ): Promise<VolumeLauncher> {

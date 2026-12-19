@@ -1,11 +1,13 @@
 import { build } from "vite";
 import { resolve } from "node:path";
 await build({
-  configFile: resolve("../../vite.config.ts"),
+  configFile: resolve("../../vite.config.runtime.ts"),
   root: resolve("live-web"),
-  mode: "web",
+  mode: "gpui",
   define: {
-    __GPUI_VOLUME_BROWSER__: JSON.stringify(process.env.GPUI_VOLUME_BROWSER === "1"),
+    __GPUI_VOLUME_BROWSER__: JSON.stringify(
+      process.env.GPUI_VOLUME_BROWSER === "1",
+    ),
     __GPUI_PORT_FORWARDS__: JSON.stringify(
       process.env.GPUI_PORT_FORWARDS === "1",
     ),

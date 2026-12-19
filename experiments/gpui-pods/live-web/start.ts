@@ -1,7 +1,7 @@
 import { formatTimestamp } from "../../../src/timestamp";
 import { openWebVolume, receiveVolume } from "../../../src/volumeWeb";
 import type { VolumeLauncher } from "../../../src/host";
-import { createHost } from "../../../src/web";
+import { createHost } from "../../../src/webTransport";
 import type {
   Forward,
   Command,
