@@ -1,4 +1,5 @@
 //! The existing page host owns authentication, retry and transport cancellation.
+use gpui_pods::inventory::related::Projection;
 use gpui_pods::{
     inventory::Incoming,
     live_protocol::{FeedFailure, Packet, Pages, Payload},
@@ -31,6 +32,7 @@ pub struct Host;
 struct Cancel(u32);
 pub struct Stream {
     cancel: Cancel,
+    mode: Projection,
     view: Option<(Kind, Vec<String>)>,
 }
 impl Drop for Cancel {
@@ -43,7 +45,7 @@ impl Stream {
         self.next_result().await.ok()
     }
     pub async fn next_result(&mut self) -> Result<Packet, FeedFailure> {
-        let mut pages = Pages::default();
+        let mut pages = Pages::new(self.mode);
         loop {
             let frame = self.read_frame().await?;
             if let Some(packet) = pages.accept(frame, self.view.as_ref())? {
@@ -84,7 +86,8 @@ impl Stream {
         if !objects.is_empty() {
             return Err(fail());
         }
-        let mut rows = Incoming::new(generation, kind.clone(), scope.clone(), count);
+        let mut rows =
+            Incoming::projected(generation, kind.clone(), scope.clone(), count, self.mode);
         let mut remaining = count;
         while remaining > 0 {
             let page = read_page(self.cancel.0)
@@ -120,15 +123,33 @@ impl Host {
         serde_json::from_str(&data).map_err(|_| ())
     }
     pub fn view(&self, request: Value, kind: Kind, scope: Vec<String>) -> Result<Stream, ()> {
-        self.subscribe(request, Some((kind, scope)))
+        self.project(request, kind, scope, Projection::Table)
+    }
+    pub fn project(
+        &self,
+        request: Value,
+        kind: Kind,
+        scope: Vec<String>,
+        mode: Projection,
+    ) -> Result<Stream, ()> {
+        self.subscribe(request, Some((kind, scope)), mode)
     }
     pub fn stream(&self, request: Value) -> Result<Stream, ()> {
-        self.subscribe(request, None)
+        self.subscribe(request, None, Projection::Table)
     }
-    fn subscribe(&self, request: Value, view: Option<(Kind, Vec<String>)>) -> Result<Stream, ()> {
+    fn subscribe(
+        &self,
+        request: Value,
+        view: Option<(Kind, Vec<String>)>,
+        mode: Projection,
+    ) -> Result<Stream, ()> {
         subscribe(request.to_string(), view.is_some())
             .map(Cancel)
-            .map(|id| Stream { cancel: id, view })
+            .map(|id| Stream {
+                cancel: id,
+                view,
+                mode,
+            })
             .map_err(|_| ())
     }
 }

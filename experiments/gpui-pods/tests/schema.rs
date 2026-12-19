@@ -43,6 +43,8 @@ fn configuration_schema_survives_empty_lists_and_filters() {
                 "Max",
                 "Default limit",
                 "Default request",
+                "CPU",
+                "Memory",
             ],
         ),
         (
@@ -140,6 +142,10 @@ fn volume_service_and_workload_schemas_match_api_identity() {
     );
     for group in ["apps", "example.org"] {
         let i = Inventory::connected(1, kind(group, "Deployment", "deployments", true), vec![]);
+        assert_eq!(
+            i.columns().iter().any(|(c, _)| *c == Column::Cpu),
+            group == "apps"
+        );
         assert_eq!(
             i.columns().iter().any(|(c, _)| *c == Column::Ready),
             group == "apps"

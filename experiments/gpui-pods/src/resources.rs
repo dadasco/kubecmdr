@@ -164,6 +164,9 @@ impl Kind {
                 ]);
             }
         }
+        if crate::inventory::related::target(self).is_some() {
+            cols.extend([(Cpu, "CPU".into()), (Memory, "Memory".into())]);
+        }
         cols.push((Age, "Age".into()));
         cols
     }

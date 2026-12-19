@@ -68,17 +68,18 @@ pub fn add(previous: Option<f64>, reading: Option<f64>) -> Option<f64> {
     let value = previous? + reading.filter(|n| *n >= 0.)?;
     value.is_finite().then_some(value)
 }
-fn project(
-    row: &Row,
+pub(super) fn project<'a>(
+    identity: (&str, &str, &str),
+    names: impl Iterator<Item = &'a str>,
     created: Option<i64>,
     s: &PodUsageSample,
     now: i64,
 ) -> Option<(i64, Option<f64>, Option<f64>)> {
     let at = time(&s.timestamp)?;
     if !fresh(at, now)
-        || s.namespace != row.namespace.as_deref()?
-        || s.name != row.name
-        || s.uid.as_ref().is_some_and(|id| id != &row.uid)
+        || s.namespace != identity.0
+        || s.name != identity.1
+        || s.uid.as_deref().is_some_and(|id| id != identity.2)
         || created.is_some_and(|t| at < t)
         || (s.uid.is_none() && created.is_none_or(|t| at <= t))
     {
@@ -87,7 +88,7 @@ fn project(
     let mut cpu = Some(0.);
     let mut memory = Some(0.);
     let mut any = false;
-    for name in running(row) {
+    for name in names {
         let c = s.containers.iter().find(|c| c.name == name)?;
         cpu = add(cpu, c.cpu.map(|v| v * 1000.));
         memory = add(memory, c.memory.map(|v| v * 1024.));
@@ -145,6 +146,10 @@ impl Inventory {
         if batches.is_empty() {
             return false;
         }
+        if let Some(related) = &mut self.related {
+            related.update(&batches, &scopes, now);
+            return true;
+        }
         let mut changed = false;
         // A byte per slot while ingesting avoids retaining samples or rebuilding
         // a usage-sorted index when only timestamps changed.
@@ -166,7 +171,17 @@ impl Inventory {
                 let Some(e) = self.slots[id].as_mut() else {
                     continue;
                 };
-                if let Some((at, cpu, memory)) = project(&e.row, e.created, sample, now) {
+                if let Some((at, cpu, memory)) = project(
+                    (
+                        e.row.namespace.as_deref().unwrap_or_default(),
+                        &e.row.name,
+                        &e.row.uid,
+                    ),
+                    running(&e.row),
+                    e.created,
+                    sample,
+                    now,
+                ) {
                     seen[id] = true;
                     changed |= (e.cpu, e.memory) != (cpu, memory);
                     (e.cpu, e.memory, e.sampled) = (cpu, memory, Some(at));

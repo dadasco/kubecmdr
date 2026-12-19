@@ -115,9 +115,15 @@ impl Explorer {
     }
 
     pub(super) fn poll_usage(&mut self, cx: &mut Context<Self>) {
-        let (Some(kind), Some(host), Some(id)) =
-            (&self.inv.kind, &self.state.host, &self.state.connection)
-        else {
+        let (Some(kind), Some(host), Some(id)) = (
+            self.state
+                .related
+                .as_ref()
+                .map(|r| &r.pods.kind)
+                .unwrap_or(&self.inv.kind),
+            &self.state.host,
+            &self.state.connection,
+        ) else {
             return;
         };
         let generation = self.state.generation;
@@ -149,10 +155,19 @@ impl Explorer {
                 }
                 if !weak
                     .update(cx, |this, cx| {
-                        if !this.inv.update_batches(generation, batches, now()) {
+                        if this.state.generation != generation {
                             return false;
                         }
-                        cx.notify();
+                        if let Some(source) = &mut this.state.related {
+                            if !source.pods.update_batches(generation, batches, now()) {
+                                return false;
+                            }
+                            this.refresh_totals(cx);
+                        } else if this.inv.update_batches(generation, batches, now()) {
+                            cx.notify();
+                        } else {
+                            return false;
+                        }
                         true
                     })
                     .unwrap_or(false)
@@ -169,7 +184,7 @@ impl Explorer {
         for group in groups.into_iter().filter(|g| !g.is_empty()) {
             let host = host.clone();
             let tx = tx.clone();
-            self.state.usage.push(cx.spawn(async move |_, cx| {
+            self.state.usage.push(cx.spawn(async move |weak, cx| {
                 loop {
                     let start = web_time::Instant::now();
                     for request in &group {
@@ -183,6 +198,15 @@ impl Explorer {
                         .saturating_sub(start.elapsed())
                         .max(Duration::from_secs(1));
                     cx.background_executor().timer(delay).await;
+                    if !weak
+                        .read_with(cx, |this, _| {
+                            this.state.generation == generation
+                                && this.state.related.as_ref().is_none_or(|r| !r.manual)
+                        })
+                        .unwrap_or(false)
+                    {
+                        return;
+                    }
                 }
             }))
         }

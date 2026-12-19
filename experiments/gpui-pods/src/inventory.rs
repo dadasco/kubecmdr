@@ -1,6 +1,7 @@
 mod incoming;
 pub use incoming::Incoming;
 pub mod nodes;
+pub mod related;
 mod row;
 pub mod usage;
 use crate::{fixture::NOW, resources::Kind};
@@ -221,6 +222,8 @@ fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
 }
 
 pub struct Inventory {
+    related: Option<Box<related::Related>>,
+    sums: related::Totals,
     pub kind: Option<Kind>,
     generation: u64,
     last: u64,
@@ -263,6 +266,8 @@ impl Inventory {
         );
         Self {
             schema,
+            related: None,
+            sums: Default::default(),
             kind,
             generation,
             last: 0,
@@ -343,6 +348,7 @@ impl Inventory {
         self.loaded || !self.keys.is_empty()
     }
     pub fn restart(&mut self, generation: u64) {
+        self.clear_totals();
         self.generation = generation;
         self.last = 0;
         self.loaded = false;
@@ -496,6 +502,10 @@ impl Inventory {
         {
             return;
         }
+        if let Some(related) = &mut self.related {
+            related.put(object);
+            return;
+        }
         let mut e = Entry::project(&object, self.kind.is_some());
         if self.kind.is_none() {
             // Only synthetic entries keep their fixture in the list.
@@ -509,6 +519,9 @@ impl Inventory {
         );
         if let Some(node) = e.row.node.as_mut() {
             node.since = self.last.saturating_add(1);
+        }
+        if incremental {
+            self.sums.fill(&mut e);
         }
         let visible = incremental && self.matches(&e);
         if visible && let Some(p) = &e.row.pod {
@@ -598,6 +611,10 @@ impl Inventory {
                 ..
             } if generation == self.generation => {
                 self.next_expiry = i64::MAX;
+                self.sums = Default::default();
+                if let Some(related) = &mut self.related {
+                    related.clear();
+                }
                 self.keys.clear();
                 self.free.clear();
                 self.slots.clear();
@@ -631,6 +648,9 @@ impl Inventory {
                 ..
             } if self.loaded && generation == self.generation => {
                 let key = format!("{}/{name}", namespace.unwrap_or_default());
+                if let Some(related) = &mut self.related {
+                    related.remove(&key, &uid);
+                }
                 if let Some(&id) = self.keys.get(&key)
                     && self.entry(id).row.uid == uid
                 {

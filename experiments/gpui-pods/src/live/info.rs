@@ -124,6 +124,7 @@ impl Explorer {
     fn refresh_info(&mut self, cx: &mut Context<Self>) {
         self.state.generation += 1;
         self.state.usage.clear();
+        self.state.related = None;
         self.state.watch = Watch::new(self.state.generation);
         self.inv = Inventory::new(self.state.generation);
         self.state.info.as_mut().unwrap().pending = true;

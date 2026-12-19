@@ -17,6 +17,8 @@ const infoTest =
   cloudInfo ||
   process.argv.includes("--info") ||
   process.argv.includes("--info-timers");
+const workloadTimers = process.argv.includes("--related-timers");
+const workloadTest = workloadTimers || process.argv.includes("--related");
 const namespaceTest = process.argv.includes("--namespaces");
 let largeSnapshot = true;
 const reads = [],
@@ -36,6 +38,23 @@ await page.addInitScript(() => {
   window.stopped = 0;
   const originalFetch = window.fetch;
   window.fetch = (input, init) => {
+    if (
+      window.holdRelated &&
+      input === "/api/v1/subscribe" &&
+      ["Pod", "ReplicaSet"].includes(JSON.parse(init.body).view?.resource)
+    ) {
+      window.loadingRelated = (window.loadingRelated || 0) + 1;
+      return new Promise((_, reject) => {
+        init.signal.addEventListener(
+          "abort",
+          () => {
+            window.cancelledRelated = (window.cancelledRelated || 0) + 1;
+            reject(new DOMException("cancelled", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }
     if (
       window.holdNamespace &&
       input === "/api/v1/subscribe" &&
@@ -181,7 +200,7 @@ const kinds = [
   plural: kind.toLowerCase() + "s",
   watchable: true,
 }));
-if (infoTest) {
+if (infoTest || workloadTest) {
   for (const kind of [
     "Deployment",
     "DaemonSet",
@@ -527,6 +546,15 @@ await page.route("**/*", async (route) => {
         containers: [{ name: "app", cpu: 1.12345, memory: 1.12345 }],
       },
     ];
+    if (workloadTest && !largeSnapshot) {
+      for (let i = 1; i < 10000; i++) {
+        samples.push({
+          ...samples[0],
+          name: "replica-" + i,
+          uid: "replica-" + i,
+        });
+      }
+    }
     return route.fulfill({
       contentType: "application/x-ndjson",
       body:
@@ -564,9 +592,9 @@ await page.route("**/*", async (route) => {
     const { generation, resource, namespace } = body.view;
     views.push(body);
     if (
-      namespaceTest &&
-      resource === "Namespace" &&
-      views.filter((r) => r.view.resource === "Namespace").length === 2
+      ((namespaceTest && resource === "Namespace") ||
+        (workloadTest && resource === "ReplicaSet")) &&
+      views.filter((r) => r.view.resource === resource).length === 2
     ) {
       return route.fulfill({
         contentType: "application/x-ndjson",
@@ -621,6 +649,34 @@ await page.route("**/*", async (route) => {
             }
           : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
     }));
+    if (workloadTest && !largeSnapshot) {
+      const o = objects[0];
+      if (k.kind === "ReplicaSet" || k.kind === "Pod") {
+        const parent = k.kind === "Pod" ? "ReplicaSet" : "Deployment";
+        o.metadata.ownerReferences = [
+          {
+            apiVersion: "apps/v1",
+            kind: parent,
+            uid: "id-example-" + parent.toLowerCase(),
+            controller: true,
+          },
+        ];
+      }
+      if (k.kind === "Pod") {
+        o.spec.containers[0].resources = {
+          requests: { cpu: "600m", memory: "512Mi" },
+          limits: { cpu: "2", memory: "2Gi" },
+        };
+        for (let i = 1; i < 10000; i++) {
+          const name = "replica-" + i;
+          objects.push({ ...o, metadata: { ...o.metadata, name, uid: name } });
+        }
+      }
+      if (k.kind === "Deployment") {
+        o.spec = { replicas: 10000 };
+        o.status = { availableReplicas: 10000 };
+      }
+    }
     if (infoTest && !largeSnapshot && k.kind === "Pod") {
       for (const phase of ["Pending", "Failed"]) {
         objects.push({
@@ -712,7 +768,13 @@ await page.route("**/*", async (route) => {
         ];
     const frames = [
       ...snapshot,
-      { type: "status", message: "Watch unavailable. Use manual refresh." },
+      {
+        type: "status",
+        message:
+          workloadTest && resource === "Deployment"
+            ? "Watching"
+            : "Watch unavailable. Use manual refresh.",
+      },
       { type: "end" },
     ];
     return route.fulfill({
@@ -767,6 +829,97 @@ const click = async (x, y) => {
   await page.mouse.click(x, y);
   await pause(420);
 };
+async function workloadInteractions() {
+  await page.evaluate(() => {
+    const next = window.gpuiNext;
+    let active;
+    window.gpuiNext = async (id, paging) => {
+      if (id === active) return new Promise(() => {});
+      const data = await next(id, paging);
+      if (!data || !paging) return data;
+      const frame = JSON.parse(data);
+      if (frame[1].payload.message === "Watching") {
+        active = id;
+      }
+      return data;
+    };
+  });
+  await click(39, 320);
+  for (let i = 0; i < 60 && usageRequests.length === 1; i++) await pause(100);
+  await shot("related");
+  assert.deepEqual(
+    views
+      .slice(1)
+      .map((r) => r.view.resource)
+      .sort(),
+    ["Deployment", "Pod", "ReplicaSet"],
+  );
+  assert(views.slice(1).every((r) => r.view.namespace === "default"));
+  assert.deepEqual(
+    usageRequests.at(-1),
+    views.slice(1).find((r) => r.view.resource === "Pod").view,
+  );
+  assert(
+    await hasColors(await page.screenshot(), [0x169879, 0x69469b, 0xdf8200]),
+  );
+  assert(
+    await hasColors(
+      await page.screenshot({
+        clip: { x: 1046, y: 49, width: 53, height: 26 },
+      }),
+      [0x169879],
+    ),
+    "The primary watch should remain live",
+  );
+  if (workloadTimers) {
+    await pause(16000);
+    assert.equal(
+      usageRequests.length,
+      2,
+      "A manual membership snapshot must not be used by ongoing polls",
+    );
+  }
+  assert(
+    await hasColors(
+      await page.screenshot({
+        clip: { x: 316, y: 85, width: 330, height: 18 },
+      }),
+      [0xac400f],
+    ),
+    "Indicate manual usage even while the Deployment watch is live",
+  );
+  await page.mouse.move(800, 142);
+  await pause(700);
+  await shot("related-hover");
+  await click(1145, 65);
+  await shot("related-denied");
+  assert.equal(usageRequests.length, 2);
+  assert(!(await hasColors(await page.screenshot(), [0x69469b])));
+  assert(
+    await hasColors(await page.screenshot(), [0xdef6eb]),
+    "Denied ReplicaSets must leave the Deployment list available",
+  );
+  await page.evaluate(() => {
+    window.holdRelated = true;
+  });
+  await click(1145, 65);
+  assert.equal(await page.evaluate(() => window.loadingRelated), 2);
+  await page.evaluate(() => {
+    window.holdRelated = false;
+  });
+  await click(39, 155);
+  await shot("related-namespace");
+  assert.equal(await page.evaluate(() => window.cancelledRelated), 2);
+  assert.deepEqual(
+    views.slice(-2).map((r) => r.view.resource),
+    ["Namespace", "Pod"],
+  );
+  assert.equal(usageRequests.at(-1).namespace, null);
+  assert(
+    await hasColors(await page.screenshot(), [0x169879, 0x69469b, 0xdf8200]),
+  );
+  assert.deepEqual(errors, []);
+}
 async function cloudInteractions() {
   hosted = true;
   const before = calls.length;
@@ -931,10 +1084,17 @@ async function infoInteractions() {
   assert(await hasColors(await statuses(), [0xdef6eb, 0xfff1ce, 0xffebe8]));
   await click(39, 126);
   await pause(300);
+  const before = views.length;
   await click(425, 546);
   await shot("info-deployments");
-  assert.equal(views.at(-1).view.resource, "Deployment");
-  assert.equal(views.at(-1).view.namespace, null);
+  assert.deepEqual(
+    views
+      .slice(before)
+      .map((r) => r.view.resource)
+      .sort(),
+    ["Deployment", "Pod", "ReplicaSet"],
+  );
+  assert(views.slice(before).every((r) => r.view.namespace === null));
   await page.evaluate(() => {
     window.holdNodes = true;
   });
@@ -1135,6 +1295,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (workloadTest) return workloadInteractions();
   if (cloudInfo) return cloudInteractions();
   if (infoTest) return infoInteractions();
   if (namespaceTest) return namespaceInteractions();

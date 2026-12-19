@@ -1,4 +1,5 @@
 //! One engine owner per GPUI window. Dropping a subscription aborts its producer.
+use gpui_pods::inventory::related::Projection;
 use gpui_pods::live_protocol::{FeedFailure, Packet, Payload};
 use gpui_pods::{live_protocol::Pages, resources::Kind};
 use kubecmdr_core::{Command, SessionId, Subscription};
@@ -102,12 +103,26 @@ impl Host {
         serde_json::to_value(reply).map_err(|_| ())
     }
     pub fn stream(&self, request: Value) -> Result<Stream, ()> {
-        self.subscribe(request, None)
+        self.subscribe(request, None, Projection::Table)
     }
     pub fn view(&self, request: Value, kind: Kind, scope: Vec<String>) -> Result<Stream, ()> {
-        self.subscribe(request, Some((kind, scope)))
+        self.project(request, kind, scope, Projection::Table)
     }
-    fn subscribe(&self, request: Value, view: Option<(Kind, Vec<String>)>) -> Result<Stream, ()> {
+    pub fn project(
+        &self,
+        request: Value,
+        kind: Kind,
+        scope: Vec<String>,
+        mode: Projection,
+    ) -> Result<Stream, ()> {
+        self.subscribe(request, Some((kind, scope)), mode)
+    }
+    fn subscribe(
+        &self,
+        request: Value,
+        view: Option<(Kind, Vec<String>)>,
+        mode: Projection,
+    ) -> Result<Stream, ()> {
         let sub: Subscription = serde_json::from_value(request).map_err(|_| ())?;
         if !matches!(
             sub,
@@ -132,7 +147,7 @@ impl Host {
                     retryable: e.retryable,
                 })
             };
-            let mut pages = Pages::default();
+            let mut pages = Pages::new(mode);
             let result = if view.is_some() {
                 session.engine.subscribe_pages(session.owner, sub).await
             } else {
@@ -430,6 +445,29 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         let Payload::PodUsage { samples } = packet.payload else {
             panic!("expected a usage batch")
         };
+        // The worker projects a second Pod subscription without any table rows.
+        let mode = Projection::Members(gpui_pods::inventory::related::Target::Namespace);
+        let pod = inv.kind.as_ref().unwrap().clone();
+        let mut related = host
+            .project(
+                subscription(id, &pod, &inv.scope, 2),
+                pod.clone(),
+                inv.scope.clone(),
+                mode,
+            )
+            .unwrap();
+        let mut members = Inventory::projected(2, pod, inv.scope.clone(), mode);
+        let mut watch = Watch::new(2);
+        for expected in [0, 0, 1] {
+            let frame = tokio::time::timeout(std::time::Duration::from_secs(5), related.next())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(watch.accept(frame, &mut members));
+            assert!(members.visible.is_empty());
+            assert_eq!(members.related_count(), expected);
+        }
+        drop(related);
         assert!(inv.update_usage(packet.generation, Some("default"), samples, 1767225610000));
         assert_eq!(inv.entry(inv.visible[0]).cpu, Some(25.));
         assert_eq!(inv.entry(inv.visible[0]).memory, Some(64.));

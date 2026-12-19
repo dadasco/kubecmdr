@@ -33,12 +33,17 @@ api.initSync({
 });
 const summary = [];
 const initial = new Map();
-function record(platform, count, [input, peak, retained, small, paged]) {
+function record(
+  platform,
+  count,
+  [input, peak, retained, small, paged, members, secondary],
+) {
   assert(peak >= input && peak >= retained && small > 0 && retained > 0);
   assert(
     paged >= retained && paged < peak,
     "Paged projection should reduce peak requests",
   );
+  assert(secondary > 0 && secondary < retained && members > 0);
   if (count === 1000) initial.set(platform, retained);
   assert(
     small <= initial.get(platform) * 1.1,
@@ -54,6 +59,8 @@ function record(platform, count, [input, peak, retained, small, paged]) {
     retained: mib(retained),
     bytesPerPod: Math.round(retained / count),
     relistTo1k: mib(small),
+    members,
+    secondary: mib(secondary),
   });
 }
 const requested =
@@ -75,7 +82,7 @@ for (const count of new Set([1000, ...requested])) {
   record(
     "wasm",
     count,
-    [0, 1, 2, 3, 4].map((i) => api.result(i)),
+    [0, 1, 2, 3, 4, 5, 6].map((i) => api.result(i)),
   );
 }
 console.log(

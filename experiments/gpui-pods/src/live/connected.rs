@@ -22,6 +22,8 @@ mod info;
 mod namespaces;
 #[path = "navigation.rs"]
 mod navigation;
+#[path = "related.rs"]
+mod related;
 #[path = "usage.rs"]
 mod usage;
 
@@ -47,6 +49,7 @@ pub(super) struct Live {
     generation: u64,
     task: Option<Task<()>>,
     usage: Vec<Task<()>>,
+    related: Option<related::Sources>,
     identity: Option<Task<()>>,
     busy: bool,
     notice: &'static str,
@@ -209,7 +212,11 @@ impl Explorer {
                             }
                         } else if this.inv.kind.is_some() {
                             this.tick += 10;
-                            this.inv.expire_usage(usage::now());
+                            let now = usage::now();
+                            this.inv.expire_usage(now);
+                            if this.inv.totals_expired(now) {
+                                this.refresh_totals(cx);
+                            }
                             cx.notify()
                         }
                     })
@@ -243,6 +250,7 @@ impl Explorer {
                 generation: 0,
                 task: None,
                 usage: vec![],
+                related: None,
                 identity: None,
                 busy: false,
                 notice: "",
@@ -298,6 +306,7 @@ impl Explorer {
         self.state.notice = "Loading…";
         self.state.task = None;
         self.state.usage.clear();
+        self.state.related = None;
         self.state.namespaces = None;
         self.state.identity = None;
         self.state.info = None;
@@ -444,6 +453,7 @@ impl Explorer {
         };
         self.state.task = None;
         self.state.usage.clear();
+        self.state.related = None;
         self.state.generation += 1;
         let generation = self.state.generation;
         let scope = if kind.namespaced {
@@ -491,8 +501,10 @@ impl Explorer {
                                 if snapshot && this.inv.kind.as_ref().is_some_and(Kind::nodes) {
                                     this.state.usage.clear();
                                     this.poll_nodes(cx);
+                                } else if snapshot && this.state.related.is_some() {
+                                    this.refresh_totals(cx);
                                 } else if snapshot && this.state.usage.is_empty() {
-                                    this.poll_usage(cx)
+                                    this.start_usage(cx)
                                 }
                                 this.sync_panel(cx);
                                 cx.notify()
@@ -633,10 +645,15 @@ impl Explorer {
                 ),
             );
         }
+        let manual_usage = self.state.related.as_ref().is_some_and(|r| r.manual);
         let notice = match self.state.watch.health {
             Health::Failed => "Unable to load resources. Check access and refresh.",
             Health::Stale => "Watch interrupted. Showing stale data. Refresh to retry.",
+            Health::Manual if manual_usage => {
+                "Watch unavailable. Refresh manually to update the list and usage."
+            }
             Health::Manual => "Watch unavailable. Refresh manually to update the list.",
+            _ if manual_usage => "Related watch unavailable. Refresh manually to update usage.",
             _ => "",
         };
         if !notice.is_empty() {

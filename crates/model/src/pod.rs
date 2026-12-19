@@ -22,9 +22,14 @@ pub struct ContainerIndicator {
     pub running: bool,
 }
 
+fn running(status: &Value) -> bool {
+    let state = &status["state"];
+    state["running"].is_object() || (state.is_null() && status["ready"] == true)
+}
+
 fn indicator(name: &str, role: &str, status: &Value) -> ContainerIndicator {
     let state = &status["state"];
-    let running = state["running"].is_object() || (state.is_null() && status["ready"] == true);
+    let running = running(status);
     let terminated = &state["terminated"];
     let waiting = &state["waiting"];
     let reason = text(&terminated["reason"]).or_else(|| text(&waiting["reason"]));
@@ -73,6 +78,21 @@ pub fn pod_fields(object: &Value) -> Option<PodFields> {
         .and_then(|o| Some(format!("{}/{}", text(&o["kind"])?, text(&o["name"])?)));
     let mut containers = Vec::new();
     let port_entries = ports::entries(object);
+    visit_containers(object, |name, role, status| {
+        containers.push(indicator(name, role, status))
+    });
+    Some(PodFields {
+        ports: port_entries
+            .iter()
+            .map(|entry| entry.label.clone())
+            .collect(),
+        port_entries,
+        controlled_by,
+        containers,
+    })
+}
+
+fn visit_containers(object: &Value, mut visit: impl FnMut(&str, &str, &Value)) {
     for (role, key, statuses) in [
         ("app", "containers", "containerStatuses"),
         ("init", "initContainers", "initContainerStatuses"),
@@ -88,21 +108,25 @@ pub fn pod_fields(object: &Value) -> Option<PodFields> {
             .collect();
         for container in items(&object["spec"][key]) {
             if let Some(name) = text(&container["name"]) {
-                containers.push(indicator(
+                visit(
                     name,
                     role,
                     by_name.get(name).copied().unwrap_or(&Value::Null),
-                ));
+                );
             }
         }
     }
-    Some(PodFields {
-        ports: port_entries
-            .iter()
-            .map(|entry| entry.label.clone())
-            .collect(),
-        port_entries,
-        controlled_by,
-        containers,
-    })
+}
+
+/// Names required for the usage total, without creating port or indicator rows.
+pub fn running_container_names(object: &Value) -> Box<[Box<str>]> {
+    let mut names = vec![];
+    if object["kind"] == "Pod" && object["apiVersion"] == "v1" {
+        visit_containers(object, |name, _, status| {
+            if running(status) {
+                names.push(Box::from(name));
+            }
+        });
+    }
+    names.into_boxed_slice()
 }

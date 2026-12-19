@@ -1,7 +1,7 @@
 //! Assemble one ordered snapshot on the subscription worker or browser task.
 //! An interrupted feed must never install its partial rows into the active view.
 use super::{FeedFailure, Kind, Packet, Payload};
-use crate::inventory::Incoming;
+use crate::inventory::{Incoming, related::Projection};
 
 struct Partial {
     generation: u64,
@@ -12,9 +12,12 @@ struct Partial {
 }
 
 #[derive(Default)]
-pub struct Pages(Option<Partial>);
+pub struct Pages(Option<Partial>, Projection);
 
 impl Pages {
+    pub fn new(projection: Projection) -> Self {
+        Self(None, projection)
+    }
     pub fn accept(
         &mut self,
         mut packet: Packet,
@@ -45,11 +48,12 @@ impl Pages {
                 sequence: packet.sequence,
                 total,
                 received: 0,
-                rows: Box::new(Incoming::new(
+                rows: Box::new(Incoming::projected(
                     packet.generation,
                     kind.clone(),
                     scope.clone(),
                     total,
+                    self.1,
                 )),
             },
             Some(p)

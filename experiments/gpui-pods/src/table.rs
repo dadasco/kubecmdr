@@ -152,16 +152,26 @@ impl Explorer {
         let w = if self.inv.kind.as_ref().is_none_or(|k| k.pods()) {
             widths(width, self.inv.max_containers).to_vec()
         } else {
+            let workload = self
+                .inv
+                .kind
+                .as_ref()
+                .and_then(gpui_pods::inventory::related::target)
+                .is_some();
             let mut widths: Vec<f32> = columns
                 .iter()
                 .map(|(key, title)| match key {
+                    Column::Name if workload => 182.,
+                    Column::Namespace if workload => 116.,
+                    Column::Status if workload => 103.,
+                    Column::Cpu | Column::Memory if workload => 193.,
                     Column::Conditions => 252.,
                     Column::Cpu | Column::Memory => 204.,
                     Column::Schedule => 128.,
                     Column::Address | Column::Version => 138.,
                     Column::Name => 212.,
                     Column::Age => 72.,
-                    Column::Ready => 90.,
+                    Column::Ready => 116.,
                     _ => 150f32.max(title.len() as f32 * 8. + 40.),
                 })
                 .collect();
@@ -290,6 +300,13 @@ impl Explorer {
                                 Column::Schedule => base.child(nodes::schedule(e)),
                                 Column::Cpu | Column::Memory if r.node.is_some() => {
                                     base.child(nodes::usage(e, *key))
+                                }
+                                Column::Cpu | Column::Memory if r.pod.is_none() => {
+                                    if let Some(cell) = this.inv.workload_cell(e, *key) {
+                                        base.child(nodes::allocation(cell, *key))
+                                    } else {
+                                        base.text_color(rgb(MUTED)).child("—")
+                                    }
                                 }
                                 Column::Cpu => base.child(usage(e.cpu, max[0], "m")),
                                 Column::Memory => base.child(usage(e.memory, max[1], " Mi")),

@@ -7,8 +7,23 @@ pub struct Incoming {
 }
 impl Incoming {
     pub fn new(generation: u64, kind: Kind, scope: Vec<String>, count: usize) -> Self {
+        Self::projected(
+            generation,
+            kind,
+            scope,
+            count,
+            super::related::Projection::Table,
+        )
+    }
+    pub fn projected(
+        generation: u64,
+        kind: Kind,
+        scope: Vec<String>,
+        count: usize,
+        projection: super::related::Projection,
+    ) -> Self {
         Self {
-            rows: Inventory::connected(generation, kind, scope),
+            rows: Inventory::projected(generation, kind, scope, projection),
             remaining: Some(count),
         }
     }
@@ -29,6 +44,7 @@ impl Incoming {
             || next.generation != current.generation
             || next.kind != current.kind
             || next.scope != current.scope
+            || next.projection() != current.projection()
         {
             return false;
         }
