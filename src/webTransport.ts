@@ -14,7 +14,7 @@ interface BrowserHost extends Omit<Host, "evaluate"> {
   /** Release only this tab if its renderer fails to initialize. */
   closeTab?(): void;
   subscribe(request: Subscription, signal: AbortSignal, pages?: boolean): ReturnType<Host["subscribe"]>;
-  call(command: Command, inspectorSignal?: AbortSignal): Promise<Reply>;
+  call(command: Command, readSignal?: AbortSignal): Promise<Reply>;
 }
 
 export async function webHost(session?: WebSession): Promise<BrowserHost> {
@@ -63,11 +63,13 @@ export async function webHost(session?: WebSession): Promise<BrowserHost> {
     closeTab: expire,
     openVolumeWindow: () =>
       openWebVolume(host, AbortSignal.any([ended.signal, connection.signal])),
-    async call(command, inspectorSignal) {
+    async call(command, readSignal) {
       const path = command.type === "reviewYaml" ? "yaml/review" : "call";
-      const signal = command.type === "details" || command.type === "events"
-        ? inspectorSignal
-        : undefined;
+      const signal =
+        command.type === "details" || command.type === "events" ||
+        command.type === "projects" || command.type === "clusters"
+          ? readSignal
+          : undefined;
       const reply = await (await post(path, command, signal)).json();
       if (reply.type === "loggedOut") expire();
       if (reply.type === "connected" || reply.type === "disconnected") {
@@ -222,7 +224,7 @@ async function localHost(headers: Record<string, string>, values: LayoutValues =
       },
     },
     session: { signal: session.signal, mode: "localWeb" },
-    async call(command, inspectorSignal) {
+    async call(command, readSignal) {
       if (command.type === "signInStart") {
         // Reserve the new tab while the click's user activation is still live.
         popup = window.open("about:blank", "_blank");
@@ -244,7 +246,7 @@ async function localHost(headers: Record<string, string>, values: LayoutValues =
       const stopped = command.type === "startForward" ? new Set<string>() : undefined;
       if (stopped) pendingStarts.add(stopped);
       try {
-        const reply = await host.call(command, inspectorSignal);
+        const reply = await host.call(command, readSignal);
         if (changing) revokeAll();
         if (command.type === "stopForward") {
           revision++;

@@ -689,3 +689,25 @@ test("cancelling an inspector read leaves the web session active", async () => {
   expect(api.mock.calls[1][1].signal?.aborted).toBe(false);
   expect(expired).not.toHaveBeenCalled();
 });
+
+test("cancelling GKE discovery leaves connection commands and the session active", async () => {
+  const expired = vi.fn();
+  const host = await webHost({ headers: {}, expired });
+  const api = vi.fn(async (_: string, _init: RequestInit) =>
+    Response.json({ type: "error", message: "fixture" }),
+  );
+  vi.stubGlobal("fetch", api);
+  const pending = new AbortController();
+  await host.call({ type: "projects", account: "g" }, pending.signal);
+  await host.call({ type: "clusters", account: "g", project: "team" }, pending.signal);
+  await host.call({
+    type: "connect",
+    selection: {
+      type: "google", account: "g", project: "team", location: "west", cluster: "demo", endpoint: "dns",
+    },
+  }, pending.signal);
+  pending.abort();
+  await host.call({ type: "projects", account: "g" });
+  expect(api.mock.calls.map(([, init]) => init.signal?.aborted)).toEqual([true, true, false, false]);
+  expect(expired).not.toHaveBeenCalled();
+});
