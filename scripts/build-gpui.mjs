@@ -113,4 +113,8 @@ function build({ target, features }) {
   }
 }
 
+if (typeof import.meta.main !== "boolean") {
+  throw Error("GPUI builds require Node 24.2 or newer.");
+}
+
 if (import.meta.main) build(profile(process.argv.slice(2), process.env));
