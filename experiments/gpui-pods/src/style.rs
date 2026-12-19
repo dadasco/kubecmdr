@@ -44,6 +44,34 @@ pub fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stat
         .hover(|el| el.bg(rgb(0xfff6ef)).border_color(rgb(0xba9f90)))
         .focus_visible(|el| el.border_color(rgb(ACCENT)))
 }
+#[cfg(feature = "port-forwards")]
+pub fn alert_notice(id: SharedString, text: String, dismiss: Stateful<Div>) -> Stateful<Div> {
+    line()
+        .id(id)
+        .role(accesskit::Role::Alert)
+        .aria_label(text.clone())
+        .justify_between()
+        .my(px(8.))
+        .py(px(6.))
+        .px(px(10.))
+        .border_1()
+        .border_color(rgb(0xecd7ba))
+        .rounded(px(8.))
+        .text_size(px(13.))
+        .text_color(rgb(0x794610))
+        .bg(rgb(0xfff8ed))
+        .child(div().min_w_0().flex_1().whitespace_normal().child(text))
+        .child(
+            dismiss
+                .h(px(23.))
+                .px(px(6.))
+                .border_0()
+                .bg(transparent_black())
+                .focus_visible(|el| el.bg(rgb(PEACH)))
+                .child(icon("X")),
+        )
+}
+
 #[cfg(feature = "live")]
 pub fn inactive(button: Stateful<Div>) -> Stateful<Div> {
     button

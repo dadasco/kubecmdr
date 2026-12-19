@@ -277,6 +277,50 @@ impl Explorer {
             }
         }))
     }
+    fn dismiss_forward_button(&self, id: &str, cx: &mut Context<Self>) -> Stateful<Div> {
+        let owner = self.state.connection.clone();
+        let id = id.to_owned();
+        control(
+            SharedString::from(format!("dismiss-forward-{id}")),
+            "Dismiss forward failure",
+        )
+        .tooltip(|_, cx| cx.new(|_| Tip("Dismiss forward failure".into())).into())
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if this.state.connection != owner {
+                return;
+            }
+            let m = &mut this.state.forwards;
+            m.snapshot.failures.retain(|f| f.id != id);
+            m.dismissed.insert(id.clone());
+            cx.notify()
+        }))
+    }
+
+    pub(in crate::workspace) fn forward_alerts(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let failures = &self.state.forwards.snapshot.failures;
+        if failures.is_empty() {
+            return None;
+        }
+        // Keep the workspace usable if several listeners stop together.
+        Some(
+            column()
+                .id("forward-alerts")
+                .max_h(px((self.height * 0.25).clamp(54., 159.)))
+                .flex_shrink_0()
+                .overflow_y_scroll()
+                .children(failures.iter().map(|f| {
+                    alert_notice(
+                        SharedString::from(format!("forward-alert-{}", f.id)),
+                        f.message.clone(),
+                        self.dismiss_forward_button(&f.id, cx),
+                    )
+                })),
+        )
+    }
+
     fn start_forward(&mut self, cx: &mut Context<Self>) {
         let m = &self.state.forwards;
         let Some(Dialog::Port {
@@ -513,8 +557,7 @@ impl Explorer {
                     panel = panel
                         .child("No active port forwards. Select a TCP port in Pods or Services.")
                 }
-                for (i, f) in m.snapshot.failures.iter().enumerate() {
-                    let id = f.id.clone();
+                for f in &m.snapshot.failures {
                     panel = panel.child(
                         line()
                             .child(
@@ -523,16 +566,7 @@ impl Explorer {
                                     .text_color(rgb(ACCENT))
                                     .child(f.message.clone()),
                             )
-                            .child(
-                                control(("dismiss-forward", i), "Dismiss failure")
-                                    .child("Dismiss")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        let m = &mut this.state.forwards;
-                                        m.snapshot.failures.retain(|f| f.id != id);
-                                        m.dismissed.insert(id.clone());
-                                        cx.notify()
-                                    })),
-                            ),
+                            .child(self.dismiss_forward_button(&f.id, cx).child("Dismiss")),
                     );
                 }
                 footer = footer.child(

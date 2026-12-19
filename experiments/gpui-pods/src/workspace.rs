@@ -946,9 +946,11 @@ impl Explorer {
         let mut panel = column()
             .id("popup")
             .absolute()
-            .top(px(
-                crate::HEADER_HEIGHT + if menu == Menu::Cluster { -4. } else { 37. }
-            ))
+            .top(px(if menu == Menu::Cluster {
+                crate::HEADER_HEIGHT - 4.
+            } else {
+                37.
+            }))
             .left(px(left.min((self.width - 265.).max(0.))))
             .w(px(255.))
             .max_h(px((self.height - 100.).clamp(80., 415.)))
@@ -1347,15 +1349,21 @@ impl Render for Explorer {
         let root = root.children(self.identity_notice(cx));
         #[cfg(feature = "volume-browser")]
         let root = root.children(self.volume_notices(cx));
-        let root = root.when(!maximized, |el| el.child(body));
+        #[cfg(feature = "port-forwards")]
+        let root = root.children(self.forward_alerts(cx));
+        // Anchor the sidebar and toolbar pickers below any connection alerts.
+        let workspace = column()
+            .relative()
+            .flex_1()
+            .when(!maximized, |el| el.child(body));
         #[cfg(feature = "pod-shells")]
-        let root = root.when_some(dock, |el, dock| el.child(dock));
-        let root = root
+        let workspace = workspace.when_some(dock, |el, dock| el.child(dock));
+        let workspace = workspace
             .when(self.overlay, |el| {
                 el.child(
                     div()
                         .absolute()
-                        .top(px(crate::HEADER_HEIGHT + 41.))
+                        .top(px(41.))
                         .bottom_0()
                         .left_0()
                         .occlude()
@@ -1369,8 +1377,14 @@ impl Render for Explorer {
                         .child(self.nav(cx)),
                 )
             })
-            .when_some(self.menu.filter(|_| !about_open), |el, m| {
-                el.child(self.popup(m, header, cx))
+            .when_some(
+                self.menu.filter(|m| !about_open && *m != Menu::Cluster),
+                |el, m| el.child(self.popup(m, header, cx)),
+            );
+        let root = root
+            .child(workspace)
+            .when(!about_open && self.menu == Some(Menu::Cluster), |el| {
+                el.child(self.popup(Menu::Cluster, header, cx))
             });
         #[cfg(feature = "live")]
         let root = root.children(self.cluster_dialog(cx));

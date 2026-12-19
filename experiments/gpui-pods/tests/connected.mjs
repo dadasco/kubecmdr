@@ -22,7 +22,9 @@ const fluxTest =
   process.argv.includes("--flux-stall");
 const fluxRequests = [];
 let fluxScenario = "ready";
-const forwardTest = process.argv.includes("--forwards");
+const forwardAlerts = process.argv.includes("--forward-alerts");
+const forwardTest = forwardAlerts || process.argv.includes("--forwards");
+let forwardFailures = [];
 const fileTest = process.argv.includes("--files");
 const accessDisabled = process.argv.includes("--access-disabled");
 const localOps = [];
@@ -748,7 +750,11 @@ async function handleRoute(route) {
     }
     if (body.type === "stopForward")
       listeners = listeners.filter((f) => f.id !== body.id);
-    return reply({ type: "forwards", items: listeners, failures: [] });
+    return reply({
+      type: "forwards",
+      items: listeners,
+      failures: forwardFailures,
+    });
   }
   if (body.type?.endsWith("Yaml") || body.type === "acceptYamlCurrent") {
     edits.push(body);
@@ -7482,7 +7488,68 @@ async function shellInteractions() {
   await assertBlocked();
   assert.deepEqual(errors, []);
 }
+async function forwardAlertInteractions() {
+  const hasAlert = async (y) =>
+    hasColors(
+      await capture(page, { clip: { x: 2, y, width: 360, height: 24 } }),
+      [0xfff8ed],
+    );
+  const reads = () => localOps.filter((c) => c.type === "listForwards").length;
+  await click(955, 143);
+  await click(735, 550);
+  assert.equal(listeners.length, 1);
+  await page.keyboard.press("Escape");
+  await pause(450);
+  assert(!(await hasAlert(58)));
+  const before = reads();
+  forwardFailures = [
+    {
+      id: listeners[0].id,
+      message: "Port forward stopped. The selected Pod is unavailable.",
+    },
+    {
+      id: "other",
+      message: "Port forward stopped. Check port-forward permissions.",
+    },
+  ];
+  listeners = [];
+  for (let n = 0; n < 50 && reads() === before; n++) await pause(100);
+  assert(reads() > before);
+  await shot("port-failures");
+  assert(
+    await hasAlert(58),
+    "a stopped listener is visible outside Port Forwards",
+  );
+  assert(await hasAlert(111), "failures have separate alerts");
+  const second = await capture(page, {
+    clip: { x: 12, y: 105, width: 480, height: 37 },
+  });
+  await click(1176, 70);
+  assert(await hasAlert(58));
+  assert(!(await hasAlert(111)));
+  assert(
+    (
+      await capture(page, { clip: { x: 12, y: 52, width: 480, height: 37 } })
+    ).equals(second),
+    "dismiss only the selected listener",
+  );
+  const count = reads();
+  await click(64, 346);
+  assert(reads() > count, "reopen Port Forwards to refresh the snapshot");
+  await page.keyboard.press("Escape");
+  await pause(450);
+  assert(!(await hasAlert(111)), "refresh keeps the first alert dismissed");
+  await page.setViewportSize({ width: 390, height: 720 });
+  await shot("port-failure-narrow");
+  await click(365, 76);
+  assert(!(await hasAlert(58)));
+  assert.equal(localOps.filter((c) => c.type === "startForward").length, 1);
+  assert(!localOps.some((c) => c.type === "stopForward"));
+  assert.deepEqual(errors, []);
+}
+
 async function accessInteractions() {
+  if (forwardAlerts) return forwardAlertInteractions();
   if (accessDisabled) {
     for (const type of [
       "fileAccess",

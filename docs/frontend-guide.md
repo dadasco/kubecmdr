@@ -14,6 +14,8 @@ Compare the [GPUI explorer window](../experiments/gpui-pods/src/app.rs) with the
 
 Run `node tests/connected.mjs --layout` in the preview directory to verify [panel settings](../experiments/gpui-pods/README.md#panel-settings). Drag inward and outward. Cross 910 pixels of window width with the mouse held in each mode and verify that the hidden width stays unchanged. Releasing over the sidebar must save once. Opening and resizing a window must leave the saved values alone.
 
+Compare [GPUI forward alerts](../experiments/gpui-pods/src/live/forwards.rs) with the alert rows in [Explorer](../src/Explorer.tsx). Run `node tests/connected.mjs --forward-alerts` in the preview directory. Verify that dismissing a failure survives a listener refresh and leaves the other alerts intact.
+
 Check the connected header with `node tests/connected.mjs --hosted-logout` from the preview directory. The cluster name must yield space to the shield and Sign out at narrow widths. The tooltip on the shield lists enabled preview features.
 
 Use the [combined GPUI build](../experiments/gpui-pods/README.md#combined-development-build) with synthetic data to exercise interactions between the optional workflows. Verify `--files`, `--forwards`, `--shells`, `--volumes`, `--workload-actions` and `--yaml-edit` separately with `node tests/connected.mjs` from the experiment directory. Rebuild without flags to verify the default restrictions.
