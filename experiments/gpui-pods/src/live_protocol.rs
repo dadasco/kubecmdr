@@ -66,6 +66,14 @@ pub struct Packet {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Payload {
+    #[cfg(feature = "volume-browser")]
+    VolumeStatus {
+        status: crate::volumes::Status,
+    },
+    #[cfg(feature = "volume-browser")]
+    VolumeRead {
+        result: Value,
+    },
     #[cfg(feature = "pod-files")]
     PodFiles {
         result: Value,
@@ -199,6 +207,8 @@ impl Watch {
             }
             #[cfg(feature = "pod-files")]
             Payload::PodFiles { .. } => self.fail(),
+            #[cfg(feature = "volume-browser")]
+            Payload::VolumeStatus { .. } | Payload::VolumeRead { .. } => self.fail(),
             Payload::End => self.fail(),
             Payload::SnapshotPage { .. }
             | Payload::Log { .. }

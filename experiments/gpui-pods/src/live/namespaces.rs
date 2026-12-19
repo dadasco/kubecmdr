@@ -21,7 +21,13 @@ impl Picker {
     }
 }
 
-async fn discover_names(host: Host, id: &str, kind: Kind, generation: u64) -> Option<Vec<String>> {
+pub(super) async fn discover_names(
+    host: Host,
+    id: &str,
+    kind: Kind,
+    generation: u64,
+    active_only: bool,
+) -> Option<Vec<String>> {
     let request = subscription(id, &kind, &[], generation);
     let mut stream = host.view(request, kind.clone(), vec![]).ok()?;
     let mut inv = Inventory::connected(generation, kind, vec![]);
@@ -31,6 +37,18 @@ async fn discover_names(host: Host, id: &str, kind: Kind, generation: u64) -> Op
             return None;
         }
         if inv.has_snapshot() {
+            if active_only {
+                return Some(
+                    inv.visible
+                        .iter()
+                        .filter_map(|&slot| {
+                            let row = &inv.entry(slot).row;
+                            (row.status == "Active" && gpui_pods::namespaces::valid(&row.name))
+                                .then(|| row.name.clone())
+                        })
+                        .collect(),
+                );
+            }
             return inv.into_namespace_names();
         }
     }
@@ -62,7 +80,7 @@ impl Explorer {
             let generation = self.state.generation;
             let token = picker.token.clone();
             picker.task = Some(cx.spawn(async move |weak, cx| {
-                let names = discover_names(host, &id, kind, generation).await;
+                let names = discover_names(host, &id, kind, generation, false).await;
                 let _ = weak.update(cx, |this, cx| {
                     if this.state.connection.as_ref() == Some(&id)
                         && let Some(p) = &mut this.state.namespaces

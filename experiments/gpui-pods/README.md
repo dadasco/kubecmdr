@@ -206,6 +206,17 @@ The preview keeps one directory and its selected preview in memory. It uses a pa
 
 From `experiments/gpui-pods`, run `cargo test --locked --release --features port-forwards,pod-files`. Use `node tests/connected.mjs --forwards` and `node tests/connected.mjs --files` with both switches enabled. Rebuild without the switches and run `node tests/connected.mjs --access-disabled`. These checks use synthetic hosts.
 
+### Optional volume browser
+
+Build with `GPUI_VOLUME_BROWSER=1 bash experiments/gpui-pods/build-live.sh`. You can also set `GPUI_PORT_FORWARDS=1` and `GPUI_POD_FILES=1`. Rebuild and restart the [preview server](#connected-preview) for browser access. Hosted sessions require [operator approval](../../docs/guides/hosted.md#volume-browser) and support bound volumes only.
+
+1. Open **Storage → PersistentVolumes** or **PersistentVolumeClaims**. Choose **… → Browse Files** beside a row. Opening the same binding from either list focuses its existing window.
+2. Check the cluster, namespace, claim, volume, active consumers and helper image. Review the [permissions and storage risks](../../README.md#browse-persistent-volumes). **Read-only applies to the mount.** Your account creates a temporary Job and the helper can see the entire claim. A missing PriorityClass may require separate approval for a lasting cluster-wide change.
+3. Choose **Open browser**. Allow pop-ups in the browser. Use the tree, path bar, **Show hidden** and **Refresh** to inspect folders. Select a regular file for a preview up to 1 MiB. Links and special files show metadata only. Large text previews use pages of 500 lines. **Extend** adds 30 minutes when the server permits it.
+4. Choose **End session** or close the window. If cleanup is pending, check the named Job. For a [released volume](../../README.md#browse-a-released-volume), confirm the recovery namespace and replacement of the stale claim reference separately. Check both the Job and temporary PVC after interruption. **Verify the PV still uses Retain before removing the PVC.** See [cleanup verification](../../docs/guides/acceptance.md#verify-volume-cleanup).
+
+Run `cargo test --locked --release --features volume-browser` and `node tests/connected.mjs --volumes` from `experiments/gpui-pods` with the enabled web bundle. The desktop tests use a local simulated Kubernetes API. The browser checks use a synthetic host and a separate window. Rebuild without the flag to remove the action.
+
 ### Optional Pod shells
 
 From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/build-live.sh`. Rebuild and restart the feature-enabled server for the local web preview. This option is independent of YAML editing and workload actions. Hosted web keeps shells disabled. To return to the standard preview, rebuild without any optional switches.

@@ -307,6 +307,21 @@ test("volume_window failed claim settles before the error window closes", async 
   }
 });
 
+test("volume_window releases the binding when the end request fails", async () => {
+  const host = await webHost();
+  vi.stubGlobal("fetch", async (_: string, init: RequestInit) =>
+    JSON.parse(String(init.body)).type === "claimVolume"
+      ? Response.json({ type: "volumeClaimed", handle: "bound" })
+      : Response.json({ code: "volumeExpired" }, { status: 403 }),
+  );
+  const { launch, port } = await launchVolume(host);
+  port.postMessage({ id: 2, command: { type: "endVolume", handle: "bound" } });
+  await expect(launch.cleanup).resolves.toBeUndefined();
+  expect(launch.closed.aborted).toBe(false);
+  launch.close();
+  port.close();
+});
+
 test("volume_window disconnect reports cleanup of a revoked handle", async () => {
   const host = await webHost();
   const cleanup = { type: "pending", namespace: "ns", name: "owned-job" };

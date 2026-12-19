@@ -140,3 +140,28 @@ pub fn clipped_label(id: &'static str, value: &str) -> Stateful<Div> {
             }),
         )
 }
+
+#[cfg(feature = "live")]
+pub fn yaml_token(token: gpui_pods::inspection::Token) -> HighlightStyle {
+    use gpui_pods::inspection::Token;
+    HighlightStyle {
+        color: Some(
+            rgb(match token {
+                Token::Key => ACCENT,
+                Token::String => 0x0a624f,
+                Token::Number => 0x884069,
+                Token::Literal => 0x753bb5,
+                Token::Marker => 0xa42a5d,
+                Token::Comment => MUTED,
+            })
+            .into(),
+        ),
+        font_weight: match token {
+            Token::Key => Some(FontWeight::SEMIBOLD),
+            Token::Marker => Some(FontWeight::BOLD),
+            _ => None,
+        },
+        font_style: (token == Token::Comment).then_some(FontStyle::Italic),
+        ..Default::default()
+    }
+}

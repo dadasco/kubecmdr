@@ -1,5 +1,5 @@
 pub mod cluster_info;
-#[cfg(feature = "pod-files")]
+#[cfg(any(feature = "pod-files", feature = "volume-browser"))]
 pub mod files;
 pub mod fixture;
 #[cfg(feature = "port-forwards")]
@@ -21,5 +21,7 @@ pub mod status;
 pub mod terminal;
 mod text_search;
 pub mod trends;
+#[cfg(feature = "volume-browser")]
+pub mod volumes;
 pub mod workload_actions;
 pub mod yaml_edit;

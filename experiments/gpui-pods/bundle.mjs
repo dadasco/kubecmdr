@@ -5,6 +5,7 @@ await build({
   root: resolve("live-web"),
   mode: "web",
   define: {
+    __GPUI_VOLUME_BROWSER__: JSON.stringify(process.env.GPUI_VOLUME_BROWSER === "1"),
     __GPUI_PORT_FORWARDS__: JSON.stringify(
       process.env.GPUI_PORT_FORWARDS === "1",
     ),

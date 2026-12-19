@@ -46,7 +46,12 @@ mod routes;
 #[path = "usage.rs"]
 mod usage;
 
+#[cfg(feature = "volume-browser")]
+#[path = "volumes.rs"]
+mod volumes;
 pub(super) struct Live {
+    #[cfg(feature = "volume-browser")]
+    volumes: volumes::Manager,
     #[cfg(feature = "port-forwards")]
     forwards: details::forwards::Manager,
     #[cfg(feature = "pod-shells")]
@@ -197,6 +202,9 @@ impl Explorer {
         }
         if cfg!(feature = "pod-files") {
             items.push("Pod Files");
+        }
+        if cfg!(feature = "volume-browser") {
+            items.push("Volume browsing");
         }
         if items.is_empty() {
             "Read only".into()
@@ -350,6 +358,8 @@ impl Explorer {
         .detach();
         let mut this = Self {
             state: Live {
+                #[cfg(feature = "volume-browser")]
+                volumes: Default::default(),
                 #[cfg(feature = "port-forwards")]
                 forwards: Default::default(),
                 #[cfg(feature = "pod-shells")]
@@ -424,6 +434,15 @@ impl Explorer {
     fn catalog(&mut self, cx: &mut Context<Self>) {
         if self.state.host.is_none() {
             self.state.host = Host::new().ok();
+            #[cfg(all(feature = "volume-browser", not(target_family = "wasm")))]
+            if let Some(host) = self.state.host.clone() {
+                let app: &mut App = cx;
+                app.on_app_quit(move |_| {
+                    host.finish_volumes();
+                    std::future::ready(())
+                })
+                .detach();
+            }
         }
         self.navigate(Self::sources_choice(), None, cx)
     }
@@ -456,6 +475,8 @@ impl Explorer {
             self.state.notice = "The local profile is unavailable.";
             return;
         };
+        #[cfg(feature = "volume-browser")]
+        self.state.volumes.disconnect();
         let recovering = self.state.chooser.recovering();
         let prompt_save = choice.command["type"] == "connect"
             && ((self.adding_cluster() && recovery.is_none())

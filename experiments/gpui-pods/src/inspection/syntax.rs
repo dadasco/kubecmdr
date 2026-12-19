@@ -21,7 +21,7 @@ struct Span {
 }
 
 #[derive(Default)]
-pub(super) struct Syntax(Vec<Span>);
+pub struct Syntax(Vec<Span>);
 
 impl Syntax {
     pub fn new(doc: &str) -> Self {

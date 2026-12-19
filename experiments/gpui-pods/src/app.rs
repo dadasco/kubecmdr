@@ -1,6 +1,10 @@
 mod input;
 mod style;
 mod table;
+#[cfg(feature = "volume-browser")]
+mod volume_session;
+#[cfg(feature = "volume-browser")]
+mod volume_window;
 mod workspace;
 use gpui::{prelude::*, *};
 use workspace::Explorer;
@@ -19,6 +23,10 @@ fn launch(app: Application, args: String) {
                     std::borrow::Cow::Borrowed(include_bytes!(env!("POD_MONO_FONT")).as_slice()),
                 ])
                 .expect("bundled explorer fonts");
+            #[cfg(all(feature = "volume-browser", target_family = "wasm"))]
+            if volume_session::launch_child(cx) {
+                return;
+            }
             let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
             cx.open_window(
                 WindowOptions {

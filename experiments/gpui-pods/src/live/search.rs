@@ -72,7 +72,7 @@ pub(super) fn yaml_line(
     reveal: Option<&ScrollHandle>,
     w: &mut Window,
 ) -> StyledText {
-    use gpui_pods::inspection::{Token, YamlStyle};
+    use gpui_pods::inspection::YamlStyle;
     let active = reveal.and_then(|scroll| {
         hits.iter()
             .find(|(_, active)| *active)
@@ -84,26 +84,7 @@ pub(super) fn yaml_line(
         .map(|(range, style)| {
             let color = match style {
                 YamlStyle::Match(active) => hit_style(active),
-                YamlStyle::Syntax(token) => HighlightStyle {
-                    color: Some(
-                        rgb(match token {
-                            Token::Key => ACCENT,
-                            Token::String => 0x0a624f,
-                            Token::Number => 0x884069,
-                            Token::Literal => 0x753bb5,
-                            Token::Marker => 0xa42a5d,
-                            Token::Comment => MUTED,
-                        })
-                        .into(),
-                    ),
-                    font_weight: match token {
-                        Token::Key => Some(FontWeight::SEMIBOLD),
-                        Token::Marker => Some(FontWeight::BOLD),
-                        _ => None,
-                    },
-                    font_style: (token == Token::Comment).then_some(FontStyle::Italic),
-                    ..Default::default()
-                },
+                YamlStyle::Syntax(token) => crate::style::yaml_token(token),
             };
             (range, color)
         });

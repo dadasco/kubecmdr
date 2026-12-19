@@ -1,4 +1,6 @@
 import { formatTimestamp } from "../../../src/timestamp";
+import { openWebVolume, receiveVolume } from "../../../src/volumeWeb";
+import type { VolumeLauncher } from "../../../src/host";
 import { createHost } from "../../../src/web";
 import type {
   Forward,
@@ -8,14 +10,19 @@ import type {
   Subscription,
 } from "../../../src/host";
 
+declare const __GPUI_VOLUME_BROWSER__: boolean;
 declare const __GPUI_WORKLOAD_ACTIONS__: boolean;
 declare const __GPUI_POD_FILES__: boolean;
 declare const __GPUI_PORT_FORWARDS__: boolean;
 declare const __GPUI_POD_SHELLS__: boolean;
 declare const __GPUI_YAML_EDITS__: boolean;
 async function start() {
-  const host = await createHost();
-  if (!host.session) {
+  const child =
+    __GPUI_VOLUME_BROWSER__ && location.search === "?volume"
+      ? await receiveVolume()
+      : undefined;
+  const host = child?.host ?? (await createHost());
+  if (!child && !host.session) {
     const signIn = document.createElement("button");
     signIn.textContent = "Sign in to kubecmdr";
     signIn.onclick = async () => {
@@ -30,7 +37,56 @@ async function start() {
     document.body.replaceChildren(signIn);
     return;
   }
-  const { signal, mode } = host.session;
+  const signal = child ? host.volumeClosed! : host.session!.signal;
+  const mode = child ? "volume" : host.session!.mode;
+  let volumeOwner = new AbortController();
+  const windows = new Map<number, VolumeLauncher>();
+  if (__GPUI_VOLUME_BROWSER__)
+    Object.assign(globalThis, {
+      gpuiVolumeBootstrap() {
+        if (!child || !child.ticket) return "";
+        const data = JSON.stringify({
+          ticket: child.ticket,
+          info: host.volumeInfo,
+        });
+        child.ticket = "";
+        return data;
+      },
+      async gpuiReserveVolume() {
+        if (child || !connection || signal.aborted)
+          throw new Error("Unavailable");
+        const launcher = await openWebVolume(
+          host,
+          AbortSignal.any([signal, volumeOwner.signal]),
+          true,
+        );
+        if (launcher.closed.aborted) throw new Error("Closed");
+        windows.set(++nextId, launcher);
+        return nextId;
+      },
+      async gpuiDeliverVolume(id: number, ticket: string, info: string) {
+        const launcher = windows.get(id);
+        if (!launcher) throw new Error("Closed");
+        await launcher.deliver(ticket, JSON.parse(info));
+      },
+      gpuiControlVolume(id: number, focus: boolean) {
+        const launcher = windows.get(id);
+        if (!launcher) return;
+        if (focus) launcher.focus();
+        else {
+          windows.delete(id);
+          launcher.close();
+        }
+      },
+      async gpuiVolumeCleanup(id: number) {
+        const launcher = windows.get(id);
+        try {
+          return JSON.stringify((await launcher?.cleanup) ?? null);
+        } finally {
+          windows.delete(id);
+        }
+      },
+    });
   const pageSize = 256;
   async function yieldPage() {
     const scheduler = (
@@ -78,7 +134,7 @@ async function start() {
     for (const id of streams.keys()) gpuiCancel(id);
     document.body.replaceChildren("Session ended. Open kubecmdr again.");
     // Unload the WASM heap and detached input handlers, including on history restores.
-    if (document.visibilityState !== "hidden") location.replace("/");
+    if (!child && document.visibilityState !== "hidden") location.replace("/");
   }
   if (signal.aborted) return expired();
   signal.addEventListener("abort", expired, { once: true });
@@ -197,6 +253,18 @@ async function start() {
     },
     async gpuiCall(input: string, id: number, presenceOnly: boolean) {
       const command: Command = JSON.parse(input);
+      const volume =
+        __GPUI_VOLUME_BROWSER__ &&
+        (child
+          ? ["claimVolume", "extendVolume", "endVolume"].includes(command.type)
+          : !!connection &&
+            (command.type === "startVolume" ||
+              ((command.type === "inspectVolume" ||
+                (mode === "localWeb" &&
+                  (command.type === "inspectReleasedVolume" ||
+                    command.type === "createVolumePriority"))) &&
+                command.object.view.connection === connection)));
+      if (child && !volume) throw new Error("Unavailable");
       const reveal =
         command.type === "revealSecret" &&
         !!id &&
@@ -224,7 +292,8 @@ async function start() {
           : !connection && command.type === "logout";
       if (
         signal.aborted ||
-        (!commands.has(command.type) &&
+        (!volume &&
+          !commands.has(command.type) &&
           !reveal &&
           !edit &&
           !workload &&
@@ -239,6 +308,8 @@ async function start() {
       try {
         if (command.type === "connect" || command.type === "disconnect") {
           revision++;
+          volumeOwner.abort();
+          volumeOwner = new AbortController();
           issued.clear();
           connection = undefined;
           forwarding = false;
@@ -299,6 +370,7 @@ async function start() {
         return presenceOnly ? "present" : JSON.stringify(reply);
       } catch (error) {
         if (
+          volume ||
           profile ||
           command.type === "oidcInfo" ||
           command.type === "connect" ||
@@ -337,22 +409,24 @@ async function start() {
       const request: Subscription = JSON.parse(input);
       if (
         signal.aborted ||
-        (!(__GPUI_POD_FILES__ && !pages && request.type === "podFiles") &&
-          !(shells && !pages && request.type === "podShell") &&
-          ![
-            "view",
-            "namespaces",
-            "podLogs",
-            "podUsage",
-            "clusterInfo",
-            "routes",
-            "flux",
-            "fluxGraph",
-            "workloads",
-            "podMetrics",
-            "podHistory",
-            "clusterHistory",
-          ].includes(request.type))
+        (child
+          ? pages || !["volumeRead", "volumeStatus"].includes(request.type)
+          : !(__GPUI_POD_FILES__ && !pages && request.type === "podFiles") &&
+            !(shells && !pages && request.type === "podShell") &&
+            ![
+              "view",
+              "namespaces",
+              "podLogs",
+              "podUsage",
+              "clusterInfo",
+              "routes",
+              "flux",
+              "fluxGraph",
+              "workloads",
+              "podMetrics",
+              "podHistory",
+              "clusterHistory",
+            ].includes(request.type))
       )
         throw new Error("Unavailable");
       const controller = new AbortController();

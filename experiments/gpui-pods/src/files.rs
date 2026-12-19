@@ -123,6 +123,31 @@ impl Preview {
             truncated,
         })
     }
+    #[cfg(feature = "volume-browser")]
+    pub fn pages(&self) -> usize {
+        self.starts
+            .last()
+            .map_or(0, |(_, n)| (*n as usize).div_ceil(500))
+    }
+    #[cfg(feature = "volume-browser")]
+    pub fn page(&self, page: usize) -> std::ops::Range<usize> {
+        let at = |page: usize| {
+            self.starts
+                .partition_point(|(_, n)| (*n as usize) <= page.saturating_mul(500))
+        };
+        at(page)..at(page.saturating_add(1))
+    }
+    #[cfg(feature = "volume-browser")]
+    pub fn offset(&self, i: usize) -> usize {
+        self.starts
+            .get(i)
+            .map_or(self.text.len(), |(n, _)| *n as usize)
+    }
+    #[cfg(feature = "volume-browser")]
+    pub fn page_text(&self, page: usize) -> &str {
+        let rows = self.page(page);
+        &self.text[self.offset(rows.start)..self.offset(rows.end)]
+    }
     pub fn rows(&self) -> usize {
         self.starts.len()
     }

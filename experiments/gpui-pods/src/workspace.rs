@@ -335,6 +335,10 @@ impl Explorer {
         }
     }
     fn key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(feature = "volume-browser")]
+        if self.volume_key(event, w, cx) {
+            return;
+        }
         #[cfg(feature = "live")]
         if self.cluster_key(event, w, cx) {
             return;
@@ -1166,6 +1170,8 @@ impl Render for Explorer {
             .child(self.header(cx));
         #[cfg(feature = "live")]
         let root = root.children(self.identity_notice(cx));
+        #[cfg(feature = "volume-browser")]
+        let root = root.children(self.volume_notices(cx));
         let root = root.child(body);
         #[cfg(feature = "pod-shells")]
         let root = root.when_some(dock, |el, dock| el.child(dock));
@@ -1189,6 +1195,8 @@ impl Render for Explorer {
             .when_some(self.menu, |el, m| el.child(self.popup(m, cx)));
         #[cfg(feature = "live")]
         let root = root.children(self.cluster_dialog(cx));
+        #[cfg(feature = "volume-browser")]
+        let root = root.children(self.volume_overlay(cx));
         root.into_any_element()
     }
 }

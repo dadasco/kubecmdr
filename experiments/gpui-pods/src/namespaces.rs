@@ -2,7 +2,7 @@
 //! change on each keystroke. Selected names survive unavailable discovery.
 use std::collections::HashSet;
 
-pub(crate) fn valid(name: &str) -> bool {
+pub fn valid(name: &str) -> bool {
     (1..=63).contains(&name.len())
         && !name.starts_with('-')
         && !name.ends_with('-')

@@ -653,7 +653,7 @@ impl Explorer {
                         .child(include_str!("../../../../LICENSE")),
                 )
             });
-        column()
+        let root = column()
             .size_full()
             .bg(rgb(BG))
             .text_color(rgb(INK))
@@ -662,20 +662,22 @@ impl Explorer {
             .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::tab_focus))
-            .child(self.connection_header(cx))
-            .child(
-                column()
-                    .flex_1()
-                    .items_center()
-                    .id(if page.recovery.is_some() {
-                        "recovery-panel"
-                    } else if page.cloud.is_some() {
-                        "cloud-list"
-                    } else {
-                        "connections-list"
-                    })
-                    .overflow_y_scroll()
-                    .child(body),
-            )
+            .child(self.connection_header(cx));
+        #[cfg(feature = "volume-browser")]
+        let root = root.children(self.volume_notices(cx));
+        root.child(
+            column()
+                .flex_1()
+                .items_center()
+                .id(if page.recovery.is_some() {
+                    "recovery-panel"
+                } else if page.cloud.is_some() {
+                    "cloud-list"
+                } else {
+                    "connections-list"
+                })
+                .overflow_y_scroll()
+                .child(body),
+        )
     }
 }

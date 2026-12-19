@@ -192,6 +192,11 @@ impl Explorer {
                 }
             }
         }
+        #[cfg(feature = "volume-browser")]
+        let actions = self.volume_kind();
+        #[cfg(not(feature = "volume-browser"))]
+        let actions = false;
+        let action_width = if actions { 44. } else { 0. };
         let columns = self.inv.columns();
         let w = if self.inv.kind.as_ref().is_none_or(|k| k.pods()) {
             widths(width, self.inv.max_containers).to_vec()
@@ -219,19 +224,20 @@ impl Explorer {
                     _ => 150f32.max(title.len() as f32 * 8. + 40.),
                 })
                 .collect();
-            let extra = (width - widths.iter().sum::<f32>()).max(0.) / widths.len() as f32;
+            let extra =
+                (width - action_width - widths.iter().sum::<f32>()).max(0.) / widths.len() as f32;
             for w in &mut widths {
                 *w += extra;
             }
             widths
         };
-        let table_width = w.iter().sum::<f32>();
+        let table_width = action_width + w.iter().sum::<f32>();
         #[cfg(feature = "live")]
         let age_span = columns
             .iter()
             .position(|(key, _)| *key == Column::Age)
             .map(|i| {
-                let start = w[..i].iter().sum::<f32>();
+                let start = action_width + w[..i].iter().sum::<f32>();
                 start..start + w[i]
             });
         let mut header = line()
@@ -243,6 +249,9 @@ impl Explorer {
             .text_size(px(12.))
             .border_b_1()
             .border_color(rgb(LINE));
+        if actions {
+            header = header.child(cell(action_width))
+        }
         for (index, (key, title)) in columns.iter().cloned().enumerate() {
             // The live Status heading can come and go. Preserve focus by
             // schema position, and use the visible index for layout only.
@@ -254,7 +263,12 @@ impl Explorer {
                 .unwrap();
             let focus = table_focus(("column-focus", stable).into(), window, cx);
             if focus.is_focused(window) {
-                header = reveal_child(header, "reveal-heading", index, &self.table_horizontal);
+                header = reveal_child(
+                    header,
+                    "reveal-heading",
+                    index + usize::from(actions),
+                    &self.table_horizontal,
+                );
             }
             header = header.child(
                 cell(w[index])
@@ -349,6 +363,11 @@ impl Explorer {
                                     cx.notify()
                                 }
                             }));
+                        #[cfg(feature = "volume-browser")]
+                        if actions {
+                            item = item
+                                .child(cell(action_width).px_1().child(this.volume_button(id, cx)))
+                        }
                         for (index, (key, _)) in columns.iter().enumerate() {
                             let base = cell(w[index]);
                             item = item.child(match key {

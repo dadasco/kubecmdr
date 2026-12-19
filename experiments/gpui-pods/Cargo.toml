@@ -14,6 +14,7 @@ path = "src/connected_main.rs"
 required-features = ["live"]
 
 [features]
+volume-browser = ["live"]
 port-forwards = ["live"]
 pod-files = ["live"]
 pod-shells = ["live", "dep:vt100", "dep:base64"]

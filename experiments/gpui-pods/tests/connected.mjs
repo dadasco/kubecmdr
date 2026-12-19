@@ -239,7 +239,17 @@ function installSpies() {
     value: { writeText: async (t) => window.copied.push(t) },
   });
 }
+const volumesDisabled = process.argv.includes("--volumes-disabled");
+const volumeTest = volumesDisabled || process.argv.includes("--volumes");
+const volumeCalls = [];
+let volumeMode = "bound";
 const kinds = [
+  ...(volumeTest
+    ? [
+        ["PersistentVolume", "Storage"],
+        ["PersistentVolumeClaim", "Storage"],
+      ]
+    : []),
   ["Namespace", "Cluster"],
   ["Node", "Cluster"],
   ["Pod", "Workloads"],
@@ -250,7 +260,7 @@ const kinds = [
   kind,
   section,
   group,
-  namespaced: !["Namespace", "Node"].includes(kind),
+  namespaced: !["Namespace", "Node", "PersistentVolume"].includes(kind),
   id: kind,
   version: "v1",
   plural: kind.toLowerCase() + "s",
@@ -492,6 +502,111 @@ async function handleRoute(route) {
   )
     errors.push("missing authentication");
   if (expire) return route.fulfill({ status: 401 });
+  if (volumeTest && /[vV]olume/.test(body.type)) {
+    volumeCalls.push(body);
+    const temporaryClaim = volumeMode === "released";
+    const pv = "example-persistentvolume",
+      claim = "example-persistentvolumeclaim";
+    switch (body.type) {
+      case "inspectVolume":
+      case "inspectReleasedVolume":
+      case "createVolumePriority":
+        if (volumeMode === "priority" && body.type === "inspectVolume")
+          return route.fulfill({
+            status: 403,
+            json: { code: "volumePriorityMissing" },
+          });
+        if (body.type === "createVolumePriority") volumeMode = "released";
+        if (volumeMode === "released" && body.type !== "inspectReleasedVolume")
+          return route.fulfill({
+            status: 403,
+            json: { code: "volumeNamespaceMissing" },
+          });
+        return reply({
+          type: "volumeOffer",
+          offer: {
+            offer: "fixture-offer",
+            cluster: "example",
+            namespace: body.namespace ?? "default",
+            claim,
+            claimUid: temporaryClaim ? "" : "id-" + claim,
+            pv,
+            pvUid: "id-" + pv,
+            mode: "ReadWriteOnce",
+            consumers: ["api-0"],
+            image: "example.invalid/browser@sha256:" + "a".repeat(64),
+            canExtend: true,
+            temporaryClaim,
+            hosted,
+          },
+        });
+      case "startVolume":
+        return reply({ type: "volumeStarted", ticket: "test-ticket" });
+      case "claimVolume":
+        return reply({ type: "volumeClaimed", handle: "private-handle" });
+      case "ackVolume":
+        return reply({ type: "volumeAcknowledged" });
+      case "extendVolume":
+        return reply({ type: "volumeExtended", remaining: 3598 });
+      case "endVolume":
+        return reply({
+          type: "volumeEnded",
+          cleanup: { type: "pending", namespace: "default", name: "demo-job" },
+        });
+      case "volumeStatus":
+      case "volumeRead": {
+        const entry = (name, kind) => ({
+          name,
+          kind,
+          bytes: 1092,
+          modified: 1710000000,
+        });
+        const result =
+          body.action === "list"
+            ? {
+                type: "listing",
+                entries:
+                  body.path === "/"
+                    ? [
+                        entry("etc", "directory"),
+                        entry(".hidden", "regular"),
+                        entry("link", "link"),
+                        entry("readme", "regular"),
+                      ]
+                    : [entry("config", "regular")],
+                partial: body.path === "/",
+              }
+            : {
+                type: "text",
+                text: "example volume contents\n".repeat(30000),
+                truncated: false,
+              };
+        const frames =
+          body.type === "volumeStatus"
+            ? ["starting", "mounting", "ready"].map((phase) => ({
+                type: "volumeStatus",
+                status: { phase, remaining: 100, reason: null, cleanup: null },
+              }))
+            : [{ type: "volumeRead", result }, { type: "end" }];
+        return route.fulfill({
+          contentType: "application/x-ndjson",
+          body: frames
+            .map(
+              (payload, i) =>
+                JSON.stringify({
+                  generation: 3,
+                  subscription: "test-volume",
+                  sequence: i + 1,
+                  payload,
+                }) + "\n",
+            )
+            .join(""),
+        });
+      }
+      default:
+        throw new Error("Unexpected volume command");
+    }
+  }
   if (
     [
       "startForward",
@@ -1824,6 +1939,15 @@ async function handleRoute(route) {
         });
       }
     }
+    if (volumeTest && k.kind === "Namespace")
+      for (const entry of objects)
+        entry.status = {
+          phase: entry.metadata.name === "default" ? "Active" : "Terminating",
+        };
+    if (volumeTest && k.kind.startsWith("PersistentVolume"))
+      objects[0].status = {
+        phase: volumeMode === "released" ? "Released" : "Bound",
+      };
     if (k.kind === "Node") {
       objects[0].spec = { unschedulable: true };
       objects[0].status = {
@@ -3839,6 +3963,240 @@ async function newProfile(token) {
   assert(calls.includes(ready, start), "Missing profile response");
   await pause(500);
 }
+async function volumeInteractions() {
+  const denied = (type) =>
+    assert.rejects(
+      page.evaluate(
+        (type) =>
+          window.gpuiCall(
+            JSON.stringify({ type, object: { view: { connection: "c" } } }),
+            0,
+            false,
+          ),
+        type,
+      ),
+      /Unavailable/,
+    );
+  if (volumesDisabled) {
+    await click(66, 413);
+    assert.equal(
+      await page.evaluate(() => typeof window.gpuiReserveVolume),
+      "undefined",
+    );
+    for (const command of [
+      "inspectVolume",
+      "startVolume",
+      "claimVolume",
+      "createVolumePriority",
+    ])
+      await denied(command);
+    assert.equal(volumeCalls.length, 0);
+    return;
+  }
+  for (const command of ["claimVolume", "endVolume", "extendVolume"])
+    await denied(command);
+  await page.evaluate(() => {
+    const fetch = window.fetch;
+    window.fetch = async (url, init) => {
+      const response = await fetch(url, init);
+      if (
+        url === "/api/v1/subscribe" &&
+        JSON.parse(init.body).type === "volumeStatus"
+      ) {
+        const data = new Uint8Array(await response.arrayBuffer());
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(data);
+              window.dropVolume = () => controller.close();
+            },
+          }),
+        );
+      }
+      return response;
+    };
+  });
+  if (!process.argv.includes("--volume-recovery")) {
+    await click(66, 413);
+    await shot("volume-list");
+    await click(241, 143);
+    await shot("volume-menu");
+    await click(282, 176);
+    await shot("volume-confirm");
+    assert.equal(volumeCalls[0]?.type, "inspectVolume");
+    assert.equal(reads.length, 0);
+    await click(802, 626);
+    assert.equal(volumeCalls.length, 1);
+    await click(359, 555);
+    await page.evaluate(() => {
+      window.originalOpen = window.open;
+      window.open = () => null;
+    });
+    await click(802, 626);
+    await shot("volume-blocked");
+    assert.equal(volumeCalls.length, 1, "blocked popup started a helper");
+    await page.evaluate(() => {
+      window.open = window.originalOpen;
+    });
+    await page.keyboard.press("Escape");
+    await pause(300);
+    await click(241, 143);
+    await click(282, 176);
+    await click(359, 555);
+    await shot("volume-trusted");
+    const childPromise = page.waitForEvent("popup", { timeout: 8000 });
+    await click(802, 626);
+    const child = await childPromise;
+    child.on("pageerror", (e) => errors.push(e.message));
+    await child.setViewportSize({ width: 1050, height: 720 });
+    const snap = async (name) => {
+      await pause(900);
+      await capture(child, {
+        path: "../../target/live-volume-" + name + ".png",
+      });
+    };
+    await pause(1800);
+    await snap("window");
+    const operations = (type) => volumeCalls.filter((c) => c.type === type);
+    assert.equal(operations("volumeRead").at(-1)?.path, "/");
+    assert.deepEqual(operations("startVolume"), [
+      { type: "startVolume", offer: "fixture-offer", trusted: true },
+    ]);
+    assert.equal(
+      await child.evaluate(async () => {
+        try {
+          await window.gpuiCall('{"type":"sources"}', 0, false);
+          return false;
+        } catch {
+          return true;
+        }
+      }),
+      true,
+    );
+    const choose = async (x, y) => {
+      await child.mouse.click(x, y);
+      await pause(450);
+    };
+    await choose(839, 104);
+    await snap("hidden");
+    await choose(839, 104);
+    await choose(44, 168);
+    await snap("expanded");
+    await choose(44, 168);
+    await choose(337, 205);
+    await snap("folder");
+    await choose(328, 205);
+    await snap("preview");
+    assert.deepEqual(
+      operations("volumeRead").map((c) => [c.action, c.path]),
+      [
+        ["list", "/"],
+        ["list", "/etc"],
+        ["preview", "/etc/config"],
+      ],
+    );
+    await choose(991, 104);
+    assert.deepEqual(
+      operations("volumeRead")
+        .slice(-2)
+        .map((c) => c.path),
+      ["/etc", "/etc/config"],
+    );
+    await child.keyboard.press("PageDown");
+    await snap("scrolled");
+    await choose(901, 22);
+    await snap("extended");
+    await page.bringToFront();
+    await click(60, 432);
+    await click(241, 143);
+    await click(282, 176);
+    await shot("volume-focused");
+    await child.bringToFront();
+    await choose(982, 23);
+    await snap("ended");
+    await child.close();
+    await shot("volume-cleanup");
+    assert.equal(operations("extendVolume").length, 1);
+    assert.equal(operations("endVolume").length, 1);
+    assert.equal(
+      operations("inspectVolume").length,
+      2,
+      "PV selection should focus the PVC window",
+    );
+    assert.equal(operations("claimVolume").length, 1);
+    assert.equal(operations("volumeStatus").length, 1);
+    assert(
+      operations("volumeRead").every((c) => c.handle === "private-handle"),
+    );
+    await click(1172, 62);
+  } else await click(60, 432);
+  volumeMode = "priority";
+  await click(241, 143);
+  await click(282, 176);
+  await shot("volume-priority");
+  const count = () =>
+    volumeCalls.filter((c) => c.type === "createVolumePriority").length;
+  await click(778, 544);
+  assert.equal(count(), 0);
+  await click(359, 491);
+  await click(778, 544);
+  assert.equal(count(), 1);
+  await shot("volume-namespace");
+  await click(776, 550);
+  await shot("volume-rebind");
+  const recovery = volumeCalls.at(-1);
+  assert.equal(recovery.type, "inspectReleasedVolume");
+  assert.equal(recovery.namespace, "default");
+  assert.equal(recovery.object.uid, "id-example-persistentvolume");
+  assert.equal(recovery.object.namespace, null);
+  const starts = () => volumeCalls.filter((c) => c.type === "startVolume");
+  const before = starts().length;
+  await click(359, 666);
+  await click(796, 738);
+  assert.equal(starts().length, before, "Rebinding needs separate consent");
+  await click(359, 620);
+  const opening = page.waitForEvent("popup", { timeout: 9000 });
+  await click(796, 738);
+  const retained = await opening;
+  retained.on("pageerror", (error) => errors.push(error.message));
+  for (let i = 0; i < 60 && volumeCalls.at(-1)?.type !== "volumeRead"; i++)
+    await pause(150);
+  assert.deepEqual(starts().at(-1), {
+    type: "startVolume",
+    offer: "fixture-offer",
+    trusted: true,
+    confirmRebind: true,
+  });
+  assert.equal(volumeCalls.at(-1)?.type, "volumeRead");
+  const ends = () => volumeCalls.filter((c) => c.type === "endVolume").length;
+  const previous = ends();
+  await page.evaluate(() => window.dropVolume());
+  for (let i = 0; i < 50 && ends() === previous; i++) await pause(150);
+  assert.equal(ends(), previous + 1, "status loss must end the session");
+  await pause(500);
+  await retained.close();
+  await shot("volume-recovery-cleanup");
+  assert(await hasColors(await capture(page), [0xfff1ce]));
+  volumeMode = "bound";
+  await newProfile();
+  for (const step of ["projects", "clusters", "connect"]) {
+    const from = calls.length;
+    await click(430, 192);
+    assert(calls.includes(step, from));
+  }
+  for (const type of ["inspectReleasedVolume", "createVolumePriority"])
+    await denied(type);
+  await click(65, 412);
+  await click(241, 143);
+  await click(282, 176);
+  await shot("volume-hosted");
+  assert.equal(volumeCalls.at(-1)?.type, "inspectVolume");
+  assert.deepEqual(
+    errors.filter((e) => !e.includes("403 (Forbidden)")),
+    [],
+  );
+  assert.equal(reads.length, 0);
+}
 async function secretInteractions() {
   await holdPrimaryChanges();
   await click(52, 353);
@@ -4535,6 +4893,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (volumeTest) return volumeInteractions();
   if (secretTest) return secretInteractions();
   if (anchorTest) {
     await page.mouse.move(370, 527);
@@ -5233,7 +5592,8 @@ async function openFixturePage(viewport) {
     if (m.type() === "error" || m.text().startsWith("pods:"))
       errors.push(m.text().slice(0, 200));
   });
-  await page.route("**/*", handleRoute);
+  if (volumeTest) await page.context().route("**/*", handleRoute);
+  else await page.route("**/*", handleRoute);
 }
 try {
   await openFixturePage({ width: 1200, height: 800 });

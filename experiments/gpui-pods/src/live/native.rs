@@ -23,6 +23,8 @@ struct Session {
     local: LocalHost,
     engine: Engine,
     owner: SessionId,
+    #[cfg(feature = "volume-browser")]
+    volumes: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 impl Drop for Session {
     fn drop(&mut self) {
@@ -50,6 +52,46 @@ impl Stream {
     }
 }
 impl Host {
+    #[cfg(feature = "volume-browser")]
+    pub fn track_volume(&self, handle: &str, active: bool) {
+        let mut handles = self.0.volumes.lock().unwrap();
+        if active {
+            handles.insert(handle.to_owned());
+        } else {
+            handles.remove(handle);
+        }
+    }
+    #[cfg(feature = "volume-browser")]
+    pub fn finish_volumes(&self) {
+        let handles = std::mem::take(&mut *self.0.volumes.lock().unwrap());
+        if handles.is_empty() {
+            return;
+        }
+        // GPUI allows only 200 ms for async quit observers. Keep Tokio alive
+        // synchronously at final exit for the supervisor's 15-second cleanup
+        // window. Run all releases concurrently under one shared deadline.
+        self.1.block_on(async {
+            let mut work = tokio::task::JoinSet::new();
+            for handle in handles {
+                let state = self.0.clone();
+                work.spawn(async move {
+                    let _ = state
+                        .engine
+                        .call(
+                            state.owner,
+                            Command::EndVolume {
+                                handle: handle.into(),
+                            },
+                        )
+                        .await;
+                });
+            }
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(16), async {
+                while work.join_next().await.is_some() {}
+            })
+            .await;
+        });
+    }
     pub fn new() -> Result<Self, ()> {
         let home = std::env::home_dir().ok_or(())?;
         Self::at(&home)
@@ -60,10 +102,25 @@ impl Host {
             local = local.with_desktop_client(json)
         }
         let engine = Engine::default();
-        let owner = engine.register_with_options(
+        #[cfg(feature = "volume-browser")]
+        let policy = {
+            let profile = Profile::Desktop.load(home).map_err(|_| ())?;
+            let image = profile
+                .volume_helper_image
+                .as_deref()
+                .map(kubecmdr_engine::HelperImage::parse)
+                .transpose()
+                .map_err(|_| ())?
+                .unwrap_or_default();
+            kubecmdr_engine::VolumePolicy::Local { image }
+        };
+        #[cfg(not(feature = "volume-browser"))]
+        let policy = kubecmdr_engine::VolumePolicy::Disabled;
+        let owner = engine.register_with_volume(
             local.registry().map_err(|_| ())?,
             cfg!(feature = "yaml-edits"),
             cfg!(feature = "pod-files"),
+            policy,
         );
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -73,6 +130,8 @@ impl Host {
         Ok(Self(
             Arc::new(Session {
                 engine,
+                #[cfg(feature = "volume-browser")]
+                volumes: Default::default(),
                 owner,
                 local,
             }),
@@ -124,7 +183,19 @@ impl Host {
                     | Command::ListForwards { .. }
                     | Command::StopForward { .. }
             );
-        if !files
+        let volume = cfg!(feature = "volume-browser")
+            && matches!(
+                request,
+                Command::InspectVolume { .. }
+                    | Command::InspectReleasedVolume { .. }
+                    | Command::CreateVolumePriority { .. }
+                    | Command::StartVolume { .. }
+                    | Command::ClaimVolume { .. }
+                    | Command::EndVolume { .. }
+                    | Command::ExtendVolume { .. }
+            );
+        if !volume
+            && !files
             && !forward
             && !editing
             && !shell
@@ -207,7 +278,12 @@ impl Host {
         mode: Projection,
     ) -> Result<Stream, ()> {
         let sub: Subscription = serde_json::from_value(request).map_err(|_| ())?;
-        if !(cfg!(feature = "pod-files") && matches!(sub, Subscription::PodFiles { .. }))
+        if !(cfg!(feature = "volume-browser")
+            && matches!(
+                sub,
+                Subscription::VolumeRead { .. } | Subscription::VolumeStatus { .. }
+            ))
+            && !(cfg!(feature = "pod-files") && matches!(sub, Subscription::PodFiles { .. }))
             && !matches!(
                 sub,
                 Subscription::View { .. }
@@ -328,6 +404,19 @@ impl Host {
                     kubecmdr_core::Payload::PodFiles { result } => Payload::PodFiles {
                         result: serde_json::to_value(result).unwrap_or_default(),
                     },
+                    #[cfg(feature = "volume-browser")]
+                    kubecmdr_core::Payload::VolumeStatus { status } => {
+                        let Ok(status) = serde_json::from_value(
+                            serde_json::to_value(status).unwrap_or_default(),
+                        ) else {
+                            break;
+                        };
+                        Payload::VolumeStatus { status }
+                    }
+                    #[cfg(feature = "volume-browser")]
+                    kubecmdr_core::Payload::VolumeRead { result } => Payload::VolumeRead {
+                        result: serde_json::to_value(result).unwrap_or_default(),
+                    },
                     kubecmdr_core::Payload::End => Payload::End,
                     _ => break,
                 };
@@ -403,6 +492,8 @@ fn isolated_desktop_profile_and_read_boundary() {
         }
         let request=json!({"type":"podFiles","object":{"view":view,"name":"api","namespace":"default","uid":"sample"},"container":"app","action":"list","path":"/"});
         assert_eq!(host.stream(request).is_ok(),cfg!(feature="pod-files"));
+        let volume=json!({"type":"volumeStatus","handle":"test"});
+        assert_eq!(host.stream(volume).is_ok(),cfg!(feature="volume-browser"));
         let close = json!({"type":"shellClose","connection":view.connection,"shell":kubecmdr_core::SubscriptionId::new()});
         let err = host.operation(close).await.unwrap_err();
         assert_eq!(!err.is_empty(),cfg!(feature="pod-shells"));
@@ -1276,4 +1367,119 @@ users:
         assert_eq!(host.operation(save).await.unwrap()["type"], "oidcDone");
     });
     assert_eq!(std::fs::read_to_string(dir.join("config")).unwrap(), config);
+}
+
+#[cfg(all(test, feature = "volume-browser"))]
+#[allow(dead_code, unused_imports)]
+#[rustfmt::skip]
+#[path = "../../../../crates/engine/tests/support/volume_cluster.rs"]
+mod volume_cluster;
+
+#[cfg(all(test, feature = "volume-browser"))]
+#[test]
+fn desktop_volume_browser_uses_one_helper_and_cleans_up() {
+    volume_lifecycle(false);
+    volume_lifecycle(true);
+}
+#[cfg(all(test, feature = "volume-browser"))]
+fn volume_lifecycle(shutdown: bool) {
+    use gpui_pods::volumes::{Offer, Phase};
+    use serde_json::json;
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".kube");
+    std::fs::create_dir(&dir).unwrap();
+    let server = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let api = server.block_on(volume_cluster::start(false, false));
+    std::fs::write(dir.join("ca.pem"), &api.ca).unwrap();
+    let config = include_str!("../../../../fixtures/local/mixed.yaml")
+        .replace("    exec: {command: never-run}", "")
+        .replace(
+            "https://fixture.invalid",
+            &format!("{}, certificate-authority: ca.pem", api.endpoint),
+        );
+    std::fs::write(dir.join("config"), config).unwrap();
+    let host = Host::at(home.path()).unwrap();
+    let run = async {
+        let sources = host.call(json!({"type":"sources"})).await.unwrap();
+        let connected = host.call(first_context(&sources)).await.unwrap();
+        let connection = &connected["connection"];
+        let reply = host
+            .call(json!({"type":"kinds","connection":connection}))
+            .await
+            .unwrap();
+        let kind = reply["kinds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|k| k["kind"] == "PersistentVolumeClaim")
+            .unwrap();
+        let object = json!({"view":{"connection":connection,"resource":kind["id"],"namespace":"ns","generation":9},"namespace":"ns","name":"data","uid":"a"});
+        let mut reply = host
+            .operation(json!({"type":"inspectVolume","object":object}))
+            .await
+            .unwrap();
+        let offer: Offer = serde_json::from_value(reply["offer"].take()).unwrap();
+        assert!(offer.valid(&object, false, None));
+        let started = host
+            .operation(offer.start(true, false).unwrap())
+            .await
+            .unwrap();
+        let session = crate::volume_session::Session::claim(
+            host.clone(),
+            started["ticket"].as_str().unwrap().to_owned(),
+        )
+        .await
+        .unwrap();
+        let jobs = || {
+            api.trace
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|r| r.method == "POST" && r.path.ends_with("/jobs"))
+                .count()
+        };
+        assert_eq!(jobs(), 0);
+        let mut feed = session.status().unwrap();
+        loop {
+            let packet = feed.next_result().await.unwrap();
+            assert_eq!(packet.generation, 9);
+            let Payload::VolumeStatus { status } = packet.payload else {
+                panic!("missing volume status")
+            };
+            assert!(status.phase != Phase::Ended, "{:?}", status.reason);
+            if status.phase == Phase::Ready {
+                break;
+            }
+        }
+        assert_eq!(jobs(), 1);
+        assert_eq!(
+            session.read(9, "/".into(), false).await.unwrap_err(),
+            "filesType"
+        );
+        assert!(session.extend().await.unwrap() > 1800);
+        (session, feed)
+    };
+    let (session, feed) = host.1.block_on(async {
+        tokio::time::timeout(std::time::Duration::from_secs(15), run)
+            .await
+            .unwrap()
+    });
+    if shutdown {
+        host.finish_volumes();
+    } else {
+        drop(feed);
+        assert_eq!(host.1.block_on(session.end()).unwrap()["type"], "released");
+    }
+    assert!(host.0.volumes.lock().unwrap().is_empty());
+    assert!(
+        api.trace
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|r| r.method == "DELETE" && r.path.contains("/jobs/"))
+    );
 }

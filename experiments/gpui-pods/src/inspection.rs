@@ -211,7 +211,7 @@ impl From<&Value> for Event {
 }
 
 mod syntax;
-pub use syntax::Token;
+pub use syntax::{Syntax, Token};
 mod yaml;
 pub use yaml::{Snapshot, YamlStyle};
 
