@@ -27,6 +27,8 @@ npm run build:gpui -- web
 cargo run --locked -p kubecmdr-server --features gpui-only -- local
 ```
 
+Use the [hosted image checks](../../docs/guides/hosted.md#test-the-standalone-gpui-image) to exercise the same standalone client in a Linux container with a synthetic HTTPS proxy.
+
 For side-by-side testing with React at the root, build both clients and select GPUI for the local launch link.
 
 ```sh

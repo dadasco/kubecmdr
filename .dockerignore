@@ -51,3 +51,17 @@
 !scripts/compiler.mjs
 !policy/dependencies.json
 !scripts/ci-tool.mjs
+!scripts/build-gpui.mjs
+!experiments/gpui-pods/Cargo.toml
+!experiments/gpui-pods/Cargo.lock
+!experiments/gpui-pods/build.rs
+!experiments/gpui-pods/bundle.mjs
+!experiments/gpui-pods/src/**/*.rs
+!experiments/gpui-pods/assets/Lucide-LICENSE
+!experiments/gpui-pods/assets/lucide.json
+!experiments/gpui-pods/fonts/ConnectionsSans-SemiBold.ttf
+!experiments/gpui-pods/live-web/index.html
+!experiments/gpui-pods/live-web/session.css
+!experiments/gpui-pods/live-web/start.ts
+!experiments/gpui-pods/live-web/tsconfig.json
+!experiments/gpui-pods/web/screen.css

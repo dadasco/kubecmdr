@@ -25,6 +25,19 @@ The build produces the web bundle and embeds it in the Linux server. The check c
 
 The check then launches a separate Rust test build of the hosted router behind a loopback HTTPS proxy. A test-only signed OIDC exchange authenticates two users. A synthetic Kubernetes HTTPS server supplies discovery, list and watch responses. The harness verifies a real authenticated subscription, denial of the same handles to the other user and logout during streaming. Run `cargo test --locked -p kubecmdr-server --test hosted` for additional claim validation and expiry tests. These checks do not log in to Google or connect to a real cluster.
 
+### Test the standalone GPUI image
+
+The [preview Dockerfile](../../experiments/gpui-pods/Dockerfile) builds the full GPUI browser client and runs the same hosted server with `gpui-only`. Use BuildKit from the repository root. For the separate authenticated stream test, first [prepare the browser toolchain](../../experiments/gpui-pods/README.md#connected-preview).
+
+```sh
+docker build -f experiments/gpui-pods/Dockerfile -t kubecmdr:gpui-preview .
+node scripts/check-image.mjs --gpui-image-only kubecmdr:gpui-preview
+npm run build:gpui -- web --full
+node scripts/check-image.mjs --stream-only --gpui
+```
+
+The image check fetches the GPUI bindings, license files and WebAssembly through the HTTPS proxy. The stream check verifies the GPUI sign-in redirect, paged snapshot, cross-user denial, watch updates and logout with a GPUI-only server. Use the preview locally. The default release target still produces the supported client and its compiler evidence.
+
 ## Configure access
 
 1. Point internal DNS for `kubecmdr.example.org` at the proxy and install a matching certificate trusted by users. Replace the example hostname consistently. Serve at the origin root.
