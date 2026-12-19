@@ -46,11 +46,11 @@
 
 **Interfaces:** Consume Task 1. Produce `Explorer` implementing `Render`, `Layout::sidebar(&self, width: f32) -> f32`, `Layout::details(&self, height: f32) -> f32` and `Explorer::select(&mut self, slot: usize)`.
 
-- [ ] Capture the React fixture at 1200 × 800. In `overlay_is_independent` set overlay width 180 then assert `layout.sidebar(1200.) == 220.` and `layout.details(800.) == 344.`. In browser smoke tests search, clear, select, sort, scroll, resize and check the same selected UID.
-- [ ] Run `cargo test --test layout` and confirm missing layout API.
-- [ ] Build the header, navigation, resource and namespace pickers, focused text input, watch status, refresh and virtualized ten-column table. Use isolated preferences, 910 px overlay breakpoint, 16 px divider steps, bounds from ResizeHandle, sticky headings, usage tracks and container tooltips. Provide a clear graphics failure state. Generate separate native and WASM assets with `bash build.sh`.
-- [ ] Run layout tests, both builds and `node tests/browser.mjs`. Verify selected identity, search, horizontal and vertical scroll and narrow overlay at 390 × 844.
-- [ ] Sign shared workspace and tests.
+- [x] Capture the React fixture at 1200 × 800. In `overlay_is_independent` set overlay width 180 then assert `layout.sidebar(1200.) == 220.` and `layout.details(800.) == 344.`. In browser smoke tests search, clear, select, sort, scroll, resize and check the same selected UID.
+- [x] Run `cargo test --test layout` and confirm missing layout API.
+- [x] Build the header, navigation, resource and namespace pickers, focused text input, watch status, refresh and virtualized ten-column table. Use isolated preferences, 910 px overlay breakpoint, 16 px divider steps, bounds from ResizeHandle, sticky headings, usage tracks and container tooltips. Provide a clear graphics failure state. Generate separate native and WASM assets with `bash build.sh`.
+- [x] Run layout tests, both builds and `node tests/browser.mjs`. Verify selected identity, search, horizontal and vertical scroll and narrow overlay at 390 × 844.
+- [x] Sign shared workspace and tests.
 
 ### Task 3: Read-only Pod inspector and watch recovery
 

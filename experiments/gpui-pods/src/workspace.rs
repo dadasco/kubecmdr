@@ -1,0 +1,803 @@
+use crate::{input::Field, style::*};
+use gpui::{prelude::*, *};
+use gpui_pods::{
+    fixture::{Feed, namespace},
+    inventory::Inventory,
+    layout::Layout,
+};
+use std::{sync::Arc, time::Duration};
+
+#[derive(PartialEq, Clone, Copy)]
+enum Menu {
+    Cluster,
+    Resource,
+    Namespace,
+}
+pub struct Explorer {
+    pub inv: Inventory,
+    pub scroll: UniformListScrollHandle,
+    pub focus: FocusHandle,
+    pub tick: u64,
+    pub first: usize,
+    pub layout: Layout,
+    pub test: bool,
+    pub gke: bool,
+    pub scenario: String,
+    pub search: Entity<Field>,
+    nav: Entity<Field>,
+    picker: Entity<Field>,
+    feed: Feed,
+    logo: Arc<Image>,
+    menu: Option<Menu>,
+    overlay: bool,
+    narrow: bool,
+    drag: Option<(bool, f32)>,
+    width: f32,
+    height: f32,
+}
+const SECTIONS: &[(&str, &str, &[&str])] = &[
+    ("Server", "CLUSTER", &["Info", "Nodes", "Events", "FluxCD"]),
+    (
+        "Box",
+        "WORKLOADS",
+        &[
+            "Pods",
+            "CronJobs",
+            "DaemonSets",
+            "Deployments",
+            "Jobs",
+            "ReplicaSets",
+            "StatefulSets",
+        ],
+    ),
+    (
+        "Cable",
+        "NETWORK",
+        &[
+            "Services",
+            "Endpoints",
+            "Ingresses",
+            "NetworkPolicies",
+            "Routes",
+        ],
+    ),
+    (
+        "FileSliders",
+        "CONFIGURATION",
+        &["ConfigMaps", "Secrets", "ResourceQuotas"],
+    ),
+    (
+        "Database",
+        "STORAGE",
+        &[
+            "PersistentVolumeClaims",
+            "PersistentVolumes",
+            "StorageClasses",
+        ],
+    ),
+    ("Layers", "DISCOVERED", &["CustomResourceDefinitions"]),
+];
+impl Explorer {
+    pub fn new(args: &str, w: &mut Window, cx: &mut Context<Self>) -> Self {
+        let param = |name: &str| {
+            args.split('&')
+                .find_map(|s| s.split_once('=').filter(|(k, _)| *k == name).map(|p| p.1))
+        };
+        let test = args.split('&').any(|s| s == "test");
+        let scenario = param("scenario").unwrap_or("live").to_string();
+        let mut feed = Feed {
+            count: if scenario == "empty" {
+                0
+            } else {
+                param("count")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(10000usize)
+                    .clamp(1, 100000)
+            },
+            sequence: 0,
+            generation: 1,
+        };
+        let mut inv = Inventory::new(feed.generation);
+        inv.pending = scenario == "pending";
+        let snapshot = feed.snapshot();
+        inv.apply(feed.sequence, snapshot);
+        let focus = cx.focus_handle();
+        w.focus(&focus, cx);
+        let search = cx.new(|cx| Field::new("Search by name", false, cx));
+        let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
+        let picker = cx.new(|cx| Field::new("Search", false, cx));
+        cx.observe(&search, |this, field, cx| {
+            let q = field.read(cx).text.trim().to_ascii_lowercase();
+            if q != this.inv.query {
+                this.inv.filter(&q);
+                this.top();
+                cx.notify()
+            }
+        })
+        .detach();
+        for field in [&nav, &picker] {
+            cx.observe(field, |_, _, cx| cx.notify()).detach()
+        }
+        cx.spawn(async move |weak, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                if weak
+                    .update(cx, |this, cx| {
+                        this.tick += 1;
+                        if this.scenario == "live" || this.scenario == "pending" {
+                            if let Some(change) = this.feed.next_change() {
+                                this.inv.apply(this.feed.sequence, change);
+                            }
+                            if this.tick % 150 == 0 {
+                                this.inv.resample((this.tick / 150) as u32)
+                            }
+                            cx.notify()
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
+        Self {
+            inv,
+            scroll: UniformListScrollHandle::new(),
+            focus,
+            tick: 0,
+            first: 0,
+            layout: if test {
+                Layout::default()
+            } else {
+                Layout::load()
+            },
+            test,
+            gke: args.split('&').any(|s| s == "gke"),
+            scenario,
+            search,
+            nav,
+            picker,
+            feed,
+            logo: Arc::new(Image::from_bytes(
+                ImageFormat::Svg,
+                include_bytes!("../../../src/port-side.svg").to_vec(),
+            )),
+            menu: None,
+            overlay: false,
+            narrow: false,
+            drag: None,
+            width: 1200.,
+            height: 800.,
+        }
+    }
+    pub fn top(&self) {
+        self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top)
+    }
+    pub fn select(&mut self, slot: usize) {
+        self.inv.select(slot)
+    }
+    fn refresh(&mut self) {
+        self.feed.generation += 1;
+        self.feed.sequence = 0;
+        let mut next = Inventory::new(self.feed.generation);
+        next.column = self.inv.column;
+        next.descending = self.inv.descending;
+        next.pending = self.inv.pending;
+        next.query = self.inv.query.clone();
+        next.scope = self.inv.scope.clone();
+        let snapshot = self.feed.snapshot();
+        next.apply(self.feed.sequence, snapshot);
+        self.inv = next;
+        self.top();
+        self.scenario = "live".into()
+    }
+    fn save(&self) {
+        if !self.test {
+            self.layout.save()
+        }
+    }
+    fn toggle(&mut self, menu: Menu, w: &mut Window, cx: &mut Context<Self>) {
+        self.menu = (self.menu != Some(menu)).then_some(menu);
+        self.picker.update(cx, |field, cx| field.clear(cx));
+        if self.menu.is_some() && menu != Menu::Cluster {
+            w.focus(&self.picker.read(cx).focus.clone(), cx)
+        } else {
+            w.focus(&self.focus, cx)
+        }
+        cx.notify()
+    }
+    fn key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        match event.keystroke.key.as_str() {
+            "escape" => {
+                if self.menu.take().is_none() {
+                    if self.overlay {
+                        self.overlay = false
+                    } else {
+                        self.inv.deselect()
+                    }
+                }
+                w.focus(&self.focus, cx)
+            }
+            "tab" => {
+                if event.keystroke.modifiers.shift {
+                    w.focus_prev(cx)
+                } else {
+                    w.focus_next(cx)
+                }
+            }
+            "enter" if self.menu == Some(Menu::Namespace) => {
+                let text = self.picker.read(cx).text.trim().to_ascii_lowercase();
+                if let Some(ns) = (0..50).map(namespace).find(|ns| ns.contains(&text)) {
+                    self.choose_ns(ns, cx)
+                }
+            }
+            "enter" if self.menu == Some(Menu::Resource) => {
+                self.menu = None;
+                w.focus(&self.focus, cx)
+            }
+            "up" | "down" if self.focus.is_focused(w) && !self.inv.visible.is_empty() => {
+                let pos = self
+                    .inv
+                    .selected()
+                    .and_then(|i| self.inv.visible.iter().position(|v| *v == i))
+                    .map(|i| {
+                        if event.keystroke.key == "up" {
+                            i.saturating_sub(1)
+                        } else {
+                            (i + 1).min(self.inv.visible.len() - 1)
+                        }
+                    })
+                    .unwrap_or(0);
+                self.select(self.inv.visible[pos]);
+                self.scroll.scroll_to_item(pos, ScrollStrategy::Nearest)
+            }
+            _ => return,
+        }
+        cx.notify()
+    }
+    fn choose_ns(&mut self, name: String, cx: &mut Context<Self>) {
+        let mut scopes = self.inv.scope.clone();
+        if name.is_empty() {
+            scopes.clear()
+        } else if scopes.contains(&name) {
+            scopes.retain(|s| s != &name)
+        } else {
+            scopes.push(name)
+        }
+        self.inv.set_scope(scopes);
+        self.top();
+        self.picker.update(cx, |f, cx| f.clear(cx));
+        cx.notify()
+    }
+    fn header(&self, cx: &mut Context<Self>) -> Div {
+        let cluster = if self.gke {
+            "synthetic-gke"
+        } else {
+            "synthetic-local"
+        };
+        line()
+            .h(px(44.))
+            .bg(rgb(CHROME))
+            .text_color(rgb(LIGHT))
+            .px(px(12.))
+            .child(
+                line()
+                    .w(px(if self.width < 600. { 135. } else { 202. }))
+                    .child(img(self.logo.clone()).w(px(23.)).h(px(25.)))
+                    .child(
+                        div()
+                            .text_size(px(16.))
+                            .font_weight(FontWeight::BOLD)
+                            .child("kubecmdr"),
+                    )
+                    .when(self.width >= 600., |el| {
+                        el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
+                            if cfg!(target_family = "wasm") {
+                                "Local web"
+                            } else {
+                                "Desktop"
+                            },
+                        ))
+                    }),
+            )
+            .child(
+                line()
+                    .id("cluster")
+                    .focusable()
+                    .tab_index(0)
+                    .aria_label("Cluster")
+                    .role(accesskit::Role::Button)
+                    .h(px(28.))
+                    .px(px(8.))
+                    .cursor_pointer()
+                    .border_1()
+                    .border_color(rgb(0x514853))
+                    .rounded(px(6.))
+                    .bg(rgb(RAISED))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(cluster)
+                    .child(icon("ChevronDown").text_color(rgb(LIGHT)))
+                    .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Cluster, w, cx))),
+            )
+            .child(div().flex_1())
+            .child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
+            .when(self.width >= 680., |el| {
+                el.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(rgb(0xcebfb8))
+                        .child("Synthetic data · Read only"),
+                )
+            })
+    }
+    fn toolbar(&self, cx: &mut Context<Self>) -> Div {
+        let compact = self.width <= 680.;
+        let hidden = self.narrow || self.layout.closed;
+        let ns = match self.inv.scope.len() {
+            0 => "All namespaces".into(),
+            1 => self.inv.scope[0].clone(),
+            n => format!("{n} namespaces"),
+        };
+        let status = match self.scenario.as_str() {
+            "stale" => "Disconnected · stale",
+            "denied" => "Manual refresh",
+            "expired" => "Session expired",
+            _ => "Live",
+        };
+        let mut bar = line()
+            .h(px(41.))
+            .px(px(if compact { 6. } else { 12. }))
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .child(
+                control("sidebar", "Toggle sidebar")
+                    .w(px(28.))
+                    .px_0()
+                    .justify_center()
+                    .child(
+                        icon(if hidden {
+                            "PanelLeftOpen"
+                        } else {
+                            "PanelLeftClose"
+                        })
+                        .size(px(18.)),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if this.narrow {
+                            this.overlay = !this.overlay
+                        } else {
+                            this.layout.closed = !this.layout.closed;
+                            this.save()
+                        }
+                        cx.notify()
+                    })),
+            );
+        bar = if hidden {
+            bar.child(
+                control("resource", "Resource kind")
+                    .child("Pods")
+                    .child(icon("ChevronDown"))
+                    .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Resource, w, cx))),
+            )
+        } else {
+            bar.child(
+                div()
+                    .text_size(px(18.))
+                    .mr(px(4.))
+                    .font_weight(FontWeight::BOLD)
+                    .child("Pods"),
+            )
+        };
+        bar.child(
+            control("ns", ns.clone())
+                .w(px(if compact { 107. } else { 143. }))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .child(ns),
+                )
+                .child(icon("ChevronDown"))
+                .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Namespace, w, cx))),
+        )
+        .child(
+            div()
+                .w(px(350.))
+                .flex_shrink(1.)
+                .min_w_0()
+                .child(self.search.clone()),
+        )
+        .when(!compact, |el| el.child(div().flex_grow(1.).min_w_0()))
+        .child(
+            line()
+                .text_size(px(12.))
+                .text_color(rgb(if status == "Live" { GREEN } else { MUTED }))
+                .child(
+                    div()
+                        .rounded_full()
+                        .size(px(7.))
+                        .bg(rgb(if status == "Live" { 0x169879 } else { 0xa48f86 })),
+                )
+                .when(!compact, |el| el.child(status)),
+        )
+        .child(
+            control("refresh", "Refresh")
+                .child(icon("RefreshCw"))
+                .when(!compact, |el| el.child("Refresh"))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.refresh();
+                    cx.notify()
+                })),
+        )
+    }
+    fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let query = self.nav.read(cx).text.to_ascii_lowercase();
+        let mut menu = column()
+            .id("nav-list")
+            .overflow_y_scroll()
+            .flex_1()
+            .pt(px(6.));
+        for &(icon_name, section, items) in SECTIONS {
+            let matching = items
+                .iter()
+                .filter(|item| item.to_lowercase().contains(&query))
+                .collect::<Vec<_>>();
+            if matching.is_empty() {
+                continue;
+            }
+            menu = menu.child(
+                line()
+                    .rounded(px(5.))
+                    .bg(rgb(RAISED))
+                    .h(px(24.))
+                    .mt(px(4.))
+                    .mb(px(3.))
+                    .px(px(7.))
+                    .child(icon(icon_name).text_color(rgb(PEACH)))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(px(11.))
+                            .child(section),
+                    ),
+            );
+            for &label in matching {
+                let active = label == "Pods";
+                menu = menu.child(
+                    line()
+                        .id(label)
+                        .w_full()
+                        .h(px(26.))
+                        .pl(px(15.))
+                        .rounded(px(5.))
+                        .child(label)
+                        .when(active, |el| {
+                            el.bg(rgb(0x533629))
+                                .text_color(rgb(PEACH))
+                                .border_l(px(3.))
+                                .border_color(rgb(PEACH))
+                                .pl(px(12.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, w, cx| {
+                                    this.overlay = false;
+                                    w.focus(&this.focus, cx);
+                                    cx.notify()
+                                }))
+                        })
+                        .when(!active, |el| {
+                            el.text_color(rgb(0xcebfb8)).tooltip(|_, cx| {
+                                cx.new(|_| Tip("Only Pods is available in this preview".into()))
+                                    .into()
+                            })
+                        }),
+                );
+            }
+        }
+        column()
+            .relative()
+            .flex_shrink_0()
+            .h_full()
+            .bg(rgb(CHROME))
+            .text_color(rgb(LIGHT))
+            .w(px(self.layout.sidebar(self.width)))
+            .px(px(8.))
+            .pt(px(6.))
+            .child(self.nav.clone())
+            .child(menu)
+            .child(self.divider(false, cx))
+    }
+    fn popup(&self, menu: Menu, cx: &mut Context<Self>) -> impl IntoElement {
+        let left = if menu == Menu::Cluster {
+            220.
+        } else {
+            self.sidebar_width() + if menu == Menu::Namespace { 98. } else { 12. }
+        };
+        let mut panel = column()
+            .id("popup")
+            .absolute()
+            .top(px(if menu == Menu::Cluster { 40. } else { 81. }))
+            .left(px(left.min((self.width - 265.).max(0.))))
+            .w(px(255.))
+            .max_h(px((self.height - 100.).clamp(80., 415.)))
+            .p_2()
+            .bg(rgb(WHITE))
+            .border_1()
+            .border_color(rgb(BORDER))
+            .rounded_md()
+            .shadow_lg()
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                this.menu = None;
+                cx.notify()
+            }));
+        if menu == Menu::Cluster {
+            for (flag, name) in [(false, "synthetic-local"), (true, "synthetic-gke")] {
+                panel = panel.child(
+                    control(name, name)
+                        .border_0()
+                        .child(name)
+                        .when(flag == self.gke, |el| el.child(icon("Check")))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.menu = None;
+                            this.gke = flag;
+                            this.inv.scope.clear();
+                            this.refresh();
+                            cx.notify()
+                        })),
+                );
+            }
+            return panel;
+        }
+        let q = self.picker.read(cx).text.trim().to_ascii_lowercase();
+        let mut options = column().id("options").overflow_y_scroll().mt_1();
+        if menu == Menu::Resource {
+            if "pods".contains(&q) {
+                options = options.child(
+                    control("pods-option", "Pods")
+                        .border_0()
+                        .child("Pods")
+                        .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Resource, w, cx))),
+                )
+            }
+        } else {
+            let mut names: Vec<_> = (0..50).map(namespace).filter(|s| s.contains(&q)).collect();
+            if names.is_empty()
+                && !q.is_empty()
+                && q.len() <= 63
+                && q.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                && !q.starts_with('-')
+                && !q.ends_with('-')
+            {
+                names.push(q)
+            }
+            names.insert(0, String::new());
+            for name in names {
+                let label = if name.is_empty() {
+                    "All namespaces".into()
+                } else {
+                    name.clone()
+                };
+                let active = if name.is_empty() {
+                    self.inv.scope.is_empty()
+                } else {
+                    self.inv.scope.contains(&name)
+                };
+                options = options.child(
+                    control(SharedString::from(label.clone()), label.clone())
+                        .border_0()
+                        .child(label)
+                        .when(active, |el| el.bg(rgb(TINT)).child(icon("Check")))
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.choose_ns(name.clone(), cx)),
+                        ),
+                );
+            }
+        }
+        panel.child(self.picker.clone()).child(options)
+    }
+    fn sidebar_width(&self) -> f32 {
+        if self.narrow || self.layout.closed {
+            0.
+        } else {
+            self.layout.sidebar(self.width)
+        }
+    }
+    fn resize(&mut self, details: bool, value: Option<f32>) {
+        if details {
+            self.layout.height = value.map(|v| v.clamp(160., (self.height - 204.).max(160.)))
+        } else {
+            let max = if self.narrow {
+                self.width * 0.85
+            } else {
+                self.width - 660.
+            };
+            let amount = value.map(|v| v.clamp(160., max.clamp(160., 520.)));
+            if self.narrow {
+                self.layout.overlay = amount
+            } else {
+                self.layout.width = amount
+            }
+        }
+    }
+    pub fn divider(&self, details: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let size = if details {
+            self.layout.details(self.height - 44.)
+        } else {
+            self.layout.sidebar(self.width)
+        };
+        div()
+            .id(if details { "h-divider" } else { "v-divider" })
+            .absolute()
+            .focusable()
+            .tab_index(0)
+            .role(accesskit::Role::Splitter)
+            .aria_label(if details {
+                "Resize details"
+            } else {
+                "Resize sidebar"
+            })
+            .when(details, |el| {
+                el.top_0().left_0().w_full().h(px(5.)).cursor_row_resize()
+            })
+            .when(!details, |el| {
+                el.right_0().top_0().w(px(5.)).h_full().cursor_col_resize()
+            })
+            .hover(|el| el.bg(rgb(PEACH)))
+            .focus_visible(|el| el.bg(rgb(PEACH)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                    if e.click_count > 1 {
+                        this.resize(details, None);
+                        this.save()
+                    } else {
+                        this.drag = Some((
+                            details,
+                            size - if details {
+                                -f32::from(e.position.y)
+                            } else {
+                                f32::from(e.position.x)
+                            },
+                        ))
+                    }
+                    cx.notify()
+                }),
+            )
+            .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                let v = match e.keystroke.key.as_str() {
+                    "home" => 0.,
+                    "end" => 100000.,
+                    "up" if details => size + 16.,
+                    "down" if details => size - 16.,
+                    "right" if !details => size + 16.,
+                    "left" if !details => size - 16.,
+                    _ => return,
+                };
+                this.resize(details, Some(v));
+                this.save();
+                cx.stop_propagation();
+                cx.notify()
+            }))
+    }
+}
+impl Render for Explorer {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.width = w.viewport_size().width.into();
+        self.height = w.viewport_size().height.into();
+        self.narrow = self.width <= 910.;
+        if !self.narrow {
+            self.overlay = false
+        }
+        let sidebar = self.sidebar_width();
+        if self.test {
+            let s = format!(
+                "pods:{}",
+                serde_json::json!({"rows":self.inv.visible.len(),"uid":self.inv.selected().map(|i|&self.inv.entry(i).row.uid),"desc":self.inv.descending,"overlay":self.overlay,"first":self.first,"tick":self.tick})
+            );
+            #[cfg(target_family = "wasm")]
+            web_sys::console::log_1(&s.into());
+            #[cfg(not(target_family = "wasm"))]
+            if self.tick % 10 == 0 {
+                println!("{s}")
+            }
+        }
+        let mut area = column()
+            .flex_1()
+            .h_full()
+            .bg(rgb(WHITE))
+            .child(self.toolbar(cx));
+        if self.inv.pending {
+            area = area.child(
+                control("clear", "Clear Pending filter")
+                    .child("Status · Pending")
+                    .child(icon("X"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.inv.pending = false;
+                        this.inv.rebuild();
+                        cx.notify()
+                    })),
+            )
+        }
+        if self.scenario == "stale" {
+            area = area.child(
+                line()
+                    .text_color(rgb(ACCENT))
+                    .px_3()
+                    .child("Watch interrupted. Showing stale data. Refresh to retry."),
+            )
+        }
+        area = area.child(self.table(self.width - sidebar, cx));
+        let body = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .when(sidebar > 0., |el| el.child(self.nav(cx)))
+            .child(area);
+        column()
+            .size_full()
+            .relative()
+            .overflow_hidden()
+            .bg(rgb(BG))
+            .text_color(rgb(INK))
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+                if let Some((details, offset)) = this.drag {
+                    if e.pressed_button != Some(MouseButton::Left) {
+                        this.drag = None;
+                        this.save();
+                        return;
+                    }
+                    this.resize(
+                        details,
+                        Some(
+                            offset
+                                + if details {
+                                    -f32::from(e.position.y)
+                                } else {
+                                    f32::from(e.position.x)
+                                },
+                        ),
+                    );
+                    cx.notify()
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| {
+                    if this.drag.take().is_some() {
+                        this.save()
+                    }
+                }),
+            )
+            .child(self.header(cx))
+            .child(body)
+            .when(self.overlay, |el| {
+                el.child(
+                    div()
+                        .absolute()
+                        .top(px(85.))
+                        .bottom_0()
+                        .left_0()
+                        .occlude()
+                        .shadow_lg()
+                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                            this.overlay = false;
+                            cx.notify()
+                        }))
+                        .child(self.nav(cx)),
+                )
+            })
+            .when_some(self.menu, |el, m| el.child(self.popup(m, cx)))
+    }
+}
