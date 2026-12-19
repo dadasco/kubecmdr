@@ -13,6 +13,9 @@ pub(super) mod actions;
 mod containers;
 #[path = "edit.rs"]
 pub(super) mod edit;
+#[cfg(feature = "port-forwards")]
+#[path = "forwards.rs"]
+pub(super) mod forwards;
 #[path = "logs.rs"]
 mod logs;
 #[path = "metadata.rs"]
@@ -21,6 +24,9 @@ mod metadata;
 mod metrics;
 #[path = "pod.rs"]
 mod pod;
+#[cfg(feature = "pod-files")]
+#[path = "pod_files.rs"]
+mod pod_files;
 #[path = "search.rs"]
 mod search;
 #[cfg(feature = "pod-shells")]
@@ -39,6 +45,10 @@ pub(super) struct Panel {
     page: Option<pod::View>,
     opened: gpui_pods::pod_containers::Opened,
     target: Option<(String, bool)>,
+    #[cfg(feature = "pod-files")]
+    files: Option<Entity<pod_files::Browser>>,
+    #[cfg(feature = "pod-files")]
+    file_container: Option<String>,
     logs: Option<logs::Logs>,
     metrics: Option<metrics::View>,
     tab: &'static str,
@@ -191,6 +201,10 @@ impl Explorer {
         else {
             return;
         };
+        #[cfg(feature = "pod-files")]
+        {
+            panel.suspend_files(cx);
+        }
         if !panel.data.rebind(&self.inv, id, self.state.generation) {
             return;
         }
@@ -245,6 +259,8 @@ impl Explorer {
                 "Events",
                 "Metrics",
                 "Logs",
+                #[cfg(feature = "pod-files")]
+                "Files",
                 "YAML",
             ]
         } else {
@@ -262,6 +278,10 @@ impl Explorer {
             tab: "Overview",
             opened: Default::default(),
             target: None,
+            #[cfg(feature = "pod-files")]
+            files: None,
+            #[cfg(feature = "pod-files")]
+            file_container: None,
             logs: None,
             metrics: None,
             details: None,
@@ -285,6 +305,10 @@ impl Explorer {
             return;
         }
         if read == Read::Details {
+            #[cfg(feature = "pod-files")]
+            {
+                panel.suspend_files(cx);
+            }
             panel.opened.hide();
             if let Some(meta) = &mut panel.metadata {
                 meta.collapse();
@@ -320,6 +344,8 @@ impl Explorer {
                         this.inv.kind.as_ref().is_some_and(Kind::pods),
                     );
                     this.open_logs(cx);
+                    #[cfg(feature = "pod-files")]
+                    this.open_files(cx);
                 }
                 cx.notify()
             });
@@ -370,6 +396,11 @@ impl Explorer {
         }
         panel.target = target;
         panel.tab = tab;
+        #[cfg(feature = "pod-files")]
+        {
+            panel.files = None;
+            panel.file_container = None;
+        }
         panel.logs = None;
         panel.metrics = None;
         if tab == "Metrics" {
@@ -379,6 +410,8 @@ impl Explorer {
         } else if tab == "Events" && panel.data.events.value.is_none() {
             self.fetch(Read::Events, cx)
         }
+        #[cfg(feature = "pod-files")]
+        self.open_files(cx);
         cx.notify()
     }
     pub(in crate::workspace) fn panel_height(&self) -> f32 {
@@ -387,7 +420,7 @@ impl Explorer {
             .state
             .panel
             .as_ref()
-            .is_some_and(|p| p.logs.is_some() || p.tab == "YAML")
+            .is_some_and(|p| p.logs.is_some() || matches!(p.tab, "YAML" | "Files"))
         {
             // Leave room for wrapping controls and at least a few rows when resizing.
             height.max((self.height - 160.).min(264.))
@@ -690,6 +723,13 @@ impl Explorer {
                                 .on_click(cx.listener(move |this, _, _, cx| this.fetch(read, cx))),
                         ),
                 );
+            }
+            #[cfg(feature = "pod-files")]
+            if p.tab == "Files" {
+                if !busy && !failed && p.files.is_none() {
+                    return root.child(div().p_3().child("Waiting for a current Pod snapshot."));
+                }
+                return root.when_some(p.files.clone(), |el, files| el.child(files));
             }
             if p.tab == "YAML" {
                 return if let Some(snapshot) = p.data.details.value.as_ref() {

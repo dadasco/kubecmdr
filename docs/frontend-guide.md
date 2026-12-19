@@ -6,6 +6,8 @@ Start with [setup](../CONTRIBUTING.md) and the [request trace](../ARCHITECTURE.m
 
 [Build the opt-in resource explorer](../experiments/gpui-pods/README.md#connected-preview) to exercise the shared Rust view on desktop and in the browser. Keep the React implementation fully operational until application parity.
 
+Check [port forwarding](../experiments/gpui-pods/README.md#optional-port-forwarding) with opaque resource IDs, reused names, non-TCP ports, lost replies and a disconnected owner. Keep the existing web host’s issued object when opening a listener. Exercise [Pod Files](../experiments/gpui-pods/README.md#optional-pod-files) with operator denial, connection consent, a refreshed Pod generation, hidden names, links, binary data and cancelled reads. Use synthetic data only. See the [projection tests](../experiments/gpui-pods/tests/local_access.rs).
+
 Exercise [Pod shells](../experiments/gpui-pods/README.md#optional-pod-shells) against synthetic streams. Check the [terminal model](../experiments/gpui-pods/tests/terminal.rs) with split frames, oversized input and terminal control sequences. Verify focus after switching and closing tabs, session cancellation on identity loss and denial in hosted web and standard builds. Never record real terminal input or output in tests or diagnostics.
 
 Check [workload confirmations](../experiments/gpui-pods/tests/workload_actions.rs) against both kinds in the [workload actions preview](../experiments/gpui-pods/README.md#optional-workload-actions). Cover denied access, permission checks that finish after dismissal, stale watches, invalid replica counts and exact-name deletion. Keep each action scoped to the original object UID. Scale also carries the version returned by the scale subresource.

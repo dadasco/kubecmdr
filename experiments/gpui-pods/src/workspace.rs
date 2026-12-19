@@ -990,6 +990,11 @@ impl Render for Explorer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = w.viewport_size().width.into();
         self.height = w.viewport_size().height.into();
+        #[cfg(feature = "port-forwards")]
+        if self.forward_dialog_open() {
+            self.ages = Default::default();
+            return self.forward_area(cx).into_any_element();
+        }
         #[cfg(feature = "live")]
         if self.state.actions.is_some() {
             self.ages = Default::default();

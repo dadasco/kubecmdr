@@ -352,6 +352,10 @@ impl Explorer {
                         for (index, (key, _)) in columns.iter().enumerate() {
                             let base = cell(w[index]);
                             item = item.child(match key {
+                                #[cfg(feature = "port-forwards")]
+                                Column::Ports if this.can_forward_ports(e) => {
+                                    this.port_cell(base, id, e, cx)
+                                }
                                 Column::Name => value_cell(
                                     base.when(selected == Some(id), |el| {
                                         el.border_l_3()

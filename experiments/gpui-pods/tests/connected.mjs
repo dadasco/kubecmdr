@@ -19,6 +19,13 @@ const fluxTest =
   process.argv.includes("--flux-stall");
 const fluxRequests = [];
 let fluxScenario = "ready";
+const forwardTest = process.argv.includes("--forwards");
+const fileTest = process.argv.includes("--files");
+const accessDisabled = process.argv.includes("--access-disabled");
+const localOps = [];
+let enabled = false,
+  fileAllowed = true,
+  listeners = [];
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
 const stallApply = process.argv.includes("--yaml-stall");
@@ -405,6 +412,89 @@ async function handleRoute(route) {
   )
     errors.push("missing authentication");
   if (expire) return route.fulfill({ status: 401 });
+  if (
+    [
+      "startForward",
+      "listForwards",
+      "stopForward",
+      "podFiles",
+      "fileAccess",
+    ].includes(body.type)
+  ) {
+    localOps.push(body);
+    if (body.type === "fileAccess") {
+      if (body.enable && fileAllowed) enabled = true;
+      return reply({ type: "fileAccess", allowed: fileAllowed, enabled });
+    }
+    if (body.type === "podFiles") {
+      if (!enabled || !fileAllowed) errors.push("files without consent");
+      const item = (name, kind) => ({
+        name,
+        kind,
+        bytes: 1024,
+        modified: name === "link" ? 9_000_000_000_000_000 : 1710000000,
+      });
+      const result =
+        body.action === "list"
+          ? {
+              type: "listing",
+              entries:
+                body.path === "/"
+                  ? [
+                      item("etc", "directory"),
+                      item(".hidden", "regular"),
+                      item("link", "link"),
+                      item("plain", "regular"),
+                      item("data", "regular"),
+                    ]
+                  : [item("demo", "regular")],
+              partial: body.path === "/",
+            }
+          : body.action === "usage"
+            ? { type: "usage", kib: 1234 }
+            : body.path === "/data"
+              ? { type: "binary" }
+              : {
+                  type: "text",
+                  text: "demo 🌱\n".repeat(30000),
+                  truncated: true,
+                };
+      const frames = [{ type: "podFiles", result }, { type: "end" }];
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body: frames
+          .map(
+            (payload, i) =>
+              JSON.stringify({
+                sequence: i + 1,
+                generation: body.object.view.generation,
+                subscription: "test-files",
+                payload,
+              }) + "\n",
+          )
+          .join(""),
+      });
+    }
+    if (body.type === "startForward") {
+      const { name, uid, namespace } = body.object;
+      const forward = {
+        name,
+        uid,
+        namespace,
+        id: "issued-" + name,
+        kind: body.object.view.resource,
+        remote: body.remote,
+        scheme: body.scheme,
+        local: body.local ?? 41000,
+        status: "active",
+      };
+      listeners.push(forward);
+      return reply({ type: "forwardStarted", forward });
+    }
+    if (body.type === "stopForward")
+      listeners = listeners.filter((f) => f.id !== body.id);
+    return reply({ type: "forwards", items: listeners, failures: [] });
+  }
   if (body.type?.endsWith("Yaml") || body.type === "acceptYamlCurrent") {
     edits.push(body);
     if (
@@ -796,6 +886,7 @@ async function handleRoute(route) {
       capabilities: {
         type: "capabilities",
         yamlEdits: yamlEdit,
+        portForwarding: forwardTest || accessDisabled,
         mode: "hosted",
         providers: ["google"],
       },
@@ -1500,6 +1591,17 @@ async function handleRoute(route) {
       };
     }
     if (tableTest && k.kind === "Widget") objects[0].status = {};
+    if (forwardTest && k.kind === "Pod")
+      objects[0].spec = {
+        containers: [{ name: "app", ports: [{ containerPort: 80 }] }],
+      };
+    if (forwardTest && k.kind === "Service")
+      objects[0].spec = {
+        ports: [
+          { port: 443, targetPort: "web" },
+          { port: 53, protocol: "UDP" },
+        ],
+      };
     if (largeSnapshot && k.kind === "Pod") {
       if (tableTest)
         objects[0].metadata.name =
@@ -1688,6 +1790,12 @@ async function handleRoute(route) {
               },
             },
           }))
+        : []),
+      ...(fileTest && resource === "Pod" && views.length > 1
+        ? [
+            { type: "status", message: "Reconnecting" },
+            { type: "status", message: "Watching" },
+          ]
         : []),
       {
         type: "status",
@@ -3522,6 +3630,7 @@ async function interactions() {
     assert.deepEqual(errors, []);
     return;
   }
+  if (forwardTest || fileTest || accessDisabled) return accessInteractions();
   if (shellTest || shellDisabled) return shellInteractions();
   if (yamlEdit || yamlDenied) return yamlInteractions();
   if (process.argv.includes("--idle")) return idleInteractions();
@@ -4666,5 +4775,270 @@ async function shellInteractions() {
   await page.goto("http://127.0.0.1:4197/assets/gpui.html");
   await page.waitForFunction(() => !!window.gpuiShells);
   await assertBlocked();
+  assert.deepEqual(errors, []);
+}
+async function accessInteractions() {
+  if (accessDisabled) {
+    for (const type of [
+      "fileAccess",
+      "listForwards",
+      "startForward",
+      "stopForward",
+    ]) {
+      await assert.rejects(
+        page.evaluate(
+          (type) =>
+            window.gpuiCall(
+              JSON.stringify({
+                type,
+                connection: "c",
+                object: { view: { connection: "c" } },
+              }),
+              0,
+              false,
+            ),
+          type,
+        ),
+        /Unavailable/,
+      );
+    }
+    await assert.rejects(
+      page.evaluate(() =>
+        window.gpuiSubscribe(JSON.stringify({ type: "podFiles" }), false),
+      ),
+      /Unavailable/,
+    );
+    assert.deepEqual(localOps, []);
+    return;
+  }
+  if (forwardTest) {
+    await shot("port-table");
+    assert.equal(localOps[0]?.type, "listForwards");
+    await click(955, 143);
+    await shot("port-start");
+    await page.keyboard.type("65536");
+    await click(735, 550);
+    assert.equal(listeners.length, 0);
+    await page.keyboard.press("Escape");
+    await pause(250);
+    await click(955, 143);
+    await click(735, 550);
+    await shot("port-running");
+    assert.equal(listeners.length, 1);
+    await page.keyboard.press("Escape");
+    await pause(250);
+    await click(64, 293);
+    await shot("port-list");
+    const start = localOps.find((c) => c.type === "startForward");
+    assert.equal(start.local, null);
+    assert.equal(start.scheme, "http");
+    assert.equal(start.remote, 80);
+    assert.deepEqual(start.object, {
+      name: "example-pod",
+      namespace: "default",
+      uid: "id-example-pod",
+      view: views[0].view,
+    });
+    await page.evaluate(() => {
+      window.testUrls = [];
+      window.open = () => ({
+        closed: false,
+        opener: null,
+        location: { replace: (url) => window.testUrls.push(url) },
+      });
+    });
+    await assert.rejects(
+      page.evaluate(() =>
+        window.gpuiOpenForward("other", "issued-example-pod"),
+      ),
+    );
+    await click(706, 425);
+    assert.deepEqual(await page.evaluate(() => window.testUrls), [
+      "http://127.0.0.1:41000",
+    ]);
+    await click(810, 425);
+    assert.equal(listeners.length, 0);
+    assert.deepEqual(
+      localOps.find((c) => c.type === "stopForward"),
+      { type: "stopForward", connection: "c", id: "issued-example-pod" },
+    );
+    await assert.rejects(
+      page.evaluate(() => window.gpuiOpenForward("c", "issued-example-pod")),
+    );
+    await page.keyboard.press("Escape");
+    await pause(250);
+    await click(52, 322);
+    await shot("service-port-table");
+    await click(955, 143);
+    await page.keyboard.type("43001");
+    await click(388, 460);
+    await click(735, 550);
+    await shot("service-active");
+    const service = localOps.filter((c) => c.type === "startForward").at(-1);
+    assert.equal(service.object.view.resource, "Service");
+    assert.equal(service.local, 43001);
+    assert.equal(service.scheme, "https");
+    assert.equal(service.remote, 443);
+    assert.deepEqual(await page.evaluate(() => window.testUrls), [
+      "http://127.0.0.1:41000",
+      "https://127.0.0.1:43001",
+    ]);
+    await page.keyboard.press("Escape");
+    await pause(250);
+    await click(1014, 144);
+    assert.equal(localOps.filter((c) => c.type === "startForward").length, 2);
+    revoked = true;
+    for (let n = 0; n < 60 && !calls.includes("disconnect"); n++)
+      await pause(120);
+    assert(calls.includes("disconnect"));
+    await assert.rejects(
+      page.evaluate(() =>
+        window.gpuiOpenForward("c", "issued-example-service"),
+      ),
+    );
+    await pause(450);
+    expire = true;
+    await click(530, 78);
+    await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+    expire = false;
+    revoked = false;
+    hosted = true;
+    await page.goto("http://127.0.0.1:4197/assets/gpui.html");
+    await page.waitForFunction(() => !!window.gpuiCall);
+    await assert.rejects(
+      page.evaluate(() =>
+        window.gpuiCall(
+          JSON.stringify({ type: "listForwards", connection: "c" }),
+          0,
+          false,
+        ),
+      ),
+      /Unavailable/,
+    );
+  } else {
+    await click(265, 142);
+    await click(830, 515);
+    await shot("file-access");
+    assert.deepEqual(localOps, [
+      { type: "fileAccess", connection: "c", enable: false },
+    ]);
+    await click(281, 638);
+    await shot("file-root");
+    assert.equal(localOps[1].enable, true);
+    assert.equal(localOps[2].path, "/");
+    assert.equal(localOps[2].container, "app");
+    assert.deepEqual(localOps[2].object, reads[0].object);
+    await click(760, 674);
+    assert.equal(localOps.at(-1).action, "usage");
+    await click(263, 680);
+    assert.equal(localOps.length, 4, "metadata only for links");
+    await click(258, 652);
+    assert.equal(localOps.at(-1).path, "/data");
+    await click(258, 703);
+    await shot("file-preview");
+    assert.equal(localOps.at(-1).path, "/plain");
+    assert.equal(localOps.at(-1).action, "preview");
+    await click(1151, 553);
+    assert.deepEqual(
+      localOps.slice(-2).map((c) => c.action),
+      ["list", "preview"],
+    );
+    await click(258, 625);
+    assert.equal(localOps.at(-1).path, "/etc");
+    await click(258, 625);
+    assert.equal(localOps.at(-1).path, "/etc/demo");
+    await click(242, 590);
+    assert.equal(localOps.at(-1).path, "/");
+    await click(367, 555);
+    assert.equal(localOps.at(-1).container, "setup");
+    await click(324, 555);
+    assert.equal(localOps.at(-1).container, "app");
+    await click(1050, 555);
+    await click(261, 650);
+    assert.equal(localOps.at(-1).path, "/.hidden");
+    await click(1050, 555);
+    assert.equal(localOps.at(-1).action, "list");
+    await page.evaluate(() => {
+      const previous = window.fetch;
+      window.fetch = (url, init) => {
+        if (
+          url === "/api/v1/subscribe" &&
+          JSON.parse(init.body).type === "podFiles"
+        ) {
+          if (JSON.parse(init.body).action !== "usage")
+            return previous(url, init);
+          window.fileWaiting = true;
+          return new Promise((_, reject) =>
+            init.signal.addEventListener("abort", () => {
+              window.fileCancelled = true;
+              reject(new DOMException("cancelled", "AbortError"));
+            }),
+          );
+        }
+        return previous(url, init);
+      };
+    });
+    await click(760, 674);
+    assert(await page.evaluate(() => window.fileWaiting));
+    const oldGeneration = localOps.at(-1).object.view.generation;
+    await page.evaluate(() => {
+      const next = window.gpuiNext;
+      window.gpuiNext = async (id, paging) => {
+        const data = await next(id, paging);
+        if (data && paging) {
+          const frame = JSON.parse(data)[1];
+          if (
+            frame.payload.type === "status" &&
+            ["Reconnecting", "Watching"].includes(frame.payload.message)
+          ) {
+            await new Promise((resolve) => {
+              window.releasePrimary = () => {
+                delete window.releasePrimary;
+                resolve();
+              };
+            });
+          }
+        }
+        return data;
+      };
+    });
+    await click(1136, 64);
+    await page.waitForFunction(() => window.fileCancelled, undefined, {
+      timeout: 4000,
+    });
+    for (
+      let n = 0;
+      n < 30 && !(localOps.at(-1).object?.view.generation > oldGeneration);
+      n++
+    )
+      await pause(100);
+    assert(localOps.at(-1).object.view.generation > oldGeneration);
+    await releasePrimaryChange();
+    const beforeRecovery = localOps.length;
+    await releasePrimaryChange();
+    for (let n = 0; n < 40 && localOps.length < beforeRecovery + 2; n++)
+      await pause(100);
+    assert.deepEqual(
+      localOps.slice(beforeRecovery).map((c) => c.type),
+      ["fileAccess", "podFiles"],
+    );
+    assert.equal(localOps.at(-1).action, "list");
+    await page.evaluate(() => {
+      window.fileCancelled = false;
+      window.fileWaiting = false;
+    });
+    await click(760, 674);
+    assert(await page.evaluate(() => window.fileWaiting));
+    await click(260, 515);
+    await page.waitForFunction(() => window.fileCancelled, undefined, {
+      timeout: 4000,
+    });
+    fileAllowed = false;
+    enabled = false;
+    await click(830, 515);
+    await shot("file-denied");
+    assert.equal(localOps.at(-1).enable, false);
+    assert.equal(localOps.filter((c) => c.enable).length, 1);
+  }
   assert.deepEqual(errors, []);
 }

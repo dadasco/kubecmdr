@@ -62,7 +62,7 @@ impl Host {
         let owner = engine.register_with_options(
             local.registry().map_err(|_| ())?,
             cfg!(feature = "yaml-edits"),
-            false,
+            cfg!(feature = "pod-files"),
         );
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -111,7 +111,17 @@ impl Host {
                     | Command::ShellResize { .. }
                     | Command::ShellClose { .. }
             );
-        if !editing
+        let files = cfg!(feature = "pod-files") && matches!(request, Command::FileAccess { .. });
+        let forward = cfg!(feature = "port-forwards")
+            && matches!(
+                request,
+                Command::StartForward { .. }
+                    | Command::ListForwards { .. }
+                    | Command::StopForward { .. }
+            );
+        if !files
+            && !forward
+            && !editing
             && !shell
             && !workload
             && !matches!(
@@ -178,21 +188,23 @@ impl Host {
         mode: Projection,
     ) -> Result<Stream, ()> {
         let sub: Subscription = serde_json::from_value(request).map_err(|_| ())?;
-        if !matches!(
-            sub,
-            Subscription::View { .. }
-                | Subscription::Namespaces { .. }
-                | Subscription::PodLogs { .. }
-                | Subscription::ClusterInfo { .. }
-                | Subscription::FluxGraph { .. }
-                | Subscription::Flux { .. }
-                | Subscription::Routes { .. }
-                | Subscription::Workloads { .. }
-                | Subscription::PodUsage { .. }
-                | Subscription::PodMetrics { .. }
-                | Subscription::ClusterHistory { .. }
-                | Subscription::PodHistory { .. }
-        ) {
+        if !(cfg!(feature = "pod-files") && matches!(sub, Subscription::PodFiles { .. }))
+            && !matches!(
+                sub,
+                Subscription::View { .. }
+                    | Subscription::Namespaces { .. }
+                    | Subscription::PodLogs { .. }
+                    | Subscription::ClusterInfo { .. }
+                    | Subscription::FluxGraph { .. }
+                    | Subscription::Flux { .. }
+                    | Subscription::Routes { .. }
+                    | Subscription::Workloads { .. }
+                    | Subscription::PodUsage { .. }
+                    | Subscription::PodMetrics { .. }
+                    | Subscription::ClusterHistory { .. }
+                    | Subscription::PodHistory { .. }
+            )
+        {
             return Err(());
         }
         let (tx, rx) = async_channel::bounded(2);
@@ -293,6 +305,10 @@ impl Host {
                         points,
                         partial,
                     }),
+                    #[cfg(feature = "pod-files")]
+                    kubecmdr_core::Payload::PodFiles { result } => Payload::PodFiles {
+                        result: serde_json::to_value(result).unwrap_or_default(),
+                    },
                     kubecmdr_core::Payload::End => Payload::End,
                     _ => break,
                 };
@@ -359,6 +375,15 @@ fn isolated_desktop_profile_and_read_boundary() {
         let shell=json!({"type":"podShell","object":{"view":view,"name":"api","namespace":"default","uid":"sample"},"container":"app"});
         assert!(matches!(serde_json::from_value(shell.clone()), Ok(Subscription::PodShell{..})));
         assert!(host.stream(shell).is_err());
+        for (command, enabled) in [
+            (json!({"type":"fileAccess","connection":view.connection,"enable":false}),cfg!(feature="pod-files")),
+            (json!({"type":"listForwards","connection":view.connection}),cfg!(feature="port-forwards")),
+        ] {
+            let response = host.operation(command).await;
+            assert_eq!(response.is_ok() || response.unwrap_err()!="",enabled);
+        }
+        let request=json!({"type":"podFiles","object":{"view":view,"name":"api","namespace":"default","uid":"sample"},"container":"app","action":"list","path":"/"});
+        assert_eq!(host.stream(request).is_ok(),cfg!(feature="pod-files"));
         let close = json!({"type":"shellClose","connection":view.connection,"shell":kubecmdr_core::SubscriptionId::new()});
         let err = host.operation(close).await.unwrap_err();
         assert_eq!(!err.is_empty(),cfg!(feature="pod-shells"));
@@ -462,6 +487,19 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             .await
             .unwrap();
         let id = reply["connection"].as_str().unwrap();
+        #[cfg(feature="pod-files")]
+        for (enable,expected) in [(false,false),(true,true),(false,true)]{
+            let value=host.operation(json!({"type":"fileAccess","connection":id,"enable":enable})).await.unwrap();
+            assert_eq!(value,json!({"type":"fileAccess","allowed":true,"enabled":expected}));
+        }
+        #[cfg(feature="port-forwards")]
+        {
+            let capabilities=host.call(json!({"type":"capabilities"})).await.unwrap();
+            let state=host.operation(json!({"type":"listForwards","connection":id})).await;
+            if capabilities["portForwarding"]==true{
+                assert!(gpui_pods::forwarding::Snapshot::parse(state.unwrap()).unwrap().items.is_empty());
+            }else{assert!(state.is_err());}
+        }
         let mut reply = host
             .call(json!({"type":"kinds","connection":id}))
             .await
@@ -849,6 +887,107 @@ fn desktop_pty_round_trip() {
     };
     host.1.block_on(async {
         tokio::time::timeout(std::time::Duration::from_secs(12), round_trip)
+            .await
+            .unwrap()
+    });
+}
+
+#[cfg(all(test, feature = "port-forwards"))]
+// Shared fixture uses the main workspace's Rust edition.
+#[rustfmt::skip]
+#[path = "../../../../crates/cluster/tests/support/forward.rs"]
+mod forward_api;
+
+#[cfg(all(test, feature = "port-forwards"))]
+#[test]
+fn desktop_forward_round_trip() {
+    use forward_api::Reply::{Echo, Http};
+    use gpui_pods::{
+        forwarding::{Scheme, Snapshot, Target},
+        live_protocol::{choices, subscription},
+    };
+    use serde_json::json;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".kube");
+    std::fs::create_dir(&dir).unwrap();
+    let server = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let (api, trace) = server.block_on(forward_api::server(|path| {
+        match path{
+        "/api/v1"=>Http(200,include_str!("../../../../fixtures/cluster/core.json").into()),
+        "/apis"=>Http(200,r#"{"groups":[]}"#.into()),
+        "/api/v1/namespaces/prod/pods/api"=>Http(200,json!({
+            "apiVersion":"v1","kind":"Pod","metadata":{"name":"api","namespace":"prod","uid":"old"},
+            "spec":{"containers":[{"ports":[{"containerPort":80}]}]},"status":{"phase":"Running"}
+        }).to_string()),
+        _ if path.contains("/portforward?")=>Echo,
+        _=>Http(404,"{}".into()),
+    }
+    }));
+    let kubecmdr_core::Trust::CaPem(ca) = &api.trust else {
+        panic!()
+    };
+    std::fs::write(dir.join("ca.pem"), ca).unwrap();
+    let config = include_str!("../../../../fixtures/local/mixed.yaml")
+        .replace("    exec: {command: never-run}", "")
+        .replace(
+            "https://fixture.invalid",
+            &format!("{}, certificate-authority: ca.pem", api.endpoint()),
+        );
+    std::fs::write(dir.join("config"), config).unwrap();
+    let host = Host::at(home.path()).unwrap();
+    let run = async {
+        let sources = host.call(json!({"type":"sources"})).await.unwrap();
+        let reply = host
+            .call(choices(&sources).remove(0).command)
+            .await
+            .unwrap();
+        let id = reply["connection"].as_str().unwrap();
+        let mut reply = host
+            .call(json!({"type":"kinds","connection":id}))
+            .await
+            .unwrap();
+        let kinds: Vec<Kind> = serde_json::from_value(reply["kinds"].take()).unwrap();
+        let k = kinds.iter().find(|k| k.pods()).unwrap();
+        let view = subscription(id, k, &["prod".into()], 7)["view"].take();
+        let target = Target {
+            kind: "Pod".into(),
+            remote: 80,
+            target: None,
+            object: json!({"view":view,"name":"api","namespace":"prod","uid":"old"}),
+        };
+        let capabilities = host.call(json!({"type":"capabilities"})).await.unwrap();
+        let result = host
+            .operation(target.start("", Scheme::Http).unwrap())
+            .await;
+        if capabilities["portForwarding"] != true {
+            assert_eq!(result.unwrap_err(), "forwardUnsupported");
+            return;
+        }
+        let mut reply = result.unwrap();
+        let f = serde_json::from_value(reply["forward"].take()).unwrap();
+        assert!(target.matches(&f));
+        let mut socket = tokio::net::TcpStream::connect(("127.0.0.1", f.local))
+            .await
+            .unwrap();
+        socket.write_all(b"echo").await.unwrap();
+        let mut response = [0; 4];
+        socket.read_exact(&mut response).await.unwrap();
+        assert_eq!(&response, b"echo");
+        assert_eq!(trace.received(), b"echo");
+        let reply = host
+            .operation(json!({"type":"stopForward","connection":id,"id":f.id}))
+            .await
+            .unwrap();
+        assert!(Snapshot::parse(reply).unwrap().items.is_empty());
+        assert_eq!(socket.read(&mut response).await.unwrap(), 0);
+    };
+    host.1.block_on(async {
+        tokio::time::timeout(std::time::Duration::from_secs(12), run)
             .await
             .unwrap()
     });

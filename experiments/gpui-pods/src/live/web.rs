@@ -216,3 +216,9 @@ impl Host {
             .map_err(|_| String::new())
     }
 }
+#[cfg(feature = "port-forwards")]
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(catch,js_name=gpuiOpenForward)]
+    pub async fn open_forward(owner: &str, id: &str) -> Result<JsValue, JsValue>;
+}

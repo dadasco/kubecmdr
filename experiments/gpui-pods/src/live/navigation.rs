@@ -21,6 +21,8 @@ impl Explorer {
             Item::Info => self.open_info(cx),
             Item::Flux => self.open_flux(cx),
             Item::Routes => self.open_routes(cx),
+            #[cfg(feature = "port-forwards")]
+            Item::Forwards => self.manage_forwards(cx),
             Item::Kind(i) => self.open_kind(i, cx),
             _ => {}
         }
@@ -115,7 +117,7 @@ impl Explorer {
                 )
                 .tooltip(move |_, cx| cx.new(|_| Tip(label.clone())).into())
                 .into_any_element(),
-            Item::Kind(_) | Item::Info | Item::Routes | Item::Flux => {
+            Item::Kind(_) | Item::Info | Item::Routes | Item::Forwards | Item::Flux => {
                 let (id, full, active, discovered) = if let Item::Kind(i) = item {
                     let k = &catalog.kinds[i];
                     (
@@ -131,6 +133,13 @@ impl Explorer {
                         ElementId::from("flux"),
                         "FluxCD",
                         self.state.flux.is_some(),
+                        false,
+                    )
+                } else if item == Item::Forwards {
+                    (
+                        ElementId::from("port-forwards"),
+                        "Port Forwards",
+                        false,
                         false,
                     )
                 } else if item == Item::Routes {

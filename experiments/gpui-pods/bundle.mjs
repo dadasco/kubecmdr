@@ -5,6 +5,10 @@ await build({
   root: resolve("live-web"),
   mode: "web",
   define: {
+    __GPUI_PORT_FORWARDS__: JSON.stringify(
+      process.env.GPUI_PORT_FORWARDS === "1",
+    ),
+    __GPUI_POD_FILES__: JSON.stringify(process.env.GPUI_POD_FILES === "1"),
     __GPUI_POD_SHELLS__: JSON.stringify(process.env.GPUI_POD_SHELLS === "1"),
     __GPUI_WORKLOAD_ACTIONS__: JSON.stringify(
       process.env.GPUI_WORKLOAD_ACTIONS === "1",

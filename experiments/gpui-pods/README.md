@@ -134,9 +134,34 @@ If the watch becomes stale, reopen the dialog after refreshing. If a submission 
 
 From `experiments/gpui-pods`, run `cargo test --locked --release --features workload-actions` against the temporary profile. Use `node tests/connected.mjs --workload-actions` with the enabled browser build and `node tests/connected.mjs --actions-disabled` with the standard build. Both use a synthetic host.
 
+### Optional port forwarding
+
+Run `GPUI_PORT_FORWARDS=1 bash experiments/gpui-pods/build-live.sh` from the repository root. Rebuild and restart the feature-enabled server for the web preview. Availability follows the host capability. The current engine offers this on Mac desktop and local web. Hosted web and Windows desktop keep forwarding disabled.
+
+1. In Pods or Services, select a TCP port. Scroll the Ports cell horizontally to reach additional ports. UDP and other protocols have no forwarding action.
+2. Check the cluster, namespace, resource and remote port. Leave the local port blank for automatic assignment or enter a value from 1 through 65535. Select TCP, HTTP or HTTPS. Web ports can open automatically if you choose that option.
+3. Choose **Start forwarding**. **Other processes on this computer can access the listener** on `127.0.0.1`. Forward trusted applications only.
+4. Select the active port or open **Network → Port Forwards** to copy the local address, open an active web port or stop forwarding. Browser pop-up blocking can prevent automatic opening. If the reply is lost, check the list before trying again.
+
+For [permissions and session lifetime](../../docs/guides/local-web.md#port-forwarding), the existing host rules apply. Disconnecting or switching clusters stops the forwards.
+
+### Optional Pod Files
+
+Run `GPUI_POD_FILES=1 bash experiments/gpui-pods/build-live.sh`. You can combine this switch with `GPUI_PORT_FORWARDS=1`. Rebuild and restart the feature-enabled server for the web preview. Hosted sessions also require [operator approval](../../docs/guides/hosted.md#pod-files).
+
+Select a Pod and open **Files**. Review the warning before choosing **Enable Files**. This permits Kubernetes exec for all accessible containers on this connection until disconnect. **Even reads can run untrusted image code and reveal mounted Secrets or service account tokens.** Use trusted workloads only. [Pod Files requirements](../../README.md#pod-files) cover permissions and compatible utilities.
+
+- Choose a running Linux container. Select a directory to open it and use the path above the list to move back. **Show hidden** includes dotfiles. Each listing holds at most 5,000 entries or 2 MiB. The summary counts visible immediate entries.
+- Select a regular file for a text preview up to 1 MiB. Binary files show a notice. Links and special files show metadata only. Refresh rechecks the parent listing before repeating a preview.
+- **Calculate total size** requests recursive disk usage including hidden files and nested mounts. **Cancel** stops waiting. A remote utility can continue after cancellation. Changing container, refreshing the Pod or leaving the tab releases the prior request.
+
+The preview keeps one directory and its selected preview in memory. It uses a path bar and a virtual list. React still offers a multi-branch tree and YAML highlighting. Container file browsing is separate from shell access and persistent volume browsing.
+
+From `experiments/gpui-pods`, run `cargo test --locked --release --features port-forwards,pod-files`. Use `node tests/connected.mjs --forwards` and `node tests/connected.mjs --files` with both switches enabled. Rebuild without the switches and run `node tests/connected.mjs --access-disabled`. These checks use synthetic hosts.
+
 ### Optional Pod shells
 
-From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/build-live.sh`. Rebuild and restart the feature-enabled server for the local web preview. This option is independent of YAML editing and workload actions. Hosted web keeps shells disabled. To return to the standard preview, rebuild without any of the three switches.
+From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/build-live.sh`. Rebuild and restart the feature-enabled server for the local web preview. This option is independent of YAML editing and workload actions. Hosted web keeps shells disabled. To return to the standard preview, rebuild without any optional switches.
 
 **A shell can change the container and access its data and credentials.** Use a disposable environment. Follow the [Pod shell prerequisites](../../README.md#pod-shells). In Pods, select a Pod, open Containers and expand a running container. Choose **Start Pod Shell**. Verify the cluster, namespace, Pod and container in the dock before typing or pasting. Local web allows two active sessions.
 

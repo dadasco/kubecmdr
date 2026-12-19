@@ -1,5 +1,9 @@
 pub mod cluster_info;
+#[cfg(feature = "pod-files")]
+pub mod files;
 pub mod fixture;
+#[cfg(feature = "port-forwards")]
+pub mod forwarding;
 pub mod inspection;
 pub mod inspector;
 pub mod inventory;

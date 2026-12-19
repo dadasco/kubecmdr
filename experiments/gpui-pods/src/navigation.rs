@@ -7,6 +7,7 @@ pub enum Item {
     Info,
     Flux,
     Routes,
+    Forwards,
     Section(usize),
     Group(usize),
     Kind(usize),
@@ -24,6 +25,7 @@ pub struct Catalog {
     pub kinds: Vec<Kind>,
     entries: Vec<Entry>,
     order: Vec<usize>,
+    pub forwards: bool,
     routes: bool,
     flux: bool,
 }
@@ -87,6 +89,7 @@ impl Catalog {
             .iter()
             .any(crate::inventory::related::route_table::supported);
         Self {
+            forwards: false,
             routes,
             flux: kinds.iter().any(Kind::flux),
             kinds,
@@ -99,6 +102,7 @@ impl Catalog {
             Item::Info => "Info",
             Item::Flux => "FluxCD",
             Item::Routes => "Routes",
+            Item::Forwards => "Port Forwards",
             Item::Section(i) => SECTIONS[i].0,
             Item::Group(i) => group(&self.kinds[i]),
             Item::Kind(i) => self.entries[i]
@@ -133,6 +137,7 @@ impl Matches {
             section = Some(0);
         }
         let mut flux = catalog.flux && "fluxcd".contains(&q);
+        let mut forwards = catalog.forwards && "port forwards".contains(&q);
         let mut routes = catalog.routes && "routes".contains(&q);
         let network = SECTIONS
             .iter()
@@ -148,8 +153,15 @@ impl Matches {
                 self.rows.push(Item::Flux);
                 flux = false;
             }
-            if routes && entry.section >= network {
-                self.rows.extend([Item::Section(network), Item::Routes]);
+            if (routes || forwards) && entry.section >= network {
+                self.rows.push(Item::Section(network));
+                if routes {
+                    self.rows.push(Item::Routes);
+                }
+                if forwards {
+                    self.rows.push(Item::Forwards);
+                }
+                forwards = false;
                 section = Some(network);
                 routes = false;
             }
@@ -174,15 +186,25 @@ impl Matches {
             }
             self.rows.push(Item::Flux);
         }
-        if routes {
-            self.rows.extend([Item::Section(network), Item::Routes]);
+        if routes || forwards {
+            self.rows.push(Item::Section(network));
+            if routes {
+                self.rows.push(Item::Routes);
+            }
+            if forwards {
+                self.rows.push(Item::Forwards);
+            }
         }
         self.query = Some(q);
         true
     }
     pub fn step(&mut self, down: bool) -> Option<usize> {
-        let kind =
-            |row: &Item| matches!(row, Item::Kind(_) | Item::Info | Item::Routes | Item::Flux);
+        let kind = |row: &Item| {
+            matches!(
+                row,
+                Item::Kind(_) | Item::Info | Item::Routes | Item::Forwards | Item::Flux
+            )
+        };
         let next = if down {
             let from = self.highlight.map_or(0, |i| i + 1);
             self.rows[from..]
@@ -204,10 +226,12 @@ impl Matches {
         if self.query.as_ref().is_none_or(|q| q.is_empty()) {
             return None;
         }
-        self.rows
-            .iter()
-            .copied()
-            .find(|r| matches!(r, Item::Kind(_) | Item::Info | Item::Routes | Item::Flux))
+        self.rows.iter().copied().find(|r| {
+            matches!(
+                r,
+                Item::Kind(_) | Item::Info | Item::Routes | Item::Forwards | Item::Flux
+            )
+        })
     }
     pub fn first(&self) -> Option<usize> {
         self.rows.iter().find_map(|r| {

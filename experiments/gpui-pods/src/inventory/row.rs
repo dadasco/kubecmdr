@@ -38,9 +38,15 @@ impl Row {
     }
 }
 pub struct Pod {
+    // One TCP port per label, zero for non-forwardable protocols. Avoid
+    // retaining three additional strings per port in large Pod inventories.
+    #[cfg(feature = "port-forwards")]
+    pub tcp: Box<[u16]>,
     pub containers: Box<[ContainerIndicator]>,
 }
 pub struct Addresses {
+    #[cfg(feature = "port-forwards")]
+    pub port_entries: Box<[kubecmdr_model::PortEntry]>,
     pub cluster_ip: String,
     pub external_ip: String,
 }
@@ -67,10 +73,18 @@ impl From<kubecmdr_model::Row> for Row {
             }),
             restarts: row.restarts,
             pod: row.pod.map(|p| Pod {
+                #[cfg(feature = "port-forwards")]
+                tcp: p
+                    .port_entries
+                    .iter()
+                    .map(|p| if p.protocol == "TCP" { p.port } else { 0 })
+                    .collect(),
                 containers: p.containers.into_boxed_slice(),
             }),
             service: row.service.map(|s| {
                 Box::new(Addresses {
+                    #[cfg(feature = "port-forwards")]
+                    port_entries: s.port_entries.into_boxed_slice(),
                     cluster_ip: s.cluster_ip,
                     external_ip: s.external_ip,
                 })

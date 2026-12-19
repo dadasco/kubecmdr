@@ -7,6 +7,8 @@ features=live
 if [[ "${GPUI_YAML_EDITS:-}" == 1 ]]; then features=yaml-edits; fi
 if [[ "${GPUI_WORKLOAD_ACTIONS:-}" == 1 ]]; then features="$features,workload-actions"; fi
 if [[ "${GPUI_POD_SHELLS:-}" == 1 ]]; then features="$features,pod-shells"; fi
+if [[ "${GPUI_PORT_FORWARDS:-}" == 1 ]]; then features="$features,port-forwards"; fi
+if [[ "${GPUI_POD_FILES:-}" == 1 ]]; then features="$features,pod-files"; fi
 if [[ "${1:-}" != web ]]; then
   cargo build --release --locked --features "$features" --bin kubecmdr-gpui
 fi

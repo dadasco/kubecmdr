@@ -39,6 +39,8 @@ mod routes;
 mod usage;
 
 pub(super) struct Live {
+    #[cfg(feature = "port-forwards")]
+    forwards: details::forwards::Manager,
     #[cfg(feature = "pod-shells")]
     shells: details::shells::Dock,
     pub(super) flux: Option<flux::Browse>,
@@ -86,6 +88,7 @@ enum Destination {
         namespace: String,
         identity: Option<Value>,
         editable: bool,
+        forwarding: bool,
     },
 }
 
@@ -122,13 +125,21 @@ async fn resolve(host: Host, command: Value) -> Result<Destination, ()> {
                     "type":"oidcInfo","source":selection["source"],"context":selection["context"]
                 })
             });
-            let editable = cfg!(feature = "yaml-edits")
-                && host
-                    .call(json!({"type":"capabilities"}))
+            let capabilities = if cfg!(any(feature = "yaml-edits", feature = "port-forwards")) {
+                host.call(json!({"type":"capabilities"}))
                     .await
-                    .is_ok_and(|r| r["type"] == "capabilities" && r["yamlEdits"] == true);
+                    .ok()
+                    .filter(|v| v["type"] == "capabilities")
+                    .unwrap_or_default()
+            } else {
+                Value::Null
+            };
+            let editable = cfg!(feature = "yaml-edits") && capabilities["yamlEdits"] == true;
+            let forwarding =
+                cfg!(feature = "port-forwards") && capabilities["portForwarding"] == true;
             Ok(Destination::Connected {
                 editable,
+                forwarding,
                 identity,
                 connection,
                 kinds,
@@ -151,6 +162,12 @@ impl Explorer {
         #[cfg(feature = "pod-shells")]
         if self.state.host.as_ref().is_some_and(Host::shells) {
             items.push("Pod shells");
+        }
+        if self.state.catalog.forwards {
+            items.push("Port forwarding");
+        }
+        if cfg!(feature = "pod-files") {
+            items.push("Pod Files");
         }
         if items.is_empty() {
             "Read only".into()
@@ -299,6 +316,8 @@ impl Explorer {
         .detach();
         let mut this = Self {
             state: Live {
+                #[cfg(feature = "port-forwards")]
+                forwards: Default::default(),
                 #[cfg(feature = "pod-shells")]
                 shells: Default::default(),
                 editable: false,
@@ -386,6 +405,10 @@ impl Explorer {
         self.overlay = false;
         #[cfg(feature = "pod-shells")]
         self.close_shells(cx);
+        #[cfg(feature = "port-forwards")]
+        {
+            self.state.forwards = Default::default();
+        }
         self.drop_actions(cx);
         self.drop_editor(cx);
         self.close();
@@ -460,6 +483,7 @@ impl Explorer {
                     }
                     Ok(Destination::Connected {
                         editable,
+                        forwarding,
                         connection,
                         kinds,
                         namespace,
@@ -477,6 +501,11 @@ impl Explorer {
                             this.state.scope.push(namespace)
                         }
                         this.state.catalog = Catalog::new(kinds);
+                        this.state.catalog.forwards = forwarding;
+                        #[cfg(feature = "port-forwards")]
+                        if forwarding {
+                            this.refresh_forwards(cx);
+                        }
                         this.state.sidebar = Default::default();
                         this.state.quick = Default::default();
                         this.state
@@ -612,6 +641,8 @@ impl Explorer {
                                         change: Change::Snapshot { .. }
                                     }
                             );
+                            #[cfg(feature = "pod-files")]
+                            let previous = this.state.watch.health;
                             let revision = this.inv.binding_revision();
                             if this.state.watch.accept(packet, &mut this.inv) {
                                 if snapshot && this.inv.kind.as_ref().is_some_and(Kind::nodes) {
@@ -621,6 +652,10 @@ impl Explorer {
                                     this.primary_usage(cx)
                                 }
                                 this.sync_panel(cx);
+                                #[cfg(feature = "pod-files")]
+                                if snapshot || previous != this.state.watch.health {
+                                    this.sync_files(cx);
+                                }
                                 cx.notify()
                             }
                             true
@@ -635,6 +670,8 @@ impl Explorer {
             let _ = weak.update(cx, |this, cx| {
                 if this.state.generation == generation {
                     this.state.watch.fail();
+                    #[cfg(feature = "pod-files")]
+                    this.sync_files(cx);
                     this.guard_edit(cx);
                     this.guard_actions(cx);
                     cx.notify()

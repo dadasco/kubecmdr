@@ -1,8 +1,16 @@
 import { formatTimestamp } from "../../../src/timestamp";
 import { createHost } from "../../../src/web";
-import type { Command, Frame, Resource, Subscription } from "../../../src/host";
+import type {
+  Forward,
+  Command,
+  Frame,
+  Resource,
+  Subscription,
+} from "../../../src/host";
 
 declare const __GPUI_WORKLOAD_ACTIONS__: boolean;
+declare const __GPUI_POD_FILES__: boolean;
+declare const __GPUI_PORT_FORWARDS__: boolean;
 declare const __GPUI_POD_SHELLS__: boolean;
 declare const __GPUI_YAML_EDITS__: boolean;
 async function start() {
@@ -88,6 +96,11 @@ async function start() {
       }
     }
   }
+  let forwarding = false;
+  // openForward requires the original object issued by the web host.
+  const issued = new Map<string, Forward>();
+  let connection: string | undefined;
+  let revision = 0;
   const shells = __GPUI_POD_SHELLS__ && mode === "localWeb";
   const controls = new Set(["shellInput", "shellResize", "shellClose"]);
   const yaml = new Set([
@@ -100,6 +113,18 @@ async function start() {
   ]);
   let editable = false;
   Object.assign(globalThis, {
+    async gpuiOpenForward(owner: string, id: string) {
+      const current = issued.get(id);
+      if (
+        !forwarding ||
+        signal.aborted ||
+        owner !== connection ||
+        !current ||
+        !host.openForward
+      )
+        throw new Error("Unavailable");
+      await host.openForward(owner, current);
+    },
     gpuiShells: () => shells && !signal.aborted,
     gpuiProtectDraft(active: boolean) {
       if (active && !signal.aborted)
@@ -115,17 +140,66 @@ async function start() {
       const command: Command = JSON.parse(input);
       const edit = __GPUI_YAML_EDITS__ && editable && yaml.has(command.type);
       const workload = workloads.has(command.type);
+      const files = __GPUI_POD_FILES__ && command.type === "fileAccess";
+      const forward =
+        forwarding &&
+        (command.type === "startForward"
+          ? command.object.view.connection === connection
+          : (command.type === "listForwards" ||
+              command.type === "stopForward") &&
+            command.connection === connection);
       const shell = shells && controls.has(command.type);
       if (
         signal.aborted ||
-        (!commands.has(command.type) && !edit && !workload && !shell)
+        (!commands.has(command.type) &&
+          !edit &&
+          !workload &&
+          !shell &&
+          !files &&
+          !forward)
       )
         throw new Error("Unavailable");
       const read = reads.get(id);
       if (id && !read) throw new Error("Read cancelled");
       try {
+        if (command.type === "connect" || command.type === "disconnect") {
+          revision++;
+          issued.clear();
+          connection = undefined;
+          forwarding = false;
+        }
+        if (forward && command.type !== "listForwards") {
+          revision++;
+          if (command.type === "stopForward") issued.delete(command.id);
+        }
+        const before = revision;
         const reply = await host.call(command, read?.signal);
+        if (before === revision && !signal.aborted) {
+          if (command.type === "connect" && reply.type === "connected")
+            connection = reply.connection;
+          if (
+            forward &&
+            command.type === "listForwards" &&
+            reply.type === "forwards"
+          ) {
+            issued.clear();
+            for (const f of reply.items) issued.set(f.id, f);
+          }
+          if (
+            forward &&
+            command.type === "startForward" &&
+            reply.type === "forwardStarted"
+          )
+            issued.set(reply.forward.id, reply.forward);
+        }
         if (command.type === "capabilities") {
+          forwarding =
+            __GPUI_PORT_FORWARDS__ &&
+            mode === "localWeb" &&
+            !!connection &&
+            reply.type === "capabilities" &&
+            reply.portForwarding === true;
+          if (reply.type === "capabilities") reply.portForwarding = forwarding;
           editable =
             __GPUI_YAML_EDITS__ &&
             reply.type === "capabilities" &&
@@ -137,7 +211,7 @@ async function start() {
         // unneeded object documents and YAML into WASM for this check.
         return presenceOnly ? "present" : JSON.stringify(reply);
       } catch (error) {
-        if (edit || workload || shell) {
+        if (edit || workload || shell || files || forward) {
           throw error &&
             typeof error === "object" &&
             "code" in error &&
@@ -165,7 +239,8 @@ async function start() {
       const request: Subscription = JSON.parse(input);
       if (
         signal.aborted ||
-        (!(shells && !pages && request.type === "podShell") &&
+        (!(__GPUI_POD_FILES__ && !pages && request.type === "podFiles") &&
+          !(shells && !pages && request.type === "podShell") &&
           ![
             "view",
             "namespaces",

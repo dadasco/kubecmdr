@@ -96,6 +96,10 @@ pub struct Packet {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Payload {
+    #[cfg(feature = "pod-files")]
+    PodFiles {
+        result: Value,
+    },
     // Produced only inside the local adapters, never accepted from the wire.
     #[serde(skip)]
     Projected(Box<crate::inventory::Incoming>),
@@ -223,6 +227,8 @@ impl Watch {
                     _ => Health::Stale,
                 }
             }
+            #[cfg(feature = "pod-files")]
+            Payload::PodFiles { .. } => self.fail(),
             Payload::End => self.fail(),
             Payload::SnapshotPage { .. }
             | Payload::Log { .. }
