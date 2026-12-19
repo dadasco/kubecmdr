@@ -151,8 +151,8 @@ impl Entry {
             Config(i) => r
                 .configuration
                 .as_ref()
-                .and_then(|c| c.cells.get(i))
-                .map(|c| c.value.as_str())
+                .and_then(|c| c.values.get(i))
+                .map(String::as_str)
                 .unwrap_or("—"),
             Ports if self.ports.is_empty() => "—",
             Owner if self.owner.is_empty() => "—",
@@ -239,13 +239,31 @@ pub struct Inventory {
     // Let a wider Pod expand the column immediately. Reclaim space on
     // relist or filter, without rescanning the inventory on every update.
     pub max_containers: usize,
+    schema: Vec<(Column, String)>,
+    visible_statuses: usize,
     next_expiry: i64,
     epoch: u32,
 }
 impl Inventory {
     pub fn new(generation: u64) -> Self {
+        Self::empty(generation, None, vec![])
+    }
+    pub fn connected(generation: u64, kind: Kind, scope: Vec<String>) -> Self {
+        Self::empty(generation, Some(kind), scope)
+    }
+    fn empty(generation: u64, kind: Option<Kind>, scope: Vec<String>) -> Self {
+        let schema = kind.as_ref().map_or_else(
+            || {
+                COLUMNS
+                    .iter()
+                    .map(|(key, title)| (*key, title.to_string()))
+                    .collect()
+            },
+            Kind::columns,
+        );
         Self {
-            kind: None,
+            schema,
+            kind,
             generation,
             last: 0,
             loaded: false,
@@ -255,29 +273,39 @@ impl Inventory {
             selection: None,
             visible: vec![],
             query: String::new(),
-            scope: vec![],
+            scope,
             pending: false,
             column: Column::Name,
             descending: false,
             maxima: [0.; 2],
             max_containers: 0,
+            visible_statuses: 0,
             next_expiry: i64::MAX,
             epoch: 0,
         }
     }
-    pub fn connected(generation: u64, kind: Kind, scope: Vec<String>) -> Self {
-        Self {
-            kind: Some(kind),
-            scope,
-            ..Self::new(generation)
+    pub fn secret_summary(&self) -> Option<&kubecmdr_model::SecretSummary> {
+        if !self.kind.as_ref()?.secret() {
+            return None;
         }
+        self.entry(self.selected()?)
+            .row
+            .configuration
+            .as_ref()?
+            .secret
+            .as_deref()
+    }
+    /// The inspector renders a fixed snapshot independently of visible list rows.
+    pub fn overview_columns(&self) -> &[(Column, String)] {
+        &self.schema
     }
     pub fn columns(&self) -> Vec<(Column, String)> {
-        if let Some(kind) = &self.kind {
-            kind.columns(self.slots.iter().flatten().next().map(Box::as_ref))
-        } else {
-            COLUMNS.iter().map(|(c, s)| (*c, s.to_string())).collect()
-        }
+        let status = self.visible_statuses > 0 || self.kind.as_ref().is_none_or(Kind::pods);
+        self.schema
+            .iter()
+            .filter(|(key, _)| status || *key != Column::Status)
+            .cloned()
+            .collect()
     }
     pub fn entry(&self, id: usize) -> &Entry {
         self.slots[id].as_ref().unwrap()
@@ -382,16 +410,19 @@ impl Inventory {
         let mut visible = std::mem::take(&mut self.visible);
         visible.clear();
         let mut max_containers = 0;
+        let mut statuses = 0;
         for (i, slot) in self.slots.iter().enumerate() {
             if let Some(e) = slot
                 && self.matches(e)
             {
                 visible.push(i);
+                statuses += usize::from(!e.list_status().label.is_empty());
                 if let Some(p) = &e.row.pod {
                     max_containers = max_containers.max(p.containers.len());
                 }
             }
         }
+        self.visible_statuses = statuses;
         self.max_containers = max_containers;
         self.visible = visible;
         self.sort_visible();
@@ -421,6 +452,9 @@ impl Inventory {
             .ok();
         let rescale = position.is_some()
             && (old.cpu == Some(self.maxima[0]) || old.memory == Some(self.maxima[1]));
+        if position.is_some() && !old.list_status().label.is_empty() {
+            self.visible_statuses -= 1;
+        }
         if selected {
             self.deselect()
         }
@@ -490,6 +524,11 @@ impl Inventory {
                     && self.matches(old) == visible
                     && compare(old, &e, self.column, self.descending).is_eq()
                 {
+                    if visible {
+                        let previous = usize::from(!old.list_status().label.is_empty());
+                        self.visible_statuses = self.visible_statuses - previous
+                            + usize::from(!e.list_status().label.is_empty());
+                    }
                     *self.slots[id].as_deref_mut().unwrap() = e;
                     return;
                 }
@@ -509,6 +548,7 @@ impl Inventory {
                 compare(self.entry(j), &e, self.column, self.descending).is_lt()
             });
             self.visible.insert(pos, id);
+            self.visible_statuses += usize::from(!e.list_status().label.is_empty());
             self.maxima[0] = self.maxima[0].max(e.cpu.unwrap_or(0.));
             self.maxima[1] = self.maxima[1].max(e.memory.unwrap_or(0.));
         }

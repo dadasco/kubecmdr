@@ -485,7 +485,12 @@ await page.route("**/*", async (route) => {
         creationTimestamp: "2026-01-01T10:00:00Z",
       },
       ...(k.kind === "Secret"
-        ? { keys: ["demo"] }
+        ? {
+            type: "Opaque",
+            keys: Array.from({ length: 500 }, (_, i) =>
+              i === 0 ? "a-" + "x".repeat(200) + "-end" : "example-key-" + i,
+            ),
+          }
         : k.kind === "Pod"
           ? {
               status: {
@@ -1136,7 +1141,25 @@ async function interactions() {
     const count = reads.length;
     await click(285, 143);
     if (kind === "Secret") {
+      await page.mouse.move(350, 543);
+      await pause(650);
+      await shot("secret-keys");
+      const keyTip = await page.screenshot({
+        clip: { x: 330, y: 550, width: 440, height: 185 },
+      });
+      assert(await hasColors(keyTip, tip), "long key tooltip should open");
+      await page.mouse.move(270, 477);
+      await pause(450);
+      const keyRows = () =>
+        page.screenshot({ clip: { x: 235, y: 550, width: 300, height: 180 } });
+      const before = await keyRows();
+      await page.mouse.move(350, 610);
+      await page.mouse.wheel(0, 840);
+      await page.mouse.move(270, 477);
+      await pause(500);
+      assert(!before.equals(await keyRows()), "Secret key names should scroll");
       assert.equal(reads.length, count);
+      assert(!calls.includes("revealSecret"));
     } else {
       assert.equal(reads.length, count + 1);
       assert.equal(reads.at(-1).object.view.resource, kind);

@@ -1,6 +1,6 @@
 //! Keep the model's projected values, but drop fields the virtual table never uses.
 //! The selected inspector has its own object for detailed port and container information.
-use kubecmdr_model::{Configuration, ContainerIndicator};
+use kubecmdr_model::{ContainerIndicator, SecretSummary};
 
 pub struct Row {
     pub uid: String,
@@ -18,6 +18,11 @@ pub struct Row {
     pub node: Option<Box<super::nodes::Node>>,
     pub service: Option<Box<Addresses>>,
     pub configuration: Option<Box<Configuration>>,
+}
+// Column labels are shared by the inventory, even before the first result.
+pub struct Configuration {
+    pub values: Box<[String]>,
+    pub secret: Option<Box<SecretSummary>>,
 }
 pub struct ListStatus {
     pub label: String,
@@ -61,7 +66,12 @@ impl From<kubecmdr_model::Row> for Row {
                     external_ip: s.external_ip,
                 })
             }),
-            configuration: row.configuration.map(Box::new),
+            configuration: row.configuration.map(|config| {
+                Box::new(Configuration {
+                    values: config.cells.into_iter().map(|cell| cell.value).collect(),
+                    secret: config.secret.map(Box::new),
+                })
+            }),
         }
     }
 }

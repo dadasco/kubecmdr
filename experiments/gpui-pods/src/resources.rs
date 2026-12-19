@@ -1,5 +1,5 @@
 //! Discovery and list schema shared by the desktop and web adapters.
-use crate::inventory::{COLUMNS, Column, Entry};
+use crate::inventory::{COLUMNS, Column};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -99,22 +99,24 @@ impl Kind {
         }
         true
     }
-    pub fn columns(&self, first: Option<&Entry>) -> Vec<(Column, String)> {
+    // Build the schema once per inventory. Project an empty object for
+    // configuration kinds so even an empty list has the model's column order.
+    pub(super) fn columns(&self) -> Vec<(Column, String)> {
         use Column::*;
         if self.pods() {
             return COLUMNS.iter().map(|(k, s)| (*k, s.to_string())).collect();
         }
         let mut cols = vec![(Name, "Name".into())];
+        if self.core("PersistentVolume") {
+            cols.extend([
+                (ClaimNamespace, "Claim namespace".into()),
+                (Claim, "Claim name".into()),
+            ]);
+        }
         if self.namespaced {
             cols.push((Namespace, "Namespace".into()))
         }
-        if self.core("Service") {
-            cols.extend([
-                (ClusterIp, "Cluster IP".into()),
-                (ExternalIp, "External IP".into()),
-                (Ports, "Ports".into()),
-            ])
-        } else if self.nodes() {
+        if self.nodes() {
             cols.extend([
                 (Address, "IP Address".into()),
                 (Version, "Kube Version".into()),
@@ -122,36 +124,56 @@ impl Kind {
                 (Conditions, "Conditions".into()),
                 (Cpu, "CPU (cores)".into()),
                 (Memory, "Memory (GiB)".into()),
-            ])
-        } else if let Some(c) = first.and_then(|e| e.row.configuration.as_ref()) {
+            ]);
+        } else if self.secret() {
+            cols.extend([(Config(0), "Type".into()), (Config(1), "Keys".into())]);
+        } else if let Some(config) = self.configuration() {
             cols.extend(
-                c.cells
-                    .iter()
+                config
+                    .cells
+                    .into_iter()
                     .enumerate()
-                    .map(|(i, c)| (Config(i), c.label.clone())),
-            )
+                    .map(|(i, c)| (Config(i), c.label)),
+            );
         } else {
-            if matches!(
-                self.kind.as_str(),
-                "Deployment"
-                    | "ReplicaSet"
-                    | "DaemonSet"
-                    | "StatefulSet"
-                    | "ReplicationController"
-                    | "Job"
-            ) {
+            if self.namespaced
+                && matches!(
+                    (
+                        self.group.as_str(),
+                        self.plural.as_str(),
+                        self.kind.as_str()
+                    ),
+                    ("apps", "deployments", "Deployment")
+                        | ("apps", "replicasets", "ReplicaSet")
+                        | ("apps", "daemonsets", "DaemonSet")
+                        | ("apps", "statefulsets", "StatefulSet")
+                        | ("batch", "jobs", "Job")
+                )
+            {
                 cols.push((Ready, "Ready".into()))
             }
             cols.push((Status, "Status".into()));
-            if self.core("PersistentVolume") {
+            if self.core("Service") {
                 cols.extend([
-                    (ClaimNamespace, "Claim namespace".into()),
-                    (Claim, "Claim".into()),
-                ])
+                    (ClusterIp, "Cluster IP".into()),
+                    (ExternalIp, "External IP".into()),
+                    (Ports, "Ports".into()),
+                ]);
             }
         }
         cols.push((Age, "Age".into()));
         cols
+    }
+    fn configuration(&self) -> Option<kubecmdr_model::Configuration> {
+        if self.section != "Configuration" {
+            return None;
+        }
+        let api = if self.group.is_empty() {
+            self.version.clone()
+        } else {
+            format!("{}/{}", self.group, self.version)
+        };
+        kubecmdr_model::configuration(&serde_json::json!({"apiVersion":api,"kind":self.kind}))
     }
 }
 
