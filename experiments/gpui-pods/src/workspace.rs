@@ -535,7 +535,7 @@ impl Explorer {
         cx.notify();
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> Div {
+    fn header(&self, header: crate::WindowHeader, cx: &mut Context<Self>) -> Div {
         #[cfg(feature = "live")]
         let cluster = self.cluster_label();
         #[cfg(not(feature = "live"))]
@@ -548,7 +548,7 @@ impl Explorer {
         let compact = web && self.width <= 500.;
         let brand = line()
             .w(px(if !web {
-                crate::CLUSTER_LEFT - crate::HEADER_INSET - 6.
+                header.cluster_left() - header.inset() - 6.
             } else if compact {
                 54.
             } else if web && self.width <= 680. {
@@ -590,7 +590,7 @@ impl Explorer {
             .h(px(crate::HEADER_HEIGHT))
             .bg(rgb(CHROME))
             .text_color(rgb(LIGHT))
-            .pl(px(crate::HEADER_INSET))
+            .pl(px(header.inset()))
             .pr(px(12.))
             .child(brand)
             .child(
@@ -662,7 +662,7 @@ impl Explorer {
             .map(|bar| {
                 #[cfg(feature = "live")]
                 let bar = bar.children(self.sign_out_button(cx));
-                bar
+                bar.children(header.exit_button())
             })
     }
     fn toolbar(&self, cx: &mut Context<Self>) -> Div {
@@ -928,13 +928,18 @@ impl Explorer {
             .child(menu)
             .child(self.divider(false, cx))
     }
-    fn popup(&self, menu: Menu, cx: &mut Context<Self>) -> impl IntoElement {
+    fn popup(
+        &self,
+        menu: Menu,
+        header: crate::WindowHeader,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         #[cfg(feature = "live")]
         if menu == Menu::Cluster {
-            return self.cluster_menu(cx);
+            return self.cluster_menu(header, cx);
         }
         let left = if menu == Menu::Cluster {
-            crate::CLUSTER_LEFT
+            header.cluster_left()
         } else {
             self.sidebar_width() + if menu == Menu::Namespace { 98. } else { 12. }
         };
@@ -1199,10 +1204,13 @@ impl Render for Explorer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = w.viewport_size().width.into();
         self.height = w.viewport_size().height.into();
+        let header = crate::WindowHeader::new(
+            !cfg!(target_family = "wasm") && (w.is_fullscreen() || w.is_simple_fullscreen()),
+        );
         #[cfg(feature = "live")]
         if self.show_connections() {
             self.ages = Default::default();
-            let root = self.connections(cx);
+            let root = self.connections(header, cx);
             #[cfg(target_family = "wasm")]
             let root = root.relative().children(self.about.clone());
             return root.into_any_element();
@@ -1334,7 +1342,7 @@ impl Render for Explorer {
             .on_mouse_move(cx.listener(Self::move_divider))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release_divider))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_divider))
-            .child(self.header(cx));
+            .child(self.header(header, cx));
         #[cfg(feature = "live")]
         let root = root.children(self.identity_notice(cx));
         #[cfg(feature = "volume-browser")]
@@ -1362,7 +1370,7 @@ impl Render for Explorer {
                 )
             })
             .when_some(self.menu.filter(|_| !about_open), |el, m| {
-                el.child(self.popup(m, cx))
+                el.child(self.popup(m, header, cx))
             });
         #[cfg(feature = "live")]
         let root = root.children(self.cluster_dialog(cx));

@@ -17,12 +17,52 @@ const HEADER_HEIGHT: f32 = if cfg!(target_family = "wasm") {
 } else {
     42.
 };
-const HEADER_INSET: f32 = if cfg!(target_os = "macos") { 92. } else { 12. };
-const CLUSTER_LEFT: f32 = if cfg!(target_family = "wasm") {
-    220.
-} else {
-    HEADER_INSET + 128.
-};
+
+#[derive(Clone, Copy)]
+struct WindowHeader {
+    fullscreen: bool,
+}
+
+impl WindowHeader {
+    fn new(fullscreen: bool) -> Self {
+        Self { fullscreen }
+    }
+
+    fn inset(self) -> f32 {
+        if cfg!(target_os = "macos") && !self.fullscreen {
+            92.
+        } else {
+            12.
+        }
+    }
+
+    fn cluster_left(self) -> f32 {
+        if cfg!(target_family = "wasm") {
+            220.
+        } else {
+            self.inset() + 128.
+        }
+    }
+
+    fn exit_button(self) -> Option<Stateful<Div>> {
+        self.fullscreen.then(|| {
+            const LABEL: &str = "Exit Full Screen";
+            style::control("exit-fullscreen", LABEL)
+                .bg(rgb(style::RAISED))
+                .border_color(rgb(0x514853))
+                .hover(|el| el.bg(rgb(0x514853)))
+                .child(style::icon("Minimize2").text_color(rgb(style::LIGHT)))
+                .tooltip(|_, cx| cx.new(|_| style::Tip(LABEL.into())).into())
+                .on_click(|_, w, _| {
+                    if w.is_simple_fullscreen() {
+                        w.toggle_simple_fullscreen();
+                    } else if w.is_fullscreen() {
+                        w.toggle_fullscreen();
+                    }
+                })
+        })
+    }
+}
 
 fn explorer_options() -> WindowOptions {
     WindowOptions {
@@ -41,8 +81,26 @@ fn explorer_options() -> WindowOptions {
 
 #[cfg(all(test, not(target_family = "wasm")))]
 mod window_tests {
-    use super::explorer_options;
+    use super::{WindowHeader, explorer_options};
     use gpui::{px, size};
+
+    #[test]
+    fn fullscreen_reclaims_the_controls_inset_and_moves_the_cluster_menu() {
+        let normal = WindowHeader::new(false);
+        let full = WindowHeader::new(true);
+        assert_eq!(
+            normal.inset(),
+            if cfg!(target_os = "macos") { 92. } else { 12. }
+        );
+        assert_eq!(full.inset(), 12.);
+        assert_eq!(full.cluster_left(), 140.);
+        assert_eq!(
+            normal.cluster_left() - full.cluster_left(),
+            normal.inset() - full.inset()
+        );
+        assert!(!normal.fullscreen && full.fullscreen);
+    }
+
     #[test]
     fn desktop_window_matches_main_window_configuration() {
         let config: serde_json::Value =

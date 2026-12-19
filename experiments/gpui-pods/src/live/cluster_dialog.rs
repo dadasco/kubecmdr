@@ -36,7 +36,11 @@ fn subtitle(title: &'static str) -> Div {
 }
 
 impl Explorer {
-    pub(in crate::workspace) fn cluster_menu(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(in crate::workspace) fn cluster_menu(
+        &self,
+        header: crate::WindowHeader,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let c = &self.state.clusters;
         let save = matches!(c.panel, Panel::Save);
         let width = (if save { 300_f32 } else { 346_f32 }).min((self.width - 24.).max(120.));
@@ -44,7 +48,7 @@ impl Explorer {
         let left = if self.width <= 680. {
             12.
         } else {
-            crate::CLUSTER_LEFT.min(self.width - width - 12.)
+            header.cluster_left().min(self.width - width - 12.)
         };
         let panel = column()
             .id("cluster-popup")

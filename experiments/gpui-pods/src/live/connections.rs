@@ -217,7 +217,7 @@ impl Explorer {
     pub(in crate::workspace) fn show_connections(&self) -> bool {
         self.state.connection.is_none()
     }
-    fn connection_header(&self, cx: &mut Context<Self>) -> Div {
+    fn connection_header(&self, header: crate::WindowHeader, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
         let mode = match page.mode {
             Mode::Hosted => Some("Hosted"),
@@ -228,7 +228,7 @@ impl Explorer {
         let web = cfg!(target_family = "wasm");
         line()
             .h(px(crate::HEADER_HEIGHT))
-            .pl(px(crate::HEADER_INSET))
+            .pl(px(header.inset()))
             .pr(px(12.))
             .bg(rgb(CHROME))
             .border_b_1()
@@ -269,6 +269,7 @@ impl Explorer {
                 })
             })
             .children(self.sign_out_button(cx))
+            .children(header.exit_button())
     }
 
     pub(in crate::workspace) fn sign_out_button(
@@ -601,7 +602,11 @@ impl Explorer {
         body
     }
 
-    pub(in crate::workspace) fn connections(&self, cx: &mut Context<Self>) -> Div {
+    pub(in crate::workspace) fn connections(
+        &self,
+        header: crate::WindowHeader,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let page = &self.state.chooser;
         let h = (self.height - crate::HEADER_HEIGHT).max(0.);
         let mut body = column()
@@ -702,7 +707,7 @@ impl Explorer {
             .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::tab_focus))
-            .child(self.connection_header(cx));
+            .child(self.connection_header(header, cx));
         #[cfg(feature = "volume-browser")]
         let root = root.children(self.volume_notices(cx));
         root.child(
