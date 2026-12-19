@@ -33,8 +33,12 @@ api.initSync({
 });
 const summary = [];
 const initial = new Map();
-function record(platform, count, [input, peak, retained, small]) {
+function record(platform, count, [input, peak, retained, small, paged]) {
   assert(peak >= input && peak >= retained && small > 0 && retained > 0);
+  assert(
+    paged >= retained && paged < peak,
+    "Paged projection should reduce peak requests",
+  );
   if (count === 1000) initial.set(platform, retained);
   assert(
     small <= initial.get(platform) * 1.1,
@@ -45,7 +49,8 @@ function record(platform, count, [input, peak, retained, small]) {
     platform,
     count,
     input: mib(input),
-    peak: mib(peak),
+    fullPeak: mib(peak),
+    modeledPagedPeak: mib(paged),
     retained: mib(retained),
     bytesPerPod: Math.round(retained / count),
     relistTo1k: mib(small),
@@ -70,10 +75,10 @@ for (const count of new Set([1000, ...requested])) {
   record(
     "wasm",
     count,
-    [0, 1, 2, 3].map((i) => api.result(i)),
+    [0, 1, 2, 3, 4].map((i) => api.result(i)),
   );
 }
 console.log(
-  "Outstanding Rust allocation requests in MiB. Peak covers projection only and counts both buffers during reallocation.",
+  "Outstanding Rust allocation requests in MiB. Peaks include input and projection. Paged peak models a single decoded page at a time including its construction. Desktop still receives a full vector. Browser JS retains the source frame. Reallocation counts both buffers.",
 );
 console.table(summary);

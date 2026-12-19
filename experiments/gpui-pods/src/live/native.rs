@@ -1,5 +1,6 @@
 //! One engine owner per GPUI window. Dropping a subscription aborts its producer.
 use gpui_pods::live_protocol::{FeedFailure, Packet, Payload};
+use gpui_pods::{inventory::Incoming, resources::Kind};
 use kubecmdr_core::{Command, SessionId, Subscription};
 use kubecmdr_engine::Engine;
 use kubecmdr_local::{LocalHost, Profile};
@@ -101,6 +102,12 @@ impl Host {
         serde_json::to_value(reply).map_err(|_| ())
     }
     pub fn stream(&self, request: Value) -> Result<Stream, ()> {
+        self.subscribe(request, None)
+    }
+    pub fn view(&self, request: Value, kind: Kind, scope: Vec<String>) -> Result<Stream, ()> {
+        self.subscribe(request, Some((kind, scope)))
+    }
+    fn subscribe(&self, request: Value, view: Option<(Kind, Vec<String>)>) -> Result<Stream, ()> {
         let sub: Subscription = serde_json::from_value(request).map_err(|_| ())?;
         if !matches!(
             sub,
@@ -138,7 +145,35 @@ impl Host {
                     }
                 };
                 let payload = match frame.payload {
-                    kubecmdr_core::Payload::Change { change } => Payload::Change { change },
+                    kubecmdr_core::Payload::Change { change } => match (change, &view) {
+                        (
+                            kubecmdr_model::Change::Snapshot {
+                                generation,
+                                objects,
+                                ..
+                            },
+                            Some((kind, scope)),
+                        ) => {
+                            // Project on the subscription worker and allow cancellation between batches.
+                            let mut rows = Incoming::new(
+                                generation,
+                                kind.clone(),
+                                scope.clone(),
+                                objects.len(),
+                            );
+                            let mut iter = objects.into_iter();
+                            while iter.len() > 0 {
+                                if !rows.extend(iter.by_ref().take(256)) {
+                                    return;
+                                }
+                                if iter.len() > 0 {
+                                    tokio::task::yield_now().await
+                                }
+                            }
+                            Payload::Projected(Box::new(rows))
+                        }
+                        (change, _) => Payload::Change { change },
+                    },
                     kubecmdr_core::Payload::Status { message } => Payload::Status { message },
                     kubecmdr_core::Payload::Log { chunk } => Payload::Log { chunk },
                     kubecmdr_core::Payload::PodUsage { samples } => Payload::PodUsage { samples },
@@ -302,7 +337,13 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             resources::discover(serde_json::from_value(reply["kinds"].take()).unwrap()).remove(0);
         assert!(kind.pods());
         let scope = vec!["default".to_owned()];
-        let mut feed = host.stream(subscription(id, &kind, &scope, 1)).unwrap();
+        let mut feed = host
+            .view(
+                subscription(id, &kind, &scope, 1),
+                kind.clone(),
+                scope.clone(),
+            )
+            .unwrap();
         let mut inv = Inventory::connected(1, kind, scope);
         let mut watch = Watch::new(1);
         for phase in ["Pending", "Pending", "Running"] {
@@ -310,6 +351,9 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
                 .await
                 .unwrap()
                 .unwrap();
+            if !inv.has_snapshot() {
+                assert!(matches!(frame.payload, Payload::Projected(_)));
+            }
             assert!(watch.accept(frame, &mut inv));
             assert_eq!(inv.entry(inv.visible[0]).row.status, phase);
         }

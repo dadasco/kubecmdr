@@ -1,5 +1,9 @@
 //! The existing page host owns authentication, retry and transport cancellation.
-use gpui_pods::live_protocol::{FeedFailure, Packet};
+use gpui_pods::{
+    inventory::Incoming,
+    live_protocol::{FeedFailure, Packet, Payload},
+    resources::Kind,
+};
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
@@ -13,7 +17,9 @@ extern "C" {
     #[wasm_bindgen(catch,js_name=gpuiSubscribe)]
     fn subscribe(request: String) -> Result<u32, JsValue>;
     #[wasm_bindgen(catch,js_name=gpuiNext)]
-    async fn next_frame(id: u32) -> Result<JsValue, JsValue>;
+    async fn next_frame(id: u32, paging: bool) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(catch,js_name=gpuiReadPage)]
+    async fn read_page(id: u32) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_name=gpuiCancel)]
     fn cancel(id: u32);
 }
@@ -23,7 +29,10 @@ pub fn timestamp(ms: i64) -> String {
 #[derive(Clone)]
 pub struct Host;
 struct Cancel(u32);
-pub struct Stream(Cancel);
+pub struct Stream {
+    cancel: Cancel,
+    view: Option<(Kind, Vec<String>)>,
+}
 impl Drop for Cancel {
     fn drop(&mut self) {
         cancel(self.0)
@@ -34,7 +43,7 @@ impl Stream {
         self.next_result().await.ok()
     }
     pub async fn next_result(&mut self) -> Result<Packet, FeedFailure> {
-        let data = next_frame(self.0.0)
+        let data = next_frame(self.cancel.0, self.view.is_some())
             .await
             .map_err(|e| {
                 e.as_string()
@@ -43,7 +52,48 @@ impl Stream {
             })?
             .as_string()
             .ok_or_else(FeedFailure::interrupted)?;
-        serde_json::from_str(&data).map_err(|_| FeedFailure::interrupted())
+        let fail = FeedFailure::interrupted;
+        let Some((kind, scope)) = &self.view else {
+            return serde_json::from_str(&data).map_err(|_| fail());
+        };
+        let (count, mut packet): (usize, Packet) =
+            serde_json::from_str(&data).map_err(|_| fail())?;
+        if count == 0 {
+            return Ok(packet);
+        }
+        let Payload::Change {
+            change:
+                kubecmdr_model::Change::Snapshot {
+                    generation,
+                    objects,
+                    ..
+                },
+        } = packet.payload
+        else {
+            return Err(fail());
+        };
+        if !objects.is_empty() {
+            return Err(fail());
+        }
+        let mut rows = Incoming::new(generation, kind.clone(), scope.clone(), count);
+        let mut remaining = count;
+        while remaining > 0 {
+            let page = read_page(self.cancel.0)
+                .await
+                .map_err(|_| fail())?
+                .as_string()
+                .ok_or_else(fail)?;
+            let chunk: Vec<Value> = serde_json::from_str(&page).map_err(|_| fail())?;
+            if chunk.is_empty() || chunk.len() > remaining.min(256) {
+                return Err(fail());
+            }
+            remaining -= chunk.len();
+            if !rows.extend(chunk) {
+                return Err(fail());
+            }
+        }
+        packet.payload = Payload::Projected(Box::new(rows));
+        Ok(packet)
     }
 }
 impl Host {
@@ -60,10 +110,18 @@ impl Host {
             .ok_or(())?;
         serde_json::from_str(&data).map_err(|_| ())
     }
+    pub fn view(&self, request: Value, kind: Kind, scope: Vec<String>) -> Result<Stream, ()> {
+        let mut stream = self.stream(request)?;
+        stream.view = Some((kind, scope));
+        Ok(stream)
+    }
     pub fn stream(&self, request: Value) -> Result<Stream, ()> {
         subscribe(request.to_string())
             .map(Cancel)
-            .map(Stream)
+            .map(|id| Stream {
+                cancel: id,
+                view: None,
+            })
             .map_err(|_| ())
     }
 }

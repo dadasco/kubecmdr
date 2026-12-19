@@ -47,7 +47,18 @@ Pass `--timers` to `node tests/connected.mjs` to include two additional minutes 
 
 Run `node tests/inventory-memory.mjs` to check the connected inventory with 1,000 and 10,000 synthetic Pods. Pass `50000 100000` to test larger sizes on a machine with enough free memory. The script always measures a fresh 1,000-Pod inventory first. After replacing a larger list with 1,000 Pods it checks that retained allocations are at most 10% above that baseline.
 
-The [standalone example](examples/inventory_memory.rs) counts outstanding Rust allocation requests on native Rust and Node WebAssembly. The peak covers projection of an already materialized snapshot and includes both buffers during reallocation. At 100,000 Pods on an Apple Silicon Mac, retained allocations after projection fell from 210.75 to 89.97 MiB natively and 129.92 to 61.03 MiB in WebAssembly compared with `83e853c`. After a smaller replacement, 0.92 and 0.62 MiB remained respectively. The initial snapshots still occupied about 705 and 458 MiB. This check excludes transport, rendering, allocator overhead, unused WebAssembly pages and process RSS.
+The [standalone example](examples/inventory_memory.rs) counts outstanding Rust allocation requests on native Rust and Node WebAssembly. The full peak covers projection of an already materialized snapshot. The modeled paged peak includes constructing one page of up to 256 decoded objects at a time. Both count the old and new buffers during reallocation. At 100,000 Pods on an Apple Silicon Mac, retained allocations after projection fell from 210.75 to 89.97 MiB natively and 129.92 to 61.03 MiB in WebAssembly compared with `83e853c`. After a smaller replacement, 0.92 and 0.62 MiB remained respectively. The initial snapshots still occupied about 705 and 458 MiB. This check excludes transport, rendering, allocator overhead, unused WebAssembly pages and process RSS.
+
+Run `node tests/connected.mjs --paging` to compare a full frame and paged transfer in the same Chrome release build. The [test harness](tests/paging.mjs) measures from subscription to the first usage request after list installation. It also measures the longest animation callback gap through the following frame. It checks that each initial load and refresh of 10,000 synthetic Pods reads exactly 40 pages in paged mode.
+
+| Three-run median on Apple Silicon | Full frame | Paged |
+| --- | ---: | ---: |
+| Initial load | 106 ms | 100 ms |
+| Refresh | 108 ms | 86 ms |
+| Longest callback gap during refresh | 50 ms | 18 ms |
+| WebAssembly memory capacity after refresh | 69.3 MiB | 41.7 MiB |
+
+Chrome still receives and parses a full response in JavaScript. The desktop engine still supplies a complete vector before its worker builds the new list. The modeled page peak therefore describes only the isolated Rust projection. Browser memory capacity excludes JavaScript and other renderer allocations. Timing includes the synthetic transport and excludes physical display presentation. Test again on the target machine before making a cutover decision.
 
 To time the Rust inventory update separately, run `cargo test --locked --release --features live --test usage -- --ignored --nocapture` in this directory. The test applies three synthetic batches of 10,000 Pods sorted by CPU, first in one namespace and then across 50 namespaces. The second repeats the first and the third changes the values. The reported times exclude network, decoding and rendering.
 

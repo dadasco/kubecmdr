@@ -369,7 +369,7 @@ impl Explorer {
             self.rebind_panel(cx);
             self.inv.restart(generation)
         } else {
-            self.inv = Inventory::connected(generation, kind, scope);
+            self.inv = Inventory::connected(generation, kind.clone(), scope.clone());
             self.inv
                 .filter(&self.search.read(cx).text.trim().to_ascii_lowercase());
             self.tick = 0;
@@ -382,7 +382,7 @@ impl Explorer {
         };
         self.sync_panel(cx);
         self.state.task = Some(cx.spawn(async move |weak, cx| {
-            if let Ok(mut stream) = host.stream(request) {
+            if let Ok(mut stream) = host.view(request, kind, scope) {
                 while let Some(packet) = stream.next().await {
                     let end = matches!(packet.payload, Payload::End);
                     if !weak
@@ -392,9 +392,10 @@ impl Explorer {
                             }
                             let snapshot = matches!(
                                 packet.payload,
-                                Payload::Change {
-                                    change: Change::Snapshot { .. }
-                                }
+                                Payload::Projected(_)
+                                    | Payload::Change {
+                                        change: Change::Snapshot { .. }
+                                    }
                             );
                             if this.state.watch.accept(packet, &mut this.inv) {
                                 if snapshot && this.state.usage.is_empty() {

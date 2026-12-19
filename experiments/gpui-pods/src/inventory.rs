@@ -1,3 +1,5 @@
+mod incoming;
+pub use incoming::Incoming;
 mod row;
 pub mod usage;
 use crate::{fixture::NOW, resources::Kind};
@@ -456,6 +458,17 @@ impl Inventory {
             self.scale()
         }
     }
+    fn finish_snapshot(&mut self) {
+        self.loaded = true;
+        self.rebuild();
+        if let Some((uid, _)) = self.selection.take() {
+            self.selection = self
+                .slots
+                .iter()
+                .position(|v| v.as_ref().is_some_and(|e| e.row.uid == uid))
+                .map(|id| (uid, id));
+        }
+    }
     pub fn apply(&mut self, sequence: u64, change: Change) -> bool {
         if sequence <= self.last {
             return false;
@@ -487,15 +500,7 @@ impl Inventory {
                 for obj in objects {
                     self.put(obj, false)
                 }
-                self.loaded = true;
-                self.rebuild();
-                if let Some((uid, _)) = self.selection.take() {
-                    self.selection = self
-                        .slots
-                        .iter()
-                        .position(|v| v.as_ref().is_some_and(|e| e.row.uid == uid))
-                        .map(|id| (uid, id));
-                }
+                self.finish_snapshot();
             }
             Change::Upsert {
                 generation, object, ..

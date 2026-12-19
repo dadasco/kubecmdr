@@ -1,6 +1,6 @@
 import { formatTimestamp } from "../../../src/timestamp";
 import { createHost } from "../../../src/web";
-import type { Command, Frame, Subscription } from "../../../src/host";
+import type { Command, Frame, Resource, Subscription } from "../../../src/host";
 
 async function start() {
   const host = await createHost();
@@ -20,9 +20,14 @@ async function start() {
     return;
   }
   const { signal, mode } = host.session;
+  const pageSize = 256;
   const streams = new Map<
     number,
-    { controller: AbortController; frames: AsyncIterator<Frame> }
+    {
+      controller: AbortController;
+      frames: AsyncIterator<Frame>;
+      pending?: { rows: Resource[]; offset: number };
+    }
   >();
   const reads = new Map<number, AbortController>();
   let nextId = 0;
@@ -99,7 +104,7 @@ async function start() {
       streams.set(++nextId, { controller, frames });
       return nextId;
     },
-    async gpuiNext(id: number) {
+    async gpuiNext(id: number, paging: boolean) {
       const result = await streams
         .get(id)
         ?.frames.next()
@@ -114,7 +119,43 @@ async function start() {
           });
         });
       if (!result || result.done || signal.aborted || !streams.has(id)) return;
-      return JSON.stringify(result.value);
+      const frame: Frame = result.value;
+      if (!paging) return JSON.stringify(frame);
+      const { payload } = frame;
+      if (
+        payload.type === "change" &&
+        payload.change.type === "snapshot" &&
+        Array.isArray(payload.change.objects) &&
+        payload.change.objects.length > pageSize
+      ) {
+        const rows = payload.change.objects;
+        streams.get(id)!.pending = { rows, offset: 0 };
+        // Only the envelope crosses first. Rust requests one page at a time.
+        return JSON.stringify([
+          rows.length,
+          {
+            ...frame,
+            payload: { ...payload, change: { ...payload.change, objects: [] } },
+          },
+        ]);
+      }
+      return JSON.stringify([0, frame]);
+    },
+    async gpuiReadPage(id: number) {
+      // Let navigation and cancellation run between pages. Read the stream
+      // after yielding so a cancelled continuation cannot keep the rows alive.
+      const scheduler = (
+        globalThis as { scheduler?: { yield?: () => Promise<void> } }
+      ).scheduler;
+      if (scheduler?.yield) await scheduler.yield();
+      else await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      const stream = streams.get(id);
+      if (!stream?.pending || signal.aborted) return;
+      const { rows, offset } = stream.pending;
+      const page = rows.slice(offset, offset + pageSize);
+      stream.pending.offset += page.length;
+      if (stream.pending.offset === rows.length) delete stream.pending;
+      return JSON.stringify(page);
     },
     gpuiCancel,
   });

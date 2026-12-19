@@ -94,6 +94,9 @@ pub struct Packet {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Payload {
+    // Produced only inside the local adapters, never accepted from the wire.
+    #[serde(skip)]
+    Projected(Box<crate::inventory::Incoming>),
     Change {
         change: Change,
     },
@@ -167,6 +170,13 @@ impl Watch {
             return false;
         }
         match p.payload {
+            Payload::Projected(rows) => {
+                if !rows.install(p.sequence, inv) {
+                    return false;
+                }
+                self.loaded = true;
+                self.health = Health::Loaded;
+            }
             Payload::Change { change } => {
                 let snapshot = matches!(change, Change::Snapshot { .. });
                 if !inv.apply(p.sequence, change) {

@@ -3,7 +3,7 @@ use crate::inventory::{COLUMNS, Column, Entry};
 use serde::Deserialize;
 use serde_json::Value;
 
-#[derive(Clone, Deserialize, Debug)]
+#[derive(Clone, Deserialize, Debug, PartialEq, Eq)]
 pub struct Kind {
     pub id: String,
     pub group: String,

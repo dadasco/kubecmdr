@@ -1,5 +1,9 @@
 //! Count outstanding Rust allocation requests in an isolated process, without a renderer.
-use gpui_pods::{fixture::Feed, inventory::Inventory};
+use gpui_pods::{
+    fixture::{Feed, pod},
+    inventory::{Incoming, Inventory},
+    live_protocol::{Packet, Payload, Watch},
+};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
@@ -33,7 +37,8 @@ unsafe impl GlobalAlloc for Counting {
 pub fn measure(count: usize) -> usize {
     assert!([1000, 10000, 50000, 100000].contains(&count));
     let baseline = BYTES.load(Relaxed);
-    let kind=serde_json::from_str(r#"{"id":"pods","plural":"pods","namespaced":true,"kind":"Pod","group":"","version":"v1","section":"Workloads","watchable":true}"#).unwrap();
+    const KIND: &str = r#"{"id":"pods","plural":"pods","namespaced":true,"kind":"Pod","group":"","version":"v1","section":"Workloads","watchable":true}"#;
+    let kind = serde_json::from_str(KIND).unwrap();
     let mut inv = Inventory::connected(1, kind, Vec::new());
     let change = Feed::new(count).snapshot();
     let input = BYTES.load(Relaxed);
@@ -47,16 +52,40 @@ pub fn measure(count: usize) -> usize {
     let smaller = BYTES.load(Relaxed);
     drop(inv);
     assert_eq!(BYTES.load(Relaxed), baseline);
+    // Model receiving only one page of decoded objects at a time. This excludes
+    // JavaScript, the engine and transport. Count page construction as well.
+    PEAK.store(baseline, Relaxed);
+    let kind = serde_json::from_str(KIND).unwrap();
+    let mut inv = Inventory::connected(1, kind, Vec::new());
+    let mut batch = Incoming::new(1, inv.kind.clone().unwrap(), vec![], count);
+    for first in (0..count).step_by(256) {
+        let page: Vec<_> = (first..count.min(first + 256)).map(|i| pod(i, 0)).collect();
+        assert!(batch.extend(page));
+    }
+    assert!(Watch::new(1).accept(
+        Packet {
+            generation: 1,
+            sequence: 1,
+            payload: Payload::Projected(Box::new(batch))
+        },
+        &mut inv
+    ));
+    assert_eq!(inv.visible.len(), count);
+    let paged_peak = PEAK.load(Relaxed);
+    assert_eq!(BYTES.load(Relaxed), retained);
+    drop(inv);
+    assert_eq!(BYTES.load(Relaxed), baseline);
     let result = [
         input - baseline,
         peak - baseline,
         retained - baseline,
         smaller - baseline,
+        paged_peak - baseline,
     ];
     #[cfg(not(target_family = "wasm"))]
     println!(
-        "{count} {} {} {} {}",
-        result[0], result[1], result[2], result[3]
+        "{count} {} {} {} {} {}",
+        result[0], result[1], result[2], result[3], result[4]
     );
     #[cfg(target_family = "wasm")]
     for (out, v) in RESULTS.iter().zip(result) {
@@ -65,7 +94,7 @@ pub fn measure(count: usize) -> usize {
     count
 }
 #[cfg(target_family = "wasm")]
-static RESULTS: [AtomicUsize; 4] = [const { AtomicUsize::new(0) }; 4];
+static RESULTS: [AtomicUsize; 5] = [const { AtomicUsize::new(0) }; 5];
 #[cfg(target_family = "wasm")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn result(i: usize) -> usize {

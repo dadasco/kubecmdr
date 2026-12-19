@@ -9,6 +9,8 @@ const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
 const calls = [],
   views = [],
   errors = [];
+const benchmark = process.argv.includes("--paging");
+let largeSnapshot = true;
 const reads = [],
   historyRequests = [],
   metricsRequests = [],
@@ -429,6 +431,15 @@ await page.route("**/*", async (route) => {
             }
           : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
     }));
+    if (largeSnapshot && k.kind === "Pod") {
+      for (let i = 0; i < (benchmark ? 9999 : 512); i++) {
+        const name = "zz-extra-" + i;
+        objects.push({
+          ...objects[0],
+          metadata: { ...objects[0].metadata, uid: name, name },
+        });
+      }
+    }
     const frames = [
       {
         type: "change",
@@ -465,15 +476,34 @@ const click = async (x, y) => {
   await page.mouse.click(x, y);
   await pause(420);
 };
-try {
+async function interactions() {
   await page.goto("http://127.0.0.1:4197/assets/gpui.html#" + "a".repeat(64));
   for (let n = 0; n < 60 && !calls.includes("localChoices"); n++)
     await pause(200);
   await shot("sources");
   assert(!page.url().includes("#"));
   assert(!calls.includes("connect"));
+  await page.evaluate(() => {
+    const read = window.gpuiReadPage;
+    window.pageSizes = [];
+    window.gpuiReadPage = async (id) => {
+      if (window.holdPage && window.pageSizes.length === 4) {
+        await new Promise((resolve) => {
+          window.releasePage = resolve;
+        });
+        const data = await read(id);
+        window.discardedPage = data === undefined;
+        return data;
+      }
+      const data = await read(id);
+      window.pageSizes.push(JSON.parse(data).length);
+      return data;
+    };
+  });
   await click(90, 184);
   await shot("list");
+  assert.deepEqual(await page.evaluate(() => window.pageSizes), [256, 256, 1]);
+  largeSnapshot = false;
   assert(
     views.some(
       (r) => r.view.resource === "Pod" && r.view.namespace === "default",
@@ -714,12 +744,27 @@ try {
     window.holdDetails = false;
   });
   const closed = reads.length;
+  largeSnapshot = true;
+  const beforePaging = usageRequests.length;
+  await page.evaluate(() => {
+    window.holdPage = true;
+  });
+  await click(1145, 65);
+  await page.waitForFunction(() => !!window.releasePage, undefined, {
+    timeout: 5000,
+  });
+  assert.equal(usageRequests.length, beforePaging);
+  largeSnapshot = false;
   await page.evaluate(() => {
     window.holdUsage = true;
   });
 
   await click(1145, 65);
   assert.equal(reads.length, closed);
+  await page.evaluate(() => window.releasePage());
+  await page.waitForFunction(() => window.discardedPage, undefined, {
+    timeout: 5000,
+  });
   assert(await page.evaluate(() => window.loadingUsage));
   assert(views.at(-1).view.generation > views.at(-2).view.generation);
   for (const [y, kind] of [
@@ -854,6 +899,13 @@ try {
   await shot("gke-restored");
   assert.equal(historyRequests.length, 3);
   assert.deepEqual(errors, []);
+}
+try {
+  if (benchmark) {
+    const { measure } = await import("./paging.mjs");
+    await measure(page);
+    assert.deepEqual(errors, []);
+  } else await interactions();
 } finally {
   console.log({
     calls,
