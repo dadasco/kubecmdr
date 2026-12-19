@@ -2,6 +2,8 @@
 #[allow(dead_code)]
 #[path = "../../src/pod_logs.rs"]
 mod pod_logs;
+#[path = "../../src/text_search.rs"]
+mod text_search;
 
 use std::hint::black_box;
 

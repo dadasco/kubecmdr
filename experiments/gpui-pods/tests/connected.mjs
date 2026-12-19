@@ -17,7 +17,10 @@ const reads = [],
   logRequests = [],
   usageRequests = [];
 const yaml =
-  "apiVersion: v1\nkind: Pod\nmetadata:\n  name: example-pod\nspec:\n  containers:\n    - name: app\n      image: fixture.invalid/demo:1\n";
+  "apiVersion: v1\nkind: Pod\nmetadata:\n  name: example-pod\nspec:\n  containers:\n    - name: app\n      image: fixture.invalid/demo:1\n" +
+  "  note: " +
+  "W".repeat(4000) +
+  "needle\n";
 await page.addInitScript(() => {
   window.copied = [];
   window.following = 0;
@@ -699,9 +702,61 @@ async function interactions() {
   await pause(450);
   await click(832, 515);
   await shot("yaml");
-  await click(367, 552);
+  const yamlText = async () => {
+    await pause(250);
+    return page.screenshot({
+      clip: { x: 229, y: 580, width: 515, height: 205 },
+    });
+  };
+  const doc = await yamlText();
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("NAME");
+  const firstName = await yamlText();
+  assert(!firstName.equals(doc));
+  await page.keyboard.press("Enter");
+  const secondName = await yamlText();
+  assert(!firstName.equals(secondName));
+  await page.keyboard.press("Shift+Enter");
+  assert(firstName.equals(await yamlText()));
+  await shot("yaml-find");
+  await click(714, 552);
+  assert(doc.equals(await yamlText()));
+  await click(714, 552);
+  assert(firstName.equals(await yamlText()));
+  await page.keyboard.press("Control+f");
+  await page.keyboard.press("Escape");
+  assert(doc.equals(await yamlText()));
+  // Wide glyphs used to exhaust horizontal scrolling before reaching the hit.
+  await page.keyboard.type("needle");
+  await shot("yaml-wide");
+  const area = await page.screenshot({
+    clip: { x: 229, y: 580, width: 955, height: 205 },
+  });
+  assert(
+    await page.evaluate(async (data) => {
+      const img = await createImageBitmap(
+        new Blob([Uint8Array.fromBase64(data)], { type: "image/png" }),
+      );
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] === 255 && pixels[i + 1] === 149 && pixels[i + 2] === 60)
+          return true;
+      }
+      return false;
+    }, area.toString("base64")),
+    "Find should bring the active highlight into view",
+  );
+  await page.keyboard.press("Escape");
+  assert(doc.equals(await yamlText()));
   await page.keyboard.type("IMAGE");
+  await click(667, 552);
   await shot("yaml-search");
+  assert(!doc.equals(await yamlText()));
   await click(1151, 551);
   assert.deepEqual(await page.evaluate(() => window.copied), [yaml]);
   const previous = reads.length;

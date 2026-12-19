@@ -1,8 +1,6 @@
 //! An inspector owns exactly one log subscription. Changing tabs drops the stream.
 use super::*;
 use gpui_pods::pod_logs::Tail;
-#[path = "log_search.rs"]
-mod log_search;
 
 pub(super) struct Logs {
     request: Option<Request>,
@@ -12,16 +10,16 @@ pub(super) struct Logs {
     failed: bool,
     wrap: bool,
     menu: bool,
-    tail: Tail,
-    search: Entity<Field>,
-    filter: bool,
-    sensitive: bool,
+    pub(super) tail: Tail,
+    pub(super) search: Entity<Field>,
+    pub(super) filter: bool,
+    pub(super) sensitive: bool,
     horizontal: ScrollHandle,
     reveal: bool,
     scroll: UniformListScrollHandle,
 }
 impl Logs {
-    fn show_tail(&mut self) {
+    pub(super) fn show_tail(&mut self) {
         if let Some(pos) = self.tail.active_row() {
             self.scroll.scroll_to_item(pos, ScrollStrategy::Nearest);
             self.reveal = true;
@@ -40,7 +38,7 @@ impl Logs {
         }
     }
 }
-fn toggle(id: &'static str, active: bool) -> Stateful<Div> {
+pub(super) fn toggle(id: &'static str, active: bool) -> Stateful<Div> {
     control(id, id)
         .child(id)
         .flex_shrink_0()
@@ -48,7 +46,7 @@ fn toggle(id: &'static str, active: bool) -> Stateful<Div> {
 }
 
 impl Explorer {
-    fn logs_mut(&mut self) -> Option<&mut Logs> {
+    pub(super) fn logs_mut(&mut self) -> Option<&mut Logs> {
         self.state.panel.as_mut()?.logs.as_mut()
     }
     pub(super) fn open_logs(&mut self, cx: &mut Context<Self>) {
@@ -268,7 +266,7 @@ impl Explorer {
             .relative()
             .flex_1()
             .child(tools)
-            .child(self.log_search(logs, cx));
+            .child(self.search_bar(p, cx));
         if logs.failed {
             body = body.child(
                 line()
@@ -302,7 +300,7 @@ impl Explorer {
             let content_width = if logs.wrap {
                 width
             } else {
-                (logs.tail.longest() as f32 * 12. + 24.).max(width)
+                search::scroll_width(width, logs.tail.longest(), 12.)
             };
             body = body.child(
                 column()
@@ -354,5 +352,34 @@ impl Explorer {
             body = body.child(options)
         }
         body
+    }
+}
+impl Logs {
+    fn reset_search(&mut self, cx: &mut Context<Explorer>) {
+        self.filter = false;
+        self.sensitive = false;
+        self.search.update(cx, |field, cx| field.clear(cx));
+        self.horizontal.set_offset(point(px(0.), px(0.)));
+    }
+    pub(super) fn search_changed(&mut self, cx: &App) {
+        let query = &self.search.read(cx).text;
+        if self.tail.search(query, self.sensitive, self.filter) {
+            if self.filter || query.is_empty() {
+                self.horizontal.set_offset(point(px(0.), px(0.)));
+            }
+            self.show_tail();
+        }
+    }
+    fn render_line(&mut self, pos: usize, w: &mut Window) -> Div {
+        let text = self.tail.row(pos).unwrap_or_default();
+        let hits = self.tail.highlights(pos);
+        if self.reveal && self.tail.active_row() == Some(pos) {
+            self.reveal = false;
+            search::reveal(&self.horizontal, text, &hits, 12., w);
+        }
+        div()
+            .h(px(20.))
+            .whitespace_nowrap()
+            .child(search::marked(text, hits))
     }
 }

@@ -9,3 +9,4 @@ pub mod pod_containers;
 pub mod pod_logs;
 pub mod pod_metrics;
 pub mod resources;
+mod text_search;

@@ -1,9 +1,5 @@
 //! Connected inspector state. Only the current selection owns an object and its YAML.
-use crate::{
-    inventory::{Entry, Inventory},
-    live_protocol::subscription,
-    resources::Kind,
-};
+use crate::{inventory::Inventory, live_protocol::subscription, resources::Kind};
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -214,65 +210,5 @@ impl From<&Value> for Event {
     }
 }
 
-pub struct Snapshot {
-    pub object: Value,
-    pub entry: Entry,
-    yaml: String,
-    starts: Vec<usize>,
-    matches: Option<Vec<usize>>,
-    pub longest: usize,
-}
-impl Snapshot {
-    fn new(object: Value, yaml: String) -> Self {
-        // Byte offsets keep scrolling independent of document length and avoid a second copy.
-        let mut starts = Vec::new();
-        let mut offset = 0;
-        let mut longest = 0;
-        for line in yaml.split_inclusive('\n') {
-            starts.push(offset);
-            longest = longest.max(line.chars().count());
-            offset += line.len();
-        }
-        Self {
-            entry: Entry::project(&object, true),
-            object,
-            yaml,
-            starts,
-            matches: None,
-            longest,
-        }
-    }
-    pub fn yaml(&self) -> &str {
-        &self.yaml
-    }
-    pub fn len(&self) -> usize {
-        self.matches.as_ref().map_or(self.starts.len(), Vec::len)
-    }
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
-    pub fn filter(&mut self, q: &str) {
-        self.matches = if q.is_empty() {
-            None
-        } else {
-            let needle = q.to_lowercase();
-            Some(
-                self.yaml
-                    .lines()
-                    .enumerate()
-                    .filter_map(|(i, l)| l.to_lowercase().contains(&needle).then_some(i))
-                    .collect(),
-            )
-        }
-    }
-    pub fn line(&self, pos: usize) -> Option<(usize, &str)> {
-        let i = if let Some(indices) = &self.matches {
-            *indices.get(pos)?
-        } else {
-            pos
-        };
-        let start = *self.starts.get(i)?;
-        let end = self.starts.get(i + 1).copied().unwrap_or(self.yaml.len());
-        Some((i + 1, self.yaml[start..end].trim_end_matches(['\n', '\r'])))
-    }
-}
+mod yaml;
+pub use yaml::Snapshot;

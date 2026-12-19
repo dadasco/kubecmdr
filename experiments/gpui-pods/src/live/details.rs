@@ -13,6 +13,8 @@ mod containers;
 mod logs;
 #[path = "metrics.rs"]
 mod metrics;
+#[path = "search.rs"]
+mod search;
 struct Request {
     token: Rc<()>,
     _task: Task<()>,
@@ -30,6 +32,10 @@ pub(super) struct Panel {
     time: Option<String>,
     metadata: bool,
     yaml_scroll: UniformListScrollHandle,
+    yaml_sensitive: bool,
+    yaml_filter: bool,
+    yaml_horizontal: ScrollHandle,
+    yaml_reveal: Option<usize>,
 }
 impl Panel {
     fn request(&mut self, read: Read) -> &mut Option<Request> {
@@ -39,10 +45,26 @@ impl Panel {
         }
     }
     pub(super) fn filter(&mut self, q: &str) {
-        if let Some(s) = self.data.details.value.as_mut() {
-            s.filter(q);
+        if let Some(s) = self.data.details.value.as_mut()
+            && s.search(q, self.yaml_sensitive, self.yaml_filter)
+        {
+            self.show_yaml_match()
+        }
+    }
+    fn show_yaml_match(&mut self) {
+        self.yaml_reveal = self
+            .data
+            .details
+            .value
+            .as_ref()
+            .and_then(Snapshot::active_row);
+        if let Some(pos) = self.yaml_reveal {
             self.yaml_scroll
-                .scroll_to_item_strict(0, ScrollStrategy::Top)
+                .scroll_to_item(pos, ScrollStrategy::Nearest);
+        } else {
+            self.yaml_horizontal.set_offset(point(px(0.), px(0.)));
+            self.yaml_scroll
+                .scroll_to_item_strict(0, ScrollStrategy::Top);
         }
     }
 }
@@ -136,6 +158,10 @@ impl Explorer {
             time: None,
             metadata: false,
             yaml_scroll: UniformListScrollHandle::new(),
+            yaml_sensitive: false,
+            yaml_filter: false,
+            yaml_horizontal: ScrollHandle::new(),
+            yaml_reveal: None,
         });
         self.fetch(Read::Details, cx);
     }
@@ -235,7 +261,12 @@ impl Explorer {
     }
     pub(in crate::workspace) fn panel_height(&self) -> f32 {
         let height = self.layout.details(self.height);
-        if self.state.panel.as_ref().is_some_and(|p| p.logs.is_some()) {
+        if self
+            .state
+            .panel
+            .as_ref()
+            .is_some_and(|p| p.logs.is_some() || p.tab == "YAML")
+        {
             // Leave room for wrapping controls and at least a few rows when resizing.
             height.max((self.height - 160.).min(264.))
         } else {
@@ -579,51 +610,25 @@ impl Explorer {
         root.child(content)
     }
     fn yaml_view(&self, s: &Snapshot, p: &Panel, width: f32, cx: &mut Context<Self>) -> Div {
-        let tools = line()
-            .px_3()
-            .my_1()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .max_w(px(360.))
-                    .child(self.state.find.clone()),
-            )
-            .child(if s.len() == 1 {
-                "1 line".into()
-            } else {
-                format!("{} lines", s.len())
-            })
-            .child(div().flex_1())
-            .child(
-                control("copy-yaml", "Copy YAML")
-                    .child(icon("Copy"))
-                    .child("Copy")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(snapshot) = this
-                            .state
-                            .panel
-                            .as_ref()
-                            .and_then(|p| p.data.details.value.as_ref())
-                        {
-                            cx.write_to_clipboard(ClipboardItem::new_string(
-                                snapshot.yaml().to_owned(),
-                            ))
-                        }
-                    })),
-            );
+        let tools = self.search_bar(p, cx).pt_1();
         let list = uniform_list(
             "yaml-lines",
             s.len(),
-            cx.processor(|this, range: std::ops::Range<usize>, _, _| {
-                let snap = this
-                    .state
-                    .panel
-                    .as_ref()
-                    .and_then(|p| p.data.details.value.as_ref());
+            cx.processor(|this, range: std::ops::Range<usize>, w, _| {
+                let Some(panel) = this.state.panel.as_mut() else {
+                    return Vec::new();
+                };
+                let Some(snap) = panel.data.details.value.as_ref() else {
+                    return Vec::new();
+                };
                 range
                     .map(|pos| {
-                        let (n, value) = snap.and_then(|s| s.line(pos)).unwrap_or_default();
+                        let (n, value) = snap.line(pos).unwrap_or_default();
+                        let hits = snap.highlights(pos);
+                        if panel.yaml_reveal == Some(pos) {
+                            panel.yaml_reveal = None;
+                            search::reveal(&panel.yaml_horizontal, value, &hits, 56., w);
+                        }
                         line()
                             .h(px(21.))
                             .whitespace_nowrap()
@@ -635,7 +640,7 @@ impl Explorer {
                                     .text_color(rgb(MUTED))
                                     .child(n.to_string()),
                             )
-                            .child(value.to_owned())
+                            .child(search::marked(value, hits))
                     })
                     .collect()
             }),
@@ -651,12 +656,13 @@ impl Explorer {
             .child(
                 column()
                     .id("yaml-scroll")
+                    .track_scroll(&p.yaml_horizontal)
                     .flex_1()
                     .overflow_x_scroll()
                     .child(
                         div()
                             .h_full()
-                            .w(px(width.max(80. + 12. * s.longest as f32)))
+                            .w(px(search::scroll_width(width, s.longest, 56.)))
                             .child(list),
                     ),
             )
