@@ -3237,11 +3237,8 @@ async function namespaceInteractions() {
     window.nsPages = 0;
     window.gpuiNext = async (...args) => {
       const result = await next(...args);
-      if (
-        result &&
-        args[1] &&
-        JSON.parse(result)?.[1]?.payload?.type === "snapshotPage"
-      )
+      const payload = result && args[1] && JSON.parse(result)?.[1]?.payload;
+      if (payload?.type === "snapshotPage" && payload.total === 10000)
         window.nsPages++;
       return result;
     };
@@ -3278,13 +3275,72 @@ async function namespaceInteractions() {
   await page.keyboard.press("Enter");
   await pause(500);
   assert.deepEqual(views.at(-1).namespaces, ["default", "team-09999", "team"]);
-  await page.keyboard.press("Escape");
-  await pause(300);
+  const key = async (value) => {
+    await page.keyboard.press(value);
+    await pause(350);
+  };
+  await key("ArrowUp");
+  await key("Space");
+  assert.deepEqual(
+    views.at(-1).namespaces,
+    ["default", "team-09999"],
+    "removing a manual namespace restores search focus",
+  );
+  await key("ArrowDown");
+  await key("Space");
+  await shot("namespace-all");
+  assert.equal(views.at(-1).view.namespace, null);
+  assert(!views.at(-1).namespaces?.length);
+  const allCount = views.length;
+  await key("Space");
+  assert.equal(
+    views.length,
+    allCount,
+    "selecting All twice keeps the existing watch",
+  );
+  await key("Escape");
+  await key("ArrowDown");
+  await page.waitForFunction(() => window.nsPages === 80);
+  await key("ArrowDown");
+  await key("ArrowDown");
+  const beforeScroll = views.length;
+  await page.mouse.move(393, 265);
+  await page.mouse.wheel(0, 3200);
+  await pause(500);
+  await key("Space");
+  assert.equal(
+    views.length,
+    beforeScroll,
+    "reveal a hidden checkbox before toggling it",
+  );
+  await key("Space");
+  assert.equal(views.at(-1).view.namespace, "team-00000");
+  await key("ArrowDown");
+  await key("Space");
+  assert.deepEqual(views.at(-1).namespaces, ["team-00000", "team-00001"]);
+  await shot("namespace-checked");
+  await key("Escape");
+  await key("ArrowUp");
+  await page.waitForFunction(() => window.nsPages === 120);
+  await page.keyboard.type("team-0999");
+  await key("Escape");
+  await key("ArrowDown");
+  await page.waitForFunction(() => window.nsPages === 160);
+  await key("Tab");
+  await key("Tab");
+  await key("Space");
+  assert.equal(
+    views.at(-1).view.namespace,
+    "team-00001",
+    "Escape with text closes, and Tab reaches the first unfiltered row",
+  );
+  await key("Escape");
   await page.evaluate(() => {
     window.holdNamespace = true;
   });
   for (const [index, action] of ["Escape", "toggle", "Shift+Tab"].entries()) {
-    await click(387, 63);
+    if (action === "Shift+Tab") await key("ArrowDown");
+    else await click(387, 63);
     assert.equal(await page.evaluate(() => window.loadingNamespace), index + 1);
     if (action === "toggle") await click(387, 63);
     else await page.keyboard.press(action);

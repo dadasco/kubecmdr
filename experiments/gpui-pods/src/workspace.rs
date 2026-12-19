@@ -296,7 +296,15 @@ impl Explorer {
                     this.menu = None;
                     #[cfg(feature = "live")]
                     this.sync_namespaces(cx);
-                    w.focus(&this.focus, cx);
+                    #[cfg(feature = "live")]
+                    let target = if menu == Menu::Namespace {
+                        &this.state.namespace_trigger
+                    } else {
+                        &this.focus
+                    };
+                    #[cfg(not(feature = "live"))]
+                    let target = &this.focus;
+                    w.focus(target, cx);
                     cx.notify();
                 } else {
                     this.toggle(menu, w, cx);
@@ -307,6 +315,13 @@ impl Explorer {
         self.menu = (self.menu != Some(menu)).then_some(menu);
         #[cfg(feature = "live")]
         self.sync_namespaces(cx);
+        #[cfg(feature = "live")]
+        if self.menu == Some(Menu::Namespace) {
+            self.state.namespace_search.update(cx, |f, cx| f.clear(cx));
+            w.focus(&self.state.namespace_search.read(cx).focus.clone(), cx);
+            cx.notify();
+            return;
+        }
         self.picker.update(cx, |field, cx| field.clear(cx));
         #[cfg(feature = "live")]
         if self.menu == Some(Menu::Resource) {
@@ -458,6 +473,8 @@ impl Explorer {
         let mut scopes = self.inv.scope().to_vec();
         #[cfg(feature = "live")]
         let mut scopes = self.resource_scope().to_owned();
+        #[cfg(feature = "live")]
+        self.state.namespace_search.update(cx, |f, cx| f.clear(cx));
         if name.is_empty() {
             if scopes.is_empty() {
                 return;
@@ -479,6 +496,7 @@ impl Explorer {
             self.open_scope(scopes, cx);
         }
         self.top();
+        #[cfg(not(feature = "live"))]
         self.picker.update(cx, |f, cx| f.clear(cx));
         cx.notify()
     }
@@ -720,8 +738,32 @@ impl Explorer {
             return self.info_toolbar(bar, compact, cx);
         }
         bar.when(self.inv.kind.as_ref().is_none_or(|k| k.namespaced), |bar| {
+            let button = control("ns", format!("Namespaces {ns}"))
+                .aria_expanded(self.menu == Some(Menu::Namespace))
+                .when(self.menu == Some(Menu::Namespace), |b| {
+                    b.bg(rgb(TINT)).border_color(rgb(0xe4a178))
+                });
+            #[cfg(feature = "live")]
+            let button = {
+                let explorer = cx.weak_entity();
+                button
+                    .track_focus(&self.state.namespace_trigger)
+                    .tooltip(move |_, cx| {
+                        let title = explorer
+                            .read_with(cx, |this, _| {
+                                let scope = this.resource_scope();
+                                if scope.is_empty() {
+                                    "All namespaces".into()
+                                } else {
+                                    scope.join(", ")
+                                }
+                            })
+                            .unwrap_or_default();
+                        cx.new(|_| Tip(title)).into()
+                    })
+            };
             bar.child(
-                control("ns", ns.clone())
+                button
                     .w(px(if compact { 107. } else { 143. }))
                     .child(
                         div()
@@ -902,12 +944,34 @@ impl Explorer {
         }
         #[cfg(feature = "live")]
         {
-            let options = if menu == Menu::Resource {
-                self.resource_options(true, cx)
-            } else {
-                self.namespace_options(cx)
-            };
-            panel.child(self.picker.clone()).child(options)
+            if menu == Menu::Namespace {
+                let width = (self.width - 24.).clamp(1., 292.);
+                let x = if self.width <= 680. {
+                    12.
+                } else {
+                    left.min(self.width - width - 12.)
+                };
+                return panel
+                    .role(accesskit::Role::Dialog)
+                    .aria_label("Choose namespaces")
+                    .left(px(x))
+                    .w(px(width))
+                    .max_h(px((self.height - 100.).clamp(80., 440.)))
+                    .p_1()
+                    .border_color(rgb(LINE))
+                    .rounded(px(10.))
+                    .child(
+                        div()
+                            .mx(px(2.))
+                            .mt(px(2.))
+                            .mb_1()
+                            .child(self.state.namespace_search.clone()),
+                    )
+                    .child(self.namespace_options(cx));
+            }
+            panel
+                .child(self.picker.clone())
+                .child(self.resource_options(true, cx))
         }
         #[cfg(not(feature = "live"))]
         {

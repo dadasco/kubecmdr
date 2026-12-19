@@ -22,9 +22,17 @@ pub struct Row<'a> {
     pub selected: bool,
     pub manual: bool,
 }
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum Cursor {
+    #[default]
+    Search,
+    All,
+    Row(usize),
+}
+
 pub struct Options {
     pub discovery: Discovery,
-    pub highlight: Option<usize>,
+    cursor: Cursor,
     names: Vec<String>,
     discovered: usize,
     selected: Vec<String>,
@@ -36,7 +44,7 @@ impl Options {
     pub fn new(discovery: Discovery, scope: &[String]) -> Self {
         let mut options = Self {
             discovery,
-            highlight: None,
+            cursor: Cursor::Search,
             names: vec![],
             discovered: 0,
             selected: scope.to_vec(),
@@ -48,6 +56,7 @@ impl Options {
         options
     }
     pub fn finish(&mut self, names: Option<Vec<String>>) {
+        let focused = self.focused_name().map(str::to_owned);
         self.discovery = if names.is_some() {
             Discovery::Loaded
         } else {
@@ -58,12 +67,39 @@ impl Options {
         self.names.dedup();
         self.discovered = self.names.len();
         self.merge();
+        // Discovery may reorder or replace the choices while focus is in the list.
+        if let Some(name) = focused {
+            if let Some(i) = self
+                .matches
+                .iter()
+                .position(|&(i, _)| self.names[i] == name)
+            {
+                self.cursor = Cursor::Row(i);
+            } else if name == self.query {
+                // Keep an explicitly focused manual choice for this filter. A partial
+                // match arriving before Enter must never change its target.
+                self.manual = true;
+                self.cursor = Cursor::Row(self.matches.len());
+            } else {
+                self.focus_search();
+            }
+        }
+    }
+    fn focused_name(&self) -> Option<&str> {
+        match self.cursor {
+            Cursor::Row(i) => self.row(i).map(|row| row.name),
+            _ => None,
+        }
     }
     pub fn select(&mut self, scope: &[String]) -> bool {
         let reset_scroll = !self.query.is_empty();
+        let focused = self.focused_name().map(str::to_owned);
         self.selected = scope.to_vec();
         self.query.clear();
         self.merge();
+        if reset_scroll || focused.as_deref() != self.focused_name() {
+            self.focus_search();
+        }
         reset_scroll
     }
     fn merge(&mut self) {
@@ -80,12 +116,12 @@ impl Options {
         if self.query == query {
             return false;
         }
+        self.focus_search();
         self.query = query;
         self.rebuild();
         true
     }
     fn rebuild(&mut self) {
-        self.highlight = None;
         self.matches.clear();
         let selected: HashSet<_> = self.selected.iter().collect();
         let mut exact = false;
@@ -119,19 +155,33 @@ impl Options {
             manual: false,
         })
     }
-    pub fn step(&mut self, down: bool) -> Option<usize> {
-        let last = self.len().checked_sub(1)?;
-        self.highlight = Some(match (self.highlight, down) {
-            (None, true) => 0,
-            (None, false) => last,
-            (Some(i), true) => (i + 1).min(last),
-            (Some(i), false) => i.saturating_sub(1),
-        });
-        self.highlight
+    pub fn has_matches(&self) -> bool {
+        !self.matches.is_empty()
+    }
+    pub fn cursor(&self) -> Cursor {
+        self.cursor
+    }
+    pub fn focus_search(&mut self) {
+        self.cursor = Cursor::Search;
+    }
+    pub fn step(&mut self, down: bool) -> Cursor {
+        use Cursor::*;
+        self.cursor = match (self.cursor, down) {
+            (Search, true) | (Row(0), false) => All,
+            (Search, false) => self.len().checked_sub(1).map(Row).unwrap_or(All),
+            (All, false) => Search,
+            (All, true) if !self.is_empty() => Row(0),
+            (Row(i), false) => Row(i - 1),
+            (Row(i), true) if i + 1 < self.len() => Row(i + 1),
+            _ => Search,
+        };
+        self.cursor
     }
     pub fn chosen(&self) -> Option<&str> {
-        if let Some(pos) = self.highlight {
-            return self.row(pos).map(|r| r.name);
+        match self.cursor {
+            Cursor::All => return Some(""),
+            Cursor::Row(pos) => return self.row(pos).map(|r| r.name),
+            Cursor::Search => {}
         }
         if self.query.is_empty() {
             return None;

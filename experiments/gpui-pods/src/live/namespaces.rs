@@ -1,8 +1,10 @@
 //! A namespace discovery request belongs to a single open picker. Closing
 //! the menu drops its stream even if a partial snapshot is still arriving.
 use super::*;
-use gpui_pods::namespaces::{Discovery, Options};
+use gpui_pods::namespaces::{Cursor, Discovery, Options};
 use std::rc::Rc;
+
+const ROW_HEIGHT: f32 = 28.;
 
 pub(super) struct Picker {
     options: Options,
@@ -11,8 +13,27 @@ pub(super) struct Picker {
     task: Option<Task<()>>,
 }
 impl Picker {
-    pub(super) fn blur(&mut self) {
-        self.options.highlight = None;
+    // A wheel gesture can move the focused checkbox out of the virtual list.
+    // In that case the first activation only brings the choice back into view.
+    fn reveal_hidden_row(&self) -> bool {
+        let Cursor::Row(index) = self.options.cursor() else {
+            return false;
+        };
+        let visible = {
+            let scroll = self.scroll.0.borrow();
+            let y = px(index as f32 * ROW_HEIGHT) + scroll.base_handle.offset().y;
+            scroll.last_item_size.is_some_and(|size| {
+                y >= px(-0.5) && y + px(ROW_HEIGHT) <= size.item.height + px(0.5)
+            })
+        };
+        if !visible {
+            self.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
+        }
+        !visible
+    }
+
+    pub(super) fn focus_search(&mut self) {
+        self.options.focus_search();
     }
     pub(super) fn filter(&mut self, text: &str) {
         if self.options.filter(text) {
@@ -81,13 +102,22 @@ impl Explorer {
             let token = picker.token.clone();
             picker.task = Some(cx.spawn(async move |weak, cx| {
                 let names = discover_names(host, &id, kind, generation, false).await;
-                let _ = weak.update(cx, |this, cx| {
+                let _ = weak.update_in(cx, |this, w, cx| {
                     if this.state.connection.as_ref() == Some(&id)
                         && let Some(p) = &mut this.state.namespaces
                         && Rc::ptr_eq(&p.token, &token)
                     {
                         p.options.finish(names);
-                        p.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
+                        if let Cursor::Row(i) = p.options.cursor() {
+                            p.scroll.scroll_to_item(i, ScrollStrategy::Nearest);
+                        } else {
+                            p.scroll.scroll_to_item_strict(0, ScrollStrategy::Top);
+                            if p.options.cursor() == Cursor::Search
+                                && this.state.popup_focus.is_focused(w)
+                            {
+                                w.focus(&this.state.namespace_search.read(cx).focus.clone(), cx);
+                            }
+                        }
                         cx.notify();
                     }
                 });
@@ -111,25 +141,61 @@ impl Explorer {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.menu != Some(Menu::Namespace) || !self.picker.read(cx).focus.is_focused(w) {
+        let key = event.keystroke.key.as_str();
+        if self.menu.is_none()
+            && self.state.namespace_trigger.is_focused(w)
+            && matches!(key, "up" | "down")
+        {
+            self.toggle(Menu::Namespace, w, cx);
+            return true;
+        }
+        if self.menu != Some(Menu::Namespace) {
             return false;
         }
         let Some(p) = &mut self.state.namespaces else {
             return false;
         };
-        let key = event.keystroke.key.as_str();
-        match key {
-            "up" | "down" => {
-                if let Some(index) = p.options.step(key == "down") {
+        let backwards = event.keystroke.modifiers.shift;
+        let exit = match key {
+            "escape" => true,
+            "tab" if backwards && p.options.cursor() == Cursor::Search => true,
+            "up" | "down" | "tab" => {
+                let cursor = p
+                    .options
+                    .step(key == "down" || (key == "tab" && !backwards));
+                if let Cursor::Row(index) = cursor {
                     p.scroll.scroll_to_item(index, ScrollStrategy::Nearest);
                 }
+                key == "tab" && !backwards && cursor == Cursor::Search
             }
-            "enter" => {
+            "space" if p.options.cursor() == Cursor::Search => return false,
+            "enter" | "space" if p.reveal_hidden_row() => return true,
+            "enter" | "space" => {
                 if let Some(name) = p.options.chosen().map(str::to_owned) {
-                    self.choose_ns(name, cx)
+                    self.choose_ns(name, cx);
                 }
+                false
             }
             _ => return false,
+        };
+        if exit {
+            self.menu = None;
+            self.sync_namespaces(cx);
+            if key == "tab" && !backwards {
+                w.focus(&self.search.read(cx).focus.clone(), cx);
+            } else {
+                w.focus(&self.state.namespace_trigger, cx);
+            }
+        } else if self
+            .state
+            .namespaces
+            .as_ref()
+            .is_some_and(|p| p.options.cursor() == Cursor::Search)
+        {
+            w.focus(&self.state.namespace_search.read(cx).focus.clone(), cx);
+        } else {
+            // Virtual rows can leave the viewport. Keep keyboard focus on their stable parent.
+            w.focus(&self.state.popup_focus, cx);
         }
         true
     }
@@ -151,9 +217,48 @@ impl Explorer {
             name.clone()
         };
         let full = SharedString::from(label);
-        let mut button = control(SharedString::from(format!("ns-{name}")), full.clone())
-            .border_color(rgb(if highlighted { ACCENT } else { WHITE }))
+        let mut button = line()
+            .id(SharedString::from(format!("ns-{name}")))
+            .aria_label(full.clone())
+            .cursor_pointer()
+            .h(px(ROW_HEIGHT))
             .w_full()
+            .gap(px(7.))
+            .px(px(5.))
+            .rounded(px(7.))
+            .border_1()
+            .border_color(transparent_black())
+            .when(highlighted, |b| {
+                b.aria_active_descendant().border_color(rgb(ACCENT))
+            })
+            .when(active, |b| b.bg(rgb(TINT)).text_color(rgb(ACCENT)))
+            .hover(|b| b.bg(rgb(TINT)).text_color(rgb(ACCENT)))
+            .map(|b| {
+                if manual {
+                    b.role(accesskit::Role::Button)
+                } else {
+                    b.role(accesskit::Role::CheckBox)
+                        .aria_toggled(if active {
+                            accesskit::Toggled::True
+                        } else {
+                            accesskit::Toggled::False
+                        })
+                        .child(
+                            line()
+                                .justify_center()
+                                .size(px(15.))
+                                .rounded(px(3.))
+                                .border_1()
+                                .border_color(rgb(MUTED))
+                                .bg(rgb(WHITE))
+                                .when(active, |b| {
+                                    b.bg(rgb(ACCENT))
+                                        .border_color(rgb(ACCENT))
+                                        .child(icon("Check").size(px(13.)).text_color(rgb(WHITE)))
+                                }),
+                        )
+                }
+            })
             .child(
                 div()
                     .min_w_0()
@@ -163,10 +268,10 @@ impl Explorer {
                     .text_ellipsis()
                     .child(full.clone()),
             )
-            .when(active, |el| el.bg(rgb(TINT)).child(icon("Check")))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |this, _, w, cx| {
                 this.choose_ns(name.clone(), cx);
-                w.focus(&this.picker.read(cx).focus.clone(), cx);
+                w.focus(&this.state.namespace_search.read(cx).focus.clone(), cx);
             }));
         if full.len() > 23 {
             button = button.tooltip(move |_, cx| cx.new(|_| Tip(full.to_string())).into());
@@ -181,21 +286,31 @@ impl Explorer {
             Discovery::Loading => "Loading namespaces…",
             Discovery::Denied => "Cannot list namespaces. Type a name and press Enter.",
             Discovery::Loaded
-                if p.options.is_empty() && self.picker.read(cx).text.trim().is_empty() =>
+                if !p.options.has_matches()
+                    && self.state.namespace_search.read(cx).text.trim().is_empty() =>
             {
                 "No namespaces found."
             }
-            Discovery::Loaded if p.options.is_empty() => "No matching namespaces.",
+            Discovery::Loaded if !p.options.has_matches() => "No matching namespaces.",
             Discovery::Loaded => "",
         };
         let count = p.options.len();
-        let mut out = column().mt_1().child(self.namespace_button(
-            "",
-            self.state.scope.is_empty(),
-            false,
-            false,
-            cx,
-        ));
+        let mut out = column()
+            .child(self.namespace_button(
+                "",
+                self.state.scope.is_empty(),
+                false,
+                p.options.cursor() == Cursor::All,
+                cx,
+            ))
+            .child(
+                div()
+                    .mt(px(3.))
+                    .mb(px(3.))
+                    .h(px(1.))
+                    .bg(rgb(LINE))
+                    .flex_shrink_0(),
+            );
         if !message.is_empty() {
             out = out.child(
                 div()
@@ -207,9 +322,10 @@ impl Explorer {
             );
         }
         if count > 0 {
-            let height = (self.height - 220.)
-                .clamp(28., 290.)
-                .min(28. * count as f32);
+            let notice = if message.is_empty() { 0. } else { 42. };
+            let height = ((self.height - 100.).min(440.) - 80. - notice)
+                .max(ROW_HEIGHT)
+                .min(ROW_HEIGHT * count as f32);
             out = out.child(
                 uniform_list(
                     "namespace-options",
@@ -225,7 +341,7 @@ impl Explorer {
                                         row.name,
                                         row.selected,
                                         row.manual,
-                                        p.options.highlight == Some(index),
+                                        p.options.cursor() == Cursor::Row(index),
                                         cx,
                                     )
                                 })

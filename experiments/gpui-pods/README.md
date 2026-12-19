@@ -70,7 +70,13 @@ The browser uses a 40 KiB Latin subset of Inter for chooser headings. The [gener
 
 ### Exploring resources
 
-The connected explorer supports discovery, name filtering, sorting, namespace selection, refresh, incremental watches and a resizable inspector. Open the namespace picker to load the list. Type to filter, use the arrows to highlight a name and press Enter to toggle it. Selected names remain available when namespace discovery is denied. Enter a name manually to use it in that case. Closing the picker cancels outstanding discovery. Generic kinds show their API group and version. Configuration headers stay visible even when the list is empty. The Status column on generic resources appears when a visible row has a status. Select a Secret to see its type and sorted key names. The preview renders only visible keys. The standard preview offers no editing, shells, forwarding or file operations. Standard host authorization still applies. The preview is not an authorization boundary.
+The connected explorer supports discovery, name filtering, sorting, namespace selection, refresh, incremental watches and a resizable inspector. Open the namespace picker with a click or an arrow key on the toolbar button. Type in **Find namespace** and press Enter to toggle a match. If discovery is denied, selected names remain available and you can enter another name manually.
+
+- Use Up and Down to cycle through search, **All namespaces** and the choices. Space toggles a checkbox. **All namespaces** clears the selection.
+- If you scroll the focused checkbox out of view, the first Space or Enter brings it back. Press again to toggle it.
+- Escape closes the picker and returns focus to the toolbar button. Closing the picker cancels outstanding discovery.
+
+Generic kinds show their API group and version. Configuration headers stay visible even when the list is empty. The Status column on generic resources appears when a visible row has a status. Select a Secret to see its type and sorted key names. The preview renders only visible keys. The standard preview offers no editing, shells, forwarding or file operations. Standard host authorization still applies. The preview is not an authorization boundary.
 
 Open **Cluster → FluxCD** when a supported namespaced Flux API is discovered. The tree spans all namespaces. Counts include Flux objects once each. Expand a source, Kustomization, HelmRelease or controller to trace its children. Choose a resource name for details. Secret and undiscovered resource names have no detail action. Unlinked objects lack a reachable source or form a cycle.
 

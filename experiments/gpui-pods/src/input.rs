@@ -41,6 +41,12 @@ impl Field {
         }
     }
     #[cfg(feature = "live")]
+    pub fn dialog_search(placeholder: &'static str, cx: &mut Context<Self>) -> Self {
+        let mut f = Self::new(placeholder, false, cx);
+        f.clear_on_escape = false;
+        f
+    }
+    #[cfg(feature = "live")]
     pub fn value(cx: &mut Context<Self>) -> Self {
         let mut f = Self::new("Enter value", false, cx);
         f.search_icon = false;

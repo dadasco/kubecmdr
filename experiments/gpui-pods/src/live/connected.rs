@@ -74,6 +74,8 @@ pub(super) struct Live {
     sidebar_focus: FocusHandle,
     chart_focus: [FocusHandle; 3],
     pub(super) popup_focus: FocusHandle,
+    pub(super) namespace_trigger: FocusHandle,
+    pub(super) namespace_search: Entity<Field>,
     quick: navigation::MenuList,
     chooser: Chooser,
     clusters: Controls,
@@ -223,6 +225,25 @@ impl Explorer {
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
         let picker = cx.new(|cx| Field::new("Search", false, cx));
+        let namespace_search = cx.new(|cx| Field::dialog_search("Find namespace", cx));
+        cx.observe(&namespace_search, |this, field, cx| {
+            if let Some(p) = &mut this.state.namespaces {
+                p.filter(&field.read(cx).text);
+                cx.notify();
+            }
+        })
+        .detach();
+        cx.on_focus(
+            &namespace_search.read(cx).focus.clone(),
+            w,
+            |this, _, cx| {
+                if let Some(p) = &mut this.state.namespaces {
+                    p.focus_search();
+                    cx.notify();
+                }
+            },
+        )
+        .detach();
         let popup_focus = cx.focus_handle();
         cx.on_focus_out(&popup_focus, w, |this, _, _, cx| {
             if this.menu.take().is_some() {
@@ -253,10 +274,6 @@ impl Explorer {
         .detach();
         for (field, quick) in [(&nav, false), (&picker, true)] {
             cx.on_blur(&field.read(cx).focus.clone(), w, move |this, _, cx| {
-                if quick && let Some(p) = &mut this.state.namespaces {
-                    p.blur();
-                    cx.notify();
-                }
                 let list = if quick {
                     &mut this.state.quick
                 } else {
@@ -312,9 +329,6 @@ impl Explorer {
                 .chooser
                 .directory
                 .filter_confirmation(&field.read(cx).text);
-            if let Some(p) = &mut this.state.namespaces {
-                p.filter(&field.read(cx).text);
-            }
             if this.menu == Some(Menu::Resource) {
                 this.state
                     .quick
@@ -387,6 +401,8 @@ impl Explorer {
                 sidebar_focus,
                 chart_focus,
                 popup_focus,
+                namespace_trigger: cx.focus_handle().tab_index(0).tab_stop(true),
+                namespace_search,
                 quick: Default::default(),
                 chooser: Default::default(),
                 clusters: Controls::new(cx),

@@ -1,7 +1,7 @@
 use gpui_pods::{
     inventory::Inventory,
     live_protocol::{Packet, Pages, Payload, Watch},
-    namespaces::{Discovery, Options},
+    namespaces::{Cursor, Discovery, Options},
     resources::Kind,
 };
 use serde_json::json;
@@ -67,16 +67,60 @@ fn ten_thousand_names_support_filter_and_keyboard_navigation() {
     let mut list = Options::new(Discovery::Loading, &[]);
     list.finish(Some((0..10000).map(|i| format!("team-{i:05}")).collect()));
     assert_eq!(list.len(), 10000);
-    assert_eq!(list.step(false), Some(9999));
+    assert_eq!(list.step(false), Cursor::Row(9999));
     assert_eq!(list.chosen(), Some("team-09999"));
     list.filter("TEAM-0999");
     assert_eq!(list.len(), 10);
-    assert_eq!(list.step(true), Some(0));
-    assert_eq!(list.step(true), Some(1));
+    assert_eq!(list.step(true), Cursor::All);
+    assert_eq!(list.chosen(), Some(""));
+    assert_eq!(list.step(true), Cursor::Row(0));
+    assert_eq!(list.step(true), Cursor::Row(1));
     assert_eq!(list.chosen(), Some("team-09991"));
     list.select(&names(&["team-09991"]));
     assert_eq!(list.len(), 10000);
     assert_eq!(list.chosen(), None);
+}
+
+#[test]
+fn arrows_cycle_through_search_all_and_choices_in_both_directions() {
+    let mut list = Options::new(Discovery::Loaded, &[]);
+    assert_eq!(list.step(false), Cursor::All);
+    assert_eq!(list.step(false), Cursor::Search);
+    list.finish(Some(names(&["dev", "qa"])));
+    for expected in [Cursor::All, Cursor::Row(0), Cursor::Row(1), Cursor::Search] {
+        assert_eq!(list.step(true), expected);
+    }
+    assert_eq!(list.chosen(), None);
+    assert_eq!(list.step(false), Cursor::Row(1));
+    list.select(&names(&["qa"]));
+    assert_eq!(list.chosen(), Some("qa"));
+    assert_eq!(list.step(false), Cursor::Row(0));
+    assert_eq!(list.step(false), Cursor::All);
+    assert_eq!(list.step(false), Cursor::Search);
+}
+
+#[test]
+fn discovery_and_manual_removal_never_retarget_a_focused_choice() {
+    let mut list = Options::new(Discovery::Loading, &names(&["finance"]));
+    list.step(false);
+    list.finish(Some(names(&["dev", "ops"])));
+    assert_eq!(list.cursor(), Cursor::Row(2));
+    assert_eq!(list.chosen(), Some("finance"));
+    list.select(&[]);
+    assert_eq!(list.cursor(), Cursor::Search);
+    assert_eq!(list.chosen(), None);
+
+    let mut list = Options::new(Discovery::Loading, &[]);
+    list.filter("dev");
+    list.step(false);
+    assert_eq!(list.chosen(), Some("dev"));
+    list.finish(Some(names(&["development"])));
+    assert_eq!(list.cursor(), Cursor::Row(1));
+    assert!(list.row(1).unwrap().manual);
+    assert_eq!(list.chosen(), Some("dev"));
+    list.filter("deve");
+    assert_eq!(list.chosen(), Some("development"));
+    assert_eq!(list.len(), 1);
 }
 
 #[test]
