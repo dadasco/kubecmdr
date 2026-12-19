@@ -301,11 +301,17 @@ impl Explorer {
             .when(width > 460., |el| {
                 el.child(
                     div()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
                         .text_color(rgb(MUTED))
                         .child(row.namespace.clone().unwrap_or_default()),
                 )
             })
-            .when(!row.status.is_empty(), |el| el.child(badge(&row.status)))
+            .when(!entry.list_status().label.is_empty(), |el| {
+                el.child(badge(entry.list_status()))
+            })
             .when(pods && width > 660., |el| {
                 el.child(format!(
                     "{} ready · {} restarts",

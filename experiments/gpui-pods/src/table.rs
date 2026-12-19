@@ -242,7 +242,7 @@ impl Explorer {
                                 "{} {} {}",
                                 r.name,
                                 r.namespace.as_deref().unwrap_or_default(),
-                                r.status
+                                e.list_status().label
                             ))
                             .cursor_pointer()
                             .h(px(27.))
@@ -277,8 +277,9 @@ impl Explorer {
                                     base.child(indicators(e, &this.table_horizontal, window, cx))
                                 }
                                 Column::Status if !e.value(*key).is_empty() => {
-                                    base.child(badge(e.value(*key)))
+                                    base.child(badge(e.list_status()))
                                 }
+                                Column::Status => base.child("—"),
                                 Column::Restarts => base.child(r.restarts.unwrap_or(0).to_string()),
                                 Column::Cpu => base.child(usage(e.cpu, max[0], "m")),
                                 Column::Memory => base.child(usage(e.memory, max[1], " Mi")),

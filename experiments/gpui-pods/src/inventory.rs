@@ -56,6 +56,18 @@ pub struct Entry {
     ready: Option<(u32, u32)>,
 }
 impl Entry {
+    pub fn list_status(&self) -> crate::status::Status<'_> {
+        use crate::status::Status;
+        let r = &self.row;
+        if let Some(list) = &r.list_status {
+            return Status {
+                label: &list.label,
+                condition: list.condition.as_deref(),
+            };
+        }
+        Status::phase(&r.status)
+    }
+
     pub(crate) fn project(raw: &Value, live: bool) -> Self {
         let mut row = resource_row(raw, (!live).then_some(NOW));
         let pending = workload_status(raw) == Some(WorkloadStatus::Pending);
@@ -104,11 +116,7 @@ impl Entry {
         match key {
             Name => &r.name,
             Namespace => r.namespace.as_deref().unwrap_or("—"),
-            Status => r
-                .list_label
-                .as_deref()
-                .or_else(|| r.node.as_ref().map(|n| n.readiness.as_str()))
-                .unwrap_or(&r.status),
+            Status => self.list_status().label,
             Claim => r.claim_name.as_deref().unwrap_or("—"),
             ClaimNamespace => r.claim_namespace.as_deref().unwrap_or("—"),
             Ready | Containers => r.ready.as_deref().unwrap_or("—"),

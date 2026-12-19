@@ -12,12 +12,16 @@ pub struct Row {
     pub age_seconds: Option<u64>,
     pub ready: Option<String>,
     pub status: String,
-    pub list_label: Option<String>,
+    pub list_status: Option<Box<ListStatus>>,
     pub restarts: Option<u64>,
     pub pod: Option<Pod>,
     pub node: Option<Box<NodeFields>>,
     pub service: Option<Box<Addresses>>,
     pub configuration: Option<Box<Configuration>>,
+}
+pub struct ListStatus {
+    pub label: String,
+    pub condition: Option<String>,
 }
 pub struct Pod {
     pub containers: Box<[ContainerIndicator]>,
@@ -38,7 +42,12 @@ impl From<kubecmdr_model::Row> for Row {
             age_seconds: row.age_seconds,
             ready: row.ready,
             status: row.status,
-            list_label: row.list_status.map(|s| s.label),
+            list_status: row.list_status.map(|s| {
+                Box::new(ListStatus {
+                    label: s.label,
+                    condition: s.condition_status,
+                })
+            }),
             restarts: row.restarts,
             pod: row.pod.map(|p| Pod {
                 containers: p.containers.into_boxed_slice(),

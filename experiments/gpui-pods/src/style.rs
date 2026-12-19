@@ -44,13 +44,19 @@ pub fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stat
         .hover(|el| el.bg(rgb(0xfff6ef)).border_color(rgb(0xba9f90)))
         .focus_visible(|el| el.border_color(rgb(ACCENT)))
 }
-pub fn badge(status: &str) -> Div {
-    let (ink, bg) = match status {
-        "Running" | "Ready" | "Completed" => (GREEN, 0xdef6eb),
-        "Pending" | "ContainerCreating" | "Waiting" => (0x854900, 0xfff1ce),
-        _ => (0xa22d1e, 0xffebe8),
+pub fn badge(status: gpui_pods::status::Status<'_>) -> AnyElement {
+    use gpui_pods::status::Tone::*;
+    let (ink, bg) = match status.tone() {
+        Good => (GREEN, 0xdef6eb),
+        Warning => (0x854900, 0xfff1ce),
+        Bad => (0xa22d1e, 0xffebe8),
+        Unknown => (MUTED, 0xf3efed),
     };
-    line()
+    let label = div()
+        .flex()
+        .items_center()
+        .min_w_0()
+        .max_w(px(180.))
         .px(px(7.))
         .h(px(20.))
         .rounded(px(5.))
@@ -58,7 +64,28 @@ pub fn badge(status: &str) -> Div {
         .text_color(rgb(ink))
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(status.to_string())
+        .child(
+            div()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(status.label.to_owned()),
+        );
+    if let Some(description) = status
+        .description()
+        .or_else(|| (status.label.len() > 20).then(|| status.label.to_owned()))
+    {
+        let tip = SharedString::from(description);
+        label
+            .id(tip.clone())
+            .role(accesskit::Role::Image)
+            .aria_label(tip.clone())
+            .tooltip(move |_, cx| cx.new(|_| Tip(tip.to_string())).into())
+            .into_any_element()
+    } else {
+        label.into_any_element()
+    }
 }
 pub struct Tip(pub String);
 impl Render for Tip {

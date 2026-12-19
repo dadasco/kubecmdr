@@ -434,6 +434,12 @@ await page.route("**/*", async (route) => {
             }
           : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
     }));
+    if (k.kind === "Widget") {
+      objects[0].status = {
+        phase: "Running",
+        conditions: [{ type: "Ready", status: "False" }],
+      };
+    }
     if (largeSnapshot && k.kind === "Pod") {
       for (let i = 0; i < (benchmark ? 9999 : 512); i++) {
         const name = "zz-extra-" + i;
@@ -945,6 +951,22 @@ async function interactions() {
     const view = views.at(-1).view;
     assert.equal(view.resource, kind);
     assert.equal(view.namespace, kind === "Node" ? null : "default");
+    if (kind === "Widget") {
+      const row = await page.screenshot({
+        clip: { x: 240, y: 132, width: 950, height: 23 },
+      });
+      assert(
+        await hasColors(row, [0xffebe8]),
+        "Ready=False should have a red badge",
+      );
+      await page.mouse.move(807, 143);
+      await shot("condition");
+      await pause(250);
+      const popup = await page.screenshot({
+        clip: { x: 760, y: 155, width: 300, height: 110 },
+      });
+      assert(await hasColors(popup, tip), "condition tooltip should open");
+    }
     const count = reads.length;
     await click(285, 143);
     if (kind === "Secret") {

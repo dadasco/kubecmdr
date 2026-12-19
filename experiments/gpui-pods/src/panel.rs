@@ -77,7 +77,7 @@ impl Explorer {
                             .child(row.namespace.clone().unwrap_or_default()),
                     )
                 })
-                .child(badge(&row.status))
+                .child(badge(gpui_pods::status::Status::phase(&row.status)))
                 .when(width > 660., |el| {
                     el.child(format!(
                         "{} ready · {} restarts",

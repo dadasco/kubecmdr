@@ -291,3 +291,70 @@ fn sorting_reuses_the_filtered_index_and_does_not_change_its_membership() {
         assert!(inv.visible.iter().all(|i| (10..20).contains(i)));
     }
 }
+
+#[test]
+fn condition_values_survive_projection_and_override_label_colors() {
+    use gpui_pods::status::Tone::*;
+    for (label, value, tone) in [
+        ("Ready", "False", Bad),
+        ("Ready", "True", Good),
+        ("Degraded", "False", Good),
+        ("Failed", "False", Good),
+        ("Stalled", "True", Bad),
+        ("Available", "Unknown", Unknown),
+        ("Failed", "", Unknown),
+        ("Healthy", "false", Unknown),
+    ] {
+        let mut i = Inventory::connected(1, kind("Widget", "widgets", false), vec![]);
+        let mut widget = object("one", "Widget");
+        widget["status"] = json!({"phase":"Running","conditions":[{"type":label,"status":value}]});
+        i.apply(1, snapshot(vec![widget]));
+        let row = i.entry(i.visible[0]);
+        assert_eq!(row.value(Column::Status), label);
+        let status = row.list_status();
+        assert_eq!(status.tone(), tone);
+        let value = if value.is_empty() { "Unknown" } else { value };
+        assert_eq!(status.description(), Some(format!("{label}: {value}")));
+    }
+}
+
+#[test]
+fn phase_badges_follow_explorer_warning_precedence_and_unknown_fallback() {
+    use gpui_pods::status::{Status, Tone::*};
+    for (label, tone) in [
+        ("Running", Good),
+        ("ACTIVE", Good),
+        ("Bound", Good),
+        ("completed", Good),
+        ("Warning: FailedScheduling", Warning),
+        ("Warning: BackOff", Warning),
+        ("Init:ContainerCreating", Warning),
+        ("PodInitializing", Warning),
+        ("Waiting: Error", Bad),
+        ("Pending", Warning),
+        ("CrashLoopBackOff", Bad),
+        ("ErrImagePull", Bad),
+        ("Not Ready", Bad),
+        ("reconciling", Warning),
+        ("PendingApproval", Unknown),
+        ("Unknown", Unknown),
+        ("", Unknown),
+    ] {
+        let status = Status::phase(label);
+        assert_eq!(status.tone(), tone, "{label}");
+        assert_eq!(status.description(), None);
+    }
+}
+
+#[test]
+fn terminating_node_keeps_its_warning_even_if_ready() {
+    let mut i = Inventory::connected(1, kind("Node", "nodes", false), vec![]);
+    let mut node = object("one", "Node");
+    node["metadata"]["deletionTimestamp"] = "2026-03-01T10:00:00Z".into();
+    node["status"] = json!({"conditions":[{"type":"Ready","status":"True"}]});
+    i.apply(1, snapshot(vec![node]));
+    let row = i.entry(i.visible[0]);
+    assert_eq!(row.row.node.as_ref().unwrap().readiness, "Ready");
+    assert_eq!(row.list_status().label, "Terminating");
+    assert_eq!(row.list_status().tone(), gpui_pods::status::Tone::Warning);
+}
