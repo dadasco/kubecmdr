@@ -11,6 +11,7 @@ pub struct Choice {
     pub command: Value,
 }
 pub mod connections;
+pub mod gke;
 pub mod recovery;
 pub mod secrets;
 pub fn cloud_choices(command: &Value, result: &Value) -> Vec<Choice> {
