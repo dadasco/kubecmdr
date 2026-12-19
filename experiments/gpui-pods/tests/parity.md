@@ -137,6 +137,8 @@ The [opt-in explorer](../README.md#connected-preview) uses a shared Rust view on
 
 On macOS, the combined desktop build launched with an empty temporary home directory. A window capture showed the three system controls alongside the brand in the 42-point Connections header. The window configuration test compares minimum dimensions with the main desktop configuration. Windows runtime checks, resizing and title bar interactions still need verification.
 
+Local web layout checks passed in Chromium, Firefox and WebKit. Each test loaded a saved profile, resized both sidebar modes and the inspector, reset the inspector and launched a new tab after a concurrent setting change. Dragging across 910 pixels in either direction saved only the original sidebar mode. The standalone server check also verified the sidebar change on disk in a temporary local profile.
+
 A Chrome run loaded the combined browser build from the root of a standalone GPUI server using an isolated profile and a synthetic TLS API serving 10,000 Pods. It loaded a single WebAssembly module, filtered to the last Pod and opened details, logs, events, metrics and YAML.
 
 A Chrome run against the local server and a synthetic TLS API serving 10,000 Pods verified directory listing, recursive size, a text preview and TCP echo through an automatically assigned loopback port. Stopping the listener returned an empty list. No real cluster was used.

@@ -4384,6 +4384,24 @@ async function layoutInteractions() {
   await openContext();
   await drag(409, 260, -22, 0);
   assert.deepEqual(panelWrites.slice(6), [{ sidebar: 390 }]);
+
+  // While the mouse is held, cross the breakpoint that swaps the handles.
+  const crossBreakpoint = async (x, width) => {
+    await page.mouse.move(x, 260);
+    await page.mouse.down();
+    await page.mouse.move(x + 24, 260);
+    await pause(250);
+    await page.setViewportSize({ width, height: 800 });
+    await pause(400);
+    await page.mouse.move(x + 36, 260);
+    await page.mouse.up();
+    await pause(400);
+  };
+  await crossBreakpoint(387, 910);
+  assert.deepEqual(panelWrites.slice(7), [{ sidebar: 414 }]);
+  await click(25, 65);
+  await crossBreakpoint(181, 1200);
+  assert.deepEqual(panelWrites.slice(8), [{ overlay: 208 }]);
   assert.deepEqual(errors, []);
 }
 

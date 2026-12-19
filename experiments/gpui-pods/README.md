@@ -195,7 +195,7 @@ Use React for supported YAML editing, resource operations, routing and account r
 
 ### Panel settings
 
-The local web preview reads sidebar visibility, both sidebar widths and the details height from the [same server profile](../../docs/guides/local-web.md#choose-a-connection) as React. Changes apply to new tabs on either client, including after a server restart on another port. Existing tabs keep their own layout. A drag saves on release. Double-clicking a divider resets that panel. A failed save leaves the current tab usable.
+The local web preview reads sidebar visibility, both sidebar widths and the details height from the [same server profile](../../docs/guides/local-web.md#choose-a-connection) as React. Changes apply to new tabs on either client, including after a server restart on another port. Existing tabs keep their own layout. A drag saves on release or when the sidebar switches between docked and overlay modes. The two widths stay independent. Double-clicking a divider resets that panel. A failed save leaves the current tab usable.
 
 Desktop uses the separate `.kubecmdr-gpui-layout` file. Hosted web and browser log wrapping use `kubecmdr-gpui-layout` in browser storage. Run `node tests/connected.mjs --layout` to check a local profile, resizing, resets, changes from another tab and a fresh launch.
 

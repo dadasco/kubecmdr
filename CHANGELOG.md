@@ -40,6 +40,7 @@
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
   - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
+  - Preserve the [other sidebar width](experiments/gpui-pods/README.md#panel-settings) when the window changes size mid-drag.
   - Launch the Windows [GPUI desktop preview](experiments/gpui-pods/README.md#connected-preview) without an extra console window in release builds.
   - Restore [local web panel settings](experiments/gpui-pods/README.md#panel-settings) across React and GPUI tabs. Narrow sidebar drags now save on release.
   - Match the [desktop explorer](experiments/gpui-pods/README.md#connected-preview) window limits and give macOS window controls space in the header.

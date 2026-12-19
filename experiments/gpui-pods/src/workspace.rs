@@ -1228,7 +1228,14 @@ impl Render for Explorer {
         let maximized = self.dock_maximized();
         #[cfg(not(feature = "pod-shells"))]
         let maximized = false;
-        self.narrow = self.width <= 910.;
+        let narrow = self.width <= 910.;
+        // The docked sidebar and overlay have independent resize handles.
+        // Finish the old drag before a move can resize the other panel.
+        if narrow != self.narrow && matches!(self.drag, Some((false, _))) {
+            self.drag = None;
+            self.save();
+        }
+        self.narrow = narrow;
         if !self.narrow {
             self.overlay = false
         }
