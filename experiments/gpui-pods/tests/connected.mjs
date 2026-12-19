@@ -467,11 +467,33 @@ await page.route("**/*", async (route) => {
         };
       }
     }
+    const requested = req.headers()["x-kubecmdr-snapshot"] === "pages-v1";
+    if (!benchmark && resource === "Pod") assert(requested);
+    // Keep an older-server case exercising the JS-to-WASM paging fallback.
+    const pages = requested && (!largeSnapshot || benchmark);
+    const snapshot = pages
+      ? Array.from(
+          { length: Math.max(1, Math.ceil(objects.length / 256)) },
+          (_, i) => ({
+            type: "snapshotPage",
+            offset: i * 256,
+            total: objects.length,
+            objects: objects.slice(i * 256, (i + 1) * 256),
+          }),
+        )
+      : [
+          {
+            type: "change",
+            change: {
+              type: "snapshot",
+              generation,
+              resourceVersion: "1",
+              objects,
+            },
+          },
+        ];
     const frames = [
-      {
-        type: "change",
-        change: { type: "snapshot", generation, resourceVersion: "1", objects },
-      },
+      ...snapshot,
       { type: "status", message: "Watch unavailable. Use manual refresh." },
       { type: "end" },
     ];

@@ -21,6 +21,13 @@ async function start() {
   }
   const { signal, mode } = host.session;
   const pageSize = 256;
+  async function yieldPage() {
+    const scheduler = (
+      globalThis as { scheduler?: { yield?: () => Promise<void> } }
+    ).scheduler;
+    if (scheduler?.yield) await scheduler.yield();
+    else await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  }
   const streams = new Map<
     number,
     {
@@ -83,7 +90,7 @@ async function start() {
         reads.delete(id);
       }
     },
-    gpuiSubscribe(input: string) {
+    gpuiSubscribe(input: string, pages: boolean) {
       const request: Subscription = JSON.parse(input);
       if (
         signal.aborted ||
@@ -99,7 +106,7 @@ async function start() {
         throw new Error("Unavailable");
       const controller = new AbortController();
       const frames = host
-        .subscribe(request, controller.signal)
+        .subscribe(request, controller.signal, pages)
         [Symbol.asyncIterator]();
       streams.set(++nextId, { controller, frames });
       return nextId;
@@ -122,6 +129,11 @@ async function start() {
       const frame: Frame = result.value;
       if (!paging) return JSON.stringify(frame);
       const { payload } = frame;
+      if (payload.type === "snapshotPage") {
+        await yieldPage();
+        if (signal.aborted || !streams.has(id)) return;
+        return JSON.stringify([0, frame]);
+      }
       if (
         payload.type === "change" &&
         payload.change.type === "snapshot" &&
@@ -144,11 +156,7 @@ async function start() {
     async gpuiReadPage(id: number) {
       // Let navigation and cancellation run between pages. Read the stream
       // after yielding so a cancelled continuation cannot keep the rows alive.
-      const scheduler = (
-        globalThis as { scheduler?: { yield?: () => Promise<void> } }
-      ).scheduler;
-      if (scheduler?.yield) await scheduler.yield();
-      else await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await yieldPage();
       const stream = streams.get(id);
       if (!stream?.pending || signal.aborted) return;
       const { rows, offset } = stream.pending;

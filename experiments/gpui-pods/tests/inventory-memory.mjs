@@ -79,6 +79,6 @@ for (const count of new Set([1000, ...requested])) {
   );
 }
 console.log(
-  "Outstanding Rust allocation requests in MiB. Peaks include input and projection. Paged peak models a single decoded page at a time including its construction. Desktop still receives a full vector. Browser JS retains the source frame. Reallocation counts both buffers.",
+  "Outstanding Rust allocation requests in MiB. Peaks include input and projection. Paged peak models a single decoded page at a time including its construction. This excludes the host's encoded snapshot and browser transport buffers. Reallocation counts both buffers.",
 );
 console.table(summary);

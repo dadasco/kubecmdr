@@ -103,3 +103,101 @@ fn projections_are_local_only_and_use_the_same_resource_validation() {
     assert_eq!(inv.visible.len(), 1);
     assert_eq!(inv.entry(0).row.name, "api-000001");
 }
+
+fn page(sequence: u64, offset: usize, total: usize, ids: &[usize]) -> Packet {
+    serde_json::from_value(json!({
+        "sequence":sequence,"generation":1,
+        "payload":{"type":"snapshotPage","offset":offset,"total":total,"objects":ids.iter().map(|&id|pod(id,0)).collect::<Vec<_>>()}
+    })).unwrap()
+}
+
+#[test]
+fn transport_pages_install_once_and_keep_current_selection_and_filter() {
+    use gpui_pods::live_protocol::Pages;
+    let mut pages = Pages::default();
+    let view = (kind(), vec![]);
+    let (mut w, mut inv) = current();
+    assert!(
+        pages
+            .accept(page(2, 0, 3, &[8, 1]), Some(&view))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(inv.selected(), Some(1));
+    inv.filter("000008");
+    let last = pages
+        .accept(page(3, 2, 3, &[3]), Some(&view))
+        .unwrap()
+        .unwrap();
+    assert!(w.accept(last, &mut inv));
+    assert_eq!(inv.visible, [0]);
+    assert_eq!(inv.selected(), Some(0));
+    let empty = pages
+        .accept(page(4, 0, 0, &[]), Some(&view))
+        .unwrap()
+        .unwrap();
+    assert!(w.accept(empty, &mut inv));
+    assert!(inv.visible.is_empty());
+}
+
+#[test]
+fn transport_rejects_missing_repeated_or_mixed_pages_and_discards_interrupted_rows() {
+    use gpui_pods::live_protocol::Pages;
+    let view = (kind(), vec![]);
+    let watching = Packet {
+        generation: 1,
+        sequence: 3,
+        payload: Payload::Status {
+            message: "Watching".into(),
+        },
+    };
+    let end = Packet {
+        generation: 1,
+        sequence: 3,
+        payload: Payload::End,
+    };
+    let mut stale = page(3, 1, 2, &[5]);
+    stale.generation = 99;
+    for invalid in [
+        page(4, 1, 2, &[1]),
+        page(3, 0, 2, &[3]),
+        page(3, 1, 3, &[3]),
+        page(3, 1, 2, &[]),
+        page(3, 1, 2, &[2, 3]),
+        stale,
+        watching,
+        end,
+    ] {
+        let mut pages = Pages::default();
+        assert!(
+            pages
+                .accept(page(2, 0, 2, &[1]), Some(&view))
+                .unwrap()
+                .is_none()
+        );
+        assert!(pages.accept(invalid, Some(&view)).is_err());
+    }
+    let mut pages = Pages::default();
+    assert!(pages.accept(page(2, 0, 2, &[1]), None).is_err());
+    assert!(
+        pages
+            .accept(page(2, 0, 257, &vec![1; 257]), Some(&view))
+            .is_err()
+    );
+    pages.accept(page(3, 0, 2, &[1]), Some(&view)).unwrap();
+    let status = Packet {
+        generation: 1,
+        sequence: 4,
+        payload: Payload::Status {
+            message: "Data stale. Reconnecting…".into(),
+        },
+    };
+    assert!(pages.accept(status, Some(&view)).unwrap().is_some());
+    assert!(pages.accept(page(5, 1, 2, &[3]), Some(&view)).is_err());
+    assert!(
+        pages
+            .accept(page(6, 0, 1, &[9]), Some(&view))
+            .unwrap()
+            .is_some()
+    );
+}

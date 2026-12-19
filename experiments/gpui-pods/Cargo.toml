@@ -36,7 +36,7 @@ web-sys = { version = "0.3",features = ["Window","Location","Storage","console"]
 [target.'cfg(not(target_family="wasm"))'.dependencies]
 kubecmdr-core = {path="../../crates/core", optional=true}
 kubecmdr-local = {path="../../crates/local", optional=true}
-kubecmdr-engine = {path="../../crates/engine", optional=true}
+kubecmdr-engine = {path="../../crates/engine", optional=true, features=["snapshot-pages"]}
 tokio = {version="1",features=["rt-multi-thread","sync","time"], optional=true}
 
 [profile.release]

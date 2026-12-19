@@ -20,7 +20,11 @@ use tokio_util::{
     sync::CancellationToken,
 };
 
+mod snapshot;
+use snapshot::{Format, Snapshot};
+
 struct Output {
+    format: Format,
     tx: Sender<KResult<Frame>>,
     subscription: SubscriptionId,
     generation: u64,
@@ -128,11 +132,11 @@ struct Scope<'a> {
 }
 impl Scope<'_> {
     fn includes(&self, object: &Value) -> bool {
-        self.selected.is_empty()
-            || object["metadata"]["namespace"].as_str().is_some_and(|ns| {
-                self.namespace
-                    .map_or_else(|| self.selected.contains(ns), |expected| expected == ns)
-            })
+        let namespace = object["metadata"]["namespace"].as_str();
+        if let Some(expected) = self.namespace {
+            return namespace == Some(expected);
+        }
+        self.selected.is_empty() || namespace.is_some_and(|ns| self.selected.contains(ns))
     }
 
     fn describe(&self, mut error: AppError) -> AppError {
@@ -148,7 +152,7 @@ impl Scope<'_> {
 
 impl Cluster {
     pub async fn watch(&self, view: View, cancel: CancellationToken) -> KResult<Feed> {
-        self.start(view, vec![], cancel)
+        self.start(view, None, cancel, Format::Full)
     }
 
     pub async fn watch_namespaces(
@@ -157,18 +161,33 @@ impl Cluster {
         namespaces: Vec<String>,
         cancel: CancellationToken,
     ) -> KResult<Feed> {
-        if view.namespace.is_some() || namespaces.len() < 2 {
-            return Err(denied());
-        }
-        self.start(view, namespaces, cancel)
+        self.start(view, Some(namespaces), cancel, Format::Full)
+    }
+
+    #[cfg(feature = "snapshot-pages")]
+    pub async fn watch_pages(
+        &self,
+        view: View,
+        namespaces: Option<Vec<String>>,
+        cancel: CancellationToken,
+    ) -> KResult<Feed> {
+        self.start(view, namespaces, cancel, Format::Pages)
     }
 
     fn start(
         &self,
         view: View,
-        namespaces: Vec<String>,
+        namespaces: Option<Vec<String>>,
         cancel: CancellationToken,
+        format: Format,
     ) -> KResult<Feed> {
+        if namespaces
+            .as_ref()
+            .is_some_and(|ns| view.namespace.is_some() || ns.len() < 2)
+        {
+            return Err(denied());
+        }
+        let namespaces = namespaces.unwrap_or_default();
         let kind = self.resolve_stream(&view)?;
         let mut selected = HashSet::new();
         if is_secret(&kind) {
@@ -199,6 +218,7 @@ impl Cluster {
                 }]
             };
             let mut out = Mutex::new(Output {
+                format,
                 tx,
                 subscription: SubscriptionId::new(),
                 sequence: 0,
@@ -223,7 +243,7 @@ impl Cluster {
         &self,
         kind: &Kind,
         scope: Scope<'_>,
-        objects: &mut Vec<Value>,
+        objects: &mut Snapshot,
         remaining: &mut usize,
     ) -> KResult<String> {
         let mut cursor = String::new();
@@ -251,7 +271,7 @@ impl Cluster {
             *remaining = (*remaining).min(raw_remaining);
             let items = page["items"].as_array_mut().ok_or_else(invalid)?;
             items.retain(|o| scope.includes(o));
-            objects.append(items);
+            objects.append(items)?;
             let next = page["metadata"]["continue"].as_str().unwrap_or_default();
             if next.is_empty() {
                 break;
@@ -273,7 +293,7 @@ impl Cluster {
         scopes: &[Scope<'_>],
         out: &mut Output,
     ) -> KResult<Vec<String>> {
-        let mut objects = Vec::new();
+        let mut objects = Snapshot::new(out.format);
         let mut remaining = SNAPSHOT_BUDGET;
         let mut versions = Vec::new();
         for scope in scopes {
@@ -283,19 +303,7 @@ impl Cluster {
                 .map_err(|e| scope.describe(e))?;
             versions.push(rv);
         }
-        out.emit(Payload::Change {
-            change: Change::Snapshot {
-                generation: out.generation,
-                // A merged snapshot has no single Kubernetes resourceVersion.
-                resource_version: if versions.len() == 1 {
-                    versions[0].clone()
-                } else {
-                    String::new()
-                },
-                objects,
-            },
-        })
-        .await?;
+        objects.emit(out, &versions).await?;
         Ok(versions)
     }
 

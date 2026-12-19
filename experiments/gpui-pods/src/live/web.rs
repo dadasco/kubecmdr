@@ -1,7 +1,7 @@
 //! The existing page host owns authentication, retry and transport cancellation.
 use gpui_pods::{
     inventory::Incoming,
-    live_protocol::{FeedFailure, Packet, Payload},
+    live_protocol::{FeedFailure, Packet, Pages, Payload},
     resources::Kind,
 };
 use serde_json::Value;
@@ -15,7 +15,7 @@ extern "C" {
     #[wasm_bindgen(catch,js_name=gpuiCall)]
     async fn call_host(request: String, id: u32) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch,js_name=gpuiSubscribe)]
-    fn subscribe(request: String) -> Result<u32, JsValue>;
+    fn subscribe(request: String, pages: bool) -> Result<u32, JsValue>;
     #[wasm_bindgen(catch,js_name=gpuiNext)]
     async fn next_frame(id: u32, paging: bool) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch,js_name=gpuiReadPage)]
@@ -43,6 +43,15 @@ impl Stream {
         self.next_result().await.ok()
     }
     pub async fn next_result(&mut self) -> Result<Packet, FeedFailure> {
+        let mut pages = Pages::default();
+        loop {
+            let frame = self.read_frame().await?;
+            if let Some(packet) = pages.accept(frame, self.view.as_ref())? {
+                return Ok(packet);
+            }
+        }
+    }
+    async fn read_frame(&self) -> Result<Packet, FeedFailure> {
         let data = next_frame(self.cancel.0, self.view.is_some())
             .await
             .map_err(|e| {
@@ -111,17 +120,15 @@ impl Host {
         serde_json::from_str(&data).map_err(|_| ())
     }
     pub fn view(&self, request: Value, kind: Kind, scope: Vec<String>) -> Result<Stream, ()> {
-        let mut stream = self.stream(request)?;
-        stream.view = Some((kind, scope));
-        Ok(stream)
+        self.subscribe(request, Some((kind, scope)))
     }
     pub fn stream(&self, request: Value) -> Result<Stream, ()> {
-        subscribe(request.to_string())
+        self.subscribe(request, None)
+    }
+    fn subscribe(&self, request: Value, view: Option<(Kind, Vec<String>)>) -> Result<Stream, ()> {
+        subscribe(request.to_string(), view.is_some())
             .map(Cancel)
-            .map(|id| Stream {
-                cancel: id,
-                view: None,
-            })
+            .map(|id| Stream { cancel: id, view })
             .map_err(|_| ())
     }
 }

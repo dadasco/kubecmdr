@@ -53,16 +53,20 @@ Run `node tests/inventory-memory.mjs` to check the connected inventory with 1,00
 
 The [standalone example](examples/inventory_memory.rs) counts outstanding Rust allocation requests on native Rust and Node WebAssembly. The full peak covers projection of an already materialized snapshot. The modeled paged peak includes constructing one page of up to 256 decoded objects at a time. Both count the old and new buffers during reallocation. At 100,000 Pods on an Apple Silicon Mac, retained allocations after projection fell from 210.75 to 89.97 MiB natively and 129.92 to 61.03 MiB in WebAssembly compared with `83e853c`. After a smaller replacement, 0.92 and 0.62 MiB remained respectively. The initial snapshots still occupied about 705 and 458 MiB. This check excludes transport, rendering, allocator overhead, unused WebAssembly pages and process RSS.
 
-Run `node tests/connected.mjs --paging` to compare a full frame and paged transfer in the same Chrome release build. The [test harness](tests/paging.mjs) measures from subscription to the first usage request after list installation. It also measures the longest animation callback gap through the following frame. It checks that each initial load and refresh of 10,000 synthetic Pods reads exactly 40 pages in paged mode.
+Connected views use [snapshot pages](../../crates/cluster/src/watch/snapshot.rs). Only after all scopes succeed does the engine release the encoded pages. The original 60 MiB list budget remains in force. Each page holds at most 256 objects and targets 1 MiB. A single larger resource may exceed that size. The desktop worker and browser build a replacement in Rust one page at a time. Interrupted refreshes leave the previous list in place. The browser also supports older full-snapshot servers.
 
-| Three-run median on Apple Silicon | Full frame | Paged |
-| --- | ---: | ---: |
-| Initial load | 106 ms | 100 ms |
-| Refresh | 108 ms | 86 ms |
-| Longest callback gap during refresh | 50 ms | 18 ms |
-| WebAssembly memory capacity after refresh | 69.3 MiB | 41.7 MiB |
+Run `node tests/connected.mjs --paging` to compare three paths in one Chrome release build. **Full** transfers the entire list to WebAssembly at once. **Bridge** splits a full response in JavaScript. **Transport** receives separate page frames. The [test harness](tests/paging.mjs) measures from subscription to the first usage request after list installation and records the longest animation callback gap through the following frame. Each paged load and refresh of 10,000 synthetic Pods must read exactly 40 pages.
 
-Chrome still receives and parses a full response in JavaScript. The desktop engine still supplies a complete vector before its worker builds the new list. The modeled page peak therefore describes only the isolated Rust projection. Browser memory capacity excludes JavaScript and other renderer allocations. Timing includes the synthetic transport and excludes physical display presentation. Test again on the target machine before making a cutover decision.
+| Three-run median on Apple Silicon | Full | Bridge | Transport |
+| --- | ---: | ---: | ---: |
+| Initial load | 107 ms | 84 ms | 88 ms |
+| Refresh | 107 ms | 97 ms | 89 ms |
+| Longest callback gap during refresh | 51 ms | 18 ms | 18 ms |
+| WebAssembly memory capacity after refresh | 69.3 MiB | 41.7 MiB | 41.7 MiB |
+
+Chrome memory capacity excludes JavaScript and other renderer allocations. Timing includes the synthetic transport and excludes physical display presentation. The modeled page peak above covers only the isolated Rust projection. It excludes the encoded snapshot held by the host and the previous visible inventory. Test again on the target machine before making a cutover decision.
+
+A separate macOS loopback check used the same debug server build for six interleaved Chrome sessions. The synthetic TLS API returned 10,000 Pods over 20 Kubernetes pages, then served usage data and a single inspector. The client received 40 frames in paged mode. With the opt-in header omitted, the same server sent one full snapshot. Median peak server RSS sampled every 50 ms across three runs per mode was 107.73 MiB for full snapshots and 84.66 MiB for pages. These are server process samples on one development machine. They exclude Chrome and the synthetic API process.
 
 To time the Rust inventory update separately, run `cargo test --locked --release --features live --test usage -- --ignored --nocapture` in this directory. The test applies three synthetic batches of 10,000 Pods sorted by CPU, first in one namespace and then across 50 namespaces. The second repeats the first and the third changes the values. The reported times exclude network, decoding and rendering.
 

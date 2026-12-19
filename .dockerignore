@@ -11,6 +11,7 @@
 !crates/cluster/src/flux/graph/*.rs
 !crates/cluster/src/volume/*.rs
 !crates/cluster/src/volume/session/*.rs
+!crates/cluster/src/watch/*.rs
 !crates/core/Cargo.toml
 !crates/core/src/*.rs
 !crates/engine/Cargo.toml

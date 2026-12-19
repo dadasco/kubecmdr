@@ -1,6 +1,6 @@
 //! One engine owner per GPUI window. Dropping a subscription aborts its producer.
 use gpui_pods::live_protocol::{FeedFailure, Packet, Payload};
-use gpui_pods::{inventory::Incoming, resources::Kind};
+use gpui_pods::{live_protocol::Pages, resources::Kind};
 use kubecmdr_core::{Command, SessionId, Subscription};
 use kubecmdr_engine::Engine;
 use kubecmdr_local::{LocalHost, Profile};
@@ -129,7 +129,13 @@ impl Host {
                     retryable: e.retryable,
                 })
             };
-            let mut feed = match session.engine.subscribe(session.owner, sub).await {
+            let mut pages = Pages::default();
+            let result = if view.is_some() {
+                session.engine.subscribe_pages(session.owner, sub).await
+            } else {
+                session.engine.subscribe(session.owner, sub).await
+            };
+            let mut feed = match result {
                 Ok(feed) => feed,
                 Err(e) => {
                     let _ = tx.send(failure(e)).await;
@@ -145,35 +151,21 @@ impl Host {
                     }
                 };
                 let payload = match frame.payload {
-                    kubecmdr_core::Payload::Change { change } => match (change, &view) {
-                        (
-                            kubecmdr_model::Change::Snapshot {
-                                generation,
-                                objects,
-                                ..
-                            },
-                            Some((kind, scope)),
-                        ) => {
-                            // Project on the subscription worker and allow cancellation between batches.
-                            let mut rows = Incoming::new(
-                                generation,
-                                kind.clone(),
-                                scope.clone(),
-                                objects.len(),
-                            );
-                            let mut iter = objects.into_iter();
-                            while iter.len() > 0 {
-                                if !rows.extend(iter.by_ref().take(256)) {
-                                    return;
-                                }
-                                if iter.len() > 0 {
-                                    tokio::task::yield_now().await
-                                }
-                            }
-                            Payload::Projected(Box::new(rows))
+                    kubecmdr_core::Payload::SnapshotPage {
+                        offset,
+                        total,
+                        objects,
+                    } => {
+                        let Ok(objects) = serde_json::from_str(objects.as_ref().get()) else {
+                            return;
+                        };
+                        Payload::SnapshotPage {
+                            offset,
+                            total,
+                            objects,
                         }
-                        (change, _) => Payload::Change { change },
-                    },
+                    }
+                    kubecmdr_core::Payload::Change { change } => Payload::Change { change },
                     kubecmdr_core::Payload::Status { message } => Payload::Status { message },
                     kubecmdr_core::Payload::Log { chunk } => Payload::Log { chunk },
                     kubecmdr_core::Payload::PodUsage { samples } => Payload::PodUsage { samples },
@@ -198,15 +190,23 @@ impl Host {
                     kubecmdr_core::Payload::End => Payload::End,
                     _ => break,
                 };
-                if tx
-                    .send(Ok(Packet {
-                        generation: frame.generation,
-                        sequence: frame.sequence,
-                        payload,
-                    }))
-                    .await
-                    .is_err()
-                {
+                let packet = Packet {
+                    generation: frame.generation,
+                    sequence: frame.sequence,
+                    payload,
+                };
+                let result = match pages.accept(packet, view.as_ref()) {
+                    Ok(Some(packet)) => Ok(packet),
+                    Ok(None) => {
+                        tokio::task::yield_now().await;
+                        continue;
+                    }
+                    Err(error) => {
+                        let _ = tx.send(Err(error)).await;
+                        return;
+                    }
+                };
+                if tx.send(result).await.is_err() {
                     break;
                 }
             }

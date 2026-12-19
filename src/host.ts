@@ -353,6 +353,7 @@ export type Frame = {
     | PodSnapshot
     | ClusterSnapshot
     | WorkloadSnapshot
+    | { type: "snapshotPage"; offset: number; total: number; objects: Resource[] }
     | { type: "change"; change: Change }
     | { type: "log"; chunk: string }
     | { type: "shellReady" }

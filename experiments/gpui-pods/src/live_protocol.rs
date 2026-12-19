@@ -1,5 +1,7 @@
 use crate::resources::Kind;
+mod pages;
 use kubecmdr_model::Change;
+pub use pages::Pages;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -97,6 +99,11 @@ pub enum Payload {
     // Produced only inside the local adapters, never accepted from the wire.
     #[serde(skip)]
     Projected(Box<crate::inventory::Incoming>),
+    SnapshotPage {
+        offset: usize,
+        total: usize,
+        objects: Vec<Value>,
+    },
     Change {
         change: Change,
     },
@@ -195,7 +202,8 @@ impl Watch {
                 }
             }
             Payload::End => self.fail(),
-            Payload::Log { .. }
+            Payload::SnapshotPage { .. }
+            | Payload::Log { .. }
             | Payload::PodUsage { .. }
             | Payload::PodMetrics(_)
             | Payload::MetricHistory(_) => {

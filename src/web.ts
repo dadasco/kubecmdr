@@ -13,6 +13,7 @@ export interface WebSession {
 }
 
 interface BrowserHost extends Host {
+  subscribe(request: Subscription, signal: AbortSignal, pages?: boolean): ReturnType<Host["subscribe"]>;
   call(command: Command, inspectorSignal?: AbortSignal): Promise<Reply>;
 }
 
@@ -29,10 +30,12 @@ export async function webHost(session?: WebSession): Promise<BrowserHost> {
     path: "call" | "subscribe" | "yaml/review",
     body: Command | Subscription,
     signal?: AbortSignal,
+    pages = false,
   ) {
     if (ended.signal.aborted) throw new Error("Session ended.");
     const headers = new Headers(session?.headers);
     headers.set("Content-Type", "application/json");
+    if (pages) headers.set("X-Kubecmdr-Snapshot", "pages-v1");
     const result = await fetch("/api/v1/" + path, {
       method: "POST",
       headers,
@@ -73,7 +76,7 @@ export async function webHost(session?: WebSession): Promise<BrowserHost> {
       }
       return reply;
     },
-    subscribe(request, signal) {
+    subscribe(request, signal, pages = false) {
       const active = AbortSignal.any([signal, ended.signal]);
       return subscribe(
         request,
@@ -86,6 +89,7 @@ export async function webHost(session?: WebSession): Promise<BrowserHost> {
               "subscribe",
               request,
               AbortSignal.any([opening.signal, active]),
+              pages,
             );
             if (!response.body) throw new Interrupted();
             return response.body;
@@ -95,6 +99,7 @@ export async function webHost(session?: WebSession): Promise<BrowserHost> {
         },
         undefined,
         expire,
+        pages,
       );
     },
   };

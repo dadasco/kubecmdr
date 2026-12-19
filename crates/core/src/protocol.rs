@@ -792,6 +792,14 @@ pub enum Payload {
         nodes_error: Option<String>,
         metrics_error: Option<String>,
     },
+    /// Output only. A complete, authorized list is delivered as ordered JSON arrays.
+    #[cfg(feature = "snapshot-pages")]
+    #[serde(skip_deserializing)]
+    SnapshotPage {
+        offset: usize,
+        total: usize,
+        objects: Redacted<Box<serde_json::value::RawValue>>,
+    },
     Change {
         change: Change,
     },
