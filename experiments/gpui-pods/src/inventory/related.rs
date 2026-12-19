@@ -1,6 +1,9 @@
 //! Compact secondary watches. Keep only the identity, running containers
 //! and membership needed by the active view. Never retain entire Pod specs.
-pub mod parents;
+mod autoscaling;
+pub mod dependencies;
+mod parents;
+pub use autoscaling::Workload;
 mod references;
 mod routes;
 pub use routes::Route;
@@ -21,6 +24,7 @@ pub enum Target {
     Select(Selection),
     Reference(Reference),
     Route(Route),
+    Scale(&'static str),
     Controller(&'static str),
 }
 impl Target {
@@ -44,6 +48,9 @@ fn group(name: &str) -> &'static str {
 pub fn target(k: &Kind) -> Option<Target> {
     if let Some(route) = parents::parent_kind(k) {
         return Some(Target::Route(route));
+    }
+    if let Some(field) = autoscaling::field(k) {
+        return Some(Target::Scale(field));
     }
     if k.namespaces() {
         return Some(Target::Namespace);
@@ -141,6 +148,7 @@ pub enum Projection {
     Members(Target),
     Owners(Target),
     Links(Route),
+    Workload(Workload),
 }
 
 fn controller(object: &Value, expected: &str) -> Option<Box<str>> {
@@ -173,6 +181,8 @@ enum Membership {
     Labels(selectors::Labels),
     Service(selectors::Selector),
     Link(Box<parents::Link>),
+    Scale(Box<autoscaling::Member>),
+    Workload(Box<autoscaling::Descriptor>),
     References(Box<[Box<str>]>),
 }
 #[derive(PartialEq)]
@@ -185,6 +195,15 @@ impl Record {
     fn project(mode: Projection, o: &Value) -> Option<Self> {
         let uid = o["metadata"]["uid"].as_str()?.into();
         let t = match mode {
+            Projection::Workload(k) => {
+                return Some(Self {
+                    uid,
+                    membership: Membership::Workload(Box::new(autoscaling::Descriptor::project(
+                        k, o,
+                    ))),
+                    pod: None,
+                });
+            }
             Projection::Links(route) => {
                 return Some(Self {
                     uid,
@@ -219,6 +238,7 @@ impl Record {
             }
             _ if phase != Some("Running") => return None,
             Target::Namespace => Membership::Namespace,
+            Target::Scale(_) => Membership::Scale(Box::new(autoscaling::Member::project(o))),
             Target::Select(_) | Target::Route(_) => {
                 Membership::Labels(selectors::Labels::project(o))
             }
@@ -252,6 +272,8 @@ impl Record {
 pub(super) struct Bindings {
     selectors: HashMap<String, selectors::Selector>,
     routes: HashMap<String, routes::Backends>,
+    scalers: HashMap<String, autoscaling::Reference>,
+    resolved: HashMap<String, std::sync::Arc<autoscaling::Rule>>,
     revision: u64,
 }
 
@@ -455,8 +477,9 @@ impl Inventory {
     }
 
     pub(super) fn bind(&mut self, key: &str, e: &Entry, object: &Value) {
-        let Some(t @ (Target::Select(_) | Target::Reference(_) | Target::Route(_))) =
-            self.kind.as_ref().and_then(target)
+        let Some(
+            t @ (Target::Select(_) | Target::Reference(_) | Target::Route(_) | Target::Scale(_)),
+        ) = self.kind.as_ref().and_then(target)
         else {
             return;
         };
@@ -471,12 +494,18 @@ impl Inventory {
                 s.compile(&object["spec"]),
             ),
             Target::Route(Route::IngressClass | Route::GatewayClass | Route::Gateway) => false,
+            Target::Scale(field) => replace(
+                &mut self.bindings.scalers,
+                key,
+                autoscaling::Reference::read(&object["spec"][field]),
+            ),
             Target::Route(r) => replace(&mut self.bindings.routes, key, r.backends(object)),
             _ => false,
         };
         if !changed && same {
             return;
         }
+        self.bindings.resolved.remove(key);
         // A primary watch update can change the matches without changing
         // the UID. Clear that row before the next batched recalculation.
         if let Some(ns) = e.row.namespace.as_deref()
@@ -488,7 +517,9 @@ impl Inventory {
     }
     pub(super) fn unbind(&mut self, key: &str) {
         self.bindings.selectors.remove(key);
-        if self.bindings.routes.remove(key).is_some() || self.needs_routes() {
+        self.bindings.scalers.remove(key);
+        self.bindings.resolved.remove(key);
+        if self.bindings.routes.remove(key).is_some() || self.needs_dependencies() {
             self.bindings.revision += 1;
         }
     }
@@ -558,6 +589,11 @@ impl Inventory {
         {
             return false;
         }
+        if matches!(t, Target::Scale(_)) {
+            let totals = self.scale_totals(pods.related.as_ref().unwrap(), now);
+            self.set_totals(totals);
+            return true;
+        }
         if matches!(t, Target::Route(_)) {
             let Some(services) = parents.filter(|v| {
                 accepts(v)
@@ -620,7 +656,10 @@ impl Inventory {
                     }
                 }
                 Membership::Owner(owner) => add(owner),
-                Membership::Service(_) | Membership::Link(_) => continue,
+                Membership::Service(_)
+                | Membership::Link(_)
+                | Membership::Scale(_)
+                | Membership::Workload(_) => continue,
                 Membership::Namespace => add(""),
                 Membership::Labels(labels) => selectors.visit(ns, labels, add),
                 Membership::References(names) => {

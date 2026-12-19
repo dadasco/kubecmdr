@@ -15,6 +15,8 @@ const infoTest =
   process.argv.includes("--info-timers");
 const workloadTimers = process.argv.includes("--related-timers");
 const workloadTest = workloadTimers || process.argv.includes("--related");
+const scalerTest = process.argv.includes("--scalers");
+let deniedWorkload;
 const parentTest = process.argv.includes("--parents");
 const routingTest = parentTest || process.argv.includes("--routes");
 let denyRoute = false;
@@ -205,6 +207,25 @@ const kinds = [
   plural: kind.toLowerCase() + "s",
   watchable: true,
 }));
+if (scalerTest) {
+  for (const [kind, group] of [
+    ["Deployment", "apps"],
+    ["ReplicaSet", "apps"],
+    ["StatefulSet", "apps"],
+    ["HorizontalPodAutoscaler", "autoscaling"],
+    ["VerticalPodAutoscaler", "autoscaling.k8s.io"],
+  ])
+    kinds.push({
+      id: kind,
+      kind,
+      group,
+      version: "v1",
+      plural: kind.toLowerCase() + "s",
+      namespaced: true,
+      watchable: true,
+      section: group === "apps" ? "Workloads" : "Configuration",
+    });
+}
 if (routingTest) {
   for (const [kind, group, plural] of [
     ["Ingress", "networking.k8s.io", "ingresses"],
@@ -597,7 +618,10 @@ async function handleRoute(route) {
         containers: [{ name: "app", cpu: 1.12345, memory: 1.12345 }],
       },
     ];
-    if ((workloadTest || selectorTest || routingTest) && !largeSnapshot) {
+    if (
+      (workloadTest || selectorTest || routingTest || scalerTest) &&
+      !largeSnapshot
+    ) {
       for (let i = 1; i < 10000; i++) {
         samples.push({
           ...samples[0],
@@ -645,6 +669,7 @@ async function handleRoute(route) {
     const { generation, resource, namespace } = body.view;
     views.push(body);
     if (
+      (scalerTest && resource === deniedWorkload) ||
       (parentTest && denyRoute && resource === "GRPCRoute") ||
       (routingTest && denyService && resource === "Service") ||
       (((namespaceTest && resource === "Namespace") ||
@@ -704,9 +729,12 @@ async function handleRoute(route) {
             }
           : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
     }));
-    if ((workloadTest || selectorTest || routingTest) && !largeSnapshot) {
+    if (
+      (workloadTest || selectorTest || routingTest || scalerTest) &&
+      !largeSnapshot
+    ) {
       const o = objects[0];
-      if (selectorTest || routingTest) {
+      if (selectorTest || routingTest || scalerTest) {
         if (k.kind === "Ingress") {
           o.spec = { defaultBackend: { service: { name: "example-service" } } };
         } else if (["HTTPRoute", "GRPCRoute"].includes(k.kind)) {
@@ -773,6 +801,14 @@ async function handleRoute(route) {
       if (k.kind === "Deployment") {
         o.spec = { replicas: 10000 };
         o.status = { availableReplicas: 10000 };
+      }
+      if (scalerTest) {
+        if (k.kind.endsWith("PodAutoscaler"))
+          o.spec = scalerSpec(k.kind, "Deployment");
+        if (k.kind === "Deployment" || k.kind === "StatefulSet")
+          o.spec.selector = {
+            matchLabels: { app: k.kind === "Deployment" ? "portal" : "other" },
+          };
       }
     }
     if (
@@ -878,6 +914,17 @@ async function handleRoute(route) {
         ];
     const frames = [
       ...snapshot,
+      ...(scalerTest && resource === "HorizontalPodAutoscaler"
+        ? ["StatefulSet", "Secret", "Deployment"].map((kind, i) => ({
+            type: "change",
+            change: {
+              type: "upsert",
+              generation,
+              resourceVersion: String(i + 2),
+              object: { ...objects[0], spec: scalerSpec(resource, kind) },
+            },
+          }))
+        : []),
       ...(routingTest && !parentTest && resource === "HTTPRoute"
         ? [
             [
@@ -1020,6 +1067,90 @@ async function waitForAllocation() {
     await pause(150);
   }
   throw new Error("Missing CPU and memory request and limit markers");
+}
+function scalerSpec(resource, kind) {
+  const field =
+    resource === "HorizontalPodAutoscaler" ? "scaleTargetRef" : "targetRef";
+  return {
+    [field]: {
+      kind,
+      name: "example-" + kind.toLowerCase(),
+      apiVersion: kind === "Secret" ? "v1" : "apps/v1",
+    },
+  };
+}
+async function scalerInteractions() {
+  await page.setViewportSize({ width: 1720, height: 800 });
+  await holdPrimaryChanges();
+  const watches = (before) =>
+    views
+      .slice(before)
+      .map((r) => r.view.resource)
+      .sort();
+  for (const [y, kind] of [
+    [434, "HorizontalPodAutoscaler"],
+    [490, "VerticalPodAutoscaler"],
+  ]) {
+    const before = views.length;
+    await click(53, y);
+
+    assert.equal(views[before]?.view.resource, kind);
+    await waitForAllocation();
+    await shot("scaler-" + kind);
+    assert.deepEqual(watches(before + 1), ["Deployment", "Pod", "ReplicaSet"]);
+    assert.equal(usageRequests.at(-1).namespace, "default");
+    if (kind === "HorizontalPodAutoscaler") {
+      for (const [expected, hasBars] of [
+        [["Pod", "StatefulSet"], false],
+        [["Pod"], false],
+        [["Deployment", "Pod", "ReplicaSet"], true],
+      ]) {
+        const index = views.length;
+        await releasePrimaryChange();
+        if (hasBars) await waitForAllocation();
+        assert.deepEqual(watches(index), expected);
+        assert.equal(await allocationBars(), hasBars);
+      }
+    }
+    for (const { view } of views.slice(before)) {
+      assert.equal(view.namespace, "default");
+      assert.equal(view.generation, views[before].view.generation);
+    }
+  }
+  deniedWorkload = "ReplicaSet";
+  const partial = views.length;
+  await click(1660, 64);
+  await waitForAllocation();
+  assert.deepEqual(watches(partial), [
+    "Deployment",
+    "Pod",
+    "ReplicaSet",
+    "VerticalPodAutoscaler",
+  ]);
+  deniedWorkload = "Deployment";
+  const before = views.length;
+  await click(1660, 64);
+  await pause(500);
+  assert.deepEqual(watches(before), [
+    "Deployment",
+    "ReplicaSet",
+    "VerticalPodAutoscaler",
+  ]);
+  assert(!(await allocationBars()));
+  deniedWorkload = undefined;
+  await click(1660, 64);
+  await waitForAllocation();
+  await click(50, 183);
+  await page.evaluate(() => (window.holdRelated = true));
+  await click(53, 490);
+  await page.waitForFunction(() => window.loadingRelated === 1, undefined, {
+    timeout: 5000,
+  });
+  await click(50, 183);
+  await page.waitForFunction(() => window.cancelledRelated === 1, undefined, {
+    timeout: 5000,
+  });
+  assert.deepEqual(errors, []);
 }
 async function parentInteractions() {
   await page.evaluate(() => {
@@ -1733,6 +1864,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (scalerTest) return scalerInteractions();
   if (parentTest) return parentInteractions();
   if (routingTest) return routingInteractions();
   if (selectorTest) return selectorInteractions();

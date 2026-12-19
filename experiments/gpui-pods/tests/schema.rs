@@ -56,7 +56,9 @@ fn configuration_schema_survives_empty_lists_and_filters() {
             "autoscaling",
             "HorizontalPodAutoscaler",
             "horizontalpodautoscalers",
-            vec!["Target", "Metrics", "Min", "Max", "Current", "Desired"],
+            vec![
+                "Target", "Metrics", "Min", "Max", "Current", "Desired", "CPU", "Memory",
+            ],
         ),
         (
             "coordination.k8s.io",

@@ -8,6 +8,7 @@ pub enum Selection {
     Service,
     NetworkPolicy,
     Budget,
+    ReplicationController,
 }
 
 // Label keys and values cannot contain NUL. Keep the entire label set in
@@ -61,8 +62,9 @@ impl Selection {
             _ => &spec["selector"],
         }
         .as_object()?;
-        let labels = if self == Self::Service {
-            if selector.is_empty() {
+        let flat = matches!(self, Self::Service | Self::ReplicationController);
+        let labels = if flat {
+            if self == Self::Service && selector.is_empty() {
                 return None;
             }
             Some(selector)
@@ -78,9 +80,7 @@ impl Selection {
             }
             tests.push((k.as_str().into(), Test::Equal(v.as_str()?.into())));
         }
-        if self != Self::Service
-            && let Some(expr) = selector.get("matchExpressions")
-        {
+        if !flat && let Some(expr) = selector.get("matchExpressions") {
             for clause in expr.as_array()? {
                 let key = clause["key"].as_str()?;
                 if key.is_empty() {

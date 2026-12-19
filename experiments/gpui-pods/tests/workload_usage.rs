@@ -20,6 +20,8 @@ fn kind(kind: &str) -> Kind {
             "NetworkPolicy" | "Ingress" | "IngressClass" => "networking.k8s.io",
             "HTTPRoute" | "GRPCRoute" | "Gateway" | "GatewayClass" => "gateway.networking.k8s.io",
             "PodDisruptionBudget" => "policy",
+            "HorizontalPodAutoscaler" => "autoscaling",
+            "VerticalPodAutoscaler" => "autoscaling.k8s.io",
             _ => "",
         }
         .into(),
@@ -519,3 +521,6 @@ fn only_typed_references_count_once_per_running_pod_and_namespace() {
 
 #[path = "workload_usage/routes.rs"]
 mod routes;
+
+#[path = "workload_usage/autoscaling.rs"]
+mod autoscaling;

@@ -38,7 +38,7 @@ impl Explorer {
             .as_ref()
             .is_some_and(|r| Some(&r.pods.scope) == scope.as_ref())
         {
-            if self.state.network.as_ref().is_some_and(|n| n.manual)
+            if self.state.dependencies.as_ref().is_some_and(|n| n.manual)
                 && let Some(r) = &mut self.state.related
             {
                 r.manual = true;
@@ -80,7 +80,7 @@ impl Explorer {
             parents,
             pods_ready: false,
             refresh: None,
-            manual: self.state.network.as_ref().is_some_and(|n| n.manual),
+            manual: self.state.dependencies.as_ref().is_some_and(|n| n.manual),
             streams,
         });
     }
@@ -123,7 +123,9 @@ impl Explorer {
                                 Projection::Owners(_) => {
                                     (r.parents.as_mut().unwrap(), &mut r.parents_ready)
                                 }
-                                Projection::Table | Projection::Links(_) => unreachable!(),
+                                Projection::Table
+                                | Projection::Links(_)
+                                | Projection::Workload(_) => unreachable!(),
                             };
                             let revision = inv.related_revision();
                             let snapshot = matches!(
@@ -141,8 +143,8 @@ impl Explorer {
                             let changed = snapshot || inv.related_revision() != revision;
                             if watch.health == Health::Manual && !r.manual {
                                 r.manual = true;
-                                if let Some(network) = &mut this.state.network {
-                                    network.freeze();
+                                if let Some(dependencies) = &mut this.state.dependencies {
+                                    dependencies.freeze();
                                 }
                                 cx.notify();
                             }

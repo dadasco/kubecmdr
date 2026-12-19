@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 #[path = "cloud.rs"]
 mod cloud;
+#[path = "dependencies.rs"]
+mod dependencies;
 #[path = "details.rs"]
 mod details;
 #[path = "graphs.rs"]
@@ -22,8 +24,6 @@ mod info;
 mod namespaces;
 #[path = "navigation.rs"]
 mod navigation;
-#[path = "network.rs"]
-mod network;
 #[path = "related.rs"]
 mod related;
 #[path = "usage.rs"]
@@ -52,8 +52,8 @@ pub(super) struct Live {
     task: Option<Task<()>>,
     usage: Vec<Task<()>>,
     support_epoch: u64,
-    network: Option<network::Network>,
-    network_epoch: u64,
+    dependencies: Option<dependencies::Dependencies>,
+    dependency_epoch: u64,
     failed_support: Option<Vec<String>>,
     related: Option<related::Sources>,
     identity: Option<Task<()>>,
@@ -263,8 +263,8 @@ impl Explorer {
                 task: None,
                 usage: vec![],
                 support_epoch: 0,
-                network: None,
-                network_epoch: 0,
+                dependencies: None,
+                dependency_epoch: 0,
                 failed_support: None,
                 related: None,
                 identity: None,
@@ -324,7 +324,7 @@ impl Explorer {
         self.state.usage.clear();
         self.state.related = None;
         self.state.failed_support = None;
-        self.state.network = None;
+        self.state.dependencies = None;
         self.state.namespaces = None;
         self.state.identity = None;
         self.state.info = None;
@@ -473,7 +473,7 @@ impl Explorer {
         self.state.usage.clear();
         self.state.related = None;
         self.state.failed_support = None;
-        self.state.network = None;
+        self.state.dependencies = None;
         self.state.generation += 1;
         let generation = self.state.generation;
         let scope = if kind.namespaced {
@@ -665,9 +665,9 @@ impl Explorer {
             );
         }
         let manual_usage = self.state.related.as_ref().is_some_and(|r| r.manual)
-            || self.state.network.as_ref().is_some_and(|r| r.manual);
+            || self.state.dependencies.as_ref().is_some_and(|r| r.manual);
         let unavailable = self.state.failed_support.is_some()
-            || self.state.network.as_ref().is_some_and(|n| n.failed());
+            || self.state.dependencies.as_ref().is_some_and(|n| n.failed());
         let notice = match self.state.watch.health {
             Health::Failed => "Unable to load resources. Check access and refresh.",
             Health::Stale => "Watch interrupted. Showing stale data. Refresh to retry.",
@@ -675,6 +675,14 @@ impl Explorer {
                 "Watch and usage unavailable. Check access and refresh manually."
             }
             _ if unavailable => "Usage unavailable. Check access and refresh to retry.",
+            _ if self
+                .state
+                .dependencies
+                .as_ref()
+                .is_some_and(|d| d.partial()) =>
+            {
+                "Some workload data is unavailable. Check access and refresh manually."
+            }
             Health::Manual if manual_usage => {
                 "Watch unavailable. Refresh manually to update the list and usage."
             }

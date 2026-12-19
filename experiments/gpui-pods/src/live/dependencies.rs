@@ -1,22 +1,23 @@
-//! Gateways and classes need complete, cluster-wide route membership before
-//! the existing Service and Pod watches can resolve usage for visible rows.
+//! Resolve the workloads or routes needed by the visible rows before
+//! starting Pod watches. Invalidate superseded streams on a target change.
 use super::*;
-use gpui_pods::inventory::related::{Plan, Projection, parents::Links};
+use gpui_pods::inventory::related::{Plan, Projection, Workload, dependencies::Links};
 
-pub(super) struct Network {
+pub(super) struct Dependencies {
     links: Option<Links>,
+    needed: Vec<Workload>,
     ready: Vec<bool>,
     force_sync: bool,
     pub(super) manual: bool,
     streams: Vec<Task<()>>,
     refresh: Option<Task<()>>,
 }
-impl Network {
+impl Dependencies {
     pub(super) fn freeze(&mut self) {
         self.manual = true;
         self.streams.clear();
         // A primary snapshot may already have cleared its bindings and
-        // queued a rebuild. Let that rebuild use the frozen route inputs.
+        // queued a rebuild. Let that rebuild use the frozen inputs.
         if !self.force_sync {
             self.refresh = None;
         }
@@ -25,6 +26,9 @@ impl Network {
     pub(super) fn failed(&self) -> bool {
         self.links.is_none()
     }
+    pub(super) fn partial(&self) -> bool {
+        self.links.as_ref().is_some_and(Links::partial)
+    }
     fn complete(&self) -> bool {
         self.links.is_some() && self.ready.iter().all(|r| *r)
     }
@@ -32,19 +36,28 @@ impl Network {
 
 impl Explorer {
     pub(super) fn primary_usage(&mut self, cx: &mut Context<Self>) {
-        if !self.inv.needs_routes() {
+        if !self.inv.needs_dependencies() {
             self.sync_usage(cx);
             return;
         }
-        if self.inv.visible.is_empty() {
-            self.state.network_epoch += 1;
-            self.state.network = None;
-            self.inv.clear_route_links();
+        let needed = self.inv.scale_kinds();
+        if self.inv.visible.is_empty()
+            || self
+                .state
+                .dependencies
+                .as_ref()
+                .is_some_and(|d| d.needed != needed)
+        {
+            self.state.dependency_epoch += 1;
+            self.state.dependencies = None;
+            self.inv.clear_dependencies();
             self.sync_usage(cx);
-            return;
+            if self.inv.visible.is_empty() {
+                return;
+            }
         }
-        if let Some(network) = &self.state.network {
-            if network.complete() {
+        if let Some(dependencies) = &self.state.dependencies {
+            if dependencies.complete() {
                 self.update_links(true, cx);
             }
             return;
@@ -58,15 +71,19 @@ impl Explorer {
         if Plan::new(kind, kinds).is_none() {
             return;
         }
-        let Some(links) = Links::new(self.state.generation, kind, kinds) else {
+        let Some(links) = Links::for_view(&self.inv, kinds) else {
             return;
         };
         let streams = links
             .subscriptions()
             .enumerate()
-            .map(|(i, (kind, mode))| self.network_watch(i, kind, mode, cx))
+            .map(|(i, (kind, mode))| {
+                self.dependency_watch(i, kind, links.sources[i].scope.clone(), mode, cx)
+            })
             .collect();
-        self.state.network = Some(Network {
+        let direct = links.sources.is_empty();
+        self.state.dependencies = Some(Dependencies {
+            needed,
             ready: vec![false; links.sources.len()],
             links: Some(links),
             manual: false,
@@ -74,39 +91,44 @@ impl Explorer {
             streams,
             refresh: None,
         });
+        if direct {
+            self.update_links(true, cx);
+        }
     }
 
-    fn network_watch(
+    fn dependency_watch(
         &self,
         index: usize,
         kind: Kind,
+        scope: Vec<String>,
         mode: Projection,
         cx: &mut Context<Self>,
     ) -> Task<()> {
         let generation = self.state.generation;
-        let epoch = self.state.network_epoch;
+        let epoch = self.state.dependency_epoch;
         let host = self.state.host.clone().unwrap();
         let request = subscription(
             self.state.connection.as_ref().unwrap(),
             &kind,
-            &[],
+            &scope,
             generation,
         );
         cx.spawn(async move |weak, cx| {
             let mut watch = Watch::new(generation);
-            if let Ok(mut stream) = host.project(request, kind, vec![], mode) {
+            if let Ok(mut stream) = host.project(request, kind, scope, mode) {
                 while let Some(packet) = stream.next().await {
                     if matches!(packet.payload, Payload::End) {
                         break;
                     }
                     let result = weak.update(cx, |this, cx| {
-                        if this.state.generation != generation || this.state.network_epoch != epoch
+                        if this.state.generation != generation
+                            || this.state.dependency_epoch != epoch
                         {
                             return None;
                         }
-                        let network = this.state.network.as_mut()?;
-                        let ready = network.complete();
-                        let source = &mut network.links.as_mut()?.sources[index];
+                        let dependencies = this.state.dependencies.as_mut()?;
+                        let ready = dependencies.complete();
+                        let source = &mut dependencies.links.as_mut()?.sources[index];
                         let before = source.related_revision();
                         let snapshot = matches!(
                             packet.payload,
@@ -118,20 +140,20 @@ impl Explorer {
                         if !watch.accept(packet, source) || watch.health == Health::Failed {
                             return Some(false);
                         }
-                        network.ready[index] =
+                        dependencies.ready[index] =
                             source.has_snapshot() && watch.health != Health::Stale;
                         let changed = snapshot || before != source.related_revision();
-                        network.manual |= watch.health == Health::Manual;
-                        let complete = network.complete();
-                        let freeze = network.manual && complete;
+                        dependencies.manual |= watch.health == Health::Manual;
+                        let complete = dependencies.complete();
+                        let freeze = dependencies.manual && complete;
                         if freeze {
-                            network.streams.clear();
+                            dependencies.streams.clear();
                         }
                         if complete && (!ready || changed || freeze) {
                             this.update_links(freeze, cx);
                         } else if ready && !complete {
-                            network.refresh = None;
-                            this.inv.clear_route_links();
+                            dependencies.refresh = None;
+                            this.inv.clear_dependencies();
                             this.sync_usage(cx);
                             cx.notify();
                         }
@@ -150,13 +172,28 @@ impl Explorer {
             }
             let _ = weak.update(cx, |this, cx| {
                 if this.state.generation == generation
-                    && this.state.network_epoch == epoch
-                    && let Some(network) = &mut this.state.network
+                    && this.state.dependency_epoch == epoch
+                    && let Some(dependencies) = &mut this.state.dependencies
                 {
-                    network.streams.clear();
-                    network.links = None;
-                    network.refresh = None;
-                    this.inv.clear_route_links();
+                    if dependencies
+                        .links
+                        .as_mut()
+                        .is_some_and(|links| links.fail_workload(index))
+                    {
+                        dependencies.ready[index] = true;
+                        if dependencies.complete() {
+                            if dependencies.manual {
+                                dependencies.streams.clear();
+                            }
+                            this.update_links(true, cx);
+                        }
+                        cx.notify();
+                        return;
+                    }
+                    dependencies.streams.clear();
+                    dependencies.links = None;
+                    dependencies.refresh = None;
+                    this.inv.clear_dependencies();
                     this.sync_usage(cx);
                     cx.notify();
                 }
@@ -165,30 +202,30 @@ impl Explorer {
     }
 
     fn update_links(&mut self, force: bool, cx: &mut Context<Self>) {
-        let Some(network) = &mut self.state.network else {
+        let Some(dependencies) = &mut self.state.dependencies else {
             return;
         };
-        network.force_sync |= force;
-        if network.refresh.is_some() {
+        dependencies.force_sync |= force;
+        if dependencies.refresh.is_some() {
             return;
         }
         let generation = self.state.generation;
-        let epoch = self.state.network_epoch;
-        network.refresh = Some(cx.spawn(async move |weak, cx| {
+        let epoch = self.state.dependency_epoch;
+        dependencies.refresh = Some(cx.spawn(async move |weak, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(100))
                 .await;
             let _ = weak.update(cx, |this, cx| {
-                if this.state.generation != generation || this.state.network_epoch != epoch {
+                if this.state.generation != generation || this.state.dependency_epoch != epoch {
                     return;
                 }
-                let Some(network) = &mut this.state.network else {
+                let Some(dependencies) = &mut this.state.dependencies else {
                     return;
                 };
-                network.refresh = None;
-                let force = std::mem::take(&mut network.force_sync);
-                if network.complete()
-                    && let Some(links) = &network.links
+                dependencies.refresh = None;
+                let force = std::mem::take(&mut dependencies.force_sync);
+                if dependencies.complete()
+                    && let Some(links) = &dependencies.links
                     && let Some(changed) = links.install(&mut this.inv)
                     && (changed || force)
                 {
@@ -202,22 +239,23 @@ impl Explorer {
 
 #[cfg(test)]
 mod tests {
-    use super::{Network, Task};
+    use super::{Dependencies, Task};
     #[test]
     fn freezing_live_routes_preserves_a_pending_primary_rebuild() {
         for force_sync in [false, true] {
-            let mut network = Network {
+            let mut dependencies = Dependencies {
                 links: None,
+                needed: vec![],
                 ready: vec![],
                 force_sync,
                 manual: false,
                 streams: vec![Task::ready(())],
                 refresh: Some(Task::ready(())),
             };
-            network.freeze();
-            assert!(network.manual);
-            assert!(network.streams.is_empty());
-            assert_eq!(network.refresh.is_some(), force_sync);
+            dependencies.freeze();
+            assert!(dependencies.manual);
+            assert!(dependencies.streams.is_empty());
+            assert_eq!(dependencies.refresh.is_some(), force_sync);
         }
     }
 }

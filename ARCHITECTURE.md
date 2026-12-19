@@ -42,6 +42,8 @@ The [selector index](experiments/gpui-pods/src/inventory/related/selectors.rs) c
 
 [Gateway and class membership](experiments/gpui-pods/src/inventory/related/parents.rs) uses compact cluster-wide route watches. All discovered inputs must be ready before starting the Service and Pod watches. Current rejections apply to the exact Gateway, section and port. Route changes that leave backend membership unchanged skip Pod aggregation. Empty results cancel the supporting watches. A denied watch freezes both layers for manual refresh.
 
+[Autoscaler membership](experiments/gpui-pods/src/inventory/related/autoscaling.rs) uses the same [dependency watches](experiments/gpui-pods/src/live/dependencies.rs) within the selected namespaces. Only known workload APIs can start watches. Each distinct target shares a selector or controller UID set and a single total. Denied lists invalidate only rules that need that workload. References to custom kinds match direct Pod owners without requesting the target.
+
 [Cluster Info](experiments/gpui-pods/src/live/info.rs) drops the resource watch and keeps one summary per node. The [aggregator](experiments/gpui-pods/src/cluster_info.rs) parses timestamps when readings arrive and updates totals when samples expire. The [trend model](experiments/gpui-pods/src/trends.rs) keeps at most 240 live checks per active view. Missing readings leave gaps. Google history uses a separate one-hour window of minute buckets. Both sources share [chart interaction](experiments/gpui-pods/src/live/graphs.rs). Chart selections open the exact discovered resource across all namespaces. The inventory stores the shared workload status on each row so watch changes update filter membership.
 
 ## Sessions and trust

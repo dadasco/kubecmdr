@@ -107,7 +107,11 @@ struct Group<'a> {
 
 impl Inventory {
     pub fn filter_changes_usage(&self) -> bool {
-        self.loaded && matches!(self.kind.as_ref().and_then(target), Some(Target::Route(_)))
+        self.loaded
+            && matches!(
+                self.kind.as_ref().and_then(target),
+                Some(Target::Route(_) | Target::Scale(_))
+            )
     }
 
     fn active_routes(&self) -> impl Iterator<Item = (&str, &str, &Backends)> {
@@ -127,6 +131,9 @@ impl Inventory {
     /// None means no supporting reads. An empty vector means all namespaces.
     pub fn support_scope(&self) -> Option<Vec<String>> {
         let t = self.kind.as_ref().and_then(target)?;
+        if matches!(t, Target::Scale(_)) && self.bindings.resolved.is_empty() {
+            return None;
+        }
         if let Target::Route(route) = t {
             if !self.scope.is_empty() && route != Route::Ingress {
                 let namespaces: BTreeSet<_> = self

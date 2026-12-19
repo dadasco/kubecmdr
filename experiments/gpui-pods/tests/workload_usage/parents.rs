@@ -1,5 +1,5 @@
 use super::*;
-use gpui_pods::inventory::related::parents::Links;
+use gpui_pods::inventory::related::dependencies::Links;
 
 fn routes(k: &str, parent: &str, backend: &str) -> Value {
     let mut o = object(k, "apps", "route", "");
@@ -14,7 +14,7 @@ fn gateway(name: &str, class: &str) -> Value {
 }
 fn graph(k: &str, required: &[&str]) -> Links {
     let kinds: Vec<_> = required.iter().copied().map(kind).collect();
-    Links::new(4, &kind(k), &kinds).unwrap()
+    Links::for_view(&source(k, Projection::Table), &kinds).unwrap()
 }
 fn rows<'a>(links: &'a mut Links, name: &str) -> &'a mut Inventory {
     links
