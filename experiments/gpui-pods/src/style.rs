@@ -1,5 +1,31 @@
 use gpui::{prelude::*, *};
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
+#[cfg(feature = "live")]
+pub mod console {
+    // Shared by Pod logs and the interactive shell. Match the React terminal variables.
+    pub const CELL: f32 = 7.;
+    pub const FONT: &str = if cfg!(target_family = "wasm") {
+        "Fira Mono"
+    } else if cfg!(target_os = "macos") {
+        "Menlo"
+    } else if cfg!(target_os = "windows") {
+        "Consolas"
+    } else {
+        "monospace"
+    };
+    pub const BACK: u32 = 0x211e27;
+    pub const FOREGROUND: u32 = 0xfff4ea;
+    pub const SIZE: f32 = 11.;
+
+    #[test]
+    fn console_matches_react_terminal_theme() {
+        let css = include_str!("../../../src/app.css");
+        assert!(css.contains(&format!("--terminal-bg: #{BACK:06x};")));
+        assert!(css.contains(&format!("--terminal-fg: #{FOREGROUND:06x};")));
+        assert!(css.contains(&format!("--terminal-font-size: {SIZE}px;")));
+    }
+}
+
 pub const CHROME: u32 = 0x29252f;
 pub const PEACH: u32 = 0xffbc7a;
 pub const LIGHT: u32 = 0xf7f1ed;

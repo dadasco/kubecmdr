@@ -4,18 +4,8 @@ use gpui_pods::terminal::{Button, Mouse};
 use std::ops::Range;
 use vt100::Color;
 
-const CELL: f32 = 7.;
+use crate::style::console::{BACK, CELL, FONT, FOREGROUND, SIZE};
 const ROW: f32 = 14.;
-const FONT: &str = if cfg!(target_family = "wasm") {
-    "Fira Mono"
-} else if cfg!(target_os = "macos") {
-    "Menlo"
-} else if cfg!(target_os = "windows") {
-    "Consolas"
-} else {
-    "monospace"
-};
-const BACK: u32 = 0x211e27;
 const PALETTE: [u32; 16] = [
     0x29252f, 0xe77875, 0x88cc98, 0xeac079, 0x85afff, 0xd18cda, 0x77c8ce, 0xe7dfe1, 0x877b8a,
     0xff9790, 0xacf2bc, 0xffdb94, 0xafcfff, 0xf3affc, 0x92eef6, 0xffffff,
@@ -242,7 +232,7 @@ impl Tab {
                     continue;
                 }
                 let pos = b.origin + point(px(f32::from(c) * CELL), px(f32::from(r) * ROW));
-                let mut fg = color(cell.fgcolor(), 0xfff4ea);
+                let mut fg = color(cell.fgcolor(), FOREGROUND);
                 let mut bg = color(cell.bgcolor(), BACK);
                 if cell.inverse() {
                     std::mem::swap(&mut fg, &mut bg)
@@ -278,7 +268,7 @@ impl Tab {
                 }
                 let line =
                     w.text_system()
-                        .shape_line(content.to_owned().into(), px(11.), &[run], None);
+                        .shape_line(content.to_owned().into(), px(SIZE), &[run], None);
                 let _ = line.paint(pos, px(ROW), TextAlign::Left, None, w, cx);
                 if cell.underline() {
                     w.paint_quad(fill(
@@ -354,7 +344,7 @@ impl Render for Tab {
             .size_full()
             .track_focus(&self.focus)
             .font_family(FONT)
-            .text_size(px(11.))
+            .text_size(px(SIZE))
             .when(!self.term.tracking_mouse(), |el| el.cursor_text())
             .overflow_hidden()
             .on_key_down(cx.listener(Self::keyboard))

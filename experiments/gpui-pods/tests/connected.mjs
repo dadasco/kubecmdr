@@ -5834,10 +5834,18 @@ async function interactions() {
     });
   };
   const cleanLogs = await logText();
+  assert(
+    await hasColors(cleanLogs, [0x211e27]),
+    "Logs use the React console background",
+  );
   await page.keyboard.press("Control+f");
   await page.keyboard.type("a");
   const firstHit = await logText();
   assert(!firstHit.equals(cleanLogs));
+  assert(
+    await hasColors(firstHit, [0x211e27, 0xff953c]),
+    "Selected search hit is visible on the console",
+  );
   await page.keyboard.press("Enter");
   const secondHit = await logText();
   assert(!secondHit.equals(firstHit));
@@ -5864,7 +5872,12 @@ async function interactions() {
   assert(!filteredLogs.equals(cleanLogs));
   await shot("log-search");
   await click(714, 585);
-  assert(!filteredLogs.equals(await logText()));
+  const noMatches = await logText();
+  assert(!filteredLogs.equals(noMatches));
+  assert(
+    await hasColors(noMatches, [0x211e27]),
+    "Empty log results keep the console",
+  );
   await click(904, 585);
   assert.deepEqual(await page.evaluate(() => window.copied), []);
   await click(714, 585);

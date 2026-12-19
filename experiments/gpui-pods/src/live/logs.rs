@@ -1,6 +1,11 @@
 //! An inspector owns exactly one log subscription. Changing tabs drops the stream.
 use super::*;
+use crate::style::console;
 use gpui_pods::pod_logs::Tail;
+
+const MARGIN: f32 = 12.;
+const PADDING: f32 = 9.;
+const LINE_HEIGHT: f32 = 17.;
 
 pub(super) struct Logs {
     request: Option<Request>,
@@ -30,10 +35,9 @@ impl Logs {
         }
     }
     pub(super) fn resize(&mut self, width: f32) {
-        if self
-            .tail
-            .wrap(self.wrap.then_some(((width - 32.) / 9.).max(12.) as usize))
-        {
+        let available = width - 2. * (MARGIN + PADDING);
+        let columns = (available / console::CELL).max(12.) as usize;
+        if self.tail.wrap(self.wrap.then_some(columns)) {
             self.show_tail()
         }
     }
@@ -275,6 +279,20 @@ impl Explorer {
                     .child("Log stream interrupted. Check access and refresh."),
             )
         }
+        let console = column()
+            .flex_1()
+            .mx(px(MARGIN))
+            .mt(px(6.))
+            .mb(px(10.))
+            .py(px(6.))
+            .px(px(PADDING))
+            .rounded(px(7.))
+            .overflow_hidden()
+            .bg(rgb(console::BACK))
+            .text_color(rgb(console::FOREGROUND))
+            .font_family(console::FONT)
+            .text_size(px(console::SIZE))
+            .line_height(px(LINE_HEIGHT));
         if logs.tail.is_empty() {
             let msg = if !logs.search.read(cx).text.is_empty() {
                 "No matching lines."
@@ -283,7 +301,7 @@ impl Explorer {
             } else {
                 "No log output."
             };
-            body = body.child(div().px_3().text_color(rgb(MUTED)).child(msg));
+            body = body.child(console.child(msg));
         } else {
             let list = uniform_list(
                 "log-lines",
@@ -297,18 +315,22 @@ impl Explorer {
             )
             .track_scroll(&logs.scroll)
             .size_full();
-            let content_width = if logs.wrap {
-                width
-            } else {
-                search::scroll_width(width, logs.tail.longest(), 12.)
-            };
+            let content = div().h_full().w_full().when(!logs.wrap, |el| {
+                el.w(px(search::scroll_width(
+                    width - 2. * (MARGIN + PADDING),
+                    logs.tail.longest(),
+                    0.,
+                )))
+            });
             body = body.child(
-                column()
-                    .id("log-scroll")
-                    .track_scroll(&logs.horizontal)
-                    .overflow_x_scroll()
-                    .flex_1()
-                    .child(div().pl_3().h_full().w(px(content_width)).child(list)),
+                console.child(
+                    column()
+                        .id("log-scroll")
+                        .track_scroll(&logs.horizontal)
+                        .overflow_x_scroll()
+                        .flex_1()
+                        .child(content.child(list)),
+                ),
             )
         }
         if logs.menu {
@@ -375,10 +397,10 @@ impl Logs {
         let hits = self.tail.highlights(pos);
         if self.reveal && self.tail.active_row() == Some(pos) {
             self.reveal = false;
-            search::reveal(&self.horizontal, text, &hits, 12., w);
+            search::reveal(&self.horizontal, text, &hits, 0., w);
         }
         div()
-            .h(px(20.))
+            .h(px(LINE_HEIGHT))
             .whitespace_nowrap()
             .child(search::marked(text, hits))
     }

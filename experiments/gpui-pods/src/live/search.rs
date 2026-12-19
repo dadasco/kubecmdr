@@ -24,9 +24,10 @@ fn reveal_runs(
     w: &mut Window,
     runs: &[TextRun],
 ) {
+    let size = w.text_style().font_size.to_pixels(w.rem_size());
     let shaped = w
         .text_system()
-        .shape_line(text.to_owned().into(), px(13.), runs, None);
+        .shape_line(text.to_owned().into(), size, runs, None);
     let width = scroll.bounds().size.width;
     let x = shaped.x_for_index(span.start);
     let right = shaped.x_for_index(span.end) + px(left + 12.);
