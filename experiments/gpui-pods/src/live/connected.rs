@@ -13,6 +13,9 @@ use serde_json::{Value, json};
 #[path = "connections.rs"]
 mod connections;
 use connections::Chooser;
+use gpui_pods::live_protocol::recovery::{
+    Action as RecoveryAction, Recovery, WatchState, info_request,
+};
 #[path = "calendar.rs"]
 mod calendar;
 #[path = "flux.rs"]
@@ -79,28 +82,55 @@ pub(super) struct Live {
     failed_support: Option<Vec<String>>,
     related: Option<related::Sources>,
     identity: Option<Task<()>>,
+    advisory: Option<Advisory>,
     busy: bool,
     notice: &'static str,
     expanded: bool,
 }
+enum Advisory {
+    NoRefresh,
+    Recover(Recovery),
+}
+
 enum Destination {
+    Recover(Recovery),
     Home(Chooser),
     Choices(Vec<Choice>),
     Connected {
         connection: String,
         kinds: Vec<Kind>,
         namespace: String,
-        identity: Option<Value>,
+        identity: Option<bool>,
         editable: bool,
         forwarding: bool,
     },
 }
 
-async fn resolve(host: Host, command: Value) -> Result<Destination, ()> {
-    let result = host.call(command.clone()).await?;
+async fn resolve(host: Host, choice: &Choice, local: bool) -> Result<Destination, ()> {
+    let command = &choice.command;
+    let result = match host.operation(command.clone()).await {
+        Ok(reply) if reply["type"] != "error" => reply,
+        failure => {
+            if !local {
+                return Err(());
+            }
+            let request = info_request(choice).ok_or(())?;
+            let code = failure.err().unwrap_or_default();
+            let mut info = host.call(request.clone()).await.unwrap_or_default();
+            if code.starts_with("oidc") && info["type"] != "oidcInfo" {
+                // A failed status read may be transient. Only retry this passive read.
+                info = host.call(request).await.unwrap_or_default();
+            }
+            let mut page = Recovery::new(choice, &info, &code).ok_or(())?;
+            if info["type"] != "oidcInfo" {
+                page.failed("oidcStorage");
+            }
+            return Ok(Destination::Recover(page));
+        }
+    };
     match result["type"].as_str() {
         Some("sources") => Chooser::load(host, result).await.map(Destination::Home),
-        Some("projects" | "clusters") => Ok(Destination::Choices(cloud_choices(&command, &result))),
+        Some("projects" | "clusters") => Ok(Destination::Choices(cloud_choices(command, &result))),
         Some("connected") => {
             let connection = result["connection"].as_str().ok_or(())?.to_owned();
             let namespace = result["namespace"].as_str().unwrap_or_default().to_owned();
@@ -117,12 +147,9 @@ async fn resolve(host: Host, command: Value) -> Result<Destination, ()> {
                     .await;
                 return Err(());
             }
-            let selection = &command["selection"];
-            let identity = (selection["type"] == "local" && result["oidc"] != false).then(|| {
-                json!({
-                    "type":"oidcInfo","source":selection["source"],"context":selection["context"]
-                })
-            });
+            let identity =
+                (local && command["selection"]["type"] == "local" && result["oidc"] != false)
+                    .then_some(result["oidc"] == true);
             let capabilities = if cfg!(any(feature = "yaml-edits", feature = "port-forwards")) {
                 host.call(json!({"type":"capabilities"}))
                     .await
@@ -355,6 +382,7 @@ impl Explorer {
                 failed_support: None,
                 related: None,
                 identity: None,
+                advisory: None,
                 busy: false,
                 notice: "",
                 expanded: false,
@@ -399,6 +427,10 @@ impl Explorer {
         )
     }
     fn choose(&mut self, choice: Choice, cx: &mut Context<Self>) {
+        self.navigate(choice, None, cx)
+    }
+
+    fn navigate(&mut self, choice: Choice, recovery: Option<Recovery>, cx: &mut Context<Self>) {
         if self.state.busy {
             return;
         }
@@ -417,7 +449,10 @@ impl Explorer {
         self.drop_actions(cx);
         self.drop_editor(cx);
         self.close();
-        self.leave_provider();
+        let local = self.state.chooser.is_local();
+        let recovering = self.state.chooser.recovering();
+        self.state.chooser.directory.cancel_forget();
+        self.state.advisory = None;
         self.state.busy = true;
         self.state.notice = match choice.command["type"].as_str() {
             Some("sources") => "Loading connections…",
@@ -477,14 +512,38 @@ impl Explorer {
             } else {
                 "Kubeconfig context".into()
             };
-            let result = resolve(host, choice.command).await;
+            let result = match recovery {
+                Some(page) => Ok(Destination::Recover(page)),
+                None => resolve(host.clone(), &choice, local).await,
+            };
+            // A grant or save may already have succeeded. Never retain the
+            // previous recovery action after an unrelated connection failure.
+            let fallback = if recovering && result.is_err() {
+                let sources = host
+                    .call(json!({"type":"sources"}))
+                    .await
+                    .unwrap_or_default();
+                Some(if sources["type"] == "sources" {
+                    Chooser::load(host, sources).await.unwrap_or_default()
+                } else {
+                    Chooser::default()
+                })
+            } else {
+                None
+            };
             let _ = weak.update(cx, |this, cx| {
                 this.state.busy = false;
                 match result {
                     Err(()) => {
+                        if let Some(page) = fallback {
+                            this.state.chooser = page;
+                        }
                         this.state.notice =
                             "Unable to open this source. Check access and try again.";
-                        this.scan_storage(cx);
+                    }
+                    Ok(Destination::Recover(page)) => {
+                        this.state.notice = "";
+                        this.state.chooser.recover(page);
                     }
                     Ok(Destination::Home(page)) => {
                         this.state.notice = "";
@@ -507,12 +566,12 @@ impl Explorer {
                         namespace,
                         identity,
                     }) => {
-                        this.state.chooser = Chooser::default();
+                        this.state.chooser.clear_directory();
                         this.state.editable = editable;
                         this.state.gke = gke;
                         this.state.connection = Some(connection.clone());
-                        if let Some(request) = identity {
-                            this.guard_identity(connection, request, cx);
+                        if let Some(observed) = identity {
+                            this.guard_identity(connection, choice.clone(), observed, cx);
                         }
                         this.state.cluster = choice.label;
                         this.state.cluster_identity = (name, subtitle);
@@ -540,29 +599,83 @@ impl Explorer {
         .detach();
     }
     // Existing OIDC sessions may lose their identity while a watch is still open.
-    fn guard_identity(&mut self, connection: String, request: Value, cx: &mut Context<Self>) {
-        let Some(host) = self.state.host.clone() else {
+    fn guard_identity(
+        &mut self,
+        connection: String,
+        choice: Choice,
+        mut observed: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(host), Some(request)) = (self.state.host.clone(), info_request(&choice)) else {
             return;
         };
         self.state.identity = Some(cx.spawn(async move |weak, cx| {
             loop {
-                let valid = host.call(request.clone()).await.is_ok_and(|info| {
-                    info["type"] == "oidcInfo"
-                        && info["revoked"] == false
-                        && !matches!(info["state"].as_str(), None | Some("none" | "reconnect"))
-                });
-                if !valid {
-                    let _ = weak.update(cx, |this, cx| {
-                        if this.state.connection.as_ref() == Some(&connection) {
-                            this.catalog(cx)
+                let mut info = host.call(request.clone()).await.unwrap_or_default();
+                let state = WatchState::check(&info, &mut observed);
+                let keep = weak.update(cx, |this, cx| {
+                    if this.state.connection.as_ref() != Some(&connection) {
+                        return false;
+                    }
+                    let advisory = match state {
+                        WatchState::Invalid => {
+                            this.catalog(cx);
+                            return false;
                         }
-                    });
+                        WatchState::Revoked => {
+                            if info["state"] == "none" {
+                                info["state"] = json!("reconnect");
+                            }
+                            if let Some(page) = Recovery::new(&choice, &info, "") {
+                                this.navigate(choice.clone(), Some(page), cx);
+                            } else {
+                                this.catalog(cx);
+                            }
+                            return false;
+                        }
+                        WatchState::NoRefresh => Some(Advisory::NoRefresh),
+                        WatchState::Attention => {
+                            Recovery::new(&choice, &info, "").map(Advisory::Recover)
+                        }
+                        WatchState::Healthy => None,
+                    };
+                    if advisory.is_some() || this.state.advisory.is_some() {
+                        this.state.advisory = advisory;
+                        cx.notify();
+                    }
+                    true
+                });
+                if !matches!(keep, Ok(true)) {
                     return;
                 }
                 cx.background_executor().timer(Duration::from_secs(2)).await;
             }
         }));
     }
+
+    pub(super) fn identity_notice(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let bar = line().flex_shrink_0().bg(rgb(TINT)).px_3().py_1();
+        Some(match self.state.advisory.as_ref()? {
+            Advisory::NoRefresh => bar.child("Sign in again when this token expires."),
+            Advisory::Recover(page) => {
+                let label = if page.action() == Some(RecoveryAction::Save) {
+                    "Unsaved credentials · Disconnect to retry save"
+                } else {
+                    "Sign-in required · Disconnect to sign in"
+                };
+                bar.child(
+                    control("recover-identity", label)
+                        .child(label)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(Advisory::Recover(page)) = this.state.advisory.take() {
+                                this.navigate(page.choice.clone(), Some(page), cx)
+                            }
+                        })),
+                )
+            }
+        })
+    }
+
     fn open_kind(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(k) = self.state.catalog.kinds.get(index).cloned() else {
             return;

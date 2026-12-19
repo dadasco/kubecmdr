@@ -11,6 +11,7 @@ pub struct Choice {
     pub command: Value,
 }
 pub mod connections;
+pub mod recovery;
 pub fn cloud_choices(command: &Value, result: &Value) -> Vec<Choice> {
     let mut out = vec![];
     let account = &command["account"];

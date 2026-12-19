@@ -1142,8 +1142,10 @@ impl Render for Explorer {
                     }
                 }),
             )
-            .child(self.header(cx))
-            .child(body);
+            .child(self.header(cx));
+        #[cfg(feature = "live")]
+        let root = root.children(self.identity_notice(cx));
+        let root = root.child(body);
         #[cfg(feature = "pod-shells")]
         let root = root.when_some(dock, |el, dock| el.child(dock));
         root.when(self.overlay, |el| {

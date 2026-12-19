@@ -35,9 +35,15 @@ Desktop and local web use separate profiles. Changes here apply to the same prof
 - In **Kubeconfig**, review the OIDC storage setting for each eligible file. Saving refreshed tokens to the file lets other tools reuse credentials for all OIDC users in that file. Leave it off to keep new tokens private.
 - To remove an account, choose the trash icon, check the account and provider, then choose **Forget account**. This removes its saved connections and disconnects sessions using this account in this app. External files stay in place.
 
+For [OIDC kubeconfigs](../../docs/guides/oidc.md), check the context and issuer before choosing **Sign in with browser**. You can also renew credentials externally and choose **Reload kubeconfig**. **Cancel** returns to Connections. A temporary outage offers **Retry**. If the host could only keep new credentials in memory, check file access and secure storage, then choose **Retry save** before quitting.
+
+An active session can show a sign-in or storage warning while watches continue. Choose the warning to disconnect and recover. A revoked binding disconnects automatically and clears the old cluster view. A token without refresh support needs a new sign-in when it expires.
+
 Hosted sessions show Google accounts and **Sign out**. The YAML indicator reflects the current build and host capability. After connecting, the header lists enabled preview features.
 
 Run `node tests/connected.mjs --connections` from this directory after building the connected web preview. The test uses synthetic accounts and contexts, captures desktop-width and narrow views and checks recovery from a connection failure and unavailable capabilities. Run `node tests/connected.mjs --credentials` for sign-in, cancellation, account removal, ADC activation, OIDC conflicts and hosted sign-out with simulated host replies.
+
+Run `node tests/connected.mjs --recovery` to check OIDC sign-in, late cancellation, reconnects and save failures with simulated replies. The browser test never opens a real provider.
 
 The browser uses a 40 KiB Latin subset of Inter for chooser headings. The [generator](fonts/semibold.py) derives it from the pinned cosmic-text 0.19.0 `fonts/InterVariable.ttf` and verifies the input digest. To reproduce it with FontTools 4.61.1, run `python3 fonts/semibold.py PATH_TO_INTER_VARIABLE_TTF`. The [Inter license](fonts/Inter-LICENSE) ships with the web preview. Normal builds use the checked-in face and do not require Python.
 

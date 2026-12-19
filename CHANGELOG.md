@@ -14,6 +14,7 @@
 
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
+  - Recover an expired OIDC session in the GPUI preview. Sign in through the browser, reload external credentials or retry saving without requesting another grant.
   - Start from a centered Connections screen with saved clusters, accounts and expandable providers. Open Kubeconfig to see the file, context and namespace before connecting.
   - Browse discovered resources, filter by namespace and watch changes. Large lists load in validated pages. The previous list stays visible during refresh. Compact rows and virtual scrolling reduce memory use for large inventories and catalogs. The preview skips timer-driven redraws while visible ages and usage stay unchanged.
   - Refine a name search without sorting the entire inventory again on each keystroke.

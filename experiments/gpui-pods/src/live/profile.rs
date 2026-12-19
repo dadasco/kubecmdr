@@ -307,7 +307,7 @@ impl Explorer {
     }
 }
 
-fn primary(id: &'static str, label: &'static str) -> Stateful<Div> {
+pub(super) fn primary(id: &'static str, label: &'static str) -> Stateful<Div> {
     control(id, label)
         .text_size(px(13.))
         .bg(rgb(ACCENT))
@@ -316,7 +316,7 @@ fn primary(id: &'static str, label: &'static str) -> Stateful<Div> {
         .hover(|e| e.bg(rgb(0x883109)))
         .child(label)
 }
-fn warning(text: impl Into<SharedString>) -> Div {
+pub(super) fn warning(text: impl Into<SharedString>) -> Div {
     div()
         .text_size(px(13.))
         .line_height(px(19.))

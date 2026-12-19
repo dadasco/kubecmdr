@@ -4,6 +4,8 @@ use gpui_pods::live_protocol::connections::{Connections, Entry, Provider};
 
 #[path = "profile.rs"]
 mod profile;
+#[path = "recovery.rs"]
+mod recovery;
 
 #[derive(Default, PartialEq, Eq)]
 enum Mode {
@@ -18,6 +20,7 @@ enum Mode {
 pub(super) struct Chooser {
     pub(super) directory: Connections,
     setup: profile::Setup,
+    recovery: Option<recovery::Page>,
     oauth: Option<(bool, bool, bool)>,
     mode: Mode,
     yaml: bool,
@@ -27,6 +30,24 @@ pub(super) struct Chooser {
 }
 
 impl Chooser {
+    pub(super) fn recovering(&self) -> bool {
+        self.recovery.is_some()
+    }
+    pub(super) fn is_local(&self) -> bool {
+        matches!(self.mode, Mode::Desktop | Mode::LocalWeb)
+    }
+    pub(super) fn clear_directory(&mut self) {
+        *self = Self {
+            mode: std::mem::take(&mut self.mode),
+            yaml: self.yaml,
+            ..Self::default()
+        };
+    }
+    pub(super) fn recover(&mut self, flow: Recovery) {
+        self.clear_directory();
+        self.recovery = Some(recovery::Page::new(flow));
+    }
+
     pub(super) async fn load(host: Host, sources: Value) -> Result<Self, ()> {
         let caps = host.call(json!({"type":"capabilities"})).await?;
         if caps["type"] != "capabilities" {
@@ -161,10 +182,6 @@ fn divider(el: Div, index: usize) -> Div {
 impl Explorer {
     pub(in crate::workspace) fn show_connections(&self) -> bool {
         self.state.connection.is_none()
-    }
-    pub(super) fn leave_provider(&mut self) {
-        self.state.chooser.setup = profile::Setup::default();
-        self.state.chooser.directory.cancel_forget();
     }
     fn connection_header(&self, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
@@ -530,6 +547,8 @@ impl Explorer {
             .min_h(px(h));
         body = if page.mode == Mode::Unknown {
             body
+        } else if let Some(recovery) = &page.recovery {
+            self.recovery_panel(body, recovery, cx)
         } else if let Some(cloud) = &page.cloud {
             self.cloud_choices(body, cloud, cx)
         } else {
@@ -564,7 +583,7 @@ impl Explorer {
                             }),
                     ),
             );
-            if !busy && page.open.is_none() && page.cloud.is_none() {
+            if !busy && page.recovery.is_none() && page.open.is_none() && page.cloud.is_none() {
                 body = body.child(line().child(self.reload_sources(cx)));
             }
         }
@@ -616,7 +635,9 @@ impl Explorer {
                 column()
                     .flex_1()
                     .items_center()
-                    .id(if page.cloud.is_some() {
+                    .id(if page.recovery.is_some() {
+                        "recovery-panel"
+                    } else if page.cloud.is_some() {
                         "cloud-list"
                     } else {
                         "connections-list"

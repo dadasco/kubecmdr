@@ -86,12 +86,18 @@ async function start() {
     "disconnect",
   ]);
   if (mode === "localWeb") commands.add("localChoices").add("oidcInfo");
+  // A cancelled begin may deliver its attempt ID after a different context
+  // connects. Only allow cleanup of IDs issued to this local session.
+  const loginAttempts = new Set<string>();
   const profileCommands = new Set([
     "activateAdc",
     "signInStatus",
     "signInCancel",
     "forget",
     "oidcSet",
+    "oidcBegin",
+    "oidcStatus",
+    "oidcRetrySave",
   ]);
   const workloads = new Set<string>();
   if (__GPUI_WORKLOAD_ACTIONS__) {
@@ -180,10 +186,11 @@ async function start() {
             command.connection === connection);
       const shell = shells && controls.has(command.type);
       const profile =
-        !connection &&
-        (mode === "localWeb"
-          ? profileCommands.has(command.type)
-          : command.type === "logout");
+        mode === "localWeb"
+          ? (!connection && profileCommands.has(command.type)) ||
+            (command.type === "oidcCancel" &&
+              loginAttempts.has(command.attempt))
+          : !connection && command.type === "logout";
       if (
         signal.aborted ||
         (!commands.has(command.type) &&
@@ -210,6 +217,14 @@ async function start() {
         }
         const before = revision;
         const reply = await host.call(command, read?.signal);
+        if (command.type === "oidcBegin" && reply.type === "oidcStarted")
+          loginAttempts.add(reply.attempt);
+        if (
+          command.type === "oidcStatus" &&
+          reply.type === "oidcProgress" &&
+          reply.complete
+        )
+          loginAttempts.delete(command.attempt);
         if (before === revision && !signal.aborted) {
           if (command.type === "connect" && reply.type === "connected")
             connection = reply.connection;
@@ -250,6 +265,7 @@ async function start() {
         if (
           profile ||
           command.type === "oidcInfo" ||
+          command.type === "connect" ||
           edit ||
           workload ||
           shell ||
@@ -276,6 +292,8 @@ async function start() {
           return "notFound";
         throw error;
       } finally {
+        if (command.type === "oidcCancel")
+          loginAttempts.delete(command.attempt);
         reads.delete(id);
       }
     },

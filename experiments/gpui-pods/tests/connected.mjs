@@ -377,6 +377,15 @@ const sources = {
     },
   ],
 };
+const recovery = process.argv.includes("--recovery");
+const recoveryCalls = [];
+let unreadableInfo = 0;
+let oidcState = "none",
+  failedConnection = "oidcLogin",
+  holdBegin,
+  releaseBegin,
+  finishLogin = false,
+  failSave = false;
 const credentials = process.argv.includes("--credentials");
 const profileCalls = [];
 const googleAccount = { id: "google-new", label: "Team", provider: "google" };
@@ -626,6 +635,55 @@ async function handleRoute(route) {
   }
   if (path === "/api/v1/call") {
     calls.push(body.type);
+    if (recovery && !hosted) {
+      recoveryCalls.push(body);
+      const fail = (code) =>
+        route.fulfill({
+          status: 409,
+          json: { code, message: "Fixture failure" },
+        });
+      switch (body.type) {
+        case "connect":
+          if (failedConnection) {
+            oidcState = failedConnection === "oidcLogin" ? "login" : "ready";
+            return fail(failedConnection);
+          }
+          break;
+        case "oidcInfo":
+          if (oidcState === "login" && unreadableInfo > 0) {
+            unreadableInfo--;
+            return fail("oidcStorage");
+          }
+          return reply({
+            type: "oidcInfo",
+            state: oidcState,
+            revoked: oidcState === "reconnect",
+            snapshot: "selected-binding",
+            issuer: "https://login.example",
+            eligible: false,
+            share: false,
+            revision: 0,
+          });
+        case "oidcBegin":
+          if (holdBegin) {
+            await new Promise((resolve) => {
+              releaseBegin = resolve;
+            });
+            return reply({ type: "oidcStarted", attempt: "late-login" });
+          }
+          return reply({ type: "oidcStarted", attempt: "issued-login" });
+        case "oidcCancel":
+          return reply({ type: "oidcDone" });
+        case "oidcStatus":
+          if (finishLogin === "unsaved") return fail("oidcUnsaved");
+          if (finishLogin) oidcState = "ready";
+          return reply({ type: "oidcProgress", complete: finishLogin });
+        case "oidcRetrySave":
+          if (failSave) return fail("oidcUnsaved");
+          oidcState = "ready";
+          return reply({ type: "oidcDone" });
+      }
+    }
     if (credentials && !hosted) {
       const response = profileReply(body);
       if (response) return reply(response);
@@ -3619,9 +3677,9 @@ async function openContext() {
   await click(430, 298);
   await click(430, 426);
 }
-async function reloadConnections() {
-  await click(430, 298);
-  await click(430, 470);
+async function cancelRevokedConnection() {
+  // A revoked binding without a snapshot only offers Reload and Cancel.
+  await click(501, 164);
 }
 // A launch belongs to a fresh tab. Reusing the previous document can
 // race its session cleanup and redirect in Firefox.
@@ -3639,6 +3697,124 @@ async function newProfile(token) {
     await pause(200);
   assert(calls.includes(ready, start), "Missing profile response");
   await pause(500);
+}
+async function recoveryInteractions() {
+  const commands = (type) => recoveryCalls.filter((c) => c.type === type);
+  const local = { source: "s", context: "sample" };
+  const expected = { type: "local", ...local };
+  const wait = async (type, n) => {
+    for (let i = 0; i < 60 && commands(type).length < n; i++) await pause(100);
+    assert.equal(commands(type).length, n, type);
+    await pause(450);
+  };
+  unreadableInfo = 1;
+  await openContext();
+  await shot("oidc-login");
+  assert.equal(commands("oidcInfo").length, 3);
+  assert.equal(commands("oidcBegin").length, 0);
+  assert.deepEqual(commands("oidcInfo").at(-1), { type: "oidcInfo", ...local });
+  holdBegin = true;
+  await click(379, 201);
+  await shot("oidc-wait");
+  assert.deepEqual(commands("oidcBegin"), [
+    { type: "oidcBegin", ...local, snapshot: "selected-binding" },
+  ]);
+  await click(627, 201);
+  await shot("oidc-cancel");
+  holdBegin = false;
+  assert.equal(commands("oidcStatus").length, 0);
+  assert.equal(commands("connect").length, 1);
+  // A pending login can be stopped after the host issues the attempt.
+  oidcState = "none";
+  await openContext();
+  await click(380, 195);
+  await click(650, 195);
+  await wait("oidcCancel", 1);
+  assert.equal(commands("connect").length, 2);
+  const polls = commands("oidcStatus").length;
+  assert(polls > 0);
+  oidcState = "none";
+  failedConnection = "oidcTemporary";
+  await openContext();
+  await shot("oidc-temporary");
+  assert.equal(commands("oidcStatus").length, polls);
+  assert.equal(commands("oidcBegin").length, 2);
+  failedConnection = "oidcLogin";
+  await click(349, 242);
+  await wait("connect", 4);
+  failedConnection = undefined;
+  finishLogin = true;
+  await click(382, 195);
+  await wait("connect", 5);
+  assert.deepEqual(selection, expected);
+  assert.equal(commands("oidcBegin").length, 3);
+  assert(views.length > 0);
+  // Even after another connection opens, cancel the delayed attempt by ID.
+  releaseBegin();
+  await wait("oidcCancel", 2);
+  assert.equal(commands("oidcStatus").length, polls + 1);
+  assert.deepEqual(commands("oidcCancel")[1], {
+    type: "oidcCancel",
+    attempt: "late-login",
+  });
+  await assert.rejects(
+    page.evaluate(() =>
+      window.gpuiCall(JSON.stringify({ type: "oidcBegin" }), 0, false),
+    ),
+    /Unavailable/,
+  );
+  const observe = async (state) => {
+    oidcState = state;
+    await wait("oidcInfo", commands("oidcInfo").length + 1);
+  };
+  await observe("noRefresh");
+  await shot("oidc-expiry");
+  await observe("unsaved");
+  await shot("oidc-advisory");
+  assert.equal(commands("disconnect").length, 0);
+  await click(93, 61);
+  await wait("disconnect", 1);
+  await shot("oidc-save");
+  failSave = true;
+  await click(359, 225);
+  await shot("oidc-save-failed");
+  assert.equal(commands("oidcRetrySave").length, 1);
+  failSave = false;
+  await click(359, 272);
+  await wait("connect", 6);
+  assert.deepEqual(
+    commands("oidcRetrySave"),
+    Array(2).fill({ type: "oidcRetrySave", ...local }),
+  );
+  assert.equal(commands("oidcBegin").length, 3);
+  oidcState = "reconnect";
+  await wait("disconnect", 2);
+  await shot("oidc-revoked");
+  oidcState = "ready";
+  await click(529, 195);
+  await wait("connect", 7);
+  oidcState = "reconnect";
+  await wait("disconnect", 3);
+  // Once the binding is ready, an unrelated denial must dismiss the old flow.
+  const loads = commands("localChoices").length;
+  failedConnection = "denied";
+  await click(529, 195);
+  await wait("localChoices", loads + 1);
+  await shot("oidc-denied");
+  oidcState = "none";
+  unreadableInfo = 2;
+  failedConnection = "oidcLogin";
+  await openContext();
+  await shot("oidc-storage-error");
+  assert.equal(unreadableInfo, 0);
+  assert(await hasColors(await capture(page), [0xfff8ed]));
+  for (const command of commands("connect"))
+    assert.deepEqual(command.selection, expected);
+  assert.equal(commands("oidcBegin").length, 3);
+  assert.deepEqual(
+    errors.filter((e) => !e.includes("409 (Conflict)")),
+    [],
+  );
 }
 async function credentialInteractions() {
   const commands = (type) => profileCalls.filter((c) => c.type === type);
@@ -3731,6 +3907,10 @@ async function credentialInteractions() {
     "activateAdc",
     "forget",
     "oidcSet",
+    "oidcBegin",
+    "oidcStatus",
+    "oidcCancel",
+    "oidcRetrySave",
   ]) {
     await assert.rejects(
       page.evaluate(
@@ -3816,6 +3996,7 @@ async function interactions() {
     await pause(200);
   await shot("sources");
   assert(!page.url().includes("#"));
+  if (recovery) return recoveryInteractions();
   if (credentials) return credentialInteractions();
   if (process.argv.includes("--connections")) return chooserInteractions();
   assert(!calls.includes("connect"));
@@ -4453,7 +4634,7 @@ async function interactions() {
   await pause(450);
   assert.deepEqual(errors, []);
   expire = true;
-  await reloadConnections();
+  await cancelRevokedConnection();
   await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
   assert.equal(await page.locator("canvas").count(), 0);
   assert.equal(historyRequests.length, 0);
@@ -5032,7 +5213,7 @@ async function shellInteractions() {
   // simulated origin's authentication mode. Late local requests use a bearer token.
   await pause(450);
   expire = true;
-  await reloadConnections();
+  await cancelRevokedConnection();
   await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
   expire = false;
   assert(calls.includes("disconnect"));
@@ -5164,7 +5345,7 @@ async function accessInteractions() {
     );
     await pause(450);
     expire = true;
-    await reloadConnections();
+    await cancelRevokedConnection();
     await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
     expire = false;
     revoked = false;

@@ -141,6 +141,10 @@ impl Host {
                     | Command::SignInCancel { .. }
                     | Command::Forget { .. }
                     | Command::OidcSet { .. }
+                    | Command::OidcBegin { .. }
+                    | Command::OidcStatus { .. }
+                    | Command::OidcCancel { .. }
+                    | Command::OidcRetrySave { .. }
                     | Command::Projects { .. }
                     | Command::Clusters { .. }
                     | Command::Connect { .. }
@@ -1184,4 +1188,47 @@ fn desktop_profile_import_cancel_and_forget() {
         assert_eq!(fs::read(adc).unwrap(), b"{}");
         assert!(client.is_file());
     });
+}
+
+#[test]
+fn desktop_recovery_checks_the_selected_binding_and_attempt() {
+    use serde_json::json;
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join(".kube");
+    std::fs::create_dir(&dir).unwrap();
+    let config = r#"apiVersion: v1
+kind: Config
+current-context: sample
+contexts:
+- {name: sample, context: {cluster: fixture, user: test}}
+clusters:
+- {name: fixture, cluster: {server: https://cluster.invalid}}
+users:
+- name: test
+  user:
+    auth-provider:
+      name: oidc
+      config:
+        idp-issuer-url: https://issuer.invalid
+        client-id: fixture
+        id-token: "expired-marker"
+"#;
+    std::fs::write(dir.join("config"), config).unwrap();
+    let host = Host::at(home.path()).unwrap();
+    host.1.block_on(async {
+        let sources = host.call(json!({"type":"sources"})).await.unwrap();
+        let source = &sources["sources"][0]["id"];
+        // The stale snapshot must be rejected before discovery or browser launch.
+        let begin =
+            json!({"type":"oidcBegin","source":source,"context":"sample","snapshot":"stale"});
+        assert_eq!(host.operation(begin).await.unwrap_err(), "oidcFileChanged");
+        let attempt = kubecmdr_core::AttemptId::new();
+        for kind in ["oidcStatus", "oidcCancel"] {
+            let cmd = json!({"type":kind,"attempt":attempt});
+            assert_eq!(host.operation(cmd).await.unwrap_err(), "oidcLogin");
+        }
+        let save = json!({"type":"oidcRetrySave","source":source,"context":"sample"});
+        assert_eq!(host.operation(save).await.unwrap()["type"], "oidcDone");
+    });
+    assert_eq!(std::fs::read_to_string(dir.join("config")).unwrap(), config);
 }

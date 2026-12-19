@@ -129,3 +129,79 @@ fn filtering_out_the_selected_provider_cancels_removal() {
     assert!(page.forgetting().is_none());
     assert!(page.confirm_forget("a").is_none());
 }
+
+use gpui_pods::live_protocol::recovery::{Action, Recovery, WatchState};
+
+#[test]
+fn recovery_never_substitutes_a_same_named_context_or_starts_without_a_snapshot() {
+    let choice = gpui_pods::live_protocol::connections::sources(&sources())[1].contexts[0]
+        .choice
+        .clone();
+    let mut info = json!({"type":"oidcInfo","state":"login","issuer":"https://login.example"});
+    let recovery = Recovery::new(&choice, &info, "oidcLogin").unwrap();
+    assert_eq!(recovery.action(), None);
+    info["snapshot"] = json!("binding");
+    let recovery = Recovery::new(&choice, &info, "").unwrap();
+    assert_eq!(recovery.action(), Some(Action::SignIn));
+    assert_eq!(
+        recovery.command(),
+        Some(json!({
+            "type":"oidcBegin","source":"two","context":"sample","snapshot":"binding"
+        }))
+    );
+    let mut google = choice.clone();
+    google.command["selection"]["type"] = json!("google");
+    assert!(Recovery::new(&google, &info, "oidcLogin").is_none());
+    assert!(Recovery::new(&choice, &json!(null), "denied").is_none());
+}
+
+#[test]
+fn temporary_errors_retry_the_connection_and_unsaved_grants_only_retry_storage() {
+    let choice = gpui_pods::live_protocol::connections::sources(&sources())[0].contexts[0]
+        .choice
+        .clone();
+    let info = json!({"type":"oidcInfo","state":"login","snapshot":"one","issuer":"https://login.example"});
+    let mut r = Recovery::new(&choice, &info, "oidcTemporary").unwrap();
+    assert_eq!(r.action(), Some(Action::Retry));
+    assert!(r.command().is_none());
+    r.failed("oidcUnsaved");
+    assert_eq!(r.action(), Some(Action::Save));
+    assert_eq!(
+        r.command(),
+        Some(json!({"type":"oidcRetrySave","source":"one","context":"sample"}))
+    );
+    r.failed("oidcUnsaved");
+    assert!(!r.error.is_empty());
+    assert_eq!(
+        Recovery::new(&choice, &json!(null), "oidcUnsaved")
+            .unwrap()
+            .action(),
+        Some(Action::Save)
+    );
+}
+
+#[test]
+fn passive_oidc_checks_prioritize_revocation_and_remember_observed_bindings() {
+    let mut observed = false;
+    let mut info = json!({"type":"oidcInfo","state":"none","revoked":false});
+    assert_eq!(WatchState::check(&info, &mut observed), WatchState::Healthy);
+    info["state"] = json!("login");
+    assert_eq!(
+        WatchState::check(&info, &mut observed),
+        WatchState::Attention
+    );
+    info["revoked"] = json!(true);
+    assert_eq!(WatchState::check(&info, &mut observed), WatchState::Revoked);
+    info["revoked"] = json!(false);
+    info["state"] = json!("noRefresh");
+    assert_eq!(
+        WatchState::check(&info, &mut observed),
+        WatchState::NoRefresh
+    );
+    info["state"] = json!("none");
+    assert_eq!(WatchState::check(&info, &mut observed), WatchState::Revoked);
+    assert_eq!(
+        WatchState::check(&json!(null), &mut observed),
+        WatchState::Invalid
+    );
+}
