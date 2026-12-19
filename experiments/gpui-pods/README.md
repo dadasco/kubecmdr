@@ -29,6 +29,8 @@ Hover over a condition badge to see its value. A false Ready condition is red. F
 
 Use **Filter resources** to search the sidebar by resource name, API group or version. Discovered kinds are grouped by API group. When a group has several versions of a kind, the version stays visible while filtering. Use the up and down arrows in the filter to highlight a kind and Enter to open it. With the sidebar hidden, the resource picker offers the same filtering and keyboard controls.
 
+Hover over a shortened resource name, namespace or configuration value to read the full text. Use **Tab** and **Shift+Tab** to move between column headings. The table scrolls horizontally to reveal the focused heading. Press **Enter** to sort.
+
 In the Pods table, hover over a container icon or tab to it for the name, role, state, reason when available and restart count. The icons group application, init and ephemeral containers. **Escape** dismisses the focused tooltip. A missing container restart count is unknown. The Pod total sums reported restarts. Empty Ports and Controlled by cells sort last in either direction.
 
 Select a row to fetch an Overview and read-only YAML for that object. The heading reflects the current watch. The body and YAML show the same timestamped snapshot. Use the inspector refresh button to update it. Opening Events loads related events for the selected UID. Pods also have Containers, Networking, Storage and Scheduling tabs. Treat manifests, annotations and events as sensitive.
@@ -163,6 +165,7 @@ The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From
     GPUI_ENGINE="$engine" node tests/connected.mjs --routes
     GPUI_ENGINE="$engine" node tests/connected.mjs --parents
     GPUI_ENGINE="$engine" node tests/connected.mjs --scalers
+    GPUI_ENGINE="$engine" node tests/connected.mjs --table
   done
 )
 ```

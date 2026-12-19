@@ -53,6 +53,60 @@ fn age(seconds: u64) -> String {
         _ => format!("{}d", seconds / 86400),
     }
 }
+fn table_focus(key: ElementId, window: &mut Window, cx: &mut Context<Explorer>) -> FocusHandle {
+    window.with_global_id(key, |id, window| {
+        window.with_element_state(id, |prev: Option<FocusHandle>, _| {
+            let handle = prev.unwrap_or_else(|| cx.focus_handle().tab_index(0).tab_stop(true));
+            (handle.clone(), handle)
+        })
+    })
+}
+fn reveal_child(row: Div, name: &'static str, i: usize, scroll: &ScrollHandle) -> Div {
+    // Reveal on keyboard entry only, so subsequent wheel gestures stay in control.
+    let scroll = scroll.clone();
+    row.on_children_prepainted(move |bounds, w, _| {
+        let Some(item) = bounds.get(i) else { return };
+        // UniformList also renders its measurement row without painting
+        // it. Record focus entry only once we know the actual bounds.
+        let entered = w.with_global_id((name, i).into(), |id, w| {
+            w.with_element_state(id, |prev: Option<()>, _| (prev.is_none(), ()))
+        });
+        if !entered {
+            return;
+        }
+        let viewport = scroll.bounds();
+        let left = viewport.left() + px(8.) - item.left();
+        let right = viewport.right() - px(8.) - item.right();
+        if left > px(0.) || right < px(0.) {
+            let mut offset = scroll.offset();
+            offset.x += if left > px(0.) { left } else { right };
+            scroll.set_offset(offset);
+            w.request_animation_frame();
+        }
+    })
+}
+
+// Keep rows a fixed height for the virtual list. The label is shared by
+// the visible cell and its hover card, with no tooltip state per inventory row.
+fn value_cell(base: Div, index: usize, width: f32, text: &str) -> Div {
+    let label = SharedString::from(text.to_owned());
+    let content = div()
+        .min_w_0()
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis();
+    if text.len() as f32 * 14. <= width - 20. {
+        return base.child(content.child(label));
+    }
+    // Ask the layout that actually painted this label. Checking on hover
+    // avoids a second text measurement for every visible cell on each frame.
+    let styled = StyledText::new(label.clone());
+    let layout = styled.layout().clone();
+    let value = InteractiveText::new(label.clone(), styled).tooltip(move |_, _, cx| {
+        (layout.text() != label.as_str()).then(|| cx.new(|_| Tip(label.to_string())).into())
+    });
+    base.child(content.id(("column", index)).child(value))
+}
 fn indicators(
     e: &Entry,
     scroll: &ScrollHandle,
@@ -77,36 +131,10 @@ fn indicators(
         // Keep focus local to the visible Pod and container across watch updates
         // and usage sorts, without a handle per container in the inventory.
         let key = SharedString::from(format!("indicator:{}:{}:{}", e.row.uid, c.role, c.name));
-        let focus = window.with_global_id(key.into(), |id, window| {
-            window.with_element_state(id, |prev: Option<FocusHandle>, _| {
-                let handle = prev.unwrap_or_else(|| cx.focus_handle().tab_index(0).tab_stop(true));
-                (handle.clone(), handle)
-            })
-        });
+        let focus = table_focus(key.into(), window, cx);
         let focused = focus.is_focused(window);
         if focused {
-            // Reveal on keyboard entry only, so subsequent wheel gestures stay in control.
-            let scroll = scroll.clone();
-            out = out.on_children_prepainted(move |bounds, w, _| {
-                let Some(icon) = bounds.get(i) else { return };
-                // UniformList also renders its measurement row without painting
-                // it. Record focus entry only once we know the actual bounds.
-                let entered = w.with_global_id(("reveal-indicator", i).into(), |id, w| {
-                    w.with_element_state(id, |prev: Option<()>, _| (prev.is_none(), ()))
-                });
-                if !entered {
-                    return;
-                }
-                let viewport = scroll.bounds();
-                let left = viewport.left() + px(8.) - icon.left();
-                let right = viewport.right() - px(8.) - icon.right();
-                if left > px(0.) || right < px(0.) {
-                    let mut offset = scroll.offset();
-                    offset.x += if left > px(0.) { left } else { right };
-                    scroll.set_offset(offset);
-                    w.request_animation_frame();
-                }
-            });
+            out = reveal_child(out, "reveal-indicator", i, scroll);
         }
         let mut indicator = line()
             // Refresh the hover card when a watch changes this label.
@@ -147,7 +175,12 @@ fn indicators(
     out
 }
 impl Explorer {
-    pub fn table(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn table(
+        &self,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let columns = self.inv.columns();
         let w = if self.inv.kind.as_ref().is_none_or(|k| k.pods()) {
             widths(width, self.inv.max_containers).to_vec()
@@ -192,13 +225,24 @@ impl Explorer {
             .border_b_1()
             .border_color(rgb(LINE));
         for (index, (key, title)) in columns.iter().cloned().enumerate() {
+            // The live Status heading can come and go. Preserve focus by
+            // schema position, and use the visible index for layout only.
+            let stable = self
+                .inv
+                .overview_columns()
+                .iter()
+                .position(|(id, _)| *id == key)
+                .unwrap();
+            let focus = table_focus(("column-focus", stable).into(), window, cx);
+            if focus.is_focused(window) {
+                header = reveal_child(header, "reveal-heading", index, &self.table_horizontal);
+            }
             header = header.child(
                 cell(w[index])
-                    .id(("heading", index))
+                    .id(("heading", stable))
                     .role(accesskit::Role::Button)
                     .aria_label(title.clone())
-                    .focusable()
-                    .tab_index(0)
+                    .track_focus(&focus)
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(TINT)))
                     .focus_visible(|s| s.bg(rgb(TINT)))
@@ -279,15 +323,24 @@ impl Explorer {
                         for (index, (key, _)) in columns.iter().enumerate() {
                             let base = cell(w[index]);
                             item = item.child(match key {
-                                Column::Name => base
-                                    .when(selected == Some(id), |el| {
-                                        el.border_l_3().border_color(rgb(ACCENT)).pl(px(7.))
+                                Column::Name => value_cell(
+                                    base.when(selected == Some(id), |el| {
+                                        el.border_l_3()
+                                            .border_color(rgb(ACCENT))
+                                            .text_color(rgb(ACCENT))
+                                            .pl(px(7.))
                                     })
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(r.name.clone()),
-                                Column::Namespace => {
-                                    base.child(r.namespace.clone().unwrap_or_default())
-                                }
+                                    .font_weight(FontWeight::MEDIUM),
+                                    index,
+                                    w[index],
+                                    &r.name,
+                                ),
+                                Column::Namespace => value_cell(
+                                    base,
+                                    index,
+                                    w[index],
+                                    r.namespace.as_deref().unwrap_or_default(),
+                                ),
                                 Column::Containers => {
                                     base.child(indicators(e, &this.table_horizontal, window, cx))
                                 }
@@ -320,13 +373,7 @@ impl Explorer {
                                         .map(|n| age(n + this.tick / 10))
                                         .unwrap_or_else(|| "—".into()),
                                 ),
-                                _ => base.child(
-                                    div()
-                                        .min_w_0()
-                                        .overflow_hidden()
-                                        .text_ellipsis()
-                                        .child(e.value(*key).to_owned()),
-                                ),
+                                _ => value_cell(base, index, w[index], e.value(*key)),
                             });
                         }
                         item

@@ -5,6 +5,7 @@ let page;
 const calls = [],
   views = [],
   errors = [];
+const tableTest = process.argv.includes("--table");
 const benchmark = process.argv.includes("--paging");
 const cloudInfo =
   process.argv.includes("--info-cloud") ||
@@ -853,7 +854,11 @@ async function handleRoute(route) {
         conditions: [{ type: "Ready", status: "False" }],
       };
     }
+    if (tableTest && k.kind === "Widget") objects[0].status = {};
     if (largeSnapshot && k.kind === "Pod") {
+      if (tableTest)
+        objects[0].metadata.name =
+          "checkout-api-" + "rollout-".repeat(12) + "s7nzh";
       for (let i = 0; i < (benchmark ? 9999 : 512); i++) {
         const name = "zz-extra-" + i;
         objects.push({
@@ -914,6 +919,19 @@ async function handleRoute(route) {
         ];
     const frames = [
       ...snapshot,
+      ...(tableTest && resource === "Widget"
+        ? [
+            {
+              type: "change",
+              change: {
+                type: "upsert",
+                generation,
+                resourceVersion: "2",
+                object: { ...objects[0], status: { phase: "Active" } },
+              },
+            },
+          ]
+        : []),
       ...(scalerTest && resource === "HorizontalPodAutoscaler"
         ? ["StatefulSet", "Secret", "Deployment"].map((kind, i) => ({
             type: "change",
@@ -1809,6 +1827,71 @@ async function catalogInteractions() {
   );
   assert.deepEqual(errors, []);
 }
+async function tableInteractions() {
+  await page.mouse.move(258, 169);
+  await pause(900);
+  const clip = { x: 235, y: 152, width: 440, height: 151 };
+  assert(
+    !(await hasColors(await capture(page, { clip }), [0x29252f])),
+    "Do not mask adjacent rows for names that fit",
+  );
+  await page.mouse.move(258, 142);
+  await pause(450);
+  await shot("name-tip");
+  const popup = await capture(page, { clip });
+  assert(await hasColors(popup, [0x29252f]), "Reveal clipped names");
+  await page.setViewportSize({ width: 650, height: 800 });
+  await pause(450);
+  await click(42, 115);
+  await page.mouse.move(642, 69);
+  const header = async () => {
+    await pause(280);
+    return capture(page, { clip: { x: 0, y: 104, width: 650, height: 24 } });
+  };
+  for (let i = 0; i < 9; i++) await page.keyboard.press("Tab");
+  await shot("heading-age");
+  assert(await hasColors(await header(), [0xffebdb]), "Tab should reveal Age");
+  await page.keyboard.press("Enter");
+  await pause(250);
+  assert(
+    await hasColors(
+      await capture(page, { clip: { x: 534, y: 104, width: 116, height: 24 } }),
+      [0xac400f],
+    ),
+    "Activate Age sort with Enter",
+  );
+  for (let i = 0; i < 9; i++) await page.keyboard.press("Shift+Tab");
+  await shot("heading-name");
+  assert(
+    await hasColors(
+      await capture(page, { clip: { x: 0, y: 104, width: 95, height: 24 } }),
+      [0xffebdb],
+    ),
+    "Shift+Tab should reveal Name",
+  );
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(500);
+  await holdPrimaryChanges();
+  await click(53, 434);
+  assert.equal(views.at(-1).view.resource, "Widget");
+  await click(710, 99);
+  await page.keyboard.press("Tab");
+  await pause(220);
+  await releasePrimaryChange();
+  await page.keyboard.press("Enter");
+  await shot("heading-status");
+  assert(
+    await hasColors(
+      await capture(page, {
+        clip: { x: 1029, y: 104, width: 163, height: 24 },
+      }),
+      [0xac400f],
+    ),
+    "Age should retain focus when Status appears",
+  );
+  assert.equal(reads.length, 0);
+  assert.deepEqual(errors, []);
+}
 async function interactions() {
   if (process.argv.includes("--catalog")) {
     for (let i = 0; i < 10000; i++) {
@@ -1864,6 +1947,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (tableTest) return tableInteractions();
   if (scalerTest) return scalerInteractions();
   if (parentTest) return parentInteractions();
   if (routingTest) return routingInteractions();

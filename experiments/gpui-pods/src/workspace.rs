@@ -953,7 +953,7 @@ impl Render for Explorer {
         }
         let sidebar = self.sidebar_width();
         #[cfg(feature = "live")]
-        let area = self.connected_area(sidebar, cx);
+        let area = self.connected_area(sidebar, w, cx);
         #[cfg(not(feature = "live"))]
         let area = {
             if self.test {
@@ -1004,7 +1004,7 @@ impl Render for Explorer {
             }
             let slot = self.inv.selected();
             if slot.is_none() || !self.panel.as_ref().is_some_and(|p| p.expanded) {
-                area = area.child(self.table(self.width - sidebar, cx));
+                area = area.child(self.table(self.width - sidebar, w, cx));
             }
             if let Some(slot) = slot {
                 area = area.child(self.details(slot, self.width - sidebar, cx))

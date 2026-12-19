@@ -450,6 +450,7 @@ impl Explorer {
         self.state.info = None;
         if self.inv.kind.as_ref().is_none_or(|old| old.id != k.id) {
             self.inv.status_filter = None;
+            self.table_horizontal.set_offset(point(px(0.), px(0.)));
         }
         self.inv.kind = Some(k);
         self.open_scope(self.state.scope.clone(), cx);
@@ -588,7 +589,12 @@ impl Explorer {
             .child(menu)
             .child(self.divider(false, cx))
     }
-    pub(super) fn connected_area(&mut self, sidebar: f32, cx: &mut Context<Self>) -> Div {
+    pub(super) fn connected_area(
+        &mut self,
+        sidebar: f32,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let mut area = column().flex_1().h_full().bg(rgb(WHITE));
         if self.state.info.is_some() {
             return area
@@ -694,7 +700,7 @@ impl Explorer {
             area = area.child(line().px_3().text_color(rgb(ACCENT)).child(notice))
         }
         if self.inv.selected().is_none() || !self.state.expanded {
-            area = area.child(self.table(self.width - sidebar, cx))
+            area = area.child(self.table(self.width - sidebar, w, cx))
         }
         if let Some(slot) = self.inv.selected() {
             area = area.child(self.live_details(slot, self.width - sidebar, cx));
