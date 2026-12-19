@@ -7212,6 +7212,15 @@ async function yamlInteractions() {
   await pause(160);
   await page.mouse.click(1105, 697);
   await shot("editor-preview");
+  // Check for the muted explanatory paragraph beneath the resource scope.
+  // The field cards and conflict alerts use different foreground colors.
+  const timestampVisible = async () =>
+    hasColors(
+      await capture(page, { clip: { x: 400, y: 222, width: 280, height: 33 } }),
+      [0x6d6060],
+      5,
+    );
+  assert(await timestampVisible(), "server review explains the timestamp");
   assert(
     await hasColors(await capture(page), [0x502e3a, 0x183f38]),
     "before and after colors",
@@ -7255,6 +7264,10 @@ async function yamlInteractions() {
         await page.mouse.click(1105, 697);
       }
       await shot("editor-mode-" + review);
+      assert(
+        await timestampVisible(),
+        "timestamp survives a review mode change",
+      );
       assert.equal(
         edits.length,
         count + 1,
@@ -7307,6 +7320,7 @@ async function yamlInteractions() {
   decision = "conflict";
   await click(1090, 697);
   await shot("editor-conflict");
+  assert(!(await timestampVisible()), "no Apply notice for a conflict");
   const review = () =>
     capture(page, { clip: { x: 45, y: 155, width: 1100, height: 505 } });
   const first = await review();
@@ -7386,6 +7400,10 @@ async function yamlInteractions() {
   await click(1105, 697);
   assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-6" });
   await shot("editor-repreview");
+  assert(
+    await timestampVisible(),
+    "changed server review explains the timestamp",
+  );
   assert.equal(edits.length, 7);
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("editor-narrow-review");

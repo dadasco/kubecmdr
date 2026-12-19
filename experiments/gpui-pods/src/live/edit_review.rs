@@ -81,7 +81,16 @@ impl Editor {
                 div()
                     .text_color(rgb(MUTED))
                     .child(format!("{}{scope} on {}", self.kind, self.cluster)),
-            );
+            )
+            .when_some(preview.timestamp_notice(), |el, message| {
+                el.child(
+                    div()
+                        .mt(px(15.))
+                        .text_size(px(13.))
+                        .text_color(rgb(MUTED))
+                        .child(message),
+                )
+            });
         if preview.local_only || preview.conflict {
             let mut messages = vec![];
             let label = if preview.local_only {

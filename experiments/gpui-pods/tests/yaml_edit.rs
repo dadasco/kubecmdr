@@ -563,3 +563,28 @@ fn no_change_review_preserves_a_pending_or_already_kept_draft() {
     s.request(Review, text, 2).unwrap();
     assert!(matches!(s.finish(Ok(result), 3), Effect::Finished(_)));
 }
+
+#[test]
+fn edit_timestamp_is_disclosed_for_each_applicable_review_only() {
+    let mut s = draft();
+    let mut local = preview("local");
+    local["localOnly"] = json!(true);
+    let mut conflict = preview("blocked");
+    conflict["type"] = json!("yamlConflict");
+    conflict["conflictSet"] = conflict["review"].take();
+    let mut action = Review;
+    for (reply, next) in [
+        (preview("server"), Apply),
+        (local, ApplyLocal),
+        (conflict, Back),
+    ] {
+        s.request(action, "x: 2", 0).unwrap();
+        s.finish(Ok(reply), 1);
+        let p = s.preview.as_ref().unwrap();
+        assert_eq!(p.timestamp_notice(), (next != Back).then_some(
+            "Applying these changes sets kubecmdr.io/last-edited-at to the Kubernetes API server time."
+        ));
+        assert_eq!(p.rows.len(), 1);
+        action = next;
+    }
+}

@@ -33,6 +33,12 @@ pub struct Preview {
 }
 
 impl Preview {
+    pub fn timestamp_notice(&self) -> Option<&'static str> {
+        (!self.conflict).then_some(
+            "Applying these changes sets kubecmdr.io/last-edited-at to the Kubernetes API server time.",
+        )
+    }
+
     pub fn user_count(&self) -> usize {
         self.user_count
     }
