@@ -377,10 +377,10 @@ impl Explorer {
         let height = if d.collapsed {
             47.
         } else if d.maximized {
-            (self.height - 44.).max(0.)
+            (self.height - crate::HEADER_HEIGHT).max(0.)
         } else {
             d.height
-                .unwrap_or(((self.height - 44.) * 0.35).round())
+                .unwrap_or(((self.height - crate::HEADER_HEIGHT) * 0.35).round())
                 .clamp(140., max)
         };
         if !d.maximized {
@@ -552,5 +552,5 @@ impl Explorer {
 }
 
 fn max_height(height: f32) -> f32 {
-    (height - 44. - 380.).max(140.)
+    (height - crate::HEADER_HEIGHT - 380.).max(140.)
 }

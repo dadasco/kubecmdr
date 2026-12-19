@@ -44,14 +44,14 @@ impl Explorer {
         let left = if self.width <= 680. {
             12.
         } else {
-            220_f32.min(self.width - width - 12.)
+            crate::CLUSTER_LEFT.min(self.width - width - 12.)
         };
         let panel = column()
             .id("cluster-popup")
             .track_focus(&c.focus)
             .absolute()
             .left(px(left))
-            .top(px(42.))
+            .top(px(crate::HEADER_HEIGHT - 2.))
             .w(px(width))
             .max_h(px(height))
             .bg(rgb(WHITE))

@@ -36,6 +36,7 @@
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
   - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
+  - Match the [desktop explorer](experiments/gpui-pods/README.md#connected-preview) window limits and give macOS window controls space in the header.
   - Keep the cluster picker and hosted Sign out visible in the [GPUI header](experiments/gpui-pods/README.md#cluster-menu) on small screens.
   - Build all six optional GPUI workflows together with the [combined desktop and web build](experiments/gpui-pods/README.md#combined-development-build). They remain opt-in.
   - Release the browser’s [volume window](experiments/gpui-pods/README.md#optional-volume-browser) channel and unused ticket when the child renderer fails to initialize.

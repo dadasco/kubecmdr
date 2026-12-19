@@ -227,8 +227,9 @@ impl Explorer {
         let compact = self.width <= 540.;
         let web = cfg!(target_family = "wasm");
         line()
-            .h(px(if web { 44. } else { 42. }))
-            .px(px(12.))
+            .h(px(crate::HEADER_HEIGHT))
+            .pl(px(crate::HEADER_INSET))
+            .pr(px(12.))
             .bg(rgb(CHROME))
             .border_b_1()
             .border_color(rgb(0x514853))
@@ -602,13 +603,7 @@ impl Explorer {
 
     pub(in crate::workspace) fn connections(&self, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
-        let h = (self.height
-            - if cfg!(target_family = "wasm") {
-                44.
-            } else {
-                42.
-            })
-        .max(0.);
+        let h = (self.height - crate::HEADER_HEIGHT).max(0.);
         let mut body = column()
             .flex_shrink_0()
             .w_full()

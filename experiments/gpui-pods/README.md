@@ -34,6 +34,8 @@ If the renderer fails to load, the browser releases its tab and displays a start
 
 On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in started in GPUI returns to the GPUI explorer. The standard client continues to return to the root. The browser shares session and transport code with React. GPUI links the model directly, so the browser loads a single WebAssembly module. The GPUI bundle can be built before the React client. Never publish private launch links, captures of real workloads or credentials.
 
+The main desktop window opens at 1200 × 800 with a 740 × 540 minimum. The macOS window reserves the left end of the header for native window controls. Windows uses a standard title bar. The browser continues to adapt to smaller viewports.
+
 ### Combined development build
 
 For parity testing, build all six optional workflows together. This includes YAML editing, workload restart, scaling and deletion, Pod shells, port forwarding, Pod files and persistent volume browsing. **These features can change live resources.** Use synthetic profiles for verification. The existing permission checks and confirmation dialogs still apply. The normal build keeps these options off.

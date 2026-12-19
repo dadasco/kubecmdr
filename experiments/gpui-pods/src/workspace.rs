@@ -547,7 +547,9 @@ impl Explorer {
         let web = cfg!(target_family = "wasm");
         let compact = web && self.width <= 500.;
         let brand = line()
-            .w(px(if compact {
+            .w(px(if !web {
+                crate::CLUSTER_LEFT - crate::HEADER_INSET - 6.
+            } else if compact {
                 54.
             } else if web && self.width <= 680. {
                 174.
@@ -585,10 +587,11 @@ impl Explorer {
         #[cfg(feature = "live")]
         let brand = self.about_button(brand, cx);
         line()
-            .h(px(44.))
+            .h(px(crate::HEADER_HEIGHT))
             .bg(rgb(CHROME))
             .text_color(rgb(LIGHT))
-            .px(px(12.))
+            .pl(px(crate::HEADER_INSET))
+            .pr(px(12.))
             .child(brand)
             .child(
                 line()
@@ -931,14 +934,16 @@ impl Explorer {
             return self.cluster_menu(cx);
         }
         let left = if menu == Menu::Cluster {
-            220.
+            crate::CLUSTER_LEFT
         } else {
             self.sidebar_width() + if menu == Menu::Namespace { 98. } else { 12. }
         };
         let mut panel = column()
             .id("popup")
             .absolute()
-            .top(px(if menu == Menu::Cluster { 40. } else { 81. }))
+            .top(px(
+                crate::HEADER_HEIGHT + if menu == Menu::Cluster { -4. } else { 37. }
+            ))
             .left(px(left.min((self.width - 265.).max(0.))))
             .w(px(255.))
             .max_h(px((self.height - 100.).clamp(80., 415.)))
@@ -1103,7 +1108,7 @@ impl Explorer {
             }
             #[cfg(not(feature = "live"))]
             {
-                self.layout.details(self.height - 44.)
+                self.layout.details(self.height - crate::HEADER_HEIGHT)
             }
         } else {
             self.layout.sidebar(self.width)
@@ -1338,7 +1343,7 @@ impl Render for Explorer {
                 el.child(
                     div()
                         .absolute()
-                        .top(px(85.))
+                        .top(px(crate::HEADER_HEIGHT + 41.))
                         .bottom_0()
                         .left_0()
                         .occlude()
