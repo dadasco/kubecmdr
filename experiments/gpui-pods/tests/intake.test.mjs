@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { reviewGraph } from "./intake.mjs";
+
+const source = "registry+https://github.com/rust-lang/crates.io-index";
+const pkg = (name, version = "1.0.0") => ({
+  name,
+  version,
+  source,
+  checksum: "b".repeat(64),
+});
+const root = { name: "gpui-pods", version: "0.1.0" };
+const line = "gpui-pods v0.1.0 (/private/profile)\n";
+const reviewed = { integrity: "b".repeat(64) };
+
+test("GPUI intake checks build units, deduplicates Cargo repeats and omits local paths", () => {
+  const crates = [
+    root,
+    pkg("macro"),
+    pkg("lib", "1.0.0+build"),
+    pkg("unrelated"),
+  ];
+  const approvals = { "pkg:cargo/lib@1.0.0%2Bbuild": reviewed };
+  const graph =
+    line +
+    "macro v1.0.0 (proc-macro)\r\nlib v1.0.0+build\nmacro v1.0.0 (proc-macro) (*)\n";
+  assert.deepEqual(reviewGraph(crates, graph, approvals), {
+    registryPackages: 2,
+    missing: ["pkg:cargo/macro@1.0.0"],
+    mismatch: [],
+    restricted: [],
+    held: [],
+  });
+});
+
+test("restricted and held packages remain flagged even with matching checksums", () => {
+  const crates = [
+    root,
+    pkg("objc2-core-text", "0.3.2"),
+    pkg("objc2", "0.6.5"),
+    pkg("changed"),
+  ];
+  const result = reviewGraph(
+    crates,
+    line + "objc2-core-text v0.3.2\nobjc2 v0.6.5\nchanged v1.0.0",
+    {
+      "pkg:cargo/objc2-core-text@0.3.2": reviewed,
+      "pkg:cargo/objc2@0.6.5": reviewed,
+      "pkg:cargo/changed@1.0.0": { integrity: "a".repeat(64) },
+    },
+  );
+  assert.deepEqual(result.restricted, ["pkg:cargo/objc2-core-text@0.3.2"]);
+  assert.deepEqual(result.held, ["pkg:cargo/objc2@0.6.5"]);
+  assert.deepEqual(result.mismatch, ["pkg:cargo/changed@1.0.0"]);
+});
+
+test("GPUI intake rejects an unrelated or incomplete graph and ambiguous packages", () => {
+  const dep = pkg("sample");
+  for (const [packages, graph] of [
+    [[root], line],
+    [[root, dep], "sample v1.0.0"],
+    [[root, dep], line + "unknown v0.0.1"],
+    [[root, dep], line + "invalid"],
+    [[root, dep, dep], line + "sample v1.0.0"],
+    [[root, { ...dep, source: "git+example" }], line + "sample v1.0.0"],
+  ])
+    assert.throws(() => reviewGraph(packages, graph, {}));
+});

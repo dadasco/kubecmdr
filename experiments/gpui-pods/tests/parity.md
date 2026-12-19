@@ -147,4 +147,20 @@ An additional Chrome run used the local server with a temporary profile and a sy
 
 See the [connected verification guide](../README.md#verify-connected-behavior) for memory measurements, scope and commands. The synthetic timing tables above do not measure a connected deployment.
 
+## Distribution checks
+
+The [GPUI intake check](../README.md#check-dependency-intake) found 184 distinct registry package versions without an approval entry across the three active graphs. Counts overlap between targets. No checksum mismatches were found among unrestricted entries with matching records.
+
+| Target | Active registry entries | Missing | Restricted | Apple holds |
+| --- | ---: | ---: | ---: | ---: |
+| Apple Silicon | 443 | 137 | 3 | 8 |
+| Windows x64 | 410 | 113 | 0 | 0 |
+| Browser WebAssembly | 294 | 143 | 0 | 0 |
+
+The Apple Silicon compiler trace includes libraries for objc2-core-graphics, objc2-core-text and objc2-user-notifications 0.3.2. The [scope rules](../../../docs/open-source-policy.md) exclude those compiler artifacts. The eight held packages also occur in that trace. Changing the release checks to accept these packages would require a separate policy review. The dependency check performs no compilation and does not change approvals.
+
+The [separate hosted image](../../../docs/guides/hosted.md#test-the-standalone-gpui-image) and the standard image passed the local HTTPS checks. The GPUI-only authenticated fixture verified the sign-in callback, a paged snapshot, user isolation, watch updates and logout. The local macOS package passed its ad hoc signature and architecture checks. Its interactive launch remains unverified in an unlocked session. Windows execution and installer verification still require a Windows host.
+
+The connected resource table exposes a bounded set of accessible rows in Chromium, Firefox and WebKit. Checks covered a single row, sorting, a newly inserted row, selection, clipping and modal dismissal. The 10,000-Pod paging check kept fewer than 50 rows in the browser accessibility view. This covers the table semantics only. Manual screen reader checks and Safari on a supported Mac remain open.
+
 React remains the supported application for account setup and recovery, file access, terminals, forwarding, editing YAML, mutations, updates and release packaging. Real-cluster validation, accessibility and platform coverage remain open. Follow the [approved migration gates](../../../docs/superpowers/specs/2026-12-19-gpui-pods-explorer-design.md) before considering any change.

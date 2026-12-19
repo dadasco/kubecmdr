@@ -12,6 +12,8 @@ Verify [browser keyboard feedback](../experiments/gpui-pods/README.md#browser-ke
 
 On a startup failure, release only the affected tab. Exercise the React model failure with `npm test -- --run src/launch.test.ts` and the GPUI renderer failure with `node tests/connected.mjs --startup-failure` from the experiment directory. Check that polling stops and the error message stays visible. With the optional volume browser enabled, use `--volume-startup` to verify failed child cleanup. Run `node tests/connected.mjs --session-ended` to verify local and hosted expiry in a fresh document without a GPUI canvas or a session request.
 
+Run the [GPUI dependency intake check](../experiments/gpui-pods/README.md#check-dependency-intake) after changing features or the preview lockfile. Resolve findings through normal dependency review before distributing a package.
+
 Use `npm run bundle:gpui -- --full` to check the [local desktop packages](../experiments/gpui-pods/README.md#local-desktop-packages) without changing the release output. Test the app and portable executable with an isolated profile. On Windows also compare the installed executable with the portable one using `node scripts/check-windows-binary.mjs PORTABLE INSTALLED`.
 
 Use the [desktop artwork](../scripts/build-icons.mjs) for both desktop clients. Confirm the standalone GPUI executable shows the same icon in the macOS Dock or Windows taskbar. The Windows resource ID must stay at 1 for GPUI to load it.

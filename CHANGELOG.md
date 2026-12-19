@@ -59,6 +59,7 @@
   - Expose visible GPUI resource rows, sort direction, container descriptions and selection to browser screen readers.
   - Announce GPUI browser focus changes and selected resources through a single status region.
   - Test a standalone [hosted GPUI image](docs/guides/hosted.md#test-the-standalone-gpui-image) with the existing HTTPS and authorization fixtures.
+  - Check active GPUI crate versions on macOS, Windows and WebAssembly against existing dependency approvals and distribution holds.
   - Package a local native GPUI preview with `npm run bundle:gpui` in a separate directory from release builds.
   - Build the GPUI desktop and browser previews from PowerShell or a Mac shell with `npm run build:gpui`.
   - Read GPUI shell history with Shift+Page Up and Shift+Page Down. Forward modified function and editing keys to terminal programs.

@@ -56,6 +56,17 @@ Run `npm run bundle:gpui -- --full` from the repository root after `npm ci`. Omi
 
 Use these local packages for development only. The command removes release OAuth and signing variables from its build environment. The packages have no notarization or Windows release signature. Keep using the supported release jobs for distribution.
 
+### Check dependency intake
+
+After installing npm dependencies, run the following from the repository root. Populate an empty Cargo cache first with `cargo fetch --manifest-path experiments/gpui-pods/Cargo.toml --locked`.
+
+```sh
+node --test experiments/gpui-pods/tests/intake.test.mjs
+node experiments/gpui-pods/tests/intake.mjs
+```
+
+The second command reads the locked normal and build graphs offline for Apple Silicon, Windows x64 and browser WebAssembly with all preview features. It prints a JSON list of active package versions missing from the repository policy, checksum mismatches, restricted scopes and Apple holds. Any finding sets exit status 1. See [current findings](tests/parity.md#distribution-checks). The report excludes unused lock entries and development-only edges. Release review still requires complete inventories, notices, compiler and payload scans under the [open source policy](../../docs/open-source-policy.md).
+
 ### Combined development build
 
 For parity testing, build all six optional workflows together. This includes YAML editing, workload restart, scaling and deletion, Pod shells, port forwarding, Pod files and persistent volume browsing. **These features can change live resources.** Use synthetic profiles for verification. The existing permission checks and confirmation dialogs still apply. The normal build keeps these options off.
