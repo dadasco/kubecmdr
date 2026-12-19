@@ -49,6 +49,10 @@ The Pod table polls the Metrics API every 15 seconds when available. Scope chang
 
 Deployment, ReplicaSet, StatefulSet, DaemonSet, Job and CronJob rows total their running Pods. Namespace, ResourceQuota and LimitRange rows show the namespace total. Hover over the CPU or memory bar for requests, limits and scale. The full bar represents the combined limit when available. Otherwise it represents the higher of requests and peak visible usage.
 
+Service, NetworkPolicy and PodDisruptionBudget rows count matching running Pods in their namespace. Services without selectors and ExternalName Services have no usage. The policy views support v1 label selectors. An empty policy selector matches all Pods in the namespace. A missing selector matches none.
+
+ConfigMap and Secret rows count a running Pod once even when several containers or volumes reference the same name. The supporting watch reads typed references such as environment sources, image pull secrets and projected volumes. It ignores literal values. The Secret list continues to use key summaries and never requests Secret values.
+
 These views need permission to list and watch Pods in the selected scope and read their metrics. Deployment and CronJob views also use ReplicaSets and Jobs respectively. If a supporting list is denied, the main table remains available without usage. If a supporting watch is denied, the warning indicates that membership and readings need manual refresh. Incomplete readings and samples older than two minutes leave a dash.
 
 Open Metrics for a selected Pod to see millicores and memory working set per container. This tab refreshes every 30 seconds. Both the Metrics tab and Cluster Info keep up to 240 checks from the last hour while open. Missing or partial readings leave gaps. Point at a chart or focus it and use the arrow keys, Home and End to inspect readings. Escape clears the chart cursor.
@@ -58,6 +62,8 @@ On Google connections, Cluster Info and Pod Metrics request an hour of Cloud Mon
 Use React for editing YAML, operations, routing and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
 
 ### Verify connected behavior
+
+Run `node tests/connected.mjs --selectors` to check Service selector changes, policy matches, ConfigMap and Secret references and usage bars across 10,000 synthetic Pods. The Rust selector tests include 1,000 Services sharing a label across 10,000 Pods.
 
 Run `node tests/connected.mjs --related` for ownership, permissions and cancellation with 10,000 synthetic Pods. Use `--related-timers` to verify that denying a supporting watch stops automatic metrics reads while the main list stays live.
 
@@ -69,7 +75,7 @@ Run `node tests/inventory-memory.mjs` to check the connected inventory with 1,00
 
 The [standalone example](examples/inventory_memory.rs) counts outstanding Rust allocation requests on native Rust and Node WebAssembly. The full peak covers projection of an already materialized snapshot. The modeled paged peak includes constructing one page of up to 256 decoded objects at a time. Both count the old and new buffers during reallocation. At 100,000 Pods on an Apple Silicon Mac, retained allocations after projection fell from 210.75 to 88.44 MiB natively and 129.92 to 60.27 MiB in WebAssembly compared with `83e853c`. After a smaller replacement, 0.90 and 0.61 MiB remained respectively. The initial snapshots still occupied about 705 and 458 MiB. This check excludes transport, rendering, allocator overhead, unused WebAssembly pages and process RSS.
 
-The separate secondary inventory measurement uses the same 100,000 inputs. It kept the 90,688 qualifying Pods in 26.11 MiB natively and 20.05 MiB in WebAssembly. This measures only retained Rust allocations for the supporting watch before metrics arrive.
+The separate secondary inventory measurement uses the same 100,000 inputs. It kept the 90,688 qualifying Pods in 26.11 MiB natively and 20.05 MiB in WebAssembly. This measures only retained Rust allocations for the supporting watch before metrics arrive. With three labels per Pod, the separate Service watch retained 28.96 MiB natively and 22.90 MiB in WebAssembly.
 
 Connected views use [snapshot pages](../../crates/cluster/src/watch/snapshot.rs). Only after all scopes succeed does the engine release the encoded pages. The original 60 MiB list budget remains in force. Each page holds at most 256 objects and targets 1 MiB. A single larger resource may exceed that size. The desktop worker and browser build a replacement in Rust one page at a time. Interrupted refreshes leave the previous list in place. The browser also supports older full-snapshot servers.
 

@@ -19,6 +19,7 @@ const infoTest =
   process.argv.includes("--info-timers");
 const workloadTimers = process.argv.includes("--related-timers");
 const workloadTest = workloadTimers || process.argv.includes("--related");
+const selectorTest = process.argv.includes("--selectors");
 const namespaceTest = process.argv.includes("--namespaces");
 let largeSnapshot = true;
 const reads = [],
@@ -200,6 +201,23 @@ const kinds = [
   plural: kind.toLowerCase() + "s",
   watchable: true,
 }));
+if (selectorTest) {
+  for (const [kind, group, section, plural] of [
+    ["NetworkPolicy", "networking.k8s.io", "Network", "networkpolicies"],
+    ["ConfigMap", "", "Configuration", "configmaps"],
+    ["PodDisruptionBudget", "policy", "Configuration", "poddisruptionbudgets"],
+  ])
+    kinds.push({
+      id: kind,
+      kind,
+      group,
+      version: "v1",
+      plural,
+      namespaced: true,
+      watchable: true,
+      section,
+    });
+}
 if (infoTest || workloadTest) {
   for (const kind of [
     "Deployment",
@@ -546,7 +564,7 @@ await page.route("**/*", async (route) => {
         containers: [{ name: "app", cpu: 1.12345, memory: 1.12345 }],
       },
     ];
-    if (workloadTest && !largeSnapshot) {
+    if ((workloadTest || selectorTest) && !largeSnapshot) {
       for (let i = 1; i < 10000; i++) {
         samples.push({
           ...samples[0],
@@ -649,8 +667,27 @@ await page.route("**/*", async (route) => {
             }
           : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
     }));
-    if (workloadTest && !largeSnapshot) {
+    if ((workloadTest || selectorTest) && !largeSnapshot) {
       const o = objects[0];
+      if (selectorTest) {
+        if (k.kind === "Pod") {
+          o.metadata.labels = { app: "portal", tier: "web" };
+          o.spec.containers[0].envFrom = [
+            { configMapRef: { name: "example-configmap" } },
+            { secretRef: { name: "example-secret" } },
+          ];
+          o.spec.imagePullSecrets = [{ name: "example-secret" }];
+        } else if (k.kind === "Service")
+          o.spec.selector = { app: "portal", tier: "web" };
+        else if (k.kind === "NetworkPolicy")
+          o.spec.podSelector = {
+            matchExpressions: [
+              { key: "tier", operator: "In", values: ["web"] },
+            ],
+          };
+        else if (k.kind === "PodDisruptionBudget")
+          o.spec.selector = { matchLabels: { app: "portal" } };
+      }
       if (k.kind === "ReplicaSet" || k.kind === "Pod") {
         const parent = k.kind === "Pod" ? "ReplicaSet" : "Deployment";
         o.metadata.ownerReferences = [
@@ -768,6 +805,20 @@ await page.route("**/*", async (route) => {
         ];
     const frames = [
       ...snapshot,
+      ...(selectorTest && resource === "Service"
+        ? ["other", "portal"].map((app, i) => ({
+            type: "change",
+            change: {
+              type: "upsert",
+              generation,
+              resourceVersion: String(i + 2),
+              object: {
+                ...objects[0],
+                spec: { ...objects[0].spec, selector: { app } },
+              },
+            },
+          }))
+        : []),
       {
         type: "status",
         message:
@@ -829,6 +880,72 @@ const click = async (x, y) => {
   await page.mouse.click(x, y);
   await pause(420);
 };
+async function selectorInteractions() {
+  await page.setViewportSize({ width: 1720, height: 800 });
+  await page.evaluate(() => {
+    const next = window.gpuiNext;
+    window.gpuiNext = async (id, paging) => {
+      const data = await next(id, paging);
+      if (
+        data &&
+        paging &&
+        JSON.parse(data)[1].payload.change?.type === "upsert"
+      ) {
+        await new Promise((resolve) => {
+          window.releaseSelector = () => {
+            delete window.releaseSelector;
+            resolve();
+          };
+        });
+      }
+      return data;
+    };
+  });
+  const bars = async () =>
+    hasColors(
+      await page.screenshot({
+        clip: { x: 235, y: 132, width: 1480, height: 24 },
+      }),
+      [0x69469b, 0xdf8200],
+    );
+  for (const [y, kind] of [
+    [322, "Service"],
+    [296, "NetworkPolicy"],
+    [378, "ConfigMap"],
+    [406, "PodDisruptionBudget"],
+    [434, "Secret"],
+  ]) {
+    const before = views.length;
+    await click(53, y);
+    await shot("selector-" + kind);
+    assert.deepEqual(
+      views.slice(before).map((r) => r.view.resource),
+      [kind, "Pod"],
+    );
+    const source = views.at(-1).view;
+    assert.equal(source.namespace, "default");
+    assert.equal(source.generation, views[before].view.generation);
+    assert.deepEqual(usageRequests.at(-1), source);
+    assert(await bars(), kind + " usage should include requests and limits");
+    if (kind === "Service") {
+      for (const expected of [false, true]) {
+        await page.waitForFunction(() => !!window.releaseSelector, undefined, {
+          timeout: 5000,
+        });
+        await page.evaluate(() => window.releaseSelector());
+        await pause(450);
+        assert.equal(
+          await bars(),
+          expected,
+          "Recompute after a Service selector change",
+        );
+      }
+    }
+  }
+  assert(!calls.includes("revealSecret"));
+  assert.deepEqual(reads, []);
+  assert.deepEqual(errors, []);
+}
 async function workloadInteractions() {
   await page.evaluate(() => {
     const next = window.gpuiNext;
@@ -1295,6 +1412,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (selectorTest) return selectorInteractions();
   if (workloadTest) return workloadInteractions();
   if (cloudInfo) return cloudInteractions();
   if (infoTest) return infoInteractions();
@@ -1656,9 +1774,17 @@ async function interactions() {
     [434, "Widget"],
     [296, "Service"],
   ]) {
+    const start = views.length;
     await click(52, y);
-    const view = views.at(-1).view;
+    const view = views[start].view;
     assert.equal(view.resource, kind);
+    if (kind === "Service" || kind === "Secret") {
+      assert.deepEqual(
+        views.slice(start + 1).map((r) => r.view.resource),
+        ["Pod"],
+      );
+      assert.equal(views.at(-1).view.namespace, view.namespace);
+    }
     assert.equal(view.namespace, kind === "Node" ? null : "default");
     if (kind === "Node") {
       assert.deepEqual(nodeRequests.map((r) => r.type).sort(), [

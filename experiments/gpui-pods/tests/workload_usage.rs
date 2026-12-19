@@ -17,12 +17,18 @@ fn kind(kind: &str) -> Kind {
         group: match kind {
             "Deployment" | "ReplicaSet" | "DaemonSet" | "StatefulSet" => "apps",
             "Job" | "CronJob" => "batch",
+            "NetworkPolicy" => "networking.k8s.io",
+            "PodDisruptionBudget" => "policy",
             _ => "",
         }
         .into(),
         version: "v1".into(),
         kind: kind.into(),
-        plural: kind.to_ascii_lowercase() + "s",
+        plural: if kind == "NetworkPolicy" {
+            "networkpolicies".into()
+        } else {
+            kind.to_ascii_lowercase() + "s"
+        },
         section: "Workloads".into(),
         namespaced: kind != "Namespace",
     }
@@ -312,4 +318,196 @@ fn irrelevant_watch_bursts_leave_usage_projection_unchanged() {
     active["spec"]["containers"][0]["resources"]["limits"]["cpu"] = "3".into();
     update(&mut pods, 1002, active);
     assert_ne!(pods.related_revision(), initial);
+}
+
+fn supporting(k: &str, objects: Vec<Value>) -> Inventory {
+    let plan = Plan::new(&kind(k), &[kind("Pod")]).unwrap();
+    let mut pods = source("Pod", plan.members());
+    let samples = objects
+        .iter()
+        .map(|o| {
+            sample(
+                o["metadata"]["namespace"].as_str().unwrap(),
+                o["metadata"]["name"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    snapshot(&mut pods, 1, objects);
+    assert!(pods.update_usage(4, None, samples, NOW));
+    pods
+}
+fn cpu(inv: &Inventory, name: &str) -> Option<f64> {
+    inv.visible
+        .iter()
+        .map(|&id| inv.entry(id))
+        .find(|e| e.row.name == name)
+        .unwrap()
+        .cpu
+}
+#[test]
+fn services_follow_all_labels_and_same_uid_changes_without_stale_totals() {
+    let mut inv = source("Service", Projection::Table);
+    let mut svc = object("Service", "a", "web", "");
+    svc["spec"] = json!({"selector":{"tier":"ui","tag":""}});
+    let mut external = object("Service", "a", "external", "");
+    external["spec"] = json!({"type":"ExternalName","selector":{"tier":"ui"}});
+    let mut other = object("Service", "a", "all", "");
+    other["spec"] = json!({"selector":{"tier":"ui"}});
+    let mut empty = object("Service", "a", "empty", "");
+    empty["spec"] = json!({"selector":{}});
+    snapshot(&mut inv, 1, vec![svc.clone(), external, other, empty]);
+    let labeled = |ns, name, tag: &str| {
+        let mut o = object("Pod", ns, name, "");
+        o["metadata"]["labels"] = json!({"tier":"ui","tag":tag});
+        o
+    };
+    let mut pending = labeled("a", "pending", "");
+    pending["status"]["phase"] = "Pending".into();
+    let mut pods = supporting(
+        "Service",
+        vec![
+            labeled("a", "first", ""),
+            labeled("a", "second", "other"),
+            labeled("b", "cross", ""),
+            pending,
+        ],
+    );
+    assert!(inv.aggregate(&pods, None, NOW));
+    assert_eq!(cpu(&inv, "web"), Some(150.));
+    assert_eq!(cpu(&inv, "all"), Some(300.));
+    assert_eq!(cpu(&inv, "external"), None);
+    assert_eq!(cpu(&inv, "empty"), None);
+    svc["spec"]["selector"] = json!({"tag":"other"});
+    update(&mut inv, 2, svc.clone());
+    assert_eq!(cpu(&inv, "web"), None);
+    assert_eq!(cpu(&inv, "all"), Some(300.));
+    assert!(inv.aggregate(&pods, None, NOW));
+    assert_eq!(cpu(&inv, "web"), Some(150.));
+    update(&mut pods, 2, labeled("a", "first", "other"));
+    assert!(inv.aggregate(&pods, None, NOW));
+    assert_eq!(cpu(&inv, "web"), Some(300.));
+    let mut invalid = labeled("a", "first", "none");
+    invalid["metadata"]["labels"] = json!({"note":"ignored\u{0}tag\u{0}other\u{0}text"});
+    update(&mut pods, 3, invalid);
+    assert!(inv.aggregate(&pods, None, NOW));
+    assert_eq!(cpu(&inv, "web"), Some(150.));
+    svc["spec"]["selector"] = Value::Null;
+    update(&mut inv, 3, svc);
+    assert!(inv.aggregate(&pods, None, NOW));
+    assert_eq!(cpu(&inv, "web"), None);
+}
+
+#[test]
+fn v1_policy_selectors_handle_empty_missing_negative_and_invalid_expressions() {
+    for (k, field) in [
+        ("NetworkPolicy", "podSelector"),
+        ("PodDisruptionBudget", "selector"),
+    ] {
+        let mut bad = kind(k);
+        bad.version = "v1beta1".into();
+        assert!(Plan::new(&bad, &[kind("Pod")]).is_none());
+        let mut inv = source(k, Projection::Table);
+        let mut labeled = object("Pod", "a", "labeled", "");
+        labeled["metadata"]["labels"] = json!({"app":"ui","ready":""});
+        let pods = supporting(
+            k,
+            vec![
+                labeled,
+                object("Pod", "a", "empty", ""),
+                object("Pod", "b", "other", ""),
+            ],
+        );
+        let cases = [
+            (json!({}), Some(300.)),
+            (Value::Null, None),
+            (
+                json!({"matchLabels":{"app":"ui"},"matchExpressions":[{"key":"ready","operator":"Exists"},{"key":"app","operator":"In","values":["ui","other"]}]}),
+                Some(150.),
+            ),
+            (
+                json!({"matchExpressions":[{"key":"app","operator":"NotIn","values":["ui"]},{"key":"ready","operator":"DoesNotExist"}]}),
+                Some(150.),
+            ),
+            (
+                json!({"matchExpressions":[{"key":"app","operator":"In","values":[]}]}),
+                None,
+            ),
+            (
+                json!({"matchExpressions":[{"key":"app","operator":"Exists","values":["no"]}]}),
+                None,
+            ),
+            (
+                json!({"matchExpressions":[{"key":"app","operator":"Unknown"}]}),
+                None,
+            ),
+            (json!({"matchLabels":{"app":true}}), None),
+        ];
+        for (i, (selector, expected)) in cases.into_iter().enumerate() {
+            let mut resource = object(k, "a", "target", "");
+            resource["spec"][field] = selector;
+            snapshot(&mut inv, i as u64 + 1, vec![resource]);
+            assert!(inv.aggregate(&pods, None, NOW));
+            assert_eq!(cpu(&inv, "target"), expected, "{k} case {i}");
+        }
+    }
+}
+
+#[test]
+fn only_typed_references_count_once_per_running_pod_and_namespace() {
+    for k in ["Secret", "ConfigMap"] {
+        let mut inv = source(k, Projection::Table);
+        let resource = |name| {
+            let mut o = object(k, "a", name, "");
+            if k == "Secret" {
+                o["keys"] = json!(["field"]);
+            }
+            o
+        };
+        snapshot(
+            &mut inv,
+            1,
+            [
+                "shared",
+                "literal",
+                "projected",
+                "image",
+                "init",
+                "debug",
+                "volume",
+                "wrong",
+            ]
+            .map(resource)
+            .into(),
+        );
+        let mut pod = object("Pod", "a", "one", "");
+        let (key, from, projected, wrong) = if k == "Secret" {
+            ("secretKeyRef", "secretRef", "secret", "configMapRef")
+        } else {
+            ("configMapKeyRef", "configMapRef", "configMap", "secretRef")
+        };
+        pod["spec"]["containers"][0]["env"] =
+            json!([{"value":"literal"},{"valueFrom":{key:{"name":"shared","key":"field"}}}]);
+        pod["spec"]["containers"][0]["envFrom"] =
+            json!([{from:{"name":"shared"}},{wrong:{"name":"wrong"}}]);
+        pod["spec"]["initContainers"] = json!([{"name":"init","envFrom":[{from:{"name":"init"}}]}]);
+        pod["spec"]["ephemeralContainers"] =
+            json!([{"name":"debug","envFrom":[{from:{"name":"debug"}}]}]);
+        pod["spec"]["imagePullSecrets"] = json!([{"name":"image"}]);
+        pod["spec"]["volumes"] = json!([{"projected":{"sources":[{projected:{"name":"projected"}}]}},{"configMap":{"name":"volume"}},{"csi":{"nodePublishSecretRef":{"name":"volume"}}}]);
+        let mut cross = pod.clone();
+        cross["metadata"]["namespace"] = "b".into();
+        let mut pods = supporting(k, vec![pod.clone(), cross]);
+        assert!(inv.aggregate(&pods, None, NOW));
+        for n in ["shared", "init", "debug", "projected", "volume"] {
+            assert_eq!(cpu(&inv, n), Some(150.), "{k} {n}");
+        }
+        assert_eq!(cpu(&inv, "image"), (k == "Secret").then_some(150.));
+        assert_eq!(cpu(&inv, "literal"), None);
+        assert_eq!(cpu(&inv, "wrong"), None);
+        pod["spec"]["containers"][0]["env"] = json!([]);
+        pod["spec"]["containers"][0]["envFrom"] = json!([]);
+        update(&mut pods, 2, pod);
+        assert!(inv.aggregate(&pods, None, NOW));
+        assert_eq!(cpu(&inv, "shared"), None);
+    }
 }

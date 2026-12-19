@@ -497,11 +497,14 @@ impl Explorer {
                                         change: Change::Snapshot { .. }
                                     }
                             );
+                            let revision = this.inv.binding_revision();
                             if this.state.watch.accept(packet, &mut this.inv) {
                                 if snapshot && this.inv.kind.as_ref().is_some_and(Kind::nodes) {
                                     this.state.usage.clear();
                                     this.poll_nodes(cx);
-                                } else if snapshot && this.state.related.is_some() {
+                                } else if this.state.related.is_some()
+                                    && (snapshot || revision != this.inv.binding_revision())
+                                {
                                     this.refresh_totals(cx);
                                 } else if snapshot && this.state.usage.is_empty() {
                                     this.start_usage(cx)

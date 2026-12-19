@@ -32,7 +32,12 @@ fn snapshot(objects: Vec<Value>) -> Change {
 #[test]
 fn configuration_schema_survives_empty_lists_and_filters() {
     for (group, name, plural, expected) in [
-        ("", "Secret", "secrets", vec!["Type", "Keys"]),
+        (
+            "",
+            "Secret",
+            "secrets",
+            vec!["Type", "Keys", "CPU", "Memory"],
+        ),
         (
             "",
             "LimitRange",
@@ -137,6 +142,8 @@ fn volume_service_and_workload_schemas_match_api_identity() {
             "Cluster IP",
             "External IP",
             "Ports",
+            "CPU",
+            "Memory",
             "Age"
         ]
     );

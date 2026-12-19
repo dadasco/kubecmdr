@@ -36,7 +36,7 @@ const initial = new Map();
 function record(
   platform,
   count,
-  [input, peak, retained, small, paged, members, secondary],
+  [input, peak, retained, small, paged, members, secondary, selectors],
 ) {
   assert(peak >= input && peak >= retained && small > 0 && retained > 0);
   assert(
@@ -44,6 +44,7 @@ function record(
     "Paged projection should reduce peak requests",
   );
   assert(secondary > 0 && secondary < retained && members > 0);
+  assert(selectors > secondary && selectors < retained);
   if (count === 1000) initial.set(platform, retained);
   assert(
     small <= initial.get(platform) * 1.1,
@@ -61,6 +62,7 @@ function record(
     relistTo1k: mib(small),
     members,
     secondary: mib(secondary),
+    selectors: mib(selectors),
   });
 }
 const requested =
@@ -82,7 +84,7 @@ for (const count of new Set([1000, ...requested])) {
   record(
     "wasm",
     count,
-    [0, 1, 2, 3, 4, 5, 6].map((i) => api.result(i)),
+    [0, 1, 2, 3, 4, 5, 6, 7].map((i) => api.result(i)),
   );
 }
 console.log(

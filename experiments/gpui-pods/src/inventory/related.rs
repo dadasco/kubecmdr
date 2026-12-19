@@ -1,16 +1,22 @@
-//! Compact secondary watches. Keep only the identity, owning UID and running
-//! containers needed to attribute metrics. Do not retain Pod specs or table rows.
+//! Compact secondary watches. Keep only the identity, running containers
+//! and membership needed by the active view. Never retain entire Pod specs.
+mod references;
+mod selectors;
 use super::{
     Column, Entry, HashMap, Inventory, Kind, Value,
     nodes::Cell,
     usage::{self, Batch, amount},
 };
 use kubecmdr_model::{allocation::pod_allocation, running_container_names};
+pub use references::Reference;
+pub use selectors::Selection;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Namespace,
+    Select(Selection),
+    Reference(Reference),
     Controller(&'static str),
 }
 impl Target {
@@ -42,6 +48,22 @@ pub fn target(k: &Kind) -> Option<Target> {
         || (k.core("LimitRange") && k.plural == "limitranges")
     {
         return Some(Target::Namespace);
+    }
+    if k.version == "v1" {
+        match (k.group.as_str(), k.kind.as_str(), k.plural.as_str()) {
+            ("", "Service", "services") => return Some(Target::Select(Selection::Service)),
+            ("", "Secret", "secrets") => return Some(Target::Reference(Reference::Secret)),
+            ("", "ConfigMap", "configmaps") => {
+                return Some(Target::Reference(Reference::ConfigMap));
+            }
+            ("networking.k8s.io", "NetworkPolicy", "networkpolicies") => {
+                return Some(Target::Select(Selection::NetworkPolicy));
+            }
+            ("policy", "PodDisruptionBudget", "poddisruptionbudgets") => {
+                return Some(Target::Select(Selection::Budget));
+            }
+            _ => {}
+        }
     }
     let kind = match (k.kind.as_str(), k.plural.as_str()) {
         ("Deployment", "deployments") => "Deployment",
@@ -119,9 +141,16 @@ struct Pod {
     sample: Option<(i64, Option<f64>, Option<f64>)>,
 }
 #[derive(PartialEq)]
+enum Membership {
+    Owner(Box<str>),
+    Namespace,
+    Labels(selectors::Labels),
+    References(Box<[Box<str>]>),
+}
+#[derive(PartialEq)]
 struct Record {
     uid: Box<str>,
-    owner: Box<str>,
+    membership: Membership,
     pod: Option<Box<Pod>>,
 }
 impl Record {
@@ -131,7 +160,7 @@ impl Record {
             Projection::Owners(Target::Controller(parent)) => {
                 return Some(Self {
                     uid,
-                    owner: controller(o, parent)?,
+                    membership: Membership::Owner(controller(o, parent)?),
                     pod: None,
                 });
             }
@@ -142,10 +171,14 @@ impl Record {
         if matches!(phase, Some("Succeeded" | "Failed")) {
             return None;
         }
-        let owner = match t {
-            Target::Namespace if phase == Some("Running") => "".into(),
-            Target::Namespace => return None,
-            Target::Controller(kind) => controller(o, t.intermediate().unwrap_or(kind))?,
+        let membership = match t {
+            Target::Controller(kind) => {
+                Membership::Owner(controller(o, t.intermediate().unwrap_or(kind))?)
+            }
+            _ if phase != Some("Running") => return None,
+            Target::Namespace => Membership::Namespace,
+            Target::Select(_) => Membership::Labels(selectors::Labels::project(o)),
+            Target::Reference(kind) => Membership::References(kind.names(&o["spec"])?),
         };
         let names = running_container_names(o);
         if names.is_empty() {
@@ -156,7 +189,7 @@ impl Record {
         let mem = |v: Option<f64>| v.map(|n| n / 1048576.);
         Some(Self {
             uid,
-            owner,
+            membership,
             pod: Some(Box::new(Pod {
                 created: o["metadata"]["creationTimestamp"]
                     .as_str()
@@ -170,10 +203,17 @@ impl Record {
     }
 }
 
+// Keep selectors outside table rows so the large Pod table pays no cost.
+#[derive(Default)]
+pub(super) struct Bindings {
+    selectors: HashMap<String, selectors::Selector>,
+    revision: u64,
+}
+
 pub(super) struct Related {
     mode: Projection,
     revision: u64,
-    rows: HashMap<String, Record>,
+    rows: HashMap<Box<str>, Record>,
 }
 
 impl Related {
@@ -186,7 +226,7 @@ impl Related {
         let (Some(ns), Some(name)) = (meta["namespace"].as_str(), meta["name"].as_str()) else {
             return;
         };
-        let key = format!("{ns}/{name}");
+        let key = format!("{ns}/{name}").into_boxed_str();
         let Some(mut next) = Record::project(self.mode, &o) else {
             if self.rows.remove(&key).is_some() {
                 self.revision += 1;
@@ -242,7 +282,7 @@ impl Related {
                 key.push_str(&sample.namespace);
                 key.push('/');
                 key.push_str(&sample.name);
-                let Some(row) = self.rows.get_mut(&key) else {
+                let Some(row) = self.rows.get_mut(key.as_str()) else {
                     continue;
                 };
                 if let Some(pod) = &mut row.pod {
@@ -351,6 +391,45 @@ impl Totals {
 }
 
 impl Inventory {
+    pub fn binding_revision(&self) -> u64 {
+        self.bindings.revision
+    }
+
+    pub(super) fn bind(&mut self, key: &str, e: &Entry, object: &Value) {
+        let Some(t @ (Target::Select(_) | Target::Reference(_))) =
+            self.kind.as_ref().and_then(target)
+        else {
+            return;
+        };
+        let same = self
+            .keys
+            .get(key)
+            .is_some_and(|&id| self.entry(id).row.uid == e.row.uid);
+        let selector = match t {
+            Target::Select(s) => s.compile(&object["spec"]),
+            _ => None,
+        };
+        if same && self.bindings.selectors.get(key) == selector.as_ref() {
+            return;
+        }
+        if let Some(s) = selector {
+            self.bindings.selectors.insert(key.into(), s);
+        } else {
+            self.bindings.selectors.remove(key);
+        }
+        // A primary watch update can change the matches without changing
+        // the UID. Clear that row before the next batched recalculation.
+        if let Some(ns) = e.row.namespace.as_deref()
+            && let Some(group) = self.sums.groups.get_mut(ns)
+        {
+            group.remove(&e.row.uid);
+        }
+        self.bindings.revision += 1;
+    }
+    pub(super) fn unbind(&mut self, key: &str) {
+        self.bindings.selectors.remove(key);
+    }
+
     pub fn projected(generation: u64, kind: Kind, scope: Vec<String>, mode: Projection) -> Self {
         let mut inv = Self::connected(generation, kind, scope);
         if mode != Projection::Table {
@@ -423,8 +502,25 @@ impl Inventory {
                 return false;
             };
             for (key, row) in &v.related.as_ref().unwrap().rows {
-                if let Some((ns, _)) = key.split_once('/') {
-                    owners.insert((ns, row.uid.as_ref()), row.owner.as_ref());
+                if let Some((ns, _)) = key.split_once('/')
+                    && let Membership::Owner(owner) = &row.membership
+                {
+                    owners.insert((ns, row.uid.as_ref()), owner.as_ref());
+                }
+            }
+        }
+        let selectors = selectors::Index::build(self.bindings.selectors.iter().filter_map(
+            |(key, selector)| {
+                let row = &self.entry(*self.keys.get(key)?).row;
+                Some((row.namespace.as_deref()?, row.uid.as_str(), selector))
+            },
+        ));
+        let mut references = HashMap::new();
+        if matches!(t, Target::Reference(_)) {
+            for e in self.slots.iter().flatten() {
+                let row = &e.row;
+                if let Some(ns) = row.namespace.as_deref() {
+                    references.insert((ns, row.name.as_str()), row.uid.as_str());
                 }
             }
         }
@@ -434,15 +530,24 @@ impl Inventory {
             let Some((ns, _)) = key.split_once('/') else {
                 continue;
             };
-            let id = if t.intermediate().is_some() {
-                let Some(id) = owners.get(&(ns, row.owner.as_ref())) else {
-                    continue;
-                };
-                *id
-            } else {
-                row.owner.as_ref()
-            };
-            next.add(ns, id, pod, now);
+            let mut add = |id: &str| next.add(ns, id, pod, now);
+            match &row.membership {
+                Membership::Owner(owner) if t.intermediate().is_some() => {
+                    if let Some(id) = owners.get(&(ns, owner.as_ref())) {
+                        add(id);
+                    }
+                }
+                Membership::Owner(owner) => add(owner),
+                Membership::Namespace => add(""),
+                Membership::Labels(labels) => selectors.visit(ns, labels, add),
+                Membership::References(names) => {
+                    for name in names {
+                        if let Some(id) = references.get(&(ns, name.as_ref())) {
+                            add(id);
+                        }
+                    }
+                }
+            }
         }
         self.set_totals(next);
         true

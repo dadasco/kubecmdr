@@ -3,7 +3,7 @@ use gpui_pods::{
     fixture::{Feed, pod},
     inventory::{
         Incoming, Inventory,
-        related::{Projection, Target},
+        related::{Projection, Selection, Target},
     },
     live_protocol::{Packet, Payload, Watch},
 };
@@ -78,29 +78,35 @@ pub fn measure(count: usize) -> usize {
     assert_eq!(BYTES.load(Relaxed), retained);
     drop(inv);
     assert_eq!(BYTES.load(Relaxed), baseline);
-    // Same objects, projected as a secondary watch for namespace usage.
+    // Same objects, projected as a secondary watch for namespace and selector usage.
     // Only Pods with a running container and Running phase contribute.
-    let mode = Projection::Members(Target::Namespace);
-    let kind = serde_json::from_str(KIND).unwrap();
-    let mut inv = Inventory::projected(1, kind, Vec::new(), mode);
-    let mut batch = Incoming::projected(1, inv.kind.clone().unwrap(), vec![], count, mode);
-    for first in (0..count).step_by(256) {
-        let page: Vec<_> = (first..count.min(first + 256)).map(|i| pod(i, 0)).collect();
-        assert!(batch.extend(page));
-    }
-    assert!(Watch::new(1).accept(
-        Packet {
-            generation: 1,
-            sequence: 1,
-            payload: Payload::Projected(Box::new(batch))
-        },
-        &mut inv
-    ));
-    let members = inv.related_count();
-    assert!(members > count * 8 / 10 && members < count && inv.visible.is_empty());
-    let secondary = BYTES.load(Relaxed);
-    drop(inv);
-    assert_eq!(BYTES.load(Relaxed), baseline);
+    let measure_members = |target| {
+        let mode = Projection::Members(target);
+        let kind = serde_json::from_str(KIND).unwrap();
+        let mut inv = Inventory::projected(1, kind, Vec::new(), mode);
+        let mut batch = Incoming::projected(1, inv.kind.clone().unwrap(), vec![], count, mode);
+        for first in (0..count).step_by(256) {
+            let page: Vec<_> = (first..count.min(first + 256)).map(|i| pod(i, 0)).collect();
+            assert!(batch.extend(page));
+        }
+        assert!(Watch::new(1).accept(
+            Packet {
+                generation: 1,
+                sequence: 1,
+                payload: Payload::Projected(Box::new(batch))
+            },
+            &mut inv
+        ));
+        let members = inv.related_count();
+        assert!(members > count * 8 / 10 && members < count && inv.visible.is_empty());
+        let secondary = BYTES.load(Relaxed);
+        drop(inv);
+        assert_eq!(BYTES.load(Relaxed), baseline);
+        (members, secondary - baseline)
+    };
+    let (members, secondary) = measure_members(Target::Namespace);
+    let (labeled, selectors) = measure_members(Target::Select(Selection::Service));
+    assert_eq!(labeled, members);
     let result = [
         input - baseline,
         peak - baseline,
@@ -108,12 +114,13 @@ pub fn measure(count: usize) -> usize {
         smaller - baseline,
         paged_peak - baseline,
         members,
-        secondary - baseline,
+        secondary,
+        selectors,
     ];
     #[cfg(not(target_family = "wasm"))]
     println!(
-        "{count} {} {} {} {} {} {} {}",
-        result[0], result[1], result[2], result[3], result[4], result[5], result[6]
+        "{count} {} {} {} {} {} {} {} {}",
+        result[0], result[1], result[2], result[3], result[4], result[5], result[6], result[7]
     );
     #[cfg(target_family = "wasm")]
     for (out, v) in RESULTS.iter().zip(result) {
@@ -122,7 +129,7 @@ pub fn measure(count: usize) -> usize {
     count
 }
 #[cfg(target_family = "wasm")]
-static RESULTS: [AtomicUsize; 7] = [const { AtomicUsize::new(0) }; 7];
+static RESULTS: [AtomicUsize; 8] = [const { AtomicUsize::new(0) }; 8];
 #[cfg(target_family = "wasm")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn result(i: usize) -> usize {

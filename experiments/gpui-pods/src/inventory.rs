@@ -224,6 +224,7 @@ fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
 pub struct Inventory {
     related: Option<Box<related::Related>>,
     sums: related::Totals,
+    bindings: related::Bindings,
     pub kind: Option<Kind>,
     generation: u64,
     last: u64,
@@ -268,6 +269,7 @@ impl Inventory {
             schema,
             related: None,
             sums: Default::default(),
+            bindings: Default::default(),
             kind,
             generation,
             last: 0,
@@ -507,16 +509,18 @@ impl Inventory {
             return;
         }
         let mut e = Entry::project(&object, self.kind.is_some());
-        if self.kind.is_none() {
-            // Only synthetic entries keep their fixture in the list.
-            e.raw = object;
-            e.sample(self.generation, self.epoch)
-        }
         let key = format!(
             "{}/{}",
             e.row.namespace.as_deref().unwrap_or_default(),
             e.row.name
         );
+        if self.kind.is_none() {
+            // Only synthetic entries keep their fixture in the list.
+            e.raw = object;
+            e.sample(self.generation, self.epoch)
+        } else {
+            self.bind(&key, &e, &object);
+        }
         if let Some(node) = e.row.node.as_mut() {
             node.since = self.last.saturating_add(1);
         }
@@ -612,6 +616,7 @@ impl Inventory {
             } if generation == self.generation => {
                 self.next_expiry = i64::MAX;
                 self.sums = Default::default();
+                self.bindings = Default::default();
                 if let Some(related) = &mut self.related {
                     related.clear();
                 }
@@ -655,6 +660,7 @@ impl Inventory {
                     && self.entry(id).row.uid == uid
                 {
                     let rescale = self.unlink(id, None);
+                    self.unbind(&key);
                     self.keys.remove(&key);
                     self.slots[id] = None;
                     self.free.push(id);
