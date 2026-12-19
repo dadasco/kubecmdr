@@ -49,7 +49,7 @@ pub struct Entry {
     pub raw: Value,
     created: Option<i64>,
     pub row: Row,
-    pub pending: bool,
+    workload: Option<WorkloadStatus>,
     pub cpu: Option<f64>,
     sampled: Option<i64>,
     pub memory: Option<f64>,
@@ -72,7 +72,7 @@ impl Entry {
 
     pub(crate) fn project(raw: &Value, live: bool) -> Self {
         let mut row = resource_row(raw, (!live).then_some(NOW));
-        let pending = workload_status(raw) == Some(WorkloadStatus::Pending);
+        let workload = workload_status(raw);
         let ports = row
             .pod
             .as_ref()
@@ -99,7 +99,7 @@ impl Entry {
             raw: Value::Null,
             created,
             row: row.into(),
-            pending,
+            workload,
             cpu: None,
             sampled: None,
             memory: None,
@@ -232,7 +232,7 @@ pub struct Inventory {
     pub visible: Vec<usize>,
     pub query: String,
     pub scope: Vec<String>,
-    pub pending: bool,
+    pub status_filter: Option<WorkloadStatus>,
     pub column: Column,
     pub descending: bool,
     pub maxima: [f64; 2],
@@ -274,7 +274,7 @@ impl Inventory {
             visible: vec![],
             query: String::new(),
             scope,
-            pending: false,
+            status_filter: None,
             column: Column::Name,
             descending: false,
             maxima: [0.; 2],
@@ -390,7 +390,7 @@ impl Inventory {
         self.rebuild()
     }
     fn matches(&self, e: &Entry) -> bool {
-        (!self.pending || e.pending)
+        (self.status_filter.is_none() || self.status_filter == e.workload)
             && (self.scope.is_empty()
                 || e.row
                     .namespace

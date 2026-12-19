@@ -36,6 +36,7 @@ fn discovered_groups_and_versions_remain_stable_when_filtering() {
         labels(&list),
         [
             "Cluster",
+            "Info",
             "Nodes",
             "Workloads",
             "Pods",
@@ -68,7 +69,7 @@ fn large_catalog_reuses_matches_and_preserves_source_index() {
     ));
     let mut list = Matches::default();
     list.update(&catalog, "");
-    assert_eq!(list.rows.len(), 10002);
+    assert_eq!(list.rows.len(), 10004);
     let allocation = list.rows.as_ptr();
     for _ in 0..50 {
         assert!(!list.update(&catalog, ""));
@@ -89,15 +90,27 @@ fn keyboard_skips_sections_and_resets_after_filter_changes() {
     let mut list = Matches::default();
     list.update(&c, "");
     assert_eq!(list.chosen(), None);
-    assert_eq!(list.step(true), Some(2));
+    assert_eq!(list.step(true), Some(1));
+    assert_eq!(list.chosen(), Some(Item::Info));
     assert_eq!(list.step(true), Some(4));
-    assert_eq!(list.step(true), Some(4));
-    assert_eq!(list.chosen(), Some(1));
-    assert_eq!(list.step(false), Some(2));
+    assert_eq!(list.step(true), Some(6));
+    assert_eq!(list.step(true), Some(6));
+    assert_eq!(list.chosen(), Some(Item::Kind(1)));
+    assert_eq!(list.step(false), Some(4));
     list.update(&c, "two");
     assert_eq!(list.highlight, None);
-    assert_eq!(list.chosen(), Some(1));
+    assert_eq!(list.chosen(), Some(Item::Kind(1)));
     list.update(&c, "nothing");
     assert_eq!(list.step(false), None);
     assert_eq!(list.chosen(), None);
+}
+
+#[test]
+fn info_is_distinct_from_discovered_kinds_even_without_nodes() {
+    let c = Catalog::new(discover(vec![kind("a.test", "v1", "Info", "generic")]));
+    let mut list = Matches::default();
+    list.update(&c, "INFO");
+    assert_eq!(list.chosen(), Some(Item::Info));
+    assert_eq!(list.step(false), Some(4));
+    assert_eq!(list.chosen(), Some(Item::Kind(0)));
 }

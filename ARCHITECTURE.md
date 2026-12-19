@@ -32,7 +32,9 @@ The desktop worker and WebAssembly task [assemble the replacement](experiments/g
 
 The [namespace picker](experiments/gpui-pods/src/live/namespaces.rs) owns a temporary paged subscription and drops it when closed. The picker takes only the names from the completed inventory. A separate request identity lets users select a namespace while discovery is still loading.
 
-The [Node table](experiments/gpui-pods/src/inventory/nodes.rs) reads the existing cluster and workload summaries independently every 30 seconds. Only the active Nodes view starts these reads. The host identifies these readings by name. Each poll records the watch sequence to exclude Nodes that appeared or changed identity during a read. A timeout clears only the affected summary.
+The [Node table](experiments/gpui-pods/src/inventory/nodes.rs) reads the existing cluster and workload summaries independently every 30 seconds. Only the active Nodes or Info view starts these reads. The host identifies these readings by name. Each poll records the watch sequence to exclude Nodes that appeared or changed identity during a read. A timeout clears only the affected summary.
+
+[Cluster Info](experiments/gpui-pods/src/live/info.rs) drops the resource watch and keeps one summary per node. The [aggregator](experiments/gpui-pods/src/cluster_info.rs) parses timestamps when readings arrive and updates totals when samples expire. Chart selections open the exact discovered resource across all namespaces. The inventory stores the shared workload status on each row so watch changes update filter membership.
 
 ## Sessions and trust
 

@@ -123,6 +123,8 @@ pub enum Payload {
         metrics_error: Option<String>,
     },
     Workloads {
+        #[serde(default)]
+        charts: Vec<crate::cluster_info::Chart>,
         allocations:
             Option<std::collections::BTreeMap<String, crate::inventory::nodes::NodeAllocation>>,
     },

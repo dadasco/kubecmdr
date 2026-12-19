@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 #[path = "details.rs"]
 mod details;
+#[path = "info.rs"]
+mod info;
 #[path = "namespaces.rs"]
 mod namespaces;
 #[path = "navigation.rs"]
@@ -19,6 +21,7 @@ mod navigation;
 mod usage;
 
 pub(super) struct Live {
+    pub(super) info: Option<info::Dashboard>,
     panel: Option<details::Panel>,
     find: Entity<Field>,
     host: Option<Host>,
@@ -31,6 +34,7 @@ pub(super) struct Live {
     quick: navigation::MenuList,
     choices: Vec<Choice>,
     pub(super) cluster: String,
+    cluster_identity: (String, String),
     namespaces: Option<namespaces::Picker>,
     scope: Vec<String>,
     pub(super) watch: Watch,
@@ -177,7 +181,15 @@ impl Explorer {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 if weak
                     .update(cx, |this, cx| {
-                        if this.inv.kind.is_some() {
+                        if let Some(info) = this.state.info.as_mut() {
+                            if info
+                                .summary
+                                .as_mut()
+                                .is_some_and(|s| s.expire(usage::now()))
+                            {
+                                cx.notify();
+                            }
+                        } else if this.inv.kind.is_some() {
                             this.tick += 10;
                             this.inv.expire_usage(usage::now());
                             cx.notify()
@@ -192,6 +204,8 @@ impl Explorer {
         .detach();
         let mut this = Self {
             state: Live {
+                cluster_identity: Default::default(),
+                info: None,
                 panel: None,
                 find,
                 host: Host::new().ok(),
@@ -267,6 +281,7 @@ impl Explorer {
         self.state.usage.clear();
         self.state.namespaces = None;
         self.state.identity = None;
+        self.state.info = None;
         self.state.generation += 1;
         self.inv = Inventory::new(self.state.generation);
         self.state.catalog = Catalog::default();
@@ -275,6 +290,7 @@ impl Explorer {
         self.state.choices.clear();
         self.state.scope.clear();
         self.state.cluster = "Choose cluster".into();
+        self.state.cluster_identity = Default::default();
         self.picker.update(cx, |f, cx| f.clear(cx));
         self.search.update(cx, |f, cx| f.clear(cx));
         self.nav.update(cx, |f, cx| f.clear(cx));
@@ -287,7 +303,24 @@ impl Explorer {
                     .call(json!({"type":"disconnect","connection":id}))
                     .await;
             }
-            let gke = choice.command["selection"]["type"] == "google";
+            let selection = &choice.command["selection"];
+            let gke = selection["type"] == "google";
+            let name = selection[if gke { "cluster" } else { "context" }]
+                .as_str()
+                .unwrap_or(&choice.label)
+                .to_owned();
+            let subtitle = if gke {
+                [
+                    selection["project"].as_str(),
+                    selection["location"].as_str(),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · ")
+            } else {
+                "Kubeconfig context".into()
+            };
             let result = resolve(host, choice.command).await;
             let _ = weak.update(cx, |this, cx| {
                 this.state.busy = false;
@@ -316,6 +349,7 @@ impl Explorer {
                             this.guard_identity(connection, request, cx);
                         }
                         this.state.cluster = choice.label;
+                        this.state.cluster_identity = (name, subtitle);
                         if !namespace.is_empty() {
                             this.state.scope.push(namespace)
                         }
@@ -367,6 +401,10 @@ impl Explorer {
         self.state.namespaces = None;
         self.close();
         self.search.update(cx, |f, cx| f.clear(cx));
+        self.state.info = None;
+        if self.inv.kind.as_ref().is_none_or(|old| old.id != k.id) {
+            self.inv.status_filter = None;
+        }
         self.inv.kind = Some(k);
         self.open_scope(self.state.scope.clone(), cx);
     }
@@ -400,7 +438,9 @@ impl Explorer {
             self.rebind_panel(cx);
             self.inv.restart(generation)
         } else {
+            let filter = self.inv.status_filter;
             self.inv = Inventory::connected(generation, kind.clone(), scope.clone());
+            self.inv.status_filter = filter;
             self.inv
                 .filter(&self.search.read(cx).text.trim().to_ascii_lowercase());
             self.tick = 0;
@@ -500,6 +540,12 @@ impl Explorer {
     }
     pub(super) fn connected_area(&mut self, sidebar: f32, cx: &mut Context<Self>) -> Div {
         let mut area = column().flex_1().h_full().bg(rgb(WHITE));
+        if self.state.info.is_some() {
+            return area
+                .min_w_0()
+                .child(self.toolbar(cx))
+                .child(self.dashboard(self.width - sidebar, cx));
+        }
         if self.inv.kind.is_none() {
             let mut list = column()
                 .id("connections-list")
@@ -550,6 +596,24 @@ impl Explorer {
             );
         }
         area = area.child(self.toolbar(cx));
+        if let Some(status) = self.inv.status_filter {
+            let label = gpui_pods::cluster_info::status(status).0;
+            area = area.child(
+                line().px_3().py_1().child(
+                    control("clear-status", format!("Clear {label} filter"))
+                        .text_color(rgb(ACCENT))
+                        .child(format!("Status · {label}"))
+                        .child(icon("X"))
+                        .on_click(cx.listener(|this, _, w, cx| {
+                            this.inv.status_filter = None;
+                            this.inv.rebuild();
+                            this.top();
+                            w.focus(&this.focus, cx);
+                            cx.notify();
+                        })),
+                ),
+            );
+        }
         let notice = match self.state.watch.health {
             Health::Failed => "Unable to load resources. Check access and refresh.",
             Health::Stale => "Watch interrupted. Showing stale data. Refresh to retry.",

@@ -16,6 +16,14 @@ impl MenuList {
 }
 
 impl Explorer {
+    fn open_resource(&mut self, item: Item, cx: &mut Context<Self>) {
+        match item {
+            Item::Info => self.open_info(cx),
+            Item::Kind(i) => self.open_kind(i, cx),
+            _ => {}
+        }
+    }
+
     pub(in crate::workspace) fn reset_picker(&mut self) {
         self.state.quick.filter(&self.state.catalog, "");
         self.state.quick.matches.highlight = None;
@@ -49,7 +57,7 @@ impl Explorer {
             }
             "enter" => {
                 if let Some(index) = list.matches.chosen() {
-                    self.open_kind(index, cx);
+                    self.open_resource(index, cx);
                     w.focus(&self.focus, cx);
                 }
             }
@@ -105,14 +113,28 @@ impl Explorer {
                 )
                 .tooltip(move |_, cx| cx.new(|_| Tip(label.clone())).into())
                 .into_any_element(),
-            Item::Kind(i) => {
-                let k = &catalog.kinds[i];
-                let full = SharedString::from(catalog.full(i).to_owned());
-                let active = self.inv.kind.as_ref().is_some_and(|s| s.id == k.id);
-                let mut button = control(("kind", i), full.clone())
+            Item::Kind(_) | Item::Info => {
+                let (id, full, active, discovered) = if let Item::Kind(i) = item {
+                    let k = &catalog.kinds[i];
+                    (
+                        ElementId::from(("kind", i)),
+                        catalog.full(i),
+                        self.inv.kind.as_ref().is_some_and(|s| s.id == k.id),
+                        k.section == "Discovered",
+                    )
+                } else {
+                    (
+                        ElementId::from("cluster-info"),
+                        "Info",
+                        self.state.info.is_some(),
+                        false,
+                    )
+                };
+                let full = SharedString::from(full.to_owned());
+                let mut button = control(id, full.clone())
                     .w_full()
                     .h(px(26.))
-                    .pl(px(if k.section == "Discovered" { 20. } else { 15. }))
+                    .pl(px(if discovered { 20. } else { 15. }))
                     .border_color(rgb(if popup { WHITE } else { CHROME }))
                     .text_color(rgb(match (popup, active) {
                         (true, true) => ACCENT,
@@ -140,10 +162,10 @@ impl Explorer {
                             .child(label),
                     )
                     .on_click(cx.listener(move |this, _, w, cx| {
-                        this.open_kind(i, cx);
+                        this.open_resource(item, cx);
                         w.focus(&this.focus, cx)
                     }));
-                if k.section == "Discovered" || full.len() > 19 {
+                if discovered || full.len() > 19 {
                     button = button.tooltip(move |_, cx| cx.new(|_| Tip(full.to_string())).into());
                 }
                 base.child(button).into_any_element()

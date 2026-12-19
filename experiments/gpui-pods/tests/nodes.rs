@@ -213,7 +213,10 @@ fn browser_protocol_understands_cluster_snapshot_errors_and_optional_allocations
     ));
     assert!(matches!(
         decode(json!({"type":"workloads","allocations":null,"charts":[]})),
-        Payload::Workloads { allocations: None }
+        Payload::Workloads {
+            allocations: None,
+            ..
+        }
     ));
 }
 

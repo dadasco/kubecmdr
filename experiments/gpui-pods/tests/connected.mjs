@@ -10,6 +10,8 @@ const calls = [],
   views = [],
   errors = [];
 const benchmark = process.argv.includes("--paging");
+const infoTest =
+  process.argv.includes("--info") || process.argv.includes("--info-timers");
 const namespaceTest = process.argv.includes("--namespaces");
 let largeSnapshot = true;
 const reads = [],
@@ -174,6 +176,27 @@ const kinds = [
   plural: kind.toLowerCase() + "s",
   watchable: true,
 }));
+if (infoTest) {
+  for (const kind of [
+    "Deployment",
+    "DaemonSet",
+    "ReplicaSet",
+    "StatefulSet",
+    "Job",
+    "CronJob",
+  ]) {
+    kinds.push({
+      id: kind,
+      kind,
+      section: "Workloads",
+      group: kind.endsWith("Job") ? "batch" : "apps",
+      plural: kind.toLowerCase() + "s",
+      version: "v1",
+      namespaced: true,
+      watchable: true,
+    });
+  }
+}
 const sources = {
   type: "sources",
   accounts: [],
@@ -376,7 +399,42 @@ await page.route("**/*", async (route) => {
           }
         : {
             type: "workloads",
-            charts: [],
+            charts: infoTest
+              ? [
+                  {
+                    kind: "Pod",
+                    resource: "Pod",
+                    counts: { running: 1, pending: 1, failed: 1 },
+                  },
+                  {
+                    kind: "Deployment",
+                    resource: "Deployment",
+                    counts: { ready: 20, notReady: 2 },
+                  },
+                  {
+                    kind: "DaemonSet",
+                    resource: "DaemonSet",
+                    counts: { ready: 5 },
+                  },
+                  {
+                    kind: "ReplicaSet",
+                    resource: "ReplicaSet",
+                    counts: {},
+                    error: "forbidden",
+                  },
+                  { kind: "StatefulSet", resource: "StatefulSet", counts: {} },
+                  {
+                    kind: "Job",
+                    resource: "Job",
+                    counts: { succeeded: 111, error: 8 },
+                  },
+                  {
+                    kind: "CronJob",
+                    resource: "CronJob",
+                    counts: { scheduled: 500, suspended: 6 },
+                  },
+                ]
+              : [],
             allocations: {
               "example-node": {
                 cpu: allocation,
@@ -384,6 +442,16 @@ await page.route("**/*", async (route) => {
               },
             },
           };
+    if (infoTest && payload.type === "clusterInfo") {
+      const row = payload.nodes[0];
+      for (let i = 1; i < 10000; i++)
+        payload.nodes.push({
+          ...row,
+          name: "worker-" + String(i).padStart(5, "0"),
+          ready: i % 100 !== 1,
+          cpu: i % 2 ? 0.75 : 1.75,
+        });
+    }
     return route.fulfill({
       contentType: "application/x-ndjson",
       body:
@@ -545,6 +613,19 @@ await page.route("**/*", async (route) => {
             }
           : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
     }));
+    if (infoTest && !largeSnapshot && k.kind === "Pod") {
+      for (const phase of ["Pending", "Failed"]) {
+        objects.push({
+          ...objects[0],
+          metadata: {
+            ...objects[0].metadata,
+            uid: phase,
+            name: phase.toLowerCase() + "-pod",
+          },
+          status: { phase },
+        });
+      }
+    }
     if (k.kind === "Node") {
       objects[0].spec = { unschedulable: true };
       objects[0].status = {
@@ -678,6 +759,90 @@ const click = async (x, y) => {
   await page.mouse.click(x, y);
   await pause(420);
 };
+async function infoInteractions() {
+  await click(39, 126);
+  await shot("info");
+  assert.equal(nodeRequests.length, 2);
+  assert(
+    await hasColors(
+      await page.screenshot(),
+      [0x169879, 0xe05c20, 0x7960d5, 0xee9b19, 0x9b2039, 0xdf8200, 0x69469b],
+    ),
+  );
+  if (process.argv.includes("--info-timers")) {
+    await page.evaluate(() => {
+      window.holdNodes = true;
+    });
+    await page.waitForFunction(() => window.loadingNodes === 2, undefined, {
+      timeout: 36000,
+    });
+    await shot("info-refreshing");
+    await click(1145, 65);
+    assert.equal(
+      await page.evaluate(() => window.loadingNodes),
+      2,
+      "A pending poll must block manual refresh",
+    );
+    await click(39, 236);
+    assert.equal(await page.evaluate(() => window.cancelledNodes), 2);
+    assert.deepEqual(errors, []);
+    return;
+  }
+  await page.mouse.move(380, 645);
+  const rows = () =>
+    page.screenshot({ clip: { x: 240, y: 590, width: 180, height: 195 } });
+  const first = await rows();
+  await page.mouse.wheel(0, 35000);
+  await shot("info-scroll");
+  assert(!first.equals(await rows()));
+  await page.mouse.move(450, 215);
+  await page.mouse.wheel(0, -2000);
+  await pause(450);
+  await page.setViewportSize({ width: 480, height: 775 });
+  await shot("info-mobile");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  await click(1145, 65);
+  assert.equal(nodeRequests.length, 4);
+  assert(nodeRequests[2].view.generation > nodeRequests[0].view.generation);
+  await click(305, 414);
+  await shot("info-pending");
+  const statuses = () =>
+    page.screenshot({ clip: { x: 515, y: 140, width: 145, height: 130 } });
+  assert(await hasColors(await statuses(), [0xfff1ce]));
+  assert(!(await hasColors(await statuses(), [0xdef6eb])));
+  assert.equal(views.length, 2);
+  assert.equal(views.at(-1).view.resource, "Pod");
+  assert.equal(views.at(-1).view.namespace, null);
+  for (const [x, y] of [
+    [1140, 65],
+    [39, 236],
+  ]) {
+    await click(x, y);
+    assert(await hasColors(await statuses(), [0xfff1ce]));
+    assert(
+      !(await hasColors(await statuses(), [0xdef6eb])),
+      "refreshing or reselecting Pods must retain the status",
+    );
+  }
+  await click(348, 100);
+  await shot("info-clear");
+  assert(await hasColors(await statuses(), [0xdef6eb, 0xfff1ce, 0xffebe8]));
+  await click(39, 126);
+  await pause(300);
+  await click(425, 464);
+  await shot("info-deployments");
+  assert.equal(views.at(-1).view.resource, "Deployment");
+  assert.equal(views.at(-1).view.namespace, null);
+  await page.evaluate(() => {
+    window.holdNodes = true;
+  });
+  await click(39, 126);
+  assert.equal(await page.evaluate(() => window.loadingNodes), 2);
+  await click(39, 236);
+  assert.equal(await page.evaluate(() => window.cancelledNodes), 2);
+  assert.deepEqual(errors, []);
+}
 async function namespaceInteractions() {
   await page.evaluate(() => {
     const next = window.gpuiNext;
@@ -869,6 +1034,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (infoTest) return infoInteractions();
   if (namespaceTest) return namespaceInteractions();
   if (process.argv.includes("--catalog")) return catalogInteractions();
   const indicators = async () => {
@@ -1222,10 +1388,10 @@ async function interactions() {
   assert(await page.evaluate(() => window.loadingUsage));
   assert(views.at(-1).view.generation > views.at(-2).view.generation);
   for (const [y, kind] of [
-    [155, "Node"],
-    [325, "Secret"],
-    [406, "Widget"],
-    [268, "Service"],
+    [183, "Node"],
+    [353, "Secret"],
+    [434, "Widget"],
+    [296, "Service"],
   ]) {
     await click(52, y);
     const view = views.at(-1).view;
@@ -1372,7 +1538,7 @@ async function interactions() {
   await pause(450);
   assert.deepEqual(views.at(-1).namespaces, ["default", "team"]);
   await page.keyboard.press("Escape");
-  await click(38, 208);
+  await click(38, 236);
   assert.deepEqual(
     usageRequests
       .slice(-2)

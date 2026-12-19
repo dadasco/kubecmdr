@@ -192,41 +192,48 @@ impl Entry {
             ),
             _ => return None,
         };
-        let request = allocation.and_then(|a| valid(a.requested));
-        let limit = allocation
-            .filter(|a| !a.invalid_limit)
-            .and_then(|a| valid(a.limit));
-        let scale = capacity.filter(|n| *n > 0.);
-        let label = |n: Option<f64>| match (n, scale) {
-            (Some(value), Some(scale)) if value > scale => format!(
-                "{} ({}%)",
-                amount(n),
-                amount(valid(Some(value / scale * 100.)))
-            ),
-            _ => amount(n),
-        };
-        let limits = match allocation {
-            Some(a) if !a.invalid_limit && a.limit.is_none() => "No limit".into(),
-            Some(a) if limit.is_some() && a.missing_limits > 0 => format!(
-                "{} partial ({} missing limit{})",
-                label(limit),
-                a.missing_limits,
-                if a.missing_limits == 1 { "" } else { "s" }
-            ),
-            _ => label(limit),
-        };
-        Some(Cell {
-            label: format!("{} / {}", amount(used), amount(capacity)),
-            description: format!(
-                "Usage {} of {} allocatable, requests {}, limits {limits}",
-                label(used),
-                amount(capacity),
-                label(request)
-            ),
-            track: scale.map(|scale| {
-                [used, request, limit].map(|n| n.map(|v| (v / scale).clamp(0., 1.) as f32))
-            }),
-        })
+        Some(node_cell(used, capacity, allocation))
+    }
+}
+pub fn node_cell(
+    used: Option<f64>,
+    capacity: Option<f64>,
+    allocation: Option<&Allocation>,
+) -> Cell {
+    let request = allocation.and_then(|a| valid(a.requested));
+    let limit = allocation
+        .filter(|a| !a.invalid_limit)
+        .and_then(|a| valid(a.limit));
+    let scale = capacity.filter(|n| *n > 0.);
+    let label = |n: Option<f64>| match (n, scale) {
+        (Some(value), Some(scale)) if value > scale => format!(
+            "{} ({}%)",
+            amount(n),
+            amount(valid(Some(value / scale * 100.)))
+        ),
+        _ => amount(n),
+    };
+    let limits = match allocation {
+        Some(a) if !a.invalid_limit && a.limit.is_none() => "No limit".into(),
+        Some(a) if limit.is_some() && a.missing_limits > 0 => format!(
+            "{} partial ({} missing limit{})",
+            label(limit),
+            a.missing_limits,
+            if a.missing_limits == 1 { "" } else { "s" }
+        ),
+        _ => label(limit),
+    };
+    Cell {
+        label: format!("{} / {}", amount(used), amount(capacity)),
+        description: format!(
+            "Usage {} of {} allocatable, requests {}, limits {limits}",
+            label(used),
+            amount(capacity),
+            label(request)
+        ),
+        track: scale.map(|scale| {
+            [used, request, limit].map(|n| n.map(|v| (v / scale).clamp(0., 1.) as f32))
+        }),
     }
 }
 

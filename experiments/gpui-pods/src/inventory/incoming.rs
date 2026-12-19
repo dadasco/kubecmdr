@@ -35,7 +35,7 @@ impl Incoming {
         next.last = sequence;
         next.column = current.column;
         next.descending = current.descending;
-        next.pending = current.pending;
+        next.status_filter = current.status_filter;
         next.query = std::mem::take(&mut current.query);
         next.selection = current.selection.take();
         next.finish_snapshot();

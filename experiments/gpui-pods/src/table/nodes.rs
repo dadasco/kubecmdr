@@ -80,6 +80,9 @@ pub(super) fn usage(e: &Entry, key: Column) -> AnyElement {
     let Some(cell) = e.node_cell(key) else {
         return div().text_color(rgb(MUTED)).child("—").into_any_element();
     };
+    allocation(cell, key)
+}
+pub(crate) fn allocation(cell: gpui_pods::inventory::nodes::Cell, key: Column) -> AnyElement {
     let tip = SharedString::from(cell.description);
     line()
         .id(SharedString::from(format!("{key:?}:{tip}")))

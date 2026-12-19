@@ -142,7 +142,10 @@ fn churn_preserves_sort_and_filter_membership() {
             1 => delete(i),
             2 => update((j - 1) * 7919 % 10000, j),
             3 => {
-                inv.pending = !inv.pending;
+                inv.status_filter = inv
+                    .status_filter
+                    .is_none()
+                    .then_some(kubecmdr_model::WorkloadStatus::Pending);
                 inv.rebuild();
                 update(i, j)
             }
@@ -258,4 +261,52 @@ fn indicator_column_grows_on_watch_and_resets_on_relist() {
     assert!(inv.max_containers >= 8);
     inv.apply(3, snapshot(1));
     assert_eq!(inv.max_containers, initial);
+}
+
+#[test]
+fn drilldown_tracks_status_changes_and_relist() {
+    use kubecmdr_model::WorkloadStatus::*;
+    let kind = gpui_pods::resources::Kind {
+        id: "deployment".into(),
+        group: "apps".into(),
+        kind: "Deployment".into(),
+        version: "v1".into(),
+        plural: "deployments".into(),
+        section: "Workloads".into(),
+        namespaced: true,
+    };
+    let deployment = |n| serde_json::json!({"apiVersion":"apps/v1","kind":"Deployment","metadata":{"name":"api","namespace":"test","uid":"uid-1"},"spec":{"replicas":3},"status":{"availableReplicas": n}});
+    let mut inv = Inventory::connected(4, kind, vec![]);
+    inv.status_filter = Some(NotReady);
+    inv.filter("api");
+    assert!(inv.apply(
+        1,
+        Change::Snapshot {
+            generation: 4,
+            resource_version: "rv".into(),
+            objects: vec![deployment(2)]
+        }
+    ));
+    assert_eq!(inv.visible.len(), 1);
+    assert!(inv.apply(
+        2,
+        Change::Upsert {
+            generation: 4,
+            resource_version: "rv2".into(),
+            object: deployment(3)
+        }
+    ));
+    assert!(inv.visible.is_empty());
+    assert!(inv.apply(
+        3,
+        Change::Snapshot {
+            generation: 4,
+            resource_version: "rv3".into(),
+            objects: vec![deployment(3)]
+        }
+    ));
+    assert!(inv.visible.is_empty());
+    inv.status_filter = None;
+    inv.rebuild();
+    assert_eq!(inv.visible.len(), 1);
 }

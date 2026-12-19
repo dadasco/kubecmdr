@@ -1,3 +1,4 @@
+pub mod cluster_info;
 pub mod fixture;
 pub mod inspection;
 pub mod inspector;

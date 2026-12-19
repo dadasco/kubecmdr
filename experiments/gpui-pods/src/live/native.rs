@@ -179,9 +179,21 @@ impl Host {
                         nodes_error,
                         metrics_error,
                     },
-                    kubecmdr_core::Payload::Workloads { allocations, .. } => {
-                        Payload::Workloads { allocations }
-                    }
+                    kubecmdr_core::Payload::Workloads {
+                        allocations,
+                        charts,
+                    } => Payload::Workloads {
+                        allocations,
+                        charts: charts
+                            .into_iter()
+                            .map(|c| gpui_pods::cluster_info::Chart {
+                                kind: c.kind,
+                                resource: c.resource.map(|r| r.to_string()),
+                                counts: c.counts,
+                                error: c.error,
+                            })
+                            .collect(),
+                    },
                     kubecmdr_core::Payload::PodUsage { samples } => Payload::PodUsage { samples },
                     kubecmdr_core::Payload::PodMetrics {
                         timestamp,
@@ -373,7 +385,13 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
                 }
                 Payload::Workloads {
                     allocations: Some(data),
-                } if command == "workloads" => assert_eq!(data["worker"].cpu.requested, Some(0.5)),
+                    charts,
+                } if command == "workloads" => {
+                    assert_eq!(data["worker"].cpu.requested, Some(0.5));
+                    let pod = charts.iter().find(|c| c.kind == "Pod").unwrap();
+                    assert_eq!(pod.resource.as_ref(), Some(&kind.id));
+                    assert_eq!(pod.total(), 1);
+                }
                 _ => panic!("expected a Node table summary for {command}"),
             }
         }

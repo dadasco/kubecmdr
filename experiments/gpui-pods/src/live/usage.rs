@@ -38,8 +38,19 @@ impl Explorer {
             let request = json!({"type":command,"view":{"connection":id,"generation":generation}});
             self.state.usage.push(cx.spawn(async move |weak, cx| {
                 loop {
-                    let Ok(poll) = weak.read_with(cx, |this, _| this.inv.node_poll(generation))
-                    else {
+                    let Ok(Some(poll)) = weak.update(cx, |this, cx| {
+                        if this.state.generation != generation {
+                            return None;
+                        }
+                        if command == "clusterInfo"
+                            && let Some(view) = &mut this.state.info
+                            && !view.pending
+                        {
+                            view.pending = true;
+                            cx.notify();
+                        }
+                        Some(this.inv.node_poll(generation))
+                    }) else {
                         return;
                     };
                     let start = web_time::Instant::now();
@@ -58,6 +69,14 @@ impl Explorer {
                     };
                     if !weak
                         .update(cx, |this, cx| {
+                            if this.state.generation != generation {
+                                return false;
+                            }
+                            if let Some(info) = &mut this.state.info {
+                                info.accept(command, payload, now(), &this.state.catalog);
+                                cx.notify();
+                                return true;
+                            }
                             let accepted = match payload {
                                 Some(Payload::ClusterInfo {
                                     nodes,
@@ -69,7 +88,7 @@ impl Explorer {
                                     metrics_error.is_none(),
                                     now(),
                                 ),
-                                Some(Payload::Workloads { allocations })
+                                Some(Payload::Workloads { allocations, .. })
                                     if command == "workloads" =>
                                 {
                                     this.inv.node_allocations(poll, allocations)

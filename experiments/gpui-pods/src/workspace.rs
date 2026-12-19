@@ -127,7 +127,8 @@ impl Explorer {
             args.split('&').any(|s| s == "bench") && feed.count >= 1000 && scenario == "live";
         let mut trial = crate::bench::Trial::new(feed.count);
         let mut inv = Inventory::new(feed.generation);
-        inv.pending = scenario == "pending";
+        inv.status_filter =
+            (scenario == "pending").then_some(kubecmdr_model::WorkloadStatus::Pending);
         if !matches!(scenario.as_str(), "expired" | "error") {
             let snapshot = feed.snapshot();
             trial.start = web_time::Instant::now();
@@ -521,6 +522,12 @@ impl Explorer {
             .map(|k| k.title())
             .unwrap_or("Pods".into());
         #[cfg(feature = "live")]
+        let caption = if self.state.info.is_some() {
+            "Info".to_string()
+        } else {
+            caption
+        };
+        #[cfg(feature = "live")]
         let status = self.state.watch.health.label();
         #[cfg(not(feature = "live"))]
         let status = match self.scenario.as_str() {
@@ -595,6 +602,10 @@ impl Explorer {
                     .child(caption),
             )
         };
+        #[cfg(feature = "live")]
+        if self.state.info.is_some() {
+            return self.info_toolbar(bar, compact, cx);
+        }
         bar.when(self.inv.kind.as_ref().is_none_or(|k| k.namespaced), |bar| {
             bar.child(
                 control("ns", ns.clone())
@@ -838,7 +849,7 @@ impl Explorer {
     }
     fn sidebar_width(&self) -> f32 {
         #[cfg(feature = "live")]
-        if self.inv.kind.is_none() {
+        if self.inv.kind.is_none() && self.state.info.is_none() {
             return 0.;
         }
         if self.narrow || self.layout.closed {
@@ -962,13 +973,13 @@ impl Render for Explorer {
                 .h_full()
                 .bg(rgb(WHITE))
                 .child(self.toolbar(cx));
-            if self.inv.pending {
+            if self.inv.status_filter.is_some() {
                 area = area.child(
                     control("clear", "Clear Pending filter")
                         .child("Status · Pending")
                         .child(icon("X"))
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.inv.pending = false;
+                            this.inv.status_filter = None;
                             this.inv.rebuild();
                             cx.notify()
                         })),

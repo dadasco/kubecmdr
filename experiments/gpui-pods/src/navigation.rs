@@ -4,6 +4,7 @@ use crate::resources::{Kind, SECTIONS};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
+    Info,
     Section(usize),
     Group(usize),
     Kind(usize),
@@ -86,6 +87,7 @@ impl Catalog {
     }
     pub fn label(&self, item: Item) -> &str {
         match item {
+            Item::Info => "Info",
             Item::Section(i) => SECTIONS[i].0,
             Item::Group(i) => group(&self.kinds[i]),
             Item::Kind(i) => self.entries[i]
@@ -115,6 +117,10 @@ impl Matches {
         self.highlight = None;
         let mut section = None;
         let mut previous = "";
+        if !catalog.kinds.is_empty() && "info".contains(&q) {
+            self.rows.extend([Item::Section(0), Item::Info]);
+            section = Some(0);
+        }
         for &i in &catalog.order {
             let entry = &catalog.entries[i];
             if !entry.lower.contains(&q) {
@@ -136,7 +142,7 @@ impl Matches {
         true
     }
     pub fn step(&mut self, down: bool) -> Option<usize> {
-        let kind = |row: &Item| matches!(row, Item::Kind(_));
+        let kind = |row: &Item| matches!(row, Item::Kind(_) | Item::Info);
         let next = if down {
             let from = self.highlight.map_or(0, |i| i + 1);
             self.rows[from..]
@@ -151,12 +157,17 @@ impl Matches {
         self.highlight = next.or(self.highlight);
         self.highlight
     }
-    pub fn chosen(&self) -> Option<usize> {
-        match self.highlight.and_then(|i| self.rows.get(i)) {
-            Some(Item::Kind(i)) => Some(*i),
-            _ if self.query.as_ref().is_some_and(|q| !q.is_empty()) => self.first(),
-            _ => None,
+    pub fn chosen(&self) -> Option<Item> {
+        if let Some(i) = self.highlight {
+            return self.rows.get(i).copied();
         }
+        if self.query.as_ref().is_none_or(|q| q.is_empty()) {
+            return None;
+        }
+        self.rows
+            .iter()
+            .copied()
+            .find(|r| matches!(r, Item::Kind(_) | Item::Info))
     }
     pub fn first(&self) -> Option<usize> {
         self.rows.iter().find_map(|r| {
