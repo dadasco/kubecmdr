@@ -1,6 +1,6 @@
 # Shared GPUI Pods explorer
 
-Proposed design for the first migration milestone, 19 December 2026. Awaiting maintainer approval.
+Approved design for the first migration milestone, 19 December 2026.
 
 ## Decisions and intent
 
