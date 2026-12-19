@@ -16,7 +16,30 @@ declare const __GPUI_POD_FILES__: boolean;
 declare const __GPUI_PORT_FORWARDS__: boolean;
 declare const __GPUI_POD_SHELLS__: boolean;
 declare const __GPUI_YAML_EDITS__: boolean;
+// Render expiry in a fresh document with no transport, renderer or credentials.
+function sessionEnded(hosted: boolean) {
+  const main = document.createElement("main");
+  main.textContent = "Session ended. ";
+  if (hosted) {
+    const link = document.createElement("a");
+    link.href = "/assets/gpui.html";
+    link.textContent = "Reopen kubecmdr";
+    main.append(link);
+  } else {
+    main.append("Press Enter in the server terminal and open a fresh link.");
+  }
+  document.body.replaceChildren(main);
+}
+
 async function start() {
+  if (
+    location.search === "?ended=hosted" ||
+    location.search === "?ended=localWeb"
+  ) {
+    if (location.hash)
+      history.replaceState(null, "", location.pathname + location.search);
+    return sessionEnded(location.search === "?ended=hosted");
+  }
   const child =
     __GPUI_VOLUME_BROWSER__ && location.search === "?volume"
       ? await receiveVolume()
@@ -116,6 +139,7 @@ async function start() {
   window.addEventListener("pagehide", () => conceal());
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) conceal();
+    else if (signal.aborted) expired();
   });
   let startupFailed = false;
   function expired() {
@@ -126,7 +150,9 @@ async function start() {
     for (const id of streams.keys()) gpuiCancel(id);
     document.body.replaceChildren("Session ended. Open kubecmdr again.");
     // Unload the WASM heap and detached input handlers, including on history restores.
-    if (!child && document.visibilityState !== "hidden") location.replace("/");
+    if (!child && document.visibilityState !== "hidden") {
+      location.replace("/assets/gpui.html?ended=" + mode);
+    }
   }
   if (signal.aborted) return expired();
   signal.addEventListener("abort", expired, { once: true });

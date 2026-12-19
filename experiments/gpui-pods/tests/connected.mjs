@@ -5134,7 +5134,7 @@ async function credentialInteractions() {
     );
   }
   await click(1154, 22);
-  await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+  await checkSessionEnded("hosted");
   assert(calls.includes("logout"));
   assert.deepEqual(errors, []);
 }
@@ -5263,7 +5263,54 @@ async function chooserInteractions() {
   assert.equal(calls.at(-1), "projects");
   assert.deepEqual(errors, []);
 }
+async function checkSessionEnded(mode) {
+  await page.waitForURL(
+    "http://127.0.0.1:4197/assets/gpui.html?ended=" + mode,
+    { timeout: 5000 },
+  );
+  const main = page.getByRole("main");
+  await main.waitFor({ timeout: 5000 });
+  assert.equal(await page.locator("canvas").count(), 0);
+  assert.equal(await page.evaluate(() => typeof window.gpuiCall), "undefined");
+  if (mode === "hosted") {
+    assert.equal(
+      await main
+        .getByRole("link", { name: "Reopen kubecmdr" })
+        .getAttribute("href"),
+      "/assets/gpui.html",
+    );
+  } else {
+    assert.match(await main.innerText(), /Press Enter in the server terminal/);
+    assert.equal(await main.getByRole("link").count(), 0);
+  }
+}
 async function interactions() {
+  if (process.argv.includes("--session-ended")) {
+    for (const mode of ["localWeb", "hosted"]) {
+      await newProfile(mode === "localWeb" ? "a" : undefined);
+      expire = true;
+      await page.evaluate(() => {
+        void window
+          .gpuiCall(JSON.stringify({ type: "sources" }), 0, false)
+          .catch(() => {});
+      });
+      await checkSessionEnded(mode);
+      expire = false;
+      assert.equal(
+        await page.evaluate(() =>
+          performance
+            .getEntriesByType("resource")
+            .some(
+              (entry) =>
+                entry.name.includes("/api/v1/") || entry.name.endsWith(".wasm"),
+            ),
+        ),
+        false,
+      );
+    }
+    assert.deepEqual(errors, []);
+    return;
+  }
   // Start hosted checks directly. A local page can still be sending its
   // authenticated shutdown request while the next page is navigating.
   if (process.argv.includes("--hosted-login")) {
@@ -6019,7 +6066,7 @@ async function interactions() {
   assert.deepEqual(errors, []);
   expire = true;
   await cancelRevokedConnection();
-  await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+  await checkSessionEnded("localWeb");
   assert.equal(await page.locator("canvas").count(), 0);
   assert.equal(historyRequests.length, 0);
   hosted = true;
@@ -7256,7 +7303,7 @@ async function shellInteractions() {
   await pause(450);
   expire = true;
   await cancelRevokedConnection();
-  await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+  await checkSessionEnded("localWeb");
   expire = false;
   assert(calls.includes("disconnect"));
   revoked = false;
@@ -7388,7 +7435,7 @@ async function accessInteractions() {
     await pause(450);
     expire = true;
     await cancelRevokedConnection();
-    await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+    await checkSessionEnded("localWeb");
     expire = false;
     revoked = false;
     hosted = true;
