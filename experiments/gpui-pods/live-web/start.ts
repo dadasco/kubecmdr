@@ -287,7 +287,7 @@ async function start() {
       conceal = callback;
     },
     gpuiSecretVisible: visible,
-    gpuiOnYamlCopy(selection: () => string | undefined) {
+    gpuiOnCopy(selection: () => string | undefined) {
       // GPUI paints a canvas, so the browser has no DOM range to copy.
       // Resolve the current selection only inside an actual copy gesture.
       window.addEventListener(

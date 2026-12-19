@@ -48,6 +48,7 @@
   - Use the browser’s local fonts for supported Chinese, Japanese and Korean characters missing from the GPUI preview fonts.
   - Wrap wide characters by their console width in GPUI Pod logs and keep the active search result in view as the window changes size.
   - Close the active GPUI volume browser with Command-W on macOS and run the same session cleanup as the native close button.
+  - Select and copy passages from GPUI logs, YAML and file previews on desktop and web. Select All respects filters and file pages.
   - Match GPUI YAML, draft and review text and Pod and volume file previews to the dark 11 px monospace log console.
   - Restore the dark console and 11 px monospace type in GPUI Pod logs on desktop and web, including filtered and empty output.
   - Restore the kubecmdr, File, Edit, View, Window and Help menus in the GPUI macOS preview. Close and Quit keep the existing draft and pending write checks.

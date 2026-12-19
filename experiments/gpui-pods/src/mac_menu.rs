@@ -121,14 +121,23 @@ pub fn install(app: &mut App) {
         KeyBinding::new("cmd-z", Undo, document),
         KeyBinding::new("cmd-shift-z", Redo, document),
         KeyBinding::new("cmd-x", Cut, field),
-        KeyBinding::new("cmd-c", CopyText, clipboard),
+        KeyBinding::new(
+            "cmd-c",
+            CopyText,
+            Some("KubecmdrField || KubecmdrTerminal || KubecmdrReadOnly"),
+        ),
         KeyBinding::new("cmd-v", Paste, clipboard),
-        KeyBinding::new("cmd-a", SelectAll, field),
+        KeyBinding::new(
+            "cmd-a",
+            SelectAll,
+            Some("KubecmdrField || KubecmdrReadOnly"),
+        ),
     ]);
 }
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Target {
+    ReadOnly,
     Field,
     Document,
     #[cfg(feature = "pod-shells")]
@@ -140,7 +149,7 @@ pub enum Target {
 pub fn edit_target<V: 'static>(
     el: Stateful<Div>,
     target: Target,
-    key: fn(&mut V, &KeyDownEvent, &mut Window, &mut Context<V>),
+    key: impl Fn(&mut V, &KeyDownEvent, &mut Window, &mut Context<V>) + Copy + 'static,
     cx: &Context<V>,
 ) -> Stateful<Div> {
     let dispatch = move |name| KeyDownEvent {
@@ -148,10 +157,15 @@ pub fn edit_target<V: 'static>(
         is_held: false,
         prefer_character_input: false,
     };
+    let el = el.on_action(
+        cx.listener(move |view, _: &CopyText, w, cx| key(view, &dispatch("cmd-c"), w, cx)),
+    );
+    if target == Target::ReadOnly {
+        return el.key_context("KubecmdrReadOnly").on_action(
+            cx.listener(move |view, _: &SelectAll, w, cx| key(view, &dispatch("cmd-a"), w, cx)),
+        );
+    }
     let el = el
-        .on_action(
-            cx.listener(move |view, _: &CopyText, w, cx| key(view, &dispatch("cmd-c"), w, cx)),
-        )
         .on_action(cx.listener(move |view, _: &Paste, w, cx| key(view, &dispatch("cmd-v"), w, cx)));
     #[cfg(feature = "pod-shells")]
     if target == Target::Terminal {

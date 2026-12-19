@@ -1,5 +1,7 @@
 #[cfg(feature = "live")]
 mod about;
+#[cfg(feature = "live")]
+mod console_selection;
 #[cfg(any(feature = "volume-browser", feature = "pod-files"))]
 mod file_browser;
 mod input;

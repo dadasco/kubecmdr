@@ -340,3 +340,30 @@ fn streaming_evictions_keep_complete_unicode_rows_in_place() {
         assert_eq!(displayed, retained);
     }
 }
+
+#[test]
+fn copy_selection_rejoins_wraps_and_skips_filtered_lines() {
+    use gpui_pods::selection::Span;
+    let mut tail = Tail::default();
+    tail.append("key🌱a\r\nhidden\nkey-b\n");
+    tail.search("key", false, true);
+    tail.wrap(Some(3));
+    let copy = |s: Span| s.text(tail.len(), |row| tail.raw_row(row));
+    assert_eq!(
+        copy(Span::all(tail.len(), |row| tail.raw_row(row)).unwrap()).unwrap(),
+        "key🌱a\r\nkey-b\n"
+    );
+    assert_eq!(copy(Span::new((2, 2), (0, 3))).unwrap(), "🌱a\r\nke");
+    assert_eq!(copy(Span::new((1, 1), (2, 1))), None);
+    assert_eq!(copy(Span::new((2, 0), (2, 0))), None);
+    let offset = tail.offset();
+    let selected = Span::all(tail.len(), |row| tail.raw_row(row)).unwrap();
+    tail.append("key-more\n");
+    assert_eq!(
+        selected.text(tail.len(), |row| tail.raw_row(row)).unwrap(),
+        "key🌱a\r\nkey-b\n"
+    );
+    assert_eq!(tail.offset(), offset);
+    tail.append(&"x".repeat(1024 * 1024));
+    assert!(tail.offset() > offset);
+}

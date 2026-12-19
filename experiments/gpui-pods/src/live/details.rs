@@ -1,6 +1,6 @@
 //! Inspector for connected views. Commands share the list's connection and generation.
 use super::*;
-use crate::adapter::timestamp;
+use crate::{adapter::timestamp, console_selection::Selection};
 use gpui_pods::{
     inspection::{Inspection, Read, Snapshot},
     inventory::Column,
@@ -65,6 +65,7 @@ pub(super) struct Panel {
     edit_trigger: FocusHandle,
     action_trigger: FocusHandle,
     restore_edit_focus: bool,
+    yaml_selection: Selection,
     yaml_copy: CopyStatus,
     yaml_scroll: UniformListScrollHandle,
     yaml_sensitive: bool,
@@ -112,6 +113,7 @@ impl Panel {
         if let Some(s) = self.data.details.value.as_mut()
             && s.search(q, self.yaml_sensitive, self.yaml_filter)
         {
+            self.yaml_selection.clear();
             self.show_yaml_match()
         }
     }
@@ -255,6 +257,7 @@ impl Explorer {
         if let Some(meta) = &mut panel.metadata {
             meta.collapse();
         }
+        panel.yaml_selection.clear();
         panel.yaml_copy = CopyStatus::Idle;
         // Retain completed snapshots. Restart pending requests against the new view.
         let retry_details = panel.details.take().is_some();
@@ -340,6 +343,7 @@ impl Explorer {
             edit_trigger: cx.focus_handle().tab_index(0).tab_stop(true),
             action_trigger: cx.focus_handle().tab_index(0).tab_stop(true),
             restore_edit_focus: false,
+            yaml_selection: Selection::new(cx),
             yaml_copy: CopyStatus::Idle,
             yaml_scroll: UniformListScrollHandle::new(),
             yaml_sensitive: false,
@@ -357,6 +361,7 @@ impl Explorer {
             return;
         }
         if read == Read::Details {
+            panel.yaml_selection.clear();
             panel.yaml_copy = CopyStatus::Idle;
             #[cfg(feature = "pod-files")]
             {
@@ -390,6 +395,7 @@ impl Explorer {
                 }
                 *panel.request(read) = None;
                 if read == Read::Details {
+                    panel.yaml_selection.clear();
                     panel.yaml_copy = CopyStatus::Idle;
                 }
                 panel.data.finish(read, result);
@@ -456,6 +462,7 @@ impl Explorer {
             }
         }
         panel.target = target;
+        panel.yaml_selection.clear();
         panel.yaml_copy = CopyStatus::Idle;
         panel.tab = tab;
         #[cfg(feature = "pod-files")]
@@ -875,6 +882,26 @@ impl Explorer {
             )
     }
 
+    fn selected_text(&self, w: &Window) -> Option<String> {
+        let panel = self.state.panel.as_ref()?;
+        if self.state.editor.is_some() {
+            return None;
+        }
+        match panel.tab {
+            "YAML" => {
+                let span = panel.yaml_selection.selected(w)?;
+                let snap = panel.data.details.value.as_ref()?;
+                span.text(snap.len(), |row| snap.raw_row(row))
+            }
+            "Logs" => {
+                let logs = panel.logs.as_ref()?;
+                let span = logs.selection.selected(w)?;
+                span.text(logs.tail.len(), |row| logs.tail.raw_row(row))
+            }
+            _ => None,
+        }
+    }
+
     fn yaml_view(&self, s: &Snapshot, p: &Panel, width: f32, cx: &mut Context<Self>) -> Div {
         let list = uniform_list(
             "yaml-lines",
@@ -886,10 +913,14 @@ impl Explorer {
                 let Some(snap) = panel.data.details.value.as_ref() else {
                     return Vec::new();
                 };
+                panel.yaml_selection.begin(
+                    w,
+                    gpui_pods::selection::Span::all(snap.len(), |row| snap.raw_row(row)),
+                );
                 range
                     .map(|pos| {
                         let (n, value) = snap.line(pos).unwrap_or_default();
-                        console::numbered(n).child(if panel.yaml_copy.selected() {
+                        let content = if panel.yaml_copy.selected() {
                             StyledText::new(value.to_owned()).with_highlights([(
                                 0..value.len(),
                                 HighlightStyle {
@@ -906,7 +937,8 @@ impl Explorer {
                                 None
                             };
                             search::yaml_line(snap, pos, value, hits, reveal, w)
-                        })
+                        };
+                        console::numbered(n).child(panel.yaml_selection.row(pos, content))
                     })
                     .collect()
             }),
@@ -924,9 +956,15 @@ impl Explorer {
                 el.child(div().p_3().child("No matches."))
             })
             .child(
-                console::surface()
-                    .id("yaml-scroll")
-                    .track_scroll(&p.yaml_horizontal)
+                p.yaml_selection
+                    .bind(
+                        console::surface()
+                            .id("yaml-scroll")
+                            .track_scroll(&p.yaml_horizontal),
+                        cx,
+                        |this| Some(&mut this.state.panel.as_mut()?.yaml_selection),
+                        Self::selected_text,
+                    )
                     .flex_1()
                     .overflow_x_scroll()
                     .child(

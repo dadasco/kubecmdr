@@ -155,6 +155,10 @@ Overview lists the first 12 labels and annotations in each group. Choose **Show 
 
 Logs, read-only YAML, the YAML draft and review values, and Pod and volume file previews share the shell’s dark background and 11 px monospace text with 17 px line spacing. Review highlights removed values in red and added values in green.
 
+Drag across text to select it in Logs, YAML, the YAML draft or a file preview. Press **Cmd+C** on macOS or **Ctrl+C** on Windows to copy. In read-only views, **Shift+click** extends a selection and **Escape** clears it. You can also Tab into the text and use **Cmd+A** or **Ctrl+A**. Select All includes offscreen rows, respects the current filter and stops at the end of the current file page. Line numbers and visual wrapping stay out of the clipboard. Use **Copy YAML** for the full document even when filtered.
+
+While following logs, Select All stops at the last byte received when you select. Copy promptly because a selection clears when older output leaves the retained log buffer.
+
 In YAML and Logs, press **Cmd+F** or **Ctrl+F** to search for up to 4,096 UTF-8 bytes of literal text. **Find** highlights literal matches and keeps the surrounding lines visible. Press **Enter** or **Shift+Enter** to move between results, use **Aa** to match case and **Escape** to clear. **Filter** shows only matching lines. YAML keeps the original line numbers, including when a long line spans several rows of up to 4,096 characters. Keys, values and comments use the same colors as in React. Large or densely formatted documents switch to plain text and retain search highlighting. **Copy YAML** always copies the complete host document, including lines hidden by the filter.
 
 The YAML tab shows **Edit YAML** when editing is available and **Copy YAML** beside it. In a narrow window, look for the pencil and copy icons. If your browser blocks clipboard access, the viewer selects the YAML. Press **Cmd+C** or **Ctrl+C** while the selection is highlighted. **Escape**, moving focus, changing tabs or refreshing clears the selection. The manifest may contain sensitive values and the clipboard can retain them after the panel closes.

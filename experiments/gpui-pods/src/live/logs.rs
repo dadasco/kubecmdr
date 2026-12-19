@@ -7,6 +7,7 @@ const MARGIN: f32 = 12.;
 const PADDING: f32 = 9.;
 
 pub(super) struct Logs {
+    pub(super) selection: Selection,
     request: Option<Request>,
     container: String,
     previous: bool,
@@ -37,6 +38,7 @@ impl Logs {
         let available = width - 2. * (MARGIN + PADDING);
         let columns = (available / console::CELL).max(12.) as usize;
         if self.tail.wrap(self.wrap.then_some(columns)) {
+            self.selection.clear();
             self.show_tail()
         }
     }
@@ -77,6 +79,7 @@ impl Explorer {
         })
         .detach();
         p.logs = Some(Logs {
+            selection: Selection::new(cx),
             request: None,
             container,
             previous,
@@ -113,6 +116,7 @@ impl Explorer {
             return;
         };
         logs.request = None;
+        logs.selection.clear();
         logs.tail = Tail::default();
         logs.search_changed(cx);
         logs.menu = false;
@@ -141,7 +145,12 @@ impl Explorer {
                                     let Some(logs) = this.active_logs(&expected, generation) else {
                                         return false;
                                     };
-                                    if logs.tail.append(&chunk) {
+                                    let offset = logs.tail.offset();
+                                    let follow = logs.tail.append(&chunk);
+                                    if logs.tail.offset() != offset {
+                                        logs.selection.clear();
+                                    }
+                                    if follow {
                                         logs.show_tail();
                                     }
                                     cx.notify();
@@ -304,6 +313,12 @@ impl Explorer {
                     let Some(logs) = this.logs_mut() else {
                         return Vec::new();
                     };
+                    logs.selection.begin(
+                        w,
+                        gpui_pods::selection::Span::all(logs.tail.len(), |row| {
+                            logs.tail.raw_row(row)
+                        }),
+                    );
                     range.map(|pos| logs.render_line(pos, w)).collect()
                 }),
             )
@@ -318,9 +333,13 @@ impl Explorer {
             });
             body = body.child(
                 console.child(
-                    column()
-                        .id("log-scroll")
-                        .track_scroll(&logs.horizontal)
+                    logs.selection
+                        .bind(
+                            column().id("log-scroll").track_scroll(&logs.horizontal),
+                            cx,
+                            |this| Some(&mut this.logs_mut()?.selection),
+                            Self::selected_text,
+                        )
                         .overflow_x_scroll()
                         .flex_1()
                         .child(content.child(list)),
@@ -380,6 +399,7 @@ impl Logs {
     pub(super) fn search_changed(&mut self, cx: &App) {
         let query = &self.search.read(cx).text;
         if self.tail.search(query, self.sensitive, self.filter) {
+            self.selection.clear();
             if self.filter || query.is_empty() {
                 self.horizontal.set_offset(point(px(0.), px(0.)));
             }
@@ -396,6 +416,6 @@ impl Logs {
         div()
             .h(px(console::ROW))
             .whitespace_nowrap()
-            .child(search::marked(text, hits))
+            .child(self.selection.row(pos, search::marked(text, hits)))
     }
 }

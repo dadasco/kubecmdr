@@ -245,6 +245,31 @@ function installSpies() {
       JSON.parse(init.body).follow
     ) {
       window.following++;
+      if (window.streamFixture) {
+        const generation = JSON.parse(init.body).object.view.generation;
+        let sequence = 0;
+        return Promise.resolve(
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                window.appendLog = (chunk) => {
+                  const frame = {
+                    generation,
+                    subscription: "logs",
+                    sequence: ++sequence,
+                    payload: { type: "log", chunk },
+                  };
+                  controller.enqueue(
+                    new TextEncoder().encode(JSON.stringify(frame) + "\n"),
+                  );
+                };
+                window.appendLog("first\nsecond");
+              },
+            }),
+            { headers: { "Content-Type": "application/x-ndjson" } },
+          ),
+        );
+      }
       return new Promise((_, reject) => {
         init.signal.addEventListener(
           "abort",
@@ -4605,6 +4630,20 @@ async function volumeInteractions() {
     await snap("folder");
     await choose(328, 205);
     await snap("preview");
+    await child.evaluate(captureCopy);
+    await selectText(child, 352, 232, 398, 232);
+    assert.equal(await keyboardCopy(child), "example");
+    await child.keyboard.press("ControlOrMeta+a");
+    assert.equal(
+      await keyboardCopy(child),
+      "example volume contents\n".repeat(500),
+    );
+    await choose(472, 202);
+    assert.equal(
+      await keyboardCopy(child),
+      null,
+      "page change clears selection",
+    );
     assert.deepEqual(
       operations("volumeRead").map((c) => [c.action, c.path]),
       [
@@ -6372,34 +6411,55 @@ async function interactions() {
   assert.deepEqual(errors, []);
 }
 const browser = await launch();
+function captureCopy() {
+  // Capture the browser's real copy shortcut without touching the OS clipboard.
+  window.addEventListener(
+    "copy",
+    (event) => {
+      let value;
+      Object.defineProperties(event, {
+        clipboardData: {
+          value: {
+            setData(type, text) {
+              if (type === "text/plain") value = text;
+            },
+          },
+        },
+        preventDefault: {
+          value: () => {
+            window.manualCopy = value;
+          },
+        },
+      });
+    },
+    true,
+  );
+}
+async function keyboardCopy(target, trusted = true) {
+  await target.evaluate(() => {
+    window.manualCopy = null;
+  });
+  if (trusted) await target.keyboard.press("ControlOrMeta+c");
+  else
+    await target.evaluate(() =>
+      window.dispatchEvent(new ClipboardEvent("copy")),
+    );
+  return target.evaluate(() => window.manualCopy);
+}
+
+async function selectText(target, x, y, endX, endY) {
+  await target.mouse.move(x, y);
+  await target.mouse.down();
+  await target.mouse.move(endX, endY, { steps: 6 });
+  await target.mouse.up();
+  await target.waitForTimeout(200);
+}
+
 async function openFixturePage(viewport) {
   page = await browser.newPage({ viewport });
   await page.addInitScript(installSpies);
-  if (yamlCopy)
-    await page.addInitScript(() => {
-      // Capture the browser's real copy shortcut without touching the OS clipboard.
-      window.addEventListener(
-        "copy",
-        (event) => {
-          let value;
-          Object.defineProperties(event, {
-            clipboardData: {
-              value: {
-                setData(type, text) {
-                  if (type === "text/plain") value = text;
-                },
-              },
-            },
-            preventDefault: {
-              value: () => {
-                window.manualCopy = value;
-              },
-            },
-          });
-        },
-        true,
-      );
-    });
+  if (yamlCopy || fileTest || consoleWrap)
+    await page.addInitScript(captureCopy);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (process.argv.includes("--hosted-login") && m.text().includes("401"))
@@ -6583,20 +6643,18 @@ async function yamlCopyInteractions() {
   await click(yamlTabX, 515);
   const originalReads = reads.length;
   const copy = () => click(280, 552);
-  const manual = async (trusted = true) => {
-    await page.evaluate(() => {
-      window.manualCopy = null;
-    });
-    if (trusted) await page.keyboard.press("ControlOrMeta+c");
-    else
-      await page.evaluate(() =>
-        window.dispatchEvent(new ClipboardEvent("copy")),
-      );
-    return page.evaluate(() => window.manualCopy);
-  };
+  const manual = (trusted) => keyboardCopy(page, trusted);
   const bar = () =>
     capture(page, { clip: { x: 364, y: 535, width: 427, height: 33 } });
   const idle = await bar();
+  await selectText(page, 400, 660, 282, 642);
+  await shot("yaml-range");
+  assert.equal(await manual(false), null);
+  assert.equal(await manual(), "apiVersion: v1\nkind: Pod");
+  await page.keyboard.press("ControlOrMeta+a");
+  assert.equal(await manual(), yaml);
+  await page.keyboard.press("Escape");
+  assert.equal(await manual(), null);
   await copy();
   await shot("yaml-copied");
   assert.deepEqual(await page.evaluate(() => window.copied), [yaml]);
@@ -6850,6 +6908,11 @@ async function yamlInteractions() {
   }
   if (!stallApply && (process.env.GPUI_ENGINE || "chromium") === "chromium") {
     await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+c");
+    assert.deepEqual(await page.evaluate(() => window.copied), [
+      yaml,
+      baseline + "  labels: {app: demo}",
+    ]);
     const paste = async (oversized) =>
       page.evaluate(
         ({ oversized, baseline }) => {
@@ -7258,6 +7321,17 @@ async function consoleInteractions() {
   await click(780, 515);
   await shot("console-wide");
   assert.equal(logRequests.length, 1);
+  await selectText(page, 241, 690, 261, 707);
+  await shot("console-range");
+  assert.equal(await keyboardCopy(page), "one🌱\npar");
+  await page.keyboard.press("ControlOrMeta+a");
+  assert.equal(
+    await keyboardCopy(page),
+    "界".repeat(48) +
+      "wide-hit\n" +
+      "W".repeat(280) +
+      "far-hit\none🌱\npartial\nlast\n",
+  );
   await page.keyboard.press("Control+f");
   await page.keyboard.type("wide-hit");
   await page.setViewportSize({ width: 390, height: 800 });
@@ -7283,6 +7357,20 @@ async function consoleInteractions() {
     "Reveal the distant hit in monospace text",
   );
   assert.equal(logRequests.length, 1, "Reflow keeps the stream");
+  await page.evaluate(() => {
+    window.streamFixture = true;
+  });
+  await page.keyboard.press("Control+f");
+  await page.keyboard.press("Escape");
+  await click(532, 550);
+  await shot("console-follow");
+  await click(247, 621);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.evaluate(() => window.appendLog(" part\nthird\n"));
+  await pause(350);
+  assert.equal(await keyboardCopy(page), "first\nsecond");
+  await page.keyboard.press("ControlOrMeta+a");
+  assert.equal(await keyboardCopy(page), "first\nsecond part\nthird\n");
   assert.deepEqual(errors, []);
 }
 
@@ -8004,6 +8092,15 @@ async function accessInteractions() {
     await shot("file-yaml");
     assert.equal(localOps.at(-1).path, "/etc/demo.yaml");
     assert(await hasYamlPalette(await preview()), "YAML palette");
+    await selectText(page, 647, 646, 710, 646);
+    assert.equal(await keyboardCopy(page), "example");
+    await page.keyboard.press("Shift+Tab");
+    await pause(120);
+    assert.equal(await keyboardCopy(page), null);
+    await page.keyboard.press("Tab");
+    await pause(120);
+    await page.keyboard.press("ControlOrMeta+a");
+    assert.equal(await keyboardCopy(page), "name: example\ncount: 2\n");
     const count = localOps.length;
     await click(299, 621);
     await click(283, 594);

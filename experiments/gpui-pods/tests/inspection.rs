@@ -372,3 +372,16 @@ fn syntax_limit_counts_utf16_units_like_react() {
     let large = with_yaml(&(doc + "🌱"));
     assert!(colors(&large, 0).is_empty());
 }
+
+#[test]
+fn copy_yaml_selection_retains_raw_breaks_and_original_indent() {
+    use gpui_pods::selection::Span;
+    let mut doc = with_yaml("one: 界\r\nother: 2\n  one: next\n");
+    doc.search("one", false, true);
+    let copy = |s: Span| s.text(doc.len(), |row| doc.raw_row(row));
+    assert_eq!(
+        copy(Span::all(doc.len(), |row| doc.raw_row(row)).unwrap()).unwrap(),
+        "one: 界\r\n  one: next\n"
+    );
+    assert_eq!(copy(Span::new((0, 5), (1, 5))).unwrap(), "界\r\n  one");
+}

@@ -271,6 +271,26 @@ impl Field {
                             span.start += offset;
                             span.end += offset;
                         }
+                        // Selection replaces the match background. Keep dark search ink
+                        // only on the unselected parts that still have a yellow background.
+                        if active
+                            && !selection.is_empty()
+                            && selection.start < r.end
+                            && selection.end > r.start
+                        {
+                            let from = selection.start.saturating_sub(r.start);
+                            let to = selection.end.saturating_sub(r.start);
+                            marks = marks
+                                .into_iter()
+                                .flat_map(|(hit, current)| {
+                                    [
+                                        (hit.start..hit.end.min(from), current),
+                                        (hit.start.max(to)..hit.end, current),
+                                    ]
+                                })
+                                .filter(|(span, _)| !span.is_empty())
+                                .collect();
+                        }
                         let styles = paint_yaml(doc.view.syntax.row(r.clone()), marks);
                         let focus = this.focus.clone();
                         let entity = entity.clone();

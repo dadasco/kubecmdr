@@ -205,6 +205,7 @@ impl Explorer {
         w.focus(&self.focus, cx);
         let panel = self.state.panel.as_mut().unwrap();
         panel.edit_result = None;
+        panel.yaml_selection.clear();
         panel.yaml_copy = CopyStatus::Idle;
         let search = cx.new(|cx| Field::new("Search…", false, cx));
         cx.observe(&search, |this, search, cx| {

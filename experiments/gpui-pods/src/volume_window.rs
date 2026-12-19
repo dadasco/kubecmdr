@@ -50,6 +50,19 @@ impl Browser {
             }
         })
         .detach();
+        #[cfg(target_family = "wasm")]
+        {
+            let window = w.window_handle().downcast::<Self>().expect("volume window");
+            let mut app = cx.to_async();
+            crate::adapter::observe_copy(move || {
+                window
+                    .update(&mut app, |this, w, cx| {
+                        this.files.as_ref()?.read(cx).selected_text(w)
+                    })
+                    .ok()
+                    .flatten()
+            });
+        }
         let focus = cx.focus_handle();
         w.focus(&focus, cx);
         Self {
