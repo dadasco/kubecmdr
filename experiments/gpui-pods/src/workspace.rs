@@ -321,6 +321,7 @@ impl Explorer {
         if self.resource_key(event, w, cx)
             || self.namespace_key(event, w, cx)
             || self.cron_key(event, w, cx)
+            || self.flux_key(event, w, cx)
         {
             cx.stop_propagation();
             cx.notify();
@@ -337,6 +338,12 @@ impl Explorer {
                 }
                 #[cfg(feature = "live")]
                 self.sync_namespaces(cx);
+                #[cfg(feature = "live")]
+                if let Some(view) = &self.state.flux {
+                    w.focus(&view.focus, cx);
+                    cx.notify();
+                    return;
+                }
                 w.focus(&self.focus, cx)
             }
             "tab" => {
@@ -535,7 +542,9 @@ impl Explorer {
             .map(|k| k.title())
             .unwrap_or("Pods".into());
         #[cfg(feature = "live")]
-        let caption = if self.state.routes.is_some() {
+        let caption = if self.state.flux.is_some() {
+            "FluxCD".into()
+        } else if self.state.routes.is_some() {
             "Routes".into()
         } else if self.state.info.is_some() {
             "Info".to_string()
@@ -619,6 +628,10 @@ impl Explorer {
                     .child(caption),
             )
         };
+        #[cfg(feature = "live")]
+        if self.state.flux.is_some() {
+            return self.flux_toolbar(bar, compact, cx);
+        }
         #[cfg(feature = "live")]
         if self.state.info.is_some() {
             return self.info_toolbar(bar, compact, cx);
@@ -866,7 +879,11 @@ impl Explorer {
     }
     fn sidebar_width(&self) -> f32 {
         #[cfg(feature = "live")]
-        if self.inv.kind.is_none() && self.state.info.is_none() && self.state.routes.is_none() {
+        if self.inv.kind.is_none()
+            && self.state.info.is_none()
+            && self.state.routes.is_none()
+            && self.state.flux.is_none()
+        {
             return 0.;
         }
         if self.narrow || self.layout.closed {

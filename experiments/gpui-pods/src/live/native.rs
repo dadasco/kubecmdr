@@ -130,6 +130,7 @@ impl Host {
                 | Subscription::Namespaces { .. }
                 | Subscription::PodLogs { .. }
                 | Subscription::ClusterInfo { .. }
+                | Subscription::Flux { .. }
                 | Subscription::Routes { .. }
                 | Subscription::Workloads { .. }
                 | Subscription::PodUsage { .. }
@@ -195,6 +196,9 @@ impl Host {
                         nodes,
                         nodes_error,
                         metrics_error,
+                    },
+                    kubecmdr_core::Payload::Flux { snapshot } => Payload::Flux {
+                        snapshot: snapshot.into(),
                     },
                     kubecmdr_core::Payload::Routes { snapshot } => Payload::Routes { snapshot },
                     kubecmdr_core::Payload::Workloads {
@@ -332,7 +336,10 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
               {"name":"nodes","namespaced":false,"kind":"Node","verbs":["list","watch"]},
               {"name":"pods","namespaced":true,"kind":"Pod","verbs":["list","watch"]}
             ]}),
-            "/apis" => json!({"groups":[{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}},{"name":"networking.k8s.io","preferredVersion":{"version":"v1"}}]}),
+            "/apis/kustomize.toolkit.fluxcd.io/v1"=>json!({"resources":[{"name":"kustomizations","namespaced":true,"kind":"Kustomization","verbs":["list"]}]}),
+            "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"=>json!({"metadata":{"resourceVersion":"1"},"items":[{"metadata":{"uid":"site-id","name":"site","namespace":"default"}}]}),
+            "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/default/kustomizations/site"=>json!({"metadata":{"uid":"site-id","name":"site","namespace":"default"},"status":{"inventory":{"entries":[{"id":"default_api__Pod"}]}}}),
+            "/apis" => json!({"groups":[{"name":"kustomize.toolkit.fluxcd.io","preferredVersion":{"version":"v1"}},{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}},{"name":"networking.k8s.io","preferredVersion":{"version":"v1"}}]}),
             "/apis/networking.k8s.io/v1"=>json!({"resources":[{"name":"ingresses","namespaced":true,"kind":"Ingress","verbs":["list","watch"]}]}),
             "/apis/networking.k8s.io/v1/namespaces/default/ingresses"=>json!({
                 "metadata":{"resourceVersion":"1"},
@@ -388,6 +395,26 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             .await
             .unwrap();
         let mut catalog=resources::discover(serde_json::from_value(reply["kinds"].take()).unwrap());
+        let mut tree=gpui_pods::inventory::flux::Tree::default();
+        tree.refresh();
+        for parent in [None, Some("site-id")]{
+            let command=tree.request(id,parent,&catalog).unwrap();
+            let mut flux=host.stream(command).unwrap();
+            let reply=flux.next().await.unwrap();
+            assert_eq!((reply.sequence,reply.generation),(1,1));
+            let Payload::Flux{snapshot}=reply.payload else{panic!("Expected Flux inventory");};
+            if parent.is_none(){
+                // The orphan Kustomization deliberately has no sourceRef.
+                assert_eq!(snapshot.issues.len(),1);
+                assert_eq!(snapshot.issues[0].reason,"unresolved");
+            }else{assert!(snapshot.issues.is_empty());}
+            let end=flux.next().await.unwrap();
+            assert!(matches!(end.payload,Payload::End));
+            assert!(tree.finish(1,parent,Some(snapshot)));
+            if parent.is_none(){assert!(tree.toggle("site-id"));}
+        }
+        let pod=tree.node("sample").unwrap().inspector(1,&catalog).unwrap();
+        assert_eq!(pod.entry(pod.selected().unwrap()).row.name,"api");
         let mut routes=host.stream(json!({"type":"routes","view":{"connection":id,"generation":3},"namespaces":["default"]})).unwrap();
         let reply=routes.next().await.unwrap();
         assert_eq!((reply.sequence,reply.generation),(1,3));

@@ -1,5 +1,6 @@
 mod age;
 pub mod calendar;
+pub mod flux;
 pub use age::{AgeClock, age_label};
 mod incoming;
 pub use incoming::Incoming;

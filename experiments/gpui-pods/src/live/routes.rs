@@ -1,6 +1,7 @@
 //! A manual, read-only snapshot of route matches. Only the supporting
 //! Services and Pods use watches. Source details use the existing inspector.
 use super::*;
+use crate::style::clipped_label as label;
 use crate::table::{reveal_child, table_focus};
 use gpui_pods::inventory::{
     Column,
@@ -48,6 +49,7 @@ impl Explorer {
         self.overlay = false;
         self.menu = None;
         self.state.namespaces = None;
+        self.state.flux = None;
         self.state.calendar = None;
         self.state.info = None;
         self.search.update(cx, |field, cx| {
@@ -435,21 +437,6 @@ fn bar() -> Div {
         .whitespace_nowrap()
         .border_b_1()
         .border_color(rgb(LINE))
-}
-fn label(id: &'static str, value: &str) -> Stateful<Div> {
-    let value = SharedString::from(value.to_owned());
-    let styled = StyledText::new(value.clone());
-    let layout = styled.layout().clone();
-    div()
-        .id(id)
-        .min_w_0()
-        .overflow_hidden()
-        .text_ellipsis()
-        .child(
-            InteractiveText::new(value.clone(), styled).tooltip(move |_, _, cx| {
-                (layout.text() != value.as_str()).then(|| cx.new(|_| Tip(value.to_string())).into())
-            }),
-        )
 }
 fn warning(text: &str) -> Div {
     bar().text_color(rgb(ACCENT)).child(label("warning", text))

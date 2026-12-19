@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 #[path = "calendar.rs"]
 mod calendar;
+#[path = "flux.rs"]
+mod flux;
 #[path = "scroll.rs"]
 mod scroll;
 use scroll::Scroll;
@@ -37,6 +39,7 @@ mod routes;
 mod usage;
 
 pub(super) struct Live {
+    pub(super) flux: Option<flux::Browse>,
     pub(super) info: Option<info::Dashboard>,
     pub(super) routes: Option<routes::Browse>,
     calendar: Option<calendar::Calendar>,
@@ -185,6 +188,9 @@ impl Explorer {
         .detach();
         cx.observe(&search, |this, field, cx| {
             let q = field.read(cx).text.trim().to_ascii_lowercase();
+            if this.state.flux.is_some() {
+                return;
+            }
             if this.state.routes.is_some() {
                 this.filter_routes(&q, cx);
                 return;
@@ -262,6 +268,7 @@ impl Explorer {
                 cluster_identity: Default::default(),
                 info: None,
                 routes: None,
+                flux: None,
                 calendar: None,
                 panel: None,
                 find,
@@ -347,6 +354,7 @@ impl Explorer {
         self.state.dependencies = None;
         self.state.namespaces = None;
         self.state.identity = None;
+        self.state.flux = None;
         self.state.calendar = None;
         self.state.info = None;
         self.state.routes = None;
@@ -472,6 +480,7 @@ impl Explorer {
             f.placeholder = "Search by name";
             f.clear(cx)
         });
+        self.state.flux = None;
         self.state.calendar = None;
         self.state.info = None;
         self.state.routes = None;
@@ -637,6 +646,9 @@ impl Explorer {
         // An expanded inspector, a dashboard or an empty list has no Age cells.
         self.ages = Default::default();
         let mut area = column().flex_1().h_full().bg(rgb(WHITE));
+        if self.state.flux.is_some() {
+            return self.flux_area(area, self.width - sidebar, w, cx);
+        }
         if self.state.info.is_some() {
             return area
                 .min_w_0()

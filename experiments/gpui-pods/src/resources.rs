@@ -36,6 +36,18 @@ impl Kind {
     pub fn pods(&self) -> bool {
         self.core("Pod") && self.namespaced && self.plural == "pods"
     }
+    pub fn flux(&self) -> bool {
+        self.namespaced
+            && match self.group.as_str() {
+                "source.toolkit.fluxcd.io" => matches!(
+                    self.kind.as_str(),
+                    "GitRepository" | "HelmRepository" | "OCIRepository" | "Bucket" | "HelmChart"
+                ),
+                "helm.toolkit.fluxcd.io" => self.kind == "HelmRelease",
+                "kustomize.toolkit.fluxcd.io" => self.kind == "Kustomization",
+                _ => false,
+            }
+    }
     pub fn cronjobs(&self) -> bool {
         self.group == "batch"
             && self.kind == "CronJob"

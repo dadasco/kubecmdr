@@ -114,3 +114,20 @@ pub fn tip_label(text: impl Into<SharedString>) -> Stateful<Div> {
         .text_size(px(12.))
         .child(text.into())
 }
+
+#[cfg(feature = "live")]
+pub fn clipped_label(id: &'static str, value: &str) -> Stateful<Div> {
+    let value = SharedString::from(value.to_owned());
+    let styled = StyledText::new(value.clone());
+    let layout = styled.layout().clone();
+    div()
+        .id(id)
+        .min_w_0()
+        .overflow_hidden()
+        .text_ellipsis()
+        .child(
+            InteractiveText::new(value.clone(), styled).tooltip(move |_, _, cx| {
+                (layout.text() != value.as_str()).then(|| cx.new(|_| Tip(value.to_string())).into())
+            }),
+        )
+}

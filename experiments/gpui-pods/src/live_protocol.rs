@@ -128,6 +128,9 @@ pub enum Payload {
         allocations:
             Option<std::collections::BTreeMap<String, crate::inventory::nodes::NodeAllocation>>,
     },
+    Flux {
+        snapshot: crate::inventory::flux::Snapshot,
+    },
     Routes {
         snapshot: crate::inventory::related::route_table::Snapshot,
     },
@@ -221,6 +224,7 @@ impl Watch {
             Payload::SnapshotPage { .. }
             | Payload::Log { .. }
             | Payload::ClusterInfo { .. }
+            | Payload::Flux { .. }
             | Payload::Routes { .. }
             | Payload::Workloads { .. }
             | Payload::PodUsage { .. }

@@ -5,6 +5,12 @@ let page;
 const calls = [],
   views = [],
   errors = [];
+const fluxTest =
+  process.argv.includes("--flux") ||
+  process.argv.includes("--flux-timers") ||
+  process.argv.includes("--flux-stall");
+const fluxRequests = [];
+let fluxScenario = "ready";
 const calendarTest = process.argv.includes("--calendar");
 let manyJobs = false;
 const configTest = process.argv.includes("--configuration");
@@ -60,7 +66,7 @@ function installSpies() {
     if (
       window.holdRelated &&
       input === "/api/v1/subscribe" &&
-      (JSON.parse(init.body).type === "routes" ||
+      (["flux", "routes"].includes(JSON.parse(init.body).type) ||
         ["Pod", "ReplicaSet", "HTTPRoute", "GRPCRoute"].includes(
           JSON.parse(init.body).view?.resource,
         ))
@@ -222,6 +228,25 @@ const kinds = [
   plural: kind.toLowerCase() + "s",
   watchable: true,
 }));
+if (fluxTest) {
+  for (const [kind, group] of [
+    ["Kustomization", "kustomize.toolkit.fluxcd.io"],
+    ["HelmRelease", "helm.toolkit.fluxcd.io"],
+    ["GitRepository", "source.toolkit.fluxcd.io"],
+    ["Deployment", "apps"],
+  ]) {
+    kinds.push({
+      id: kind,
+      kind,
+      group,
+      version: "v1",
+      plural: kind.toLowerCase() + "s",
+      namespaced: true,
+      watchable: true,
+      section: "Discovered",
+    });
+  }
+}
 if (scalerTest) {
   for (const [kind, group] of [
     ["Deployment", "apps"],
@@ -777,6 +802,94 @@ async function handleRoute(route) {
     return route.fulfill({
       contentType: "application/x-ndjson",
       body: JSON.stringify(packet) + "\n",
+    });
+  }
+  if (path === "/api/v1/subscribe" && body.type === "flux") {
+    fluxRequests.push(body);
+    const generation = body.view.generation;
+    const node = (name, resource, expandable = false, status = "Ready") => ({
+      resource,
+      expandable,
+      row: { uid: name + "-uid", name, namespace: "delivery", status },
+      revision: resource === "GitRepository" ? "main@sha1:00000000" : null,
+      reason: status === "Failed" ? "ReconciliationFailed" : null,
+    });
+    const edge = (from, to, relation = "source") => ({
+      from: from + "-uid",
+      to: to + "-uid",
+      relation,
+    });
+    let snapshot = {
+      nodes: [
+        node("platform", "GitRepository"),
+        node("frontend", "Kustomization", true),
+        node("storage", "HelmRelease", true, "Failed"),
+        node("orphan", "Kustomization", true, "Suspended"),
+      ],
+      edges: [edge("platform", "frontend"), edge("platform", "storage")],
+      issues: [
+        {
+          parent: "orphan-uid",
+          label: "GitRepository / missing",
+          reason: "unresolved",
+        },
+      ],
+    };
+    if (body.parent) {
+      snapshot = {
+        nodes: [
+          node("worker", "Deployment", true),
+          node("credentials", "Secret"),
+        ],
+        edges: [
+          edge("frontend", "worker", "inventory"),
+          edge("frontend", "credentials", "inventory"),
+        ],
+        issues: [],
+      };
+      if (body.parent.name === "worker")
+        snapshot = {
+          nodes: [node("frontend", "Kustomization", true)],
+          edges: [edge("worker", "frontend", "owner")],
+          issues: [],
+        };
+    } else if (fluxScenario === "large") {
+      snapshot = {
+        nodes: Array.from({ length: 10000 }, (_, i) =>
+          node(
+            "source-" + String(i).padStart(5, "0"),
+            "GitRepository",
+            false,
+            i === 9999 ? "Failed" : "Ready",
+          ),
+        ),
+        edges: [],
+        issues: [],
+      };
+    } else if (fluxScenario === "partial") {
+      snapshot = {
+        nodes: [node("new", "GitRepository")],
+        edges: [],
+        issues: [{ parent: null, label: "API groups", reason: "forbidden" }],
+      };
+    }
+    const frames = [
+      { type: "flux", snapshot },
+      fluxScenario === "broken" ? { type: "flux", snapshot } : { type: "end" },
+    ];
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body: frames
+        .map(
+          (payload, i) =>
+            JSON.stringify({
+              generation,
+              sequence: i + 1,
+              subscription: "flux",
+              payload,
+            }) + "\n",
+        )
+        .join(""),
     });
   }
   if (path === "/api/v1/subscribe" && body.type === "routes") {
@@ -2261,6 +2374,136 @@ async function catalogInteractions() {
   );
   assert.deepEqual(errors, []);
 }
+
+async function fluxInteractions() {
+  await click(53, 211);
+  await shot("flux");
+  assert.equal(fluxRequests.length, 1);
+  assert.equal(fluxRequests[0].parent, null);
+  const connection = fluxRequests[0].view.connection;
+  const refresh = () => click(1144, 65);
+  const key = async (k) => {
+    await page.keyboard.press(k);
+    await pause(380);
+  };
+  assert(
+    await hasColors(
+      await capture(page),
+      [0xffebe8, 0xdef6eb, 0xfff1ce, 0xfff7e6],
+    ),
+  );
+  await page.evaluate(() => (window.holdRelated = true));
+  await click(266, 196);
+  assert.equal(await page.evaluate(() => window.loadingRelated), 1);
+  if (process.argv.includes("--flux-stall")) {
+    await pause(26000);
+    assert.equal(await page.evaluate(() => window.cancelledRelated), 1);
+    await page.evaluate(() => (window.holdRelated = false));
+    await pause(4800);
+    assert.deepEqual(
+      fluxRequests.map((r) => r.parent?.uid),
+      [undefined, undefined, "frontend-uid"],
+    );
+    assert.deepEqual(errors, []);
+    return;
+  }
+  await click(266, 196);
+  assert.equal(await page.evaluate(() => window.cancelledRelated), 1);
+  await page.evaluate(() => (window.holdRelated = false));
+  await key("ArrowRight");
+  await shot("flux-open");
+  assert.deepEqual(fluxRequests[1].parent, {
+    name: "frontend",
+    uid: "frontend-uid",
+    namespace: "delivery",
+    view: {
+      connection,
+      generation: fluxRequests[1].view.generation,
+      namespace: "delivery",
+      resource: "Kustomization",
+    },
+  });
+  await click(332, 305);
+  assert.equal(reads.length, 0, "Secret details stay disabled");
+  await key("ArrowDown");
+  await key("Enter");
+  await shot("flux-details");
+  assert.equal(reads[0]?.object.uid, "worker-uid");
+  assert.equal(reads[0]?.object.view.resource, "Deployment");
+  assert.equal(reads[0]?.object.view.namespace, "delivery");
+  await click(288, 246);
+  assert.equal(fluxRequests[2]?.parent.uid, "worker-uid");
+  await shot("flux-cycle");
+  assert.equal(
+    fluxRequests.length,
+    3,
+    "cycle reference cannot fetch recursively",
+  );
+  if (process.argv.includes("--flux-timers")) {
+    await pause(31000);
+    assert.deepEqual(
+      fluxRequests.slice(3).map((r) => r.parent?.uid),
+      [undefined, "frontend-uid", "worker-uid"],
+    );
+    assert.equal(
+      reads.length,
+      1,
+      "refresh should preserve the scoped inspector",
+    );
+    assert.deepEqual(errors, []);
+    return;
+  }
+  fluxScenario = "broken";
+  await refresh();
+  await shot("flux-stale");
+  assert.equal(fluxRequests.length, 4, "bad summary never triggers a branch");
+  fluxScenario = "ready";
+  await refresh();
+  assert.deepEqual(
+    fluxRequests.slice(4).map((r) => r.parent?.uid),
+    [undefined, "frontend-uid", "worker-uid"],
+  );
+  fluxScenario = "partial";
+  await refresh();
+  await shot("flux-partial");
+  assert.equal(fluxRequests.length, 8);
+  assert(await hasColors(await capture(page), [0xfff7e6]));
+  fluxScenario = "large";
+  await refresh();
+  await pause(900);
+  await click(318, 156);
+  await key("End");
+  await key("Enter");
+  await shot("flux-end");
+  assert.equal(reads.at(-1)?.object.uid, "source-09999-uid");
+  await key("Escape");
+  await page.setViewportSize({ width: 540, height: 740 });
+  await shot("flux-narrow");
+  assert(
+    await hasColors(
+      await capture(page, {
+        clip: { x: 250, y: 590, width: 280, height: 150 },
+      }),
+      [0xffebe8],
+    ),
+    "keep last row in view after compact resize",
+  );
+  await key("ArrowUp");
+  await key("Enter");
+  assert.equal(reads.at(-1)?.object.uid, "source-09998-uid");
+  await key("Escape");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(380);
+  await page.evaluate(() => (window.holdRelated = true));
+  await refresh();
+  await page.evaluate(() => (window.holdRelated = false));
+  const oldViews = views.length;
+  await click(51, 267);
+  assert(views.length > oldViews);
+  assert.equal(await page.evaluate(() => window.cancelledRelated), 2);
+  assert.equal(views.at(-1).view.resource, "Pod");
+  assert.deepEqual(errors, []);
+}
 async function calendarInteractions() {
   await click(53, 266);
   await shot("cron-list");
@@ -2788,6 +3031,7 @@ async function interactions() {
     "discovery should wait for the namespace picker",
   );
   if (process.argv.includes("--idle")) return idleInteractions();
+  if (fluxTest) return fluxInteractions();
   if (calendarTest) return calendarInteractions();
   if (configTest) return configurationInteractions();
   if (podPage) return podPageInteractions();

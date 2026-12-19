@@ -25,6 +25,10 @@ On a development hosted server built with the same feature and both sets of web 
 
 The connected explorer supports discovery, name filtering, sorting, namespace selection, refresh, incremental watches and a resizable inspector. Open the namespace picker to load the list. Type to filter, use the arrows to highlight a name and press Enter to toggle it. Selected names remain available when namespace discovery is denied. Enter a name manually to use it in that case. Closing the picker cancels outstanding discovery. Generic kinds show their API group and version. Configuration headers stay visible even when the list is empty. The Status column on generic resources appears when a visible row has a status. Select a Secret to see its type and sorted key names. The preview renders only the visible keys and never requests values, a detail document or related events. The interface offers no Secret value reads, edits, shells, forwarding, files or mutations. Standard host authorization still applies. The preview is not an authorization boundary.
 
+Open **Cluster → FluxCD** when a supported namespaced Flux API is discovered. The tree spans all namespaces. Counts include Flux objects once each. Expand a source, Kustomization, HelmRelease or controller to trace its children. Choose a resource name for details. Secret and undiscovered resource names have no detail action. Unlinked objects lack a reachable source or form a cycle.
+
+Tab to the tree. Use Up and Down to move, Home and End for the first and last object, Right and Left to expand or collapse, and Enter to inspect. Refresh retries failed reads. The tree refreshes automatically every 30 seconds when no read is pending. A stale warning marks retained results. Reconnect to retry incomplete discovery. The tree stops at 64 levels of nesting, 100,000 visible entries or 12 MiB of paths and issue text. Collapse other branches to make room.
+
 Open **CronJobs** and choose **Calendar** for a local Monday-to-Sunday view of planned starts. The calendar uses the list's namespace and name filters. Choose a week and select an hour for individual starts and frequent jobs. Use arrow keys in the grid, Enter to inspect and Escape to close the hour. Tab reaches scrollable lists. The heatmap excludes regular intervals of 15 minutes or less. Suspended jobs are skipped. Actual run times can differ from the schedule.
 
 The view supports five cron fields, named months and weekdays, lists, ranges, steps and standard hourly through yearly aliases. Jobs without a time zone show a UTC assumption warning. An unsupported schedule or zone marks the counts as incomplete. Missing local hours are skipped and repeated hours show their UTC offsets.
@@ -190,6 +194,7 @@ The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From
     GPUI_ENGINE="$engine" node tests/connected.mjs --configuration
     GPUI_ENGINE="$engine" node tests/connected.mjs --idle
     GPUI_ENGINE="$engine" node tests/connected.mjs --calendar
+    GPUI_ENGINE="$engine" node tests/connected.mjs --flux
   done
 )
 ```

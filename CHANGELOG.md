@@ -8,6 +8,7 @@
 
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
   - Browse discovered resources, filter by namespace and watch changes. Large lists load in validated pages. The previous list stays visible during refresh. Compact rows and virtual scrolling reduce memory use for large inventories and catalogs. The preview skips timer-driven redraws while visible ages and usage stay unchanged.
+  - Trace FluxCD sources to managed resources across namespaces. Expand branches on demand, follow health and revisions, and inspect discovered resources from the tree.
   - Switch CronJobs between List and Calendar. Inspect planned starts by local hour, including clock changes, frequent jobs and warnings for unknown schedules.
   - Inspect Pod conditions and configuration, jump to scheduling events or failing containers and check dual-stack addresses, port bindings, volume mounts, devices and placement rules. Explore labels, annotations and read-only YAML. Secret summaries list key names only.
   - Search YAML and current or previous container logs with Find and Filter. Copy the full manifest or matching log lines. The log viewer remembers the wrapping preference.

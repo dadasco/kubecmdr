@@ -101,6 +101,7 @@ async function start() {
           "podUsage",
           "clusterInfo",
           "routes",
+          "flux",
           "workloads",
           "podMetrics",
           "podHistory",

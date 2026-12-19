@@ -448,8 +448,11 @@ impl Explorer {
                 })),
             )
             .child(
-                button("Close details", "X").on_click(cx.listener(|this, _, _, cx| {
+                button("Close details", "X").on_click(cx.listener(|this, _, w, cx| {
                     this.close();
+                    if let Some(view) = &this.state.flux {
+                        w.focus(&view.focus, cx);
+                    }
                     cx.notify()
                 })),
             );
