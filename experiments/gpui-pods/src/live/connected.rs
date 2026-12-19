@@ -2,14 +2,18 @@
 use super::*;
 use crate::adapter::Host;
 use gpui_pods::{
-    inventory::Column,
     live_protocol::{Choice, Health, Payload, Watch, choices, cloud_choices, subscription},
     resources::{Kind, SECTIONS, discover},
 };
 use kubecmdr_model::Change;
 use serde_json::{Value, json};
 
+#[path = "details.rs"]
+mod details;
+
 pub(super) struct Live {
+    panel: Option<details::Panel>,
+    find: Entity<Field>,
     host: Option<Host>,
     connection: Option<String>,
     kinds: Vec<Kind>,
@@ -87,10 +91,19 @@ impl Explorer {
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
         let picker = cx.new(|cx| Field::new("Search", false, cx));
+        let find = cx.new(|cx| Field::new("Find in YAML", false, cx));
+        cx.observe(&find, |this, field, cx| {
+            if let Some(panel) = this.state.panel.as_mut() {
+                panel.filter(&field.read(cx).text);
+                cx.notify()
+            }
+        })
+        .detach();
         cx.observe(&search, |this, field, cx| {
             let q = field.read(cx).text.trim().to_ascii_lowercase();
             if q != this.inv.query {
                 this.inv.filter(&q);
+                this.sync_panel(cx);
                 this.top();
                 cx.notify()
             }
@@ -118,6 +131,8 @@ impl Explorer {
         .detach();
         let mut this = Self {
             state: Live {
+                panel: None,
+                find,
                 host: Host::new().ok(),
                 connection: None,
                 kinds: vec![],
@@ -339,6 +354,7 @@ impl Explorer {
         let request = subscription(id, &kind, &scope, generation);
         let retained = retry && self.inv.has_snapshot();
         if retry {
+            self.rebind_panel(cx);
             self.inv.restart(generation)
         } else {
             self.inv = Inventory::connected(generation, kind, scope);
@@ -352,6 +368,7 @@ impl Explorer {
         } else {
             Watch::new(generation)
         };
+        self.sync_panel(cx);
         self.state.task = Some(cx.spawn(async move |weak, cx| {
             if let Ok(mut stream) = host.stream(request) {
                 while let Some(packet) = stream.next().await {
@@ -362,6 +379,7 @@ impl Explorer {
                                 return false;
                             }
                             if this.state.watch.accept(packet, &mut this.inv) {
+                                this.sync_panel(cx);
                                 cx.notify()
                             }
                             true
@@ -382,11 +400,13 @@ impl Explorer {
         }));
         cx.notify()
     }
-    pub fn select(&mut self, slot: usize) {
-        self.inv.select(slot)
+    pub fn select(&mut self, slot: usize, cx: &mut Context<Self>) {
+        self.inv.select(slot);
+        self.sync_panel(cx)
     }
     pub(super) fn close(&mut self) {
         self.state.expanded = false;
+        self.state.panel = None;
         self.inv.deselect()
     }
     pub(super) fn cluster_menu(
@@ -573,79 +593,8 @@ impl Explorer {
             area = area.child(self.table(self.width - sidebar, cx))
         }
         if let Some(slot) = self.inv.selected() {
-            let entry = self.inv.entry(slot);
-            let mut fields = column().id("fields").overflow_y_scroll().p_3().gap_1();
-            for (key, label) in self.inv.columns() {
-                let value = match key {
-                    Column::Age => entry.row.created_at.clone().unwrap_or_default(),
-                    Column::Restarts => entry.row.restarts.unwrap_or_default().to_string(),
-                    Column::Cpu | Column::Memory => continue,
-                    _ => entry.value(key).to_owned(),
-                };
-                fields = fields.child(property(
-                    if key == Column::Age {
-                        "Created".into()
-                    } else {
-                        label
-                    },
-                    value,
-                ));
-            }
-            fields = fields.child(property("UID".into(), entry.row.uid.clone()));
-            let title = line()
-                .h(px(40.))
-                .bg(rgb(BG))
-                .px_3()
-                .child(
-                    div()
-                        .font_weight(FontWeight::BOLD)
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .child(entry.row.name.clone()),
-                )
-                .child(div().flex_1())
-                .child(
-                    control("expand", "Toggle inspector size")
-                        .child(if self.state.expanded {
-                            "Restore"
-                        } else {
-                            "Expand"
-                        })
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.state.expanded = !this.state.expanded;
-                            cx.notify()
-                        })),
-                )
-                .child(
-                    control("close", "Close")
-                        .child(icon("X"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.close();
-                            cx.notify()
-                        })),
-                );
-            area = area.child(
-                column()
-                    .relative()
-                    .when(self.state.expanded, |e| e.flex_1())
-                    .when(!self.state.expanded, |e| {
-                        e.h(px(self.layout.details(self.height))).flex_shrink_0()
-                    })
-                    .border_t_1()
-                    .border_color(rgb(LINE))
-                    .child(title)
-                    .child(fields)
-                    .when(!self.state.expanded, |e| e.child(self.divider(true, cx))),
-            );
+            area = area.child(self.live_details(slot, self.width - sidebar, cx));
         }
         area
     }
-}
-fn property(name: String, value: String) -> Div {
-    line()
-        .min_h(px(24.))
-        .child(div().w(px(150.)).text_color(rgb(MUTED)).child(name))
-        .child(div().flex_1().child(value))
 }

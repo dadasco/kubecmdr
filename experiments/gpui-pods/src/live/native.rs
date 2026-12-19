@@ -6,6 +6,15 @@ use kubecmdr_local::{LocalHost, Profile};
 use serde_json::Value;
 use std::sync::Arc;
 
+pub fn timestamp(ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms)
+        .map(|t| {
+            t.with_timezone(&chrono::Local)
+                .format("%Y-%m-%d %H:%M:%S %:z")
+                .to_string()
+        })
+        .unwrap_or_default()
+}
 #[derive(Clone)]
 pub struct Host(Arc<Session>, std::rc::Rc<tokio::runtime::Runtime>);
 struct Session {
@@ -64,17 +73,25 @@ impl Host {
                 | Command::Clusters { .. }
                 | Command::Connect { .. }
                 | Command::Kinds { .. }
+                | Command::Details { .. }
+                | Command::Events { .. }
                 | Command::Disconnect { .. }
         ) {
             return Err(());
         }
         let session = self.0.clone();
-        let reply = self
+        let worker = self
             .1
-            .spawn(async move { session.engine.call(session.owner, request).await })
-            .await
-            .map_err(|_| ())?
-            .map_err(|_| ())?;
+            .spawn(async move { session.engine.call(session.owner, request).await });
+        // A dropped GUI read should not leave a large abandoned response on the worker.
+        struct Cancel(tokio::task::AbortHandle);
+        impl Drop for Cancel {
+            fn drop(&mut self) {
+                self.0.abort()
+            }
+        }
+        let _cancel = Cancel(worker.abort_handle());
+        let reply = worker.await.map_err(|_| ())?.map_err(|_| ())?;
         serde_json::to_value(reply).map_err(|_| ())
     }
     pub fn stream(&self, request: Value) -> Result<Stream, ()> {
@@ -185,6 +202,16 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
               {"name":"pods","namespaced":true,"kind":"Pod","verbs":["list","watch"]}
             ]}),
             "/apis" => json!({"groups":[]}),
+            "/api/v1/namespaces/default/pods/api" => {
+                let mut value = pod("Running", "2");
+                value["apiVersion"] = "v1".into();
+                value["kind"] = "Pod".into();
+                value
+            }
+            "/api/v1/namespaces/default/events" => json!({"items":[
+                {"involvedObject":{"uid":"sample"},"reason":"Started"},
+                {"involvedObject":{"uid":"another"},"reason":"Ignored"}
+            ]}),
             "/api/v1/namespaces/default/pods" if r.path.contains("watch=") => {
                 let event = json!({"type":"MODIFIED","object":pod("Running","2")});
                 return Some((200, format!("{event}\n")));
@@ -233,6 +260,17 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         }
         assert_eq!(watch.health, Health::Live);
         drop(feed);
+        use gpui_pods::inspection::{Inspection, Read};
+        inv.select(inv.visible[0]);
+        let mut panel = Inspection::selected(&inv, id, 1).unwrap();
+        for read in [Read::Details, Read::Events] {
+            let reply = host.call(panel.command(read)).await.unwrap();
+            panel.finish(read, Some(reply));
+        }
+        assert!(panel.details.value.unwrap().yaml().contains("Running"));
+        let events = panel.events.value.unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].reason, "Started");
         host.call(json!({"type":"disconnect","connection":id}))
             .await
             .unwrap();

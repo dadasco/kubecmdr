@@ -1,3 +1,4 @@
+import { formatTimestamp } from "../../../src/timestamp";
 import { createHost } from "../../../src/web";
 import type { Command, Frame, Subscription } from "../../../src/host";
 
@@ -23,14 +24,18 @@ async function start() {
     number,
     { controller: AbortController; frames: AsyncIterator<Frame> }
   >();
+  const reads = new Map<number, AbortController>();
   let nextId = 0;
   function gpuiCancel(id: number) {
+    reads.get(id)?.abort();
+    reads.delete(id);
     const stream = streams.get(id);
     streams.delete(id);
     stream?.controller.abort();
     void stream?.frames.return?.().catch(() => {});
   }
   function expired() {
+    for (const id of reads.keys()) gpuiCancel(id);
     for (const id of streams.keys()) gpuiCancel(id);
     document.body.replaceChildren("Session ended. Open kubecmdr again.");
     // Unload the WASM heap and detached input handlers, including on history restores.
@@ -47,15 +52,31 @@ async function start() {
     "clusters",
     "connect",
     "kinds",
+    "details",
+    "events",
     "disconnect",
   ]);
   if (mode === "localWeb") commands.add("localChoices").add("oidcInfo");
   Object.assign(globalThis, {
-    async gpuiCall(input: string) {
+    gpuiTimestamp: formatTimestamp,
+    gpuiBeginRead() {
+      reads.set(++nextId, new AbortController());
+      return nextId;
+    },
+    async gpuiCall(input: string, id: number) {
       const command: Command = JSON.parse(input);
       if (signal.aborted || !commands.has(command.type))
         throw new Error("Unavailable");
-      return JSON.stringify(await host.call(command));
+      const read = reads.get(id);
+      if (id && !read) throw new Error("Read cancelled");
+      try {
+        const reply = await host.call(command, read?.signal);
+        if (signal.aborted || read?.signal.aborted)
+          throw new Error("Read cancelled");
+        return JSON.stringify(reply);
+      } finally {
+        reads.delete(id);
+      }
     },
     gpuiSubscribe(input: string) {
       const request: Subscription = JSON.parse(input);

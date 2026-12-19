@@ -50,9 +50,9 @@ pub struct Entry {
     ready: Option<(u32, u32)>,
 }
 impl Entry {
-    fn new(raw: Value, live: bool) -> Self {
-        let row = resource_row(&raw, (!live).then_some(NOW));
-        let pending = workload_status(&raw) == Some(WorkloadStatus::Pending);
+    pub(crate) fn project(raw: &Value, live: bool) -> Self {
+        let row = resource_row(raw, (!live).then_some(NOW));
+        let pending = workload_status(raw) == Some(WorkloadStatus::Pending);
         let ports = row
             .pod
             .as_ref()
@@ -64,21 +64,19 @@ impl Entry {
             .as_ref()
             .and_then(|p| p.controlled_by.clone())
             .unwrap_or_default();
-        // Connected views retain only the projection. The synthetic inspector needs its fixture.
         let created = row
             .created_at
             .as_deref()
             .filter(|_| live)
             .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
             .map(|d| d.timestamp());
-        let raw = if live { Value::Null } else { raw };
         let ready = row
             .ready
             .as_deref()
             .and_then(|s| s.split_once('/'))
             .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
         Self {
-            raw,
+            raw: Value::Null,
             created,
             row,
             pending,
@@ -371,8 +369,10 @@ impl Inventory {
         {
             return;
         }
-        let mut e = Entry::new(object, self.kind.is_some());
+        let mut e = Entry::project(&object, self.kind.is_some());
         if self.kind.is_none() {
+            // Only synthetic entries keep their fixture in the list.
+            e.raw = object;
             e.sample(self.generation, self.epoch)
         }
         let key = format!(

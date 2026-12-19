@@ -221,7 +221,7 @@ impl Explorer {
         self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top)
     }
     #[cfg(not(feature = "live"))]
-    pub fn select(&mut self, slot: usize) {
+    pub fn select(&mut self, slot: usize, _cx: &mut Context<Self>) {
         if self.inv.selected() != Some(slot) {
             self.panel = Some(gpui_pods::inspector::Inspector::new(
                 &self.inv.entry(slot).raw,
@@ -309,7 +309,7 @@ impl Explorer {
                         }
                     })
                     .unwrap_or(0);
-                self.select(self.inv.visible[pos]);
+                self.select(self.inv.visible[pos], cx);
                 self.scroll.scroll_to_item(pos, ScrollStrategy::Nearest)
             }
             _ => return,

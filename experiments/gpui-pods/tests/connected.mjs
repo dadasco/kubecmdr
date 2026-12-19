@@ -9,6 +9,36 @@ const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
 const calls = [],
   views = [],
   errors = [];
+const reads = [];
+const yaml =
+  "apiVersion: v1\nkind: Pod\nmetadata:\n  name: example-pod\nspec:\n  containers:\n    - name: app\n      image: fixture.invalid/demo:1\n";
+await page.addInitScript(() => {
+  window.copied = [];
+  const originalFetch = window.fetch;
+  window.fetch = (input, init) => {
+    if (
+      window.holdDetails &&
+      input === "/api/v1/call" &&
+      JSON.parse(init.body).type === "details"
+    ) {
+      window.pendingDetails = true;
+      return new Promise((_, reject) => {
+        init.signal.addEventListener(
+          "abort",
+          () => {
+            window.cancelledDetails = true;
+            reject(new DOMException("Read cancelled", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }
+    return originalFetch(input, init);
+  };
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: async (t) => window.copied.push(t) },
+  });
+});
 const kinds = [
   ["Namespace", "Cluster"],
   ["Node", "Cluster"],
@@ -81,6 +111,56 @@ await page.route("**/*", async (route) => {
   if (path === "/api/v1/call") {
     calls.push(body.type);
     if (body.type === "connect") selection = body.selection;
+    if (body.type === "details" || body.type === "events") {
+      const { view, name, uid, namespace } = body.object;
+      reads.push(body);
+      if (body.type === "events")
+        return reply({
+          type: "events",
+          events: [
+            {
+              involvedObject: { uid },
+              reason: "Started",
+              message: "Started container app",
+              type: "Normal",
+              lastTimestamp: "2026-01-02T03:04:05Z",
+            },
+            { involvedObject: { uid: "previous" }, reason: "Ignored" },
+          ],
+        });
+      const kind = kinds.find((k) => k.id === view.resource);
+      if (kind.kind === "Secret") errors.push("unexpected Secret request");
+      return reply({
+        type: "details",
+        yaml,
+        object: {
+          kind: kind.kind,
+          apiVersion: kind.group ? kind.group + "/v1" : "v1",
+          metadata: { uid, name, namespace, labels: { app: "fixture" } },
+          spec: {
+            containers: [
+              {
+                name: "app",
+                image: "fixture.invalid/demo:1",
+                ports: [{ containerPort: 80 }],
+              },
+            ],
+            nodeName: "worker",
+          },
+          status: {
+            podIP: "192.0.2.1",
+            containerStatuses: [
+              {
+                name: "app",
+                ready: true,
+                restartCount: 0,
+                state: { running: {} },
+              },
+            ],
+          },
+        },
+      });
+    }
     const value = {
       sources: hosted
         ? {
@@ -202,8 +282,68 @@ try {
   );
   await click(306, 151);
   await shot("details");
+  assert.equal(reads.length, 1);
+  assert.deepEqual(reads[0].object, {
+    view: views.find((r) => r.view.resource === "Pod").view,
+    name: "example-pod",
+    namespace: "default",
+    uid: "id-example-pod",
+  });
+  await click(355, 515);
+  await shot("containers");
+  await click(663, 515);
+  await shot("events");
+  assert.equal(reads.at(-1).type, "events");
+  await click(718, 515);
+  await shot("yaml");
+  await click(367, 552);
+  await page.keyboard.type("IMAGE");
+  await shot("yaml-search");
+  await click(1151, 551);
+  assert.deepEqual(await page.evaluate(() => window.copied), [yaml]);
+  const previous = reads.length;
+  await click(1105, 477);
+  assert.equal(reads.length, previous + 1);
+  assert.equal(reads.at(-1).type, "details");
+  await click(1145, 65);
+  await click(1151, 551);
+  assert.deepEqual(await page.evaluate(() => window.copied), [yaml, yaml]);
+  await page.setViewportSize({ width: 700, height: 800 });
+  await shot("narrow-details");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  await page.evaluate(() => {
+    window.holdDetails = true;
+  });
+  await click(1105, 477);
+  assert(await page.evaluate(() => window.pendingDetails));
+  await page.evaluate(() => {
+    window.holdDetails = false;
+  });
+  const pendingCount = reads.length;
+  await click(1145, 65);
+  assert(await page.evaluate(() => window.cancelledDetails));
+  assert.equal(reads.length, pendingCount + 1);
+  assert.equal(
+    reads.at(-1).object.view.generation,
+    views.at(-1).view.generation,
+  );
+  await page.evaluate(() => {
+    window.holdDetails = true;
+    window.pendingDetails = false;
+    window.cancelledDetails = false;
+  });
+  await click(1105, 477);
+  assert(await page.evaluate(() => window.pendingDetails));
+  await click(1172, 477);
+  assert(await page.evaluate(() => window.cancelledDetails));
+  await page.evaluate(() => {
+    window.holdDetails = false;
+  });
+  const closed = reads.length;
 
   await click(1145, 65);
+  assert.equal(reads.length, closed);
   assert(views.at(-1).view.generation > views.at(-2).view.generation);
   for (const [y, kind] of [
     [155, "Node"],
@@ -215,6 +355,14 @@ try {
     const view = views.at(-1).view;
     assert.equal(view.resource, kind);
     assert.equal(view.namespace, kind === "Node" ? null : "default");
+    const count = reads.length;
+    await click(285, 143);
+    if (kind === "Secret") {
+      assert.equal(reads.length, count);
+    } else {
+      assert.equal(reads.length, count + 1);
+      assert.equal(reads.at(-1).object.view.resource, kind);
+    }
   }
   await shot("service");
   await click(394, 64);
@@ -273,6 +421,9 @@ try {
       .some((type) => ["oidcInfo", "localChoices"].includes(type)),
   );
   assert.equal(views.at(-1).view.resource, "Pod");
+  const count = reads.length;
+  await click(280, 143);
+  assert.equal(reads.length, count + 1);
   assert.deepEqual(errors, []);
 } finally {
   console.log({

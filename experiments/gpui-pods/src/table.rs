@@ -192,7 +192,7 @@ impl Explorer {
                                 if this.inv.visible.contains(&id)
                                     && this.inv.entry(id).row.uid == uid
                                 {
-                                    this.select(id);
+                                    this.select(id, cx);
                                     w.focus(&this.focus, cx);
                                     cx.notify()
                                 }

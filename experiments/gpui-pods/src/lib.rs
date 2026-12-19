@@ -1,4 +1,5 @@
 pub mod fixture;
+pub mod inspection;
 pub mod inspector;
 pub mod inventory;
 pub mod layout;

@@ -1,4 +1,4 @@
-import type { Host, Command, Forward, Subscription, LayoutValues } from "./host";
+import type { Host, Command, Reply, Forward, Subscription, LayoutValues } from "./host";
 import { openWebVolume } from "./volumeWeb";
 export { receiveVolume } from "./volumeWeb";
 import { loadModel } from "./wasm";
@@ -12,7 +12,11 @@ export interface WebSession {
   expired: () => void;
 }
 
-export async function webHost(session?: WebSession): Promise<Host> {
+interface BrowserHost extends Host {
+  call(command: Command, inspectorSignal?: AbortSignal): Promise<Reply>;
+}
+
+export async function webHost(session?: WebSession): Promise<BrowserHost> {
   const ended = new AbortController();
   const expire = () => {
     if (ended.signal.aborted) return;
@@ -52,13 +56,16 @@ export async function webHost(session?: WebSession): Promise<Host> {
     return result;
   }
   let connection = new AbortController();
-  const host: Host = {
+  const host: BrowserHost = {
     openVolumeWindow: () =>
       openWebVolume(host, AbortSignal.any([ended.signal, connection.signal])),
     evaluate: await loadModel(),
-    async call(command) {
+    async call(command, inspectorSignal) {
       const path = command.type === "reviewYaml" ? "yaml/review" : "call";
-      const reply = await (await post(path, command)).json();
+      const signal = command.type === "details" || command.type === "events"
+        ? inspectorSignal
+        : undefined;
+      const reply = await (await post(path, command, signal)).json();
       if (reply.type === "loggedOut") expire();
       if (reply.type === "connected" || reply.type === "disconnected") {
         connection.abort();
@@ -94,7 +101,7 @@ export async function webHost(session?: WebSession): Promise<Host> {
   return host;
 }
 
-export async function createHost(): Promise<Host> {
+export async function createHost(): Promise<BrowserHost> {
   // Pasting a fresh link into a previously opened tab only changes the hash.
   window.addEventListener("hashchange", () => {
     if (/^#[a-f0-9]{64}$/.test(location.hash)) location.reload();
@@ -125,7 +132,7 @@ export async function createHost(): Promise<Host> {
   }, layout);
 }
 
-async function localHost(headers: Record<string, string>, values: LayoutValues = {}): Promise<Host> {
+async function localHost(headers: Record<string, string>, values: LayoutValues = {}): Promise<BrowserHost> {
   const session = new AbortController();
   let popup: Window | null = null;
   // Retain provenance without extending the lifetime of a UI snapshot.
@@ -210,7 +217,7 @@ async function localHost(headers: Record<string, string>, values: LayoutValues =
       },
     },
     session: { signal: session.signal, mode: "localWeb" },
-    async call(command) {
+    async call(command, inspectorSignal) {
       if (command.type === "signInStart") {
         // Reserve the new tab while the click's user activation is still live.
         popup = window.open("about:blank", "_blank");
@@ -232,7 +239,7 @@ async function localHost(headers: Record<string, string>, values: LayoutValues =
       const stopped = command.type === "startForward" ? new Set<string>() : undefined;
       if (stopped) pendingStarts.add(stopped);
       try {
-        const reply = await host.call(command);
+        const reply = await host.call(command, inspectorSignal);
         if (changing) revokeAll();
         if (command.type === "stopForward") {
           revision++;
@@ -323,7 +330,7 @@ const sameOriginPost = {
 } as const;
 
 // Before the full-page redirect there is no engine owner or usable session.
-async function signedOutHost(): Promise<Host> {
+async function signedOutHost(): Promise<BrowserHost> {
   let pending: string | undefined;
   return {
     evaluate: await loadModel(),
@@ -370,7 +377,7 @@ async function signedOutHost(): Promise<Host> {
   };
 }
 
-async function hostedHost(): Promise<Host> {
+async function hostedHost(): Promise<BrowserHost> {
   const response = await fetch("/api/v1/session", sameOriginPost);
   if (response.status === 401) return signedOutHost();
   if (!response.ok) throw new Error("Could not open hosted session.");

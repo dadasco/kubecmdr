@@ -6,6 +6,8 @@ Start with [setup](../CONTRIBUTING.md) and the [request trace](../ARCHITECTURE.m
 
 [Build the opt-in resource explorer](../experiments/gpui-pods/README.md#connected-preview) to exercise the shared Rust view on desktop and in the browser. Keep the React implementation fully operational until application parity. Mirror resource columns in the [GPUI discovery schema](../experiments/gpui-pods/src/resources.rs) and cover both scoped and cluster-wide behavior in [resource tests](../experiments/gpui-pods/tests/resources.rs). Test with synthetic profiles. The separate Pods benchmark has no live connections.
 
+The [connected inspector](../experiments/gpui-pods/src/live/details.rs) fetches only the selected object. Keep events scoped to the selected UID, leave core Secrets on the summary path and use the exact host YAML. Check the [selection and refresh tests](../experiments/gpui-pods/tests/inspection.rs) when changing how a detail read is bound to the list. Exercise cancellation on close, replacement and connection changes.
+
 ## Example change
 
 To add a Configuration column, trace the discovered kind through [configuration.rs](../crates/model/src/configuration.rs), `Row.configuration.cells` and [Explorer](../src/Explorer.tsx). Preserve the distinction between absent data and zero. Keep sensitive values out of the model. Reuse [Metadata](../src/Metadata.tsx) for expandable metadata and [ResizeHandle](../src/ResizeHandle.tsx) inside the existing panel sizing context.
