@@ -94,9 +94,18 @@ pub struct Packet {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Payload {
-    Change { change: Change },
-    Status { message: String },
-    Log { chunk: String },
+    Change {
+        change: Change,
+    },
+    Status {
+        message: String,
+    },
+    Log {
+        chunk: String,
+    },
+    PodUsage {
+        samples: Vec<crate::inventory::usage::PodUsageSample>,
+    },
     End,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -174,7 +183,7 @@ impl Watch {
                 }
             }
             Payload::End => self.fail(),
-            Payload::Log { .. } => return false,
+            Payload::Log { .. } | Payload::PodUsage { .. } => return false,
         }
         self.last = p.sequence;
         true

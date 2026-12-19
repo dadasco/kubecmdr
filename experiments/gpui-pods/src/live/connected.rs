@@ -1,4 +1,4 @@
-//! A single active inventory. GPUI owns both subscriptions and drops them on disconnect.
+//! A single active inventory. GPUI owns its subscriptions and drops them on disconnect.
 use super::*;
 use crate::adapter::Host;
 use gpui_pods::{
@@ -10,6 +10,8 @@ use serde_json::{Value, json};
 
 #[path = "details.rs"]
 mod details;
+#[path = "usage.rs"]
+mod usage;
 
 pub(super) struct Live {
     panel: Option<details::Panel>,
@@ -24,6 +26,7 @@ pub(super) struct Live {
     pub(super) watch: Watch,
     generation: u64,
     task: Option<Task<()>>,
+    usage: Vec<Task<()>>,
     discovery: Option<Task<()>>,
     identity: Option<Task<()>>,
     busy: bool,
@@ -119,6 +122,7 @@ impl Explorer {
                     .update(cx, |this, cx| {
                         if this.inv.kind.is_some() {
                             this.tick += 10;
+                            this.inv.expire_usage(usage::now());
                             cx.notify()
                         }
                     })
@@ -143,6 +147,7 @@ impl Explorer {
                 watch: Watch::new(0),
                 generation: 0,
                 task: None,
+                usage: vec![],
                 discovery: None,
                 identity: None,
                 busy: false,
@@ -195,6 +200,7 @@ impl Explorer {
         self.state.busy = true;
         self.state.notice = "Loading…";
         self.state.task = None;
+        self.state.usage.clear();
         self.state.discovery = None;
         self.state.identity = None;
         self.state.generation += 1;
@@ -344,6 +350,7 @@ impl Explorer {
             return;
         };
         self.state.task = None;
+        self.state.usage.clear();
         self.state.generation += 1;
         let generation = self.state.generation;
         let scope = if kind.namespaced {
@@ -378,7 +385,16 @@ impl Explorer {
                             if this.state.generation != generation {
                                 return false;
                             }
+                            let snapshot = matches!(
+                                packet.payload,
+                                Payload::Change {
+                                    change: Change::Snapshot { .. }
+                                }
+                            );
                             if this.state.watch.accept(packet, &mut this.inv) {
+                                if snapshot && this.state.usage.is_empty() {
+                                    this.poll_usage(cx)
+                                }
                                 this.sync_panel(cx);
                                 cx.notify()
                             }

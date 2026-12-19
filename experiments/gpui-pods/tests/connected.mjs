@@ -10,7 +10,8 @@ const calls = [],
   views = [],
   errors = [];
 const reads = [],
-  logRequests = [];
+  logRequests = [],
+  usageRequests = [];
 const yaml =
   "apiVersion: v1\nkind: Pod\nmetadata:\n  name: example-pod\nspec:\n  containers:\n    - name: app\n      image: fixture.invalid/demo:1\n";
 await page.addInitScript(() => {
@@ -19,6 +20,23 @@ await page.addInitScript(() => {
   window.stopped = 0;
   const originalFetch = window.fetch;
   window.fetch = (input, init) => {
+    if (
+      window.holdUsage &&
+      input === "/api/v1/subscribe" &&
+      JSON.parse(init.body).type === "podUsage"
+    ) {
+      window.loadingUsage = true;
+      return new Promise((_, reject) => {
+        init.signal.addEventListener(
+          "abort",
+          () => {
+            window.cancelledUsage = true;
+            reject(new DOMException("cancelled", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }
     if (
       input === "/api/v1/subscribe" &&
       JSON.parse(init.body).type === "podLogs" &&
@@ -231,6 +249,28 @@ await page.route("**/*", async (route) => {
     }[body.type];
     if (value) return reply(value);
   }
+  if (path === "/api/v1/subscribe" && body.type === "podUsage") {
+    usageRequests.push(body.view);
+    const samples = [
+      {
+        name: "example-pod",
+        uid: "id-example-pod",
+        namespace: body.view.namespace || "default",
+        timestamp: new Date().toISOString(),
+        containers: [{ name: "app", cpu: 1.12345, memory: 1.12345 }],
+      },
+    ];
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        JSON.stringify({
+          sequence: 1,
+          generation: body.view.generation,
+          subscription: "usage",
+          payload: { type: "podUsage", samples },
+        }) + "\n",
+    });
+  }
   if (path === "/api/v1/subscribe" && body.type === "podLogs") {
     logRequests.push(body);
     const frames = [
@@ -273,7 +313,24 @@ await page.route("**/*", async (route) => {
       },
       ...(k.kind === "Secret"
         ? { keys: ["demo"] }
-        : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
+        : k.kind === "Pod"
+          ? {
+              status: {
+                phase: "Running",
+                containerStatuses: [
+                  {
+                    name: "app",
+                    ready: true,
+                    restartCount: 0,
+                    state: { running: {} },
+                  },
+                ],
+              },
+              spec: {
+                containers: [{ name: "app", image: "fixture.invalid/demo:1" }],
+              },
+            }
+          : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
     }));
     const frames = [
       {
@@ -325,6 +382,9 @@ try {
       (r) => r.view.resource === "Pod" && r.view.namespace === "default",
     ),
   );
+  assert.deepEqual(usageRequests, [
+    views.find((r) => r.view.resource === "Pod").view,
+  ]);
   await click(306, 151);
   await shot("details");
   assert.equal(reads.length, 1);
@@ -430,9 +490,13 @@ try {
     window.holdDetails = false;
   });
   const closed = reads.length;
+  await page.evaluate(() => {
+    window.holdUsage = true;
+  });
 
   await click(1145, 65);
   assert.equal(reads.length, closed);
+  assert(await page.evaluate(() => window.loadingUsage));
   assert(views.at(-1).view.generation > views.at(-2).view.generation);
   for (const [y, kind] of [
     [155, "Node"],
@@ -453,6 +517,11 @@ try {
       assert.equal(reads.at(-1).object.view.resource, kind);
     }
   }
+  assert(await page.evaluate(() => window.cancelledUsage));
+  await page.evaluate(() => {
+    window.holdUsage = false;
+  });
+  assert(usageRequests.every((v) => v.resource === "Pod"));
   await shot("service");
   await click(394, 64);
   await shot("scope");
@@ -462,6 +531,14 @@ try {
   await pause(450);
   assert.deepEqual(views.at(-1).namespaces, ["default", "team"]);
   await page.keyboard.press("Escape");
+  await click(38, 208);
+  assert.deepEqual(
+    usageRequests
+      .slice(-2)
+      .map((v) => v.namespace)
+      .sort(),
+    ["default", "team"],
+  );
   await pause(250);
   await click(290, 22);
   await click(310, 66);

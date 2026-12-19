@@ -29,9 +29,13 @@ Select a row to fetch an Overview and read-only YAML for that object. The headin
 
 Open Logs to read the last 200 lines for a container. Switch between Current and Previous instance. Follow streams new output for the current instance until you stop or leave Logs. The view retains at most 2,000 lines and 1 MiB. Filter logs is case insensitive. Copy lines copies the matching lines with their original line endings, including matches outside the viewport. Very long lines break after 4,096 characters even with wrapping off. Treat log output as sensitive.
 
-Use React for editing YAML, metrics, operations, dashboards and account recovery. The connected view leaves usage cells empty until metrics are implemented. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
+The Pod table polls the Metrics API every 15 seconds when available. Scope changes and refreshes cancel outstanding reads. CPU is displayed in millicores and memory in MiB. A dash means usage is unknown, including missing permissions, stale data and incomplete samples for running containers. The Pod watch continues independently.
+
+Use React for editing YAML, historical metrics, operations, dashboards and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
 
 ### Verify connected behavior
+
+To time the Rust inventory update separately, run `cargo test --locked --release --features live --test usage -- --ignored --nocapture` in this directory. The test applies three synthetic batches of 10,000 Pods sorted by CPU, first in one namespace and then across 50 namespaces. The second repeats the first and the third changes the values. The reported times exclude network, decoding and rendering.
 
 From this directory, after building web and installing the Chrome test dependency below, run the following checks. The native tests need loopback sockets. The Chrome test intercepts requests with synthetic local and hosted replies.
 

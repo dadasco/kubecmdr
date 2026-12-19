@@ -2,7 +2,7 @@ use crate::{style::*, workspace::Explorer};
 use gpui::{prelude::*, *};
 use gpui_pods::inventory::{Column, Entry};
 fn widths(total: f32) -> [f32; 10] {
-    let mut w = [110., 99., 97., 145., 78., 62., 81., 94., 152., 62.];
+    let mut w = [110., 99., 97., 135., 78., 88., 100., 78., 133., 62.];
     let extra = (total - w.iter().sum::<f32>()).max(0.) / 10.;
     for v in &mut w {
         *v += extra
@@ -17,24 +17,30 @@ fn cell(w: f32) -> Div {
         .whitespace_nowrap()
         .h_full()
 }
-fn usage(v: Option<u32>, max: u32, suffix: &str) -> Div {
+fn usage(v: Option<f64>, max: f64, suffix: &str) -> Div {
     let Some(n) = v else {
         return div().text_color(rgb(MUTED)).child("—");
     };
-    column().w_full().child(format!("{n}{suffix}")).child(
-        div()
-            .w_full()
-            .rounded_full()
-            .h(px(3.))
-            .bg(rgb(0xebe6e1))
-            .child(
-                div()
-                    .h_full()
-                    .rounded_full()
-                    .bg(rgb(0x169879))
-                    .w(relative(n as f32 / max as f32)),
-            ),
-    )
+    column()
+        .w_full()
+        .child(format!(
+            "{}{suffix}",
+            gpui_pods::inventory::usage::amount(n)
+        ))
+        .child(
+            div()
+                .w_full()
+                .rounded_full()
+                .h(px(3.))
+                .bg(rgb(0xebe6e1))
+                .child(
+                    div()
+                        .h_full()
+                        .rounded_full()
+                        .bg(rgb(0x169879))
+                        .w(relative(if max > 0. { (n / max) as f32 } else { 0. })),
+                ),
+        )
 }
 fn age(seconds: u64) -> String {
     match seconds {

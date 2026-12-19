@@ -1,3 +1,4 @@
+pub mod usage;
 use crate::{fixture::NOW, resources::Kind};
 use kubecmdr_model::{Change, Row, WorkloadStatus, resource_row, workload_status};
 use serde_json::Value;
@@ -43,8 +44,9 @@ pub struct Entry {
     created: Option<i64>,
     pub row: Row,
     pub pending: bool,
-    pub cpu: Option<u32>,
-    pub memory: Option<u32>,
+    pub cpu: Option<f64>,
+    sampled: Option<i64>,
+    pub memory: Option<f64>,
     pub ports: String,
     pub owner: String,
     ready: Option<(u32, u32)>,
@@ -69,7 +71,7 @@ impl Entry {
             .as_deref()
             .filter(|_| live)
             .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
-            .map(|d| d.timestamp());
+            .map(|d| d.timestamp_millis());
         let ready = row
             .ready
             .as_deref()
@@ -81,6 +83,7 @@ impl Entry {
             row,
             pending,
             cpu: None,
+            sampled: None,
             memory: None,
             ports,
             owner,
@@ -88,7 +91,8 @@ impl Entry {
         }
     }
     pub fn age_at(&self, now: i64) -> Option<u64> {
-        self.created.map(|t| now.saturating_sub(t).max(0) as u64)
+        self.created
+            .map(|t| now.saturating_sub(t.div_euclid(1000)).max(0) as u64)
     }
     pub fn value(&self, key: Column) -> &str {
         use Column::*;
@@ -144,6 +148,7 @@ impl Entry {
     fn sample(&mut self, generation: u64, epoch: u32) {
         (self.cpu, self.memory) = crate::metrics::Sample::fixture(&self.row, generation, epoch)
             .map(|s| s.usage(&self.row, generation, i64::from(epoch) * 15))
+            .map(|(cpu, mem)| (cpu.map(f64::from), mem.map(f64::from)))
             .unwrap_or_default()
     }
 }
@@ -172,7 +177,7 @@ fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
             if p.is_none() != q.is_none() {
                 return p.is_none().cmp(&q.is_none());
             }
-            p.cmp(&q)
+            p.partial_cmp(&q).unwrap_or(Ordering::Equal)
         }
         _ => a.value(key).cmp(b.value(key)),
     };
@@ -197,7 +202,8 @@ pub struct Inventory {
     pub pending: bool,
     pub column: Column,
     pub descending: bool,
-    pub maxima: [u32; 2],
+    pub maxima: [f64; 2],
+    next_expiry: i64,
     epoch: u32,
 }
 impl Inventory {
@@ -217,7 +223,8 @@ impl Inventory {
             pending: false,
             column: Column::Name,
             descending: false,
-            maxima: [1; 2],
+            maxima: [0.; 2],
+            next_expiry: i64::MAX,
             epoch: 0,
         }
     }
@@ -259,6 +266,9 @@ impl Inventory {
         self.generation = generation;
         self.last = 0;
         self.loaded = false;
+        if self.next_expiry != i64::MAX {
+            self.expire_usage(i64::MAX)
+        }
     }
     pub fn relist(&mut self, generation: u64, snapshot: Change) -> bool {
         if generation <= self.generation
@@ -308,21 +318,25 @@ impl Inventory {
         }
     }
     fn scale(&mut self) {
-        let mut max = [1; 2];
+        let mut max = [0.0_f64; 2];
         for &id in &self.visible {
             let e = self.entry(id);
-            max[0] = max[0].max(e.cpu.unwrap_or(0));
-            max[1] = max[1].max(e.memory.unwrap_or(0));
+            max[0] = max[0].max(e.cpu.unwrap_or(0.));
+            max[1] = max[1].max(e.memory.unwrap_or(0.));
         }
         self.maxima = max;
     }
     pub fn rebuild(&mut self) {
-        let mut ids: Vec<_> = self
+        self.visible = self
             .slots
             .iter()
             .enumerate()
             .filter_map(|(i, e)| e.as_ref().filter(|e| self.matches(e)).map(|_| i))
             .collect();
+        self.sort_visible();
+    }
+    fn sort_visible(&mut self) {
+        let mut ids = std::mem::take(&mut self.visible);
         ids.sort_unstable_by(|&a, &b| {
             compare(self.entry(a), self.entry(b), self.column, self.descending)
         });
@@ -383,6 +397,23 @@ impl Inventory {
         let mut rescale = false;
         let id = if let Some(&id) = self.keys.get(&key) {
             if incremental {
+                let old = self.entry(id);
+                if old.sampled.is_some()
+                    && e.row.uid == old.row.uid
+                    && e.created == old.created
+                    && usage::running(&e.row).eq(usage::running(&old.row))
+                {
+                    (e.cpu, e.memory, e.sampled) = (old.cpu, old.memory, old.sampled);
+                }
+                // A watch update often changes neither visibility nor sort position.
+                // Keep the index and its usage scales intact for those rows.
+                if (old.cpu, old.memory) == (e.cpu, e.memory)
+                    && self.matches(old) == self.matches(&e)
+                    && compare(old, &e, self.column, self.descending).is_eq()
+                {
+                    self.slots[id] = Some(e);
+                    return;
+                }
                 rescale = self.unlink(id, Some(&e.row.uid))
             }
             id
@@ -399,8 +430,8 @@ impl Inventory {
                 compare(self.entry(j), &e, self.column, self.descending).is_lt()
             });
             self.visible.insert(pos, id);
-            self.maxima[0] = self.maxima[0].max(e.cpu.unwrap_or(0));
-            self.maxima[1] = self.maxima[1].max(e.memory.unwrap_or(0));
+            self.maxima[0] = self.maxima[0].max(e.cpu.unwrap_or(0.));
+            self.maxima[1] = self.maxima[1].max(e.memory.unwrap_or(0.));
         }
         self.slots[id] = Some(e);
         if rescale {
@@ -417,6 +448,7 @@ impl Inventory {
                 objects,
                 ..
             } if generation == self.generation => {
+                self.next_expiry = i64::MAX;
                 self.keys.clear();
                 self.free.clear();
                 self.slots.clear();

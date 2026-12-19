@@ -82,7 +82,7 @@ async function start() {
       const request: Subscription = JSON.parse(input);
       if (
         signal.aborted ||
-        !["view", "namespaces", "podLogs"].includes(request.type)
+        !["view", "namespaces", "podLogs", "podUsage"].includes(request.type)
       )
         throw new Error("Unavailable");
       const controller = new AbortController();

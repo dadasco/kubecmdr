@@ -101,6 +101,7 @@ impl Host {
             Subscription::View { .. }
                 | Subscription::Namespaces { .. }
                 | Subscription::PodLogs { .. }
+                | Subscription::PodUsage { .. }
         ) {
             return Err(());
         }
@@ -115,6 +116,7 @@ impl Host {
                     kubecmdr_core::Payload::Change { change } => Payload::Change { change },
                     kubecmdr_core::Payload::Status { message } => Payload::Status { message },
                     kubecmdr_core::Payload::Log { chunk } => Payload::Log { chunk },
+                    kubecmdr_core::Payload::PodUsage { samples } => Payload::PodUsage { samples },
                     kubecmdr_core::Payload::End => Payload::End,
                     _ => break,
                 };
@@ -166,7 +168,9 @@ fn isolated_desktop_profile_and_read_boundary() {
             namespace: None,
             generation: 1,
         };
-        assert!(host.stream(json!({"type":"podUsage","view":view})).is_err());
+        let shell=json!({"type":"podShell","object":{"view":view,"name":"api","namespace":"default","uid":"sample"},"container":"app"});
+        assert!(matches!(serde_json::from_value(shell.clone()), Ok(Subscription::PodShell{..})));
+        assert!(host.stream(shell).is_err());
     })
 }
 
@@ -197,19 +201,21 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         let pod = |phase: &str, rv: &str| {
             json!({
                "metadata":{"name":"api","namespace":"default","uid":"sample","resourceVersion":rv},
-               "status":{"phase":phase}
+               "spec":{"containers":[{"name":"app"}]},
+               "status":{"phase":phase,"containerStatuses":[{"name":"app","state":{"running":{}}}]}
             })
         };
         let body = match r.path.split('?').next()? {
             "/api/v1" => json!({"resources":[
               {"name":"pods","namespaced":true,"kind":"Pod","verbs":["list","watch"]}
             ]}),
-            "/apis" => json!({"groups":[]}),
+            "/apis" => json!({"groups":[{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}}]}),
+            "/apis/metrics.k8s.io/v1beta1"=>json!({"resources":[{"name":"pods","kind":"PodMetrics","namespaced":true,"verbs":["list","get"]}]}),
+            "/apis/metrics.k8s.io/v1beta1/namespaces/default/pods" =>json!({"items":[{"metadata":{"namespace":"default","name":"api","uid":"sample"},"timestamp":"2026-01-01T00:00:10Z","containers":[{"name":"app","usage":{"cpu":"25m","memory":"64Mi"}}]}]}),
             "/api/v1/namespaces/default/pods/api" => {
                 let mut value = pod("Running", "2");
                 value["apiVersion"] = "v1".into();
                 value["kind"] = "Pod".into();
-                value["spec"] = json!({"containers":[{"name":"app"}]});
                 value
             }
             "/api/v1/namespaces/default/pods/api/log" => return Some((200, "hello 🌱\n".into())),
@@ -265,6 +271,20 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         }
         assert_eq!(watch.health, Health::Live);
         drop(feed);
+        let request =
+            gpui_pods::inventory::usage::requests(id, inv.kind.as_ref().unwrap(), &inv.scope, 1)
+                .remove(0);
+        let mut usage = host.stream(request).unwrap();
+        let packet = tokio::time::timeout(std::time::Duration::from_secs(5), usage.next())
+            .await
+            .unwrap()
+            .unwrap();
+        let Payload::PodUsage { samples } = packet.payload else {
+            panic!("expected a usage batch")
+        };
+        assert!(inv.update_usage(packet.generation, Some("default"), samples, 1767225610000));
+        assert_eq!(inv.entry(inv.visible[0]).cpu, Some(25.));
+        assert_eq!(inv.entry(inv.visible[0]).memory, Some(64.));
         use gpui_pods::inspection::{Inspection, Read};
         inv.select(inv.visible[0]);
         let mut panel = Inspection::selected(&inv, id, 1).unwrap();
