@@ -1,7 +1,15 @@
 use std::{env, fs, path::PathBuf};
+const NOTICES: [&str; 3] = [
+    "gpui-Inter-LICENSE.txt",
+    "gpui-FiraMono-LICENSE.txt",
+    "gpui-Lucide-LICENSE.txt",
+];
+
 fn main() {
     let mut out = String::from("&[\n");
-    embed("../../dist/web", "/index.html", &mut out);
+    if !cfg!(feature = "gpui-only") {
+        embed("../../dist/web", "/index.html", &mut out);
+    }
     if cfg!(feature = "gpui-ui") {
         embed("../../dist/gpui", "/assets/gpui.html", &mut out);
     }
@@ -16,10 +24,13 @@ fn embed(dir: &str, index: &str, out: &mut String) {
     println!("cargo:rerun-if-changed={dir}");
     let root = fs::canonicalize(dir).unwrap_or_else(|_| panic!("Build {dir} first"));
     if index == "/assets/gpui.html" {
-        for binding in ["gpui-pods.js", "gpui-pods_bg.wasm"] {
+        for binding in ["gpui-pods.js", "gpui-pods_bg.wasm"]
+            .into_iter()
+            .chain(NOTICES)
+        {
             assert!(
                 root.join("assets").join(binding).is_file(),
-                "Build the GPUI web bindings first"
+                "Run build-live.sh web to generate GPUI bindings and notices"
             );
         }
     }
@@ -36,6 +47,15 @@ fn embed(dir: &str, index: &str, out: &mut String) {
             Some("html") if file == root.join("index.html") => "text/html; charset=utf-8",
             Some("js") => "text/javascript",
             Some("svg") => "image/svg+xml",
+            Some("txt")
+                if index == "/assets/gpui.html"
+                    && file
+                        .file_name()
+                        .and_then(|v| v.to_str())
+                        .is_some_and(|name| NOTICES.contains(&name)) =>
+            {
+                "text/plain; charset=utf-8"
+            }
             Some("css") => "text/css",
             Some("wasm") => {
                 wasm = true;

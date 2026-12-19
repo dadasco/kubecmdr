@@ -13,13 +13,22 @@ experiments/gpui-pods/target/release/kubecmdr-gpui
 
 The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. Use the [cluster menu](#cluster-menu) to save or switch connections. Choose **Disconnect** to return to the chooser.
 
+For a standalone browser build, the server can embed only GPUI. This development configuration serves the same client at `/`, `/index.html` and `/assets/gpui.html`. It works without `dist/web`. It preserves the same authentication and host permissions.
+
+```sh
+bash experiments/gpui-pods/build-live.sh web
+cargo run --locked -p kubecmdr-server --features gpui-only -- local
+```
+
+For side-by-side testing with React at the root, build both clients and select GPUI for the local launch link.
+
 ```sh
 npm run build:web
 bash experiments/gpui-pods/build-live.sh web
 KUBECMDR_GPUI=1 cargo run --locked -p kubecmdr-server --features gpui-ui -- local
 ```
 
-Open the private, single-use link printed in the terminal. The local server uses its separate profile. Without the environment variable the terminal issues regular React links. Without the Cargo feature the server embeds only the regular web build. Rebuild the preview and restart the feature-enabled server after changes.
+Open the private, single-use link printed in the terminal. The local server uses its separate profile. In a dual build, omitting the environment variable issues regular React links. Without the Cargo feature the server embeds only the regular web build. Rebuild the preview and restart the feature-enabled server after changes.
 
 On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in returns to React at the root. Reopen the preview path after signing in. The browser shares session and transport code with React. GPUI links the model directly, so the browser loads a single WebAssembly module. The GPUI bundle can be built before the React client. Never publish private launch links, captures of real workloads or credentials.
 
@@ -394,4 +403,4 @@ The Firefox test process uses a disposable home directory. WebKit captures read 
 
 ## Dependencies and notices
 
-The separate [lockfile](Cargo.lock) records source checksums. The regex crate provides Unicode case matching for escaped literals. [GPUI and gpui_platform](https://github.com/zed-industries/gpui) 0.3.0 provide rendering and windowing. The web build embeds Inter Regular from cosmic-text 0.19.0 under the SIL Open Font License. The [54 Lucide icons](assets/lucide.json) are static SVGs rendered from the locked lucide-react 1.91.0 package with black strokes at width 1.75. Cargo embeds the same strings in desktop and web without loading Node or React. Keep the [Lucide and Feather notices](assets/Lucide-LICENSE) with the artwork and check both digests in the [dependency inventory](../../policy/dependencies.json). The connected app includes the notice in About. The native synthetic executable prints it with `--icon-license`. The web builds also copy it alongside the Inter license. The desktop and browser Pod shell builds add [vt100 0.16.2](https://github.com/doy/vt100-rust) (MIT) and its parser [vte 0.15.0](https://github.com/alacritty/vte) (Apache-2.0 or MIT) to the preview lockfile. They reuse [base64 0.22.1](https://github.com/marshallpierce/rust-base64) (MIT or Apache-2.0) for shell frames. The browser build also embeds Fira Mono Medium from cosmic-text and copies its SIL Open Font License. The wheel is the project's own artwork. Complete the [intake and distribution review](../../docs/open-source-policy.md) before adoption, including transitive dependencies, native notices, compatibility and advisories.
+The separate [lockfile](Cargo.lock) records source checksums. The regex crate provides Unicode case matching for escaped literals. [GPUI and gpui_platform](https://github.com/zed-industries/gpui) 0.3.0 provide rendering and windowing. The web build embeds Inter Regular from cosmic-text 0.19.0 under the SIL Open Font License. The [54 Lucide icons](assets/lucide.json) are static SVGs rendered from the locked lucide-react 1.91.0 package with black strokes at width 1.75. Cargo embeds the same strings in desktop and web without loading Node or React. Keep the [Lucide and Feather notices](assets/Lucide-LICENSE) with the artwork and check both digests in the [dependency inventory](../../policy/dependencies.json). The connected app includes the notice in About. The native synthetic executable prints it with `--icon-license`. The web builds also copy it alongside the Inter license. A GPUI-enabled server serves the notices at `/assets/gpui-Lucide-LICENSE.txt`, `/assets/gpui-Inter-LICENSE.txt` and `/assets/gpui-FiraMono-LICENSE.txt`. The desktop and browser Pod shell builds add [vt100 0.16.2](https://github.com/doy/vt100-rust) (MIT) and its parser [vte 0.15.0](https://github.com/alacritty/vte) (Apache-2.0 or MIT) to the preview lockfile. They reuse [base64 0.22.1](https://github.com/marshallpierce/rust-base64) (MIT or Apache-2.0) for shell frames. The browser build also embeds Fira Mono Medium from cosmic-text and copies its SIL Open Font License. The wheel is the project's own artwork. Complete the [intake and distribution review](../../docs/open-source-policy.md) before adoption, including transitive dependencies, native notices, compatibility and advisories.
