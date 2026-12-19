@@ -4317,14 +4317,12 @@ async function newProfile(token) {
 }
 async function volumeInteractions() {
   if (volumeStartup) {
-    await page
-      .context()
-      .route("**/assets/gpui-pods.js", (route) =>
-        route.fulfill({
-          contentType: "text/javascript",
-          body: 'export default function init(){throw Error("synthetic")}',
-        }),
-      );
+    await page.context().route("**/assets/gpui-pods.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: 'export default function init(){throw Error("synthetic")}',
+      }),
+    );
     const opening = page.waitForEvent("popup", { timeout: 8000 });
     const id = await page.evaluate(() => window.gpuiReserveVolume());
     const child = await opening;
@@ -4929,7 +4927,7 @@ async function clusterInteractions() {
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("cluster-narrow-manager");
   await key("Escape");
-  await click(160, 22);
+  await click(99, 22);
   await shot("cluster-narrow-menu");
   await key("End");
   await key("Enter");
@@ -5337,17 +5335,26 @@ async function interactions() {
     }
     await shot("hosted-connected");
     assert.equal(views.at(-1).view.resource, "Pod");
+    await page.setViewportSize({ width: 390, height: 720 });
+    await shot("hosted-connected-narrow");
+    await page.setViewportSize({ width: 740, height: 540 });
+    await shot("hosted-connected-minimum");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await shot("hosted-connected-small");
     const start = calls.length;
+    // Hosted sessions check capabilities every five seconds until logout.
+    const commands = () =>
+      calls.slice(start).filter((c) => c !== "capabilities");
     rejectChoice = "logout";
-    await click(1154, 22);
+    await click(289, 22);
     await shot("hosted-logout-failure");
-    assert.deepEqual(calls.slice(start), ["disconnect", "logout"]);
+    assert.deepEqual(commands(), ["disconnect", "logout"]);
     rejectChoice = undefined;
     await page.setViewportSize({ width: 390, height: 720 });
     await pause(450);
     await click(358, 22);
     await checkSessionEnded("hosted");
-    assert.deepEqual(calls.slice(start), ["disconnect", "logout", "logout"]);
+    assert.deepEqual(commands(), ["disconnect", "logout", "logout"]);
     assert.deepEqual(errors, []);
     return;
   }

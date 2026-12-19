@@ -284,7 +284,7 @@ impl Explorer {
             .border_color(rgb(0x514853))
             .hover(|el| el.bg(rgb(0x514853)))
             .child(icon("LogOut").text_color(rgb(LIGHT)))
-            .when(self.width > 500., |el| el.child("Sign out"))
+            .when(self.width > 680., |el| el.child("Sign out"))
             .tooltip(|_, cx| cx.new(|_| Tip("Sign out".into())).into());
         if self.state.busy || self.state.editor.is_some() || self.state.actions.is_some() {
             return Some(inactive(button));

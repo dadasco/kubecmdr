@@ -76,7 +76,7 @@ For [OIDC kubeconfigs](../../docs/guides/oidc.md), check the context and issuer 
 
 An active session can show a sign-in or storage warning while watches continue. Choose the warning to disconnect and recover. A revoked binding disconnects automatically and clears the old cluster view. A token without refresh support needs a new sign-in when it expires.
 
-Hosted sessions show Google accounts and **Sign out**. The YAML indicator reflects the current build and host capability. After connecting, the header lists enabled preview features.
+Hosted sessions show Google accounts and **Sign out**. The YAML indicator reflects the current build and host capability. After connecting, hover over the shield to see the enabled preview features. At narrow widths the cluster name shortens and Sign out uses an icon.
 
 #### Cluster menu
 

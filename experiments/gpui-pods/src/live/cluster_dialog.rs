@@ -41,7 +41,7 @@ impl Explorer {
         let save = matches!(c.panel, Panel::Save);
         let width = (if save { 300_f32 } else { 346_f32 }).min((self.width - 24.).max(120.));
         let height = (self.height - 56.).clamp(90., 540.);
-        let left = if self.width < 600. {
+        let left = if self.width <= 680. {
             12.
         } else {
             220_f32.min(self.width - width - 12.)

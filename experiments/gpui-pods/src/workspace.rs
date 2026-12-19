@@ -544,27 +544,43 @@ impl Explorer {
         } else {
             "synthetic-local"
         };
+        let web = cfg!(target_family = "wasm");
+        let compact = web && self.width <= 500.;
         let brand = line()
-            .w(px(if self.width < 600. { 135. } else { 202. }))
+            .w(px(if compact {
+                54.
+            } else if web && self.width <= 680. {
+                174.
+            } else {
+                202.
+            }))
+            .when(compact, |el| el.flex_col().gap_0().line_height(px(13.)))
             .child(img(self.logo.clone()).w(px(23.)).h(px(25.)))
-            .child(
-                div()
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::BOLD)
-                    .child("kubecmdr"),
-            )
-            .when(self.width >= 600., |el| {
-                el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child({
-                    #[cfg(feature = "live")]
-                    let mode = self.cluster_mode();
-                    #[cfg(not(feature = "live"))]
-                    let mode = if cfg!(target_family = "wasm") {
-                        "Local web"
-                    } else {
-                        "Desktop"
-                    };
-                    mode
-                }))
+            .when(!compact, |el| {
+                el.child(
+                    div()
+                        .text_size(px(if web { 16. } else { 15. }))
+                        .font_weight(FontWeight::BOLD)
+                        .child("kubecmdr"),
+                )
+            })
+            .when(web, |el| {
+                el.child(
+                    div()
+                        .text_size(px(if compact { 11. } else { 12. }))
+                        .text_color(rgb(0xcebfb8))
+                        .child({
+                            #[cfg(feature = "live")]
+                            let mode = self.cluster_mode();
+                            #[cfg(not(feature = "live"))]
+                            let mode = if cfg!(target_family = "wasm") {
+                                "Local web"
+                            } else {
+                                "Desktop"
+                            };
+                            mode
+                        }),
+                )
             });
         #[cfg(feature = "live")]
         let brand = self.about_button(brand, cx);
@@ -589,7 +605,9 @@ impl Explorer {
                     .rounded(px(6.))
                     .bg(rgb(RAISED))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .max_w(px((self.width - 270.).max(130.)))
+                    .flex_shrink_1()
+                    .min_w_0()
+                    .max_w(px((self.width * 0.45).min(520.)))
                     .child(
                         div()
                             .min_w_0()
@@ -613,14 +631,30 @@ impl Explorer {
                     .map(|b| self.menu_trigger(b, Menu::Cluster, cx)),
             )
             .child(div().flex_1())
-            .child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
-            .when(self.width >= 680., |el| {
-                el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
-                    #[cfg(feature = "live")]
-                    self.permissions_label(),
-                    #[cfg(not(feature = "live"))]
-                    "Synthetic data · Read only",
-                ))
+            .child({
+                #[cfg(feature = "live")]
+                let status = if self.state.editable {
+                    "YAML editing available"
+                } else {
+                    "YAML editing disabled"
+                };
+                #[cfg(not(feature = "live"))]
+                let status = "Synthetic data · Read only";
+                let guard = line()
+                    .text_size(px(12.))
+                    .text_color(rgb(0xcebfb8))
+                    .child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
+                    .when(self.width > 380., |el| el.child(status));
+                #[cfg(feature = "live")]
+                let guard = {
+                    let description = format!("{status}\n{}", self.permissions_label());
+                    guard
+                        .id("permissions")
+                        .role(accesskit::Role::Label)
+                        .aria_label(description.clone())
+                        .tooltip(move |_, cx| cx.new(|_| Tip(description.clone())).into())
+                };
+                guard
             })
             .map(|bar| {
                 #[cfg(feature = "live")]

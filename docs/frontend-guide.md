@@ -8,6 +8,8 @@ Start with [setup](../CONTRIBUTING.md) and the [request trace](../ARCHITECTURE.m
 
 On a startup failure, release only the affected tab. Exercise the React model failure with `npm test -- --run src/launch.test.ts` and the GPUI renderer failure with `node tests/connected.mjs --startup-failure` from the experiment directory. Check that polling stops and the error message stays visible. With the optional volume browser enabled, use `--volume-startup` to verify failed child cleanup. Run `node tests/connected.mjs --session-ended` to verify local and hosted expiry in a fresh document without a GPUI canvas or a session request.
 
+Check the connected header with `node tests/connected.mjs --hosted-logout` from the preview directory. The cluster name must yield space to the shield and Sign out at narrow widths. The tooltip on the shield lists enabled preview features.
+
 Use the [combined GPUI build](../experiments/gpui-pods/README.md#combined-development-build) with synthetic data to exercise interactions between the optional workflows. Verify `--files`, `--forwards`, `--shells`, `--volumes`, `--workload-actions` and `--yaml-edit` separately with `node tests/connected.mjs` from the experiment directory. Rebuild without flags to verify the default restrictions.
 
 Test the [server build modes](../experiments/gpui-pods/README.md#connected-preview) with `cargo test --locked -p kubecmdr-server` first using the default features, then with `--features gpui-ui` and `--features gpui-only`. The latter also works in a clean checkout with only the GPUI browser assets built. Keep release builds on the default until platform parity is verified.
