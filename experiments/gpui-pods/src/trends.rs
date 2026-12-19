@@ -25,6 +25,13 @@ pub struct CloudHistory {
     pub points: Vec<HistoryPoint>,
 }
 
+#[derive(Clone, Copy)]
+pub enum CursorMove {
+    Previous,
+    Next,
+    Select(usize),
+}
+
 #[derive(Default)]
 pub struct Series<const N: usize> {
     pub window_end: Option<i64>,
@@ -107,20 +114,45 @@ impl<const N: usize> Series<N> {
             values,
         });
     }
-    fn range(&self) -> Option<(i64, i64)> {
+    /// The footer labels, pointer and drawing all share this time axis.
+    pub fn range(&self) -> Option<(i64, i64)> {
         if let Some(end) = self.window_end {
             return Some((end - 3_600_000, end));
         }
         let end = self.history.back()?.checked;
         Some((self.history.front()?.checked.min(end - 30000), end))
     }
+    /// Keep a cursor anchored by time across refreshes. If its sample has
+    /// expired, select the next reading (or the first after a clock reset).
+    pub fn cursor_index(&self, at: i64) -> Option<usize> {
+        if self.history.is_empty() {
+            return None;
+        }
+        let i = self.history.partition_point(|p| p.checked < at);
+        Some(if i == self.history.len() { 0 } else { i })
+    }
+    pub fn move_cursor(&self, at: Option<i64>, movement: CursorMove) -> Option<i64> {
+        let last = self.history.len().checked_sub(1)?;
+        let current = at.and_then(|t| self.cursor_index(t)).unwrap_or(last);
+        let index = match movement {
+            CursorMove::Previous => current.saturating_sub(1),
+            CursorMove::Next => current + 1,
+            CursorMove::Select(i) => i,
+        };
+        Some(self.history[index.min(last)].checked)
+    }
     pub fn nearest(&self, fraction: f32) -> Option<Point<N>> {
         let (start, end) = self.range()?;
         let cursor = start + ((end - start) as f32 * fraction.clamp(0., 1.)) as i64;
-        self.history
-            .iter()
-            .min_by_key(|point| point.checked.abs_diff(cursor))
-            .copied()
+        let next = self.history.partition_point(|p| p.checked < cursor);
+        let before = next.checked_sub(1).and_then(|i| self.history.get(i));
+        match (before, self.history.get(next)) {
+            (Some(a), Some(b)) if a.checked.abs_diff(cursor) <= b.checked.abs_diff(cursor) => {
+                Some(*a)
+            }
+            (_, Some(b)) => Some(*b),
+            (a, None) => a.copied(),
+        }
     }
     pub fn position(&self, at: i64) -> f32 {
         let Some((start, end)) = self.range() else {

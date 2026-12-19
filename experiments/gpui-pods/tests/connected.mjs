@@ -2984,6 +2984,61 @@ async function workloadInteractions() {
   assert(await hasColors(await capture(page), [0x169879, 0x69469b, 0xdf8200]));
   assert.deepEqual(errors, []);
 }
+async function metricInteractions() {
+  await click(724, 515);
+  await shot("metrics");
+  assert.deepEqual(metricsRequests, [
+    { type: "podMetrics", object: reads[0].object },
+  ]);
+  await click(1135, 556);
+  await shot("metrics-history");
+  assert(
+    await hasColors(
+      await capture(page, {
+        clip: { x: 232, y: 578, width: 956, height: 138 },
+      }),
+      [0xe05c20, 0x7960d5],
+    ),
+    "React CPU and memory colors",
+  );
+
+  // Both ends of the live time axis should be visible under the CPU plot.
+  for (const x of [247, 565]) {
+    const time = await capture(page, {
+      clip: { x, y: 685, width: 122, height: 17 },
+    });
+    const blank = await capture(page, {
+      clip: { x: 410, y: 685, width: 122, height: 17 },
+    });
+    assert(!time.equals(blank), "show both timestamps under the plot");
+  }
+  const caption = () =>
+    capture(page, { clip: { x: 374, y: 609, width: 315, height: 14 } });
+  const peakCaption = await caption();
+  await page.mouse.move(273, 635, { steps: 5 });
+  await shot("metrics-hover");
+  const earlyCaption = await caption();
+  await click(268, 635);
+  await page.keyboard.press("Home");
+  await shot("metrics-first");
+  const homeCaption = await caption();
+  await page.keyboard.press("End");
+  await shot("metrics-end");
+  const endCaption = await caption();
+  assert(!earlyCaption.equals(peakCaption));
+  assert(homeCaption.equals(earlyCaption));
+  assert(!endCaption.equals(homeCaption));
+  await page.keyboard.press("ArrowLeft");
+  await shot("metrics-arrow");
+  assert((await caption()).equals(earlyCaption));
+  await page.keyboard.press("Escape");
+  await shot("metrics-reset");
+  assert((await caption()).equals(peakCaption));
+  assert.equal(metricsRequests.length, 2);
+  await click(1105, 477);
+  await shot("metrics-partial");
+  assert.equal(metricsRequests.length, 3);
+}
 async function cloudInteractions() {
   hosted = true;
   const before = calls.length;
@@ -3002,7 +3057,7 @@ async function cloudInteractions() {
   const plot = async () => {
     await pause(250);
     return capture(page, {
-      clip: { x: 568, y: 267, width: 282, height: 80 },
+      clip: { x: 574, y: 273, width: 272, height: 73 },
     });
   };
   const initial = await plot();
@@ -3123,7 +3178,15 @@ async function infoInteractions() {
   await click(1145, 65);
   assert.equal(nodeRequests.length, 4);
   assert(nodeRequests[2].view.generation > nodeRequests[0].view.generation);
-  await click(305, 496);
+  // The trend footer wraps when both localized timestamps do not fit.
+  const legendOffset = async () =>
+    (await hasColors(
+      await capture(page, { clip: { x: 245, y: 559, width: 15, height: 14 } }),
+      [0xee9b19],
+    ))
+      ? 0
+      : 18;
+  await click(305, 517 + (await legendOffset()));
   await shot("info-pending");
   const statuses = () =>
     capture(page, { clip: { x: 515, y: 140, width: 145, height: 130 } });
@@ -3149,7 +3212,7 @@ async function infoInteractions() {
   await click(39, 126);
   await pause(300);
   const before = views.length;
-  await click(425, 546);
+  await click(425, 566 + (await legendOffset()));
   await shot("info-deployments");
   assert.deepEqual(
     views
@@ -5145,6 +5208,12 @@ async function chooserInteractions() {
   assert.deepEqual(errors, []);
 }
 async function interactions() {
+  // Start hosted checks directly. A local page can still be sending its
+  // authenticated shutdown request while the next page is navigating.
+  if (cloudInfo) {
+    largeSnapshot = false;
+    return cloudInteractions();
+  }
   if (process.argv.includes("--catalog")) {
     for (let i = 0; i < 10000; i++) {
       const name = "Addon" + String(i).padStart(5, "0");
@@ -5256,6 +5325,34 @@ async function interactions() {
   if (fluxTest) return fluxInteractions();
   if (calendarTest) return calendarInteractions();
   if (configTest) return configurationInteractions();
+  if (process.argv.includes("--trends")) {
+    await click(265, 142);
+    await metricInteractions();
+    await page.setViewportSize({ width: 430, height: 844 });
+    await shot("metrics-narrow");
+    await click(145, 707);
+    await page.keyboard.press("Tab");
+    await shot("metrics-memory-focus");
+    const lowerPlot = () =>
+      capture(page, { clip: { x: 24, y: 712, width: 380, height: 128 } });
+    assert(
+      await hasColors(await lowerPlot(), [0x7960d5, 0xac400f]),
+      "Tab reveals the focused memory graph",
+    );
+    await page.keyboard.press("Shift+Tab");
+    await shot("metrics-cpu-focus");
+    assert(
+      await hasColors(
+        await capture(page, {
+          clip: { x: 24, y: 565, width: 380, height: 159 },
+        }),
+        [0xe05c20, 0xac400f],
+      ),
+      "Shift+Tab brings CPU back into view",
+    );
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (eventTest) return eventInteractions();
   if (podPage) return podPageInteractions();
   if (metadataTest) return metadataInteractions();
@@ -5267,7 +5364,6 @@ async function interactions() {
   if (selectorTest) return selectorInteractions();
   if (actionTest || actionsDisabled) return actionInteractions();
   if (workloadTest) return workloadInteractions();
-  if (cloudInfo) return cloudInteractions();
   if (infoTest) return infoInteractions();
   if (namespaceTest) return namespaceInteractions();
   if (process.argv.includes("--catalog")) return catalogInteractions();
@@ -5340,39 +5436,7 @@ async function interactions() {
   await shot("events");
   assert.equal(reads.at(-1).type, "events");
   assert.equal(metricsRequests.length, 0);
-  await click(724, 515);
-  await shot("metrics");
-  assert.deepEqual(metricsRequests, [
-    { type: "podMetrics", object: reads[0].object },
-  ]);
-  await click(1135, 556);
-  await shot("metrics-history");
-  const caption = () =>
-    capture(page, { clip: { x: 242, y: 669, width: 346, height: 16 } });
-  const peakCaption = await caption();
-  await page.mouse.move(273, 635, { steps: 5 });
-  await shot("metrics-hover");
-  const earlyCaption = await caption();
-  await click(268, 635);
-  await page.keyboard.press("Home");
-  await shot("metrics-first");
-  const homeCaption = await caption();
-  await page.keyboard.press("End");
-  await shot("metrics-end");
-  const endCaption = await caption();
-  assert(!earlyCaption.equals(peakCaption));
-  assert(homeCaption.equals(earlyCaption));
-  assert(!endCaption.equals(homeCaption));
-  await page.keyboard.press("ArrowLeft");
-  await shot("metrics-arrow");
-  assert((await caption()).equals(earlyCaption));
-  await page.keyboard.press("Escape");
-  await shot("metrics-reset");
-  assert((await caption()).equals(peakCaption));
-  assert.equal(metricsRequests.length, 2);
-  await click(1105, 477);
-  await shot("metrics-partial");
-  assert.equal(metricsRequests.length, 3);
+  await metricInteractions();
   await page.evaluate(() => {
     window.holdMetrics = true;
   });
@@ -5888,10 +5952,10 @@ async function interactions() {
   await shot("metrics-escape");
   const trends = () =>
     capture(page, { clip: { x: 235, y: 630, width: 460, height: 136 } });
-  assert(await hasColors(await trends(), [0x087d70]));
+  assert(await hasColors(await trends(), [0xe05c20]));
   await page.keyboard.press("Escape");
   await shot("metrics-closed");
-  assert(!(await hasColors(await trends(), [0x087d70])));
+  assert(!(await hasColors(await trends(), [0xe05c20])));
   await click(280, 143);
   assert.equal(reads.length, oldReads + 1);
   assert.deepEqual(errors, []);

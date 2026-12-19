@@ -151,6 +151,7 @@ impl Explorer {
         );
         let mut body = column()
             .id("pod-metrics")
+            .track_scroll(&view.cloud.chart_scroll)
             .overflow_y_scroll()
             .flex_1()
             .gap_2()
@@ -182,8 +183,8 @@ impl Explorer {
             );
         }
         if !view.chart_data().history.is_empty() {
-            let charts = if width >= 550. {
-                line().items_start()
+            let charts = if width >= 514. {
+                line().items_stretch().gap_2()
             } else {
                 column().gap_2().flex_shrink_0()
             };
@@ -254,9 +255,9 @@ fn chart(
 ) -> Stateful<Div> {
     let data = view.chart_data();
     let (glyph, label, unit, color) = if index == 0 {
-        ("Cpu", "CPU usage", "mCPU", 0x087d70)
+        ("Cpu", "CPU usage", "mCPU", 0xe05c20)
     } else {
-        ("MemoryStick", "Memory working set", "MiB", 0x7555b3)
+        ("MemoryStick", "Memory working set", "MiB", 0x7960d5)
     };
     let cloud = data.window_end.is_some();
     let label = if cloud && index == 1 {
@@ -275,21 +276,30 @@ fn chart(
         .unwrap_or_else(|| "—".to_owned());
     let mut card = column()
         .flex_shrink_0()
-        .when(width >= 550., |e| e.flex_1())
+        .when(width >= 514., |e| e.flex_1())
         .border_1()
-        .rounded_md()
+        .rounded(px(8.))
         .border_color(rgb(LINE))
-        .p_2()
+        .px(px(10.))
+        .py(px(5.))
         .gap_1()
         .child(
             line()
-                .child(icon(glyph))
-                .child(label)
-                .child(div().flex_1())
+                .flex_wrap()
+                .justify_between()
+                .gap_1()
+                .child(
+                    line()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(MUTED))
+                        .child(icon(glyph).text_color(rgb(color)))
+                        .child(label),
+                )
                 .child(
                     div()
                         .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(color))
+                        .text_size(px(17.))
                         .child(latest),
                 ),
         );

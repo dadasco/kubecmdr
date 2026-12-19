@@ -17,6 +17,7 @@ pub(super) struct Source<const N: usize> {
     pub(super) history: Option<Series<N>>,
     pub(super) cursor: Option<(usize, i64)>,
     pub(super) keyboard_cursor: bool,
+    pub(super) chart_scroll: ScrollHandle,
     live: bool,
     notice: String,
     request: Option<Request>,
@@ -60,6 +61,7 @@ pub(super) trait Target<const N: usize>: Sized + 'static {
                         };
                         if view.source().live != live {
                             *view.source_mut() = Source {
+                                chart_scroll: view.source().chart_scroll.clone(),
                                 live,
                                 ..Default::default()
                             };

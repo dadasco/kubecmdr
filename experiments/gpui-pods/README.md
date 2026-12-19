@@ -142,7 +142,7 @@ HorizontalPodAutoscaler and VerticalPodAutoscaler rows show running Pod totals i
 
 Gateway rows need cluster-wide read access to the discovered HTTPRoute and GRPCRoute resources. GatewayClass also uses Gateways. IngressClass uses Ingresses and falls back to the legacy class annotation when the class field is absent. A current rejection for the selected Gateway section and port excludes that attachment. Shared Pods count once per Gateway or class. If any required list fails, the table stays available without a partial total. Filtering away every row stops these supporting watches.
 
-Open Metrics for a selected Pod to see millicores and memory working set per container. This tab refreshes every 30 seconds. Both the Metrics tab and Cluster Info keep up to 240 checks from the last hour while open. Missing or partial readings leave gaps. Point at a chart or focus it and use the arrow keys, Home and End to inspect readings. Escape clears the chart cursor.
+Open Metrics for a selected Pod to see millicores and memory working set per container. This tab refreshes every 30 seconds. Both the Metrics tab and Cluster Info keep up to 240 checks from the last hour while open. The timestamps below each chart show the start and end of the displayed interval. Each dot marks a reading. Missing or partial readings leave gaps in the line and shading. Point at a chart or press **Tab** to focus it. In a narrow view, keyboard focus scrolls the chart into view. Use the arrow keys, **Home** and **End** to inspect readings. The caption shows the time and value or **No data** for a missing reading. Escape clears the chart cursor.
 
 On Google connections, Cluster Info and Pod Metrics request an hour of Cloud Monitoring history in one-minute intervals. Cluster charts show ready nodes, CPU cores and GiB of memory. Choose Live to cancel history reads and display local readings. Missing history falls back to live data. The per-container table always uses the Metrics API. If access is denied, use Refresh after resolving permissions.
 
@@ -263,6 +263,8 @@ The Rust terminal keeps 2,000 scrollback rows per tab. It reports mouse buttons,
 From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the standard bundle. Both use a synthetic host.
 
 ### Verify connected behavior
+
+Run `node tests/connected.mjs --trends` for Pod Metrics, `--info` for the cluster dashboard and `--info-cloud` for one-hour history, keyboard inspection and fallback to live readings.
 
 Run `node tests/connected.mjs --events` to check a synthetic 2,000-event response, visible row formatting, keyboard navigation, narrow layouts, failed refreshes and replacement results.
 

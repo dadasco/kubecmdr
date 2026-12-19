@@ -232,7 +232,7 @@ impl Explorer {
         })
         .detach();
         let chart_focus = std::array::from_fn(|i| {
-            let focus = cx.focus_handle();
+            let focus = cx.focus_handle().tab_index(0).tab_stop(true);
             cx.on_blur(&focus, w, move |this, _, cx| {
                 if this.state.panel.as_mut().is_some_and(|p| p.clear_chart(i))
                     || this.state.info.as_mut().is_some_and(|d| d.clear_chart(i))

@@ -17,6 +17,7 @@ fn cloud_points_use_fixed_hour_units_and_independent_last_readings() {
         serde_json::from_value(json!({"end":END,"points":points,"partial":true})).unwrap();
     let m = Series::pod(source).unwrap();
     assert_eq!(m.history.len(), 3);
+    assert_eq!(m.range(), Some((END - 3_600_000, END)));
     assert_eq!(m.most_recent(0).unwrap().values[0], Some(100.));
     assert_eq!(m.most_recent(1).unwrap().values[1], Some(512.));
     assert!(m.position(END - 120000) > 0.96);
@@ -81,4 +82,48 @@ fn cloud_rejects_out_of_order_points_and_handles_ready_only_samples() {
     let readings = json!([{"timestamp":END,"ready":0}]);
     assert!(Series::cluster(data(readings.clone())).is_some());
     assert!(Series::pod(data(readings)).is_none());
+}
+
+#[test]
+fn live_axis_and_inspection_follow_the_rolling_window() {
+    let mut series = Series::<2>::default();
+    assert_eq!(series.range(), None);
+    assert_eq!(series.cursor_index(END), None);
+    series.append(END, [Some(1.), Some(3.)]);
+    assert_eq!(series.range(), Some((END - 30_000, END)));
+    series.append(END + 30_000, [None, Some(4.)]);
+    series.append(END + 60_000, [Some(2.), Some(4.)]);
+    assert_eq!(series.range(), Some((END, END + 60_000)));
+    assert_eq!(
+        series.nearest(0.25).unwrap().checked,
+        END,
+        "tie chooses earlier reading"
+    );
+    assert_eq!(
+        series.nearest(0.51).unwrap().values[0],
+        None,
+        "gaps stay selectable"
+    );
+    assert_eq!(series.cursor_index(END + 30_000), Some(1));
+    assert_eq!(series.cursor_index(END + 1), Some(1));
+    assert_eq!(series.cursor_index(END - 1), Some(0));
+    // A refresh after the clock moved back no longer contains that timestamp.
+    series.append(END + 5_000, [Some(2.), None]);
+    assert_eq!(series.cursor_index(END + 60_000), Some(0));
+}
+
+#[test]
+fn keyboard_and_slider_steps_include_missing_samples_and_clamp_at_both_ends() {
+    use gpui_pods::trends::CursorMove::*;
+    let mut series = Series::<2>::default();
+    assert_eq!(series.move_cursor(None, Next), None);
+    series.append(END, [Some(1.), None]);
+    series.append(END + 1, [None; 2]);
+    series.append(END + 2, [Some(2.), None]);
+    assert_eq!(series.move_cursor(None, Previous), Some(END + 1));
+    assert_eq!(series.move_cursor(Some(END + 1), Next), Some(END + 2));
+    assert_eq!(series.move_cursor(Some(END), Previous), Some(END));
+    assert_eq!(series.move_cursor(None, Next), Some(END + 2));
+    assert_eq!(series.move_cursor(None, Select(1)), Some(END + 1));
+    assert_eq!(series.move_cursor(None, Select(usize::MAX)), Some(END + 2));
 }

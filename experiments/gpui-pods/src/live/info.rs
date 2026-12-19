@@ -174,6 +174,7 @@ impl Explorer {
         let width = (width - 32.).max(250.);
         let mut body = column()
             .id("info-scroll")
+            .track_scroll(&view.cloud.chart_scroll)
             .flex_1()
             .overflow_y_scroll()
             .p(px(16.))
