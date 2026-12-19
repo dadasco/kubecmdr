@@ -47,7 +47,11 @@ impl Explorer {
         if p.tab != "Logs" || p.logs.is_some() {
             return;
         }
-        let Some(container) = p.data.containers().next().map(str::to_owned) else {
+        let Some((container, previous)) = p
+            .target
+            .clone()
+            .or_else(|| p.data.containers().next().map(|n| (n.to_owned(), false)))
+        else {
             return;
         };
         let search = cx.new(|cx| Field::new("Filter logs", false, cx));
@@ -64,7 +68,7 @@ impl Explorer {
         p.logs = Some(Logs {
             request: None,
             container,
-            previous: false,
+            previous,
             following: false,
             wrap: true,
             menu: false,

@@ -7,6 +7,8 @@ use gpui_pods::{
 };
 use std::rc::Rc;
 
+#[path = "containers.rs"]
+mod containers;
 #[path = "logs.rs"]
 mod logs;
 #[path = "metrics.rs"]
@@ -18,6 +20,8 @@ struct Request {
 
 pub(super) struct Panel {
     data: Inspection,
+    opened: gpui_pods::pod_containers::Opened,
+    target: Option<(String, bool)>,
     logs: Option<logs::Logs>,
     metrics: Option<metrics::View>,
     tab: &'static str,
@@ -84,6 +88,7 @@ impl Explorer {
         if !panel.data.rebind(&self.inv, id, self.state.generation) {
             return;
         }
+        panel.opened.hide();
         // Retain completed snapshots. Restart pending requests against the new view.
         let retry_details = panel.details.take().is_some();
         let retry_events = panel.events.take().is_some();
@@ -122,6 +127,8 @@ impl Explorer {
         self.state.panel = Some(Panel {
             data,
             tab: "Overview",
+            opened: Default::default(),
+            target: None,
             logs: None,
             metrics: None,
             details: None,
@@ -139,51 +146,81 @@ impl Explorer {
         if panel.request(read).is_some() {
             return;
         }
+        if read == Read::Details {
+            panel.opened.hide()
+        }
         let command = panel.data.command(read);
         let token = Rc::new(());
         let expected = token.clone();
         let task = cx.spawn(async move |weak, cx| {
             let result = host.call(command).await.ok();
-            let _ = weak.update(cx, |this, cx| {
-                let (Some(panel), Some(connection)) =
-                    (this.state.panel.as_mut(), this.state.connection.as_deref())
-                else {
-                    return;
-                };
-                if !panel
-                    .request(read)
-                    .as_ref()
-                    .is_some_and(|r| Rc::ptr_eq(&r.token, &expected))
-                    || !panel
-                        .data
-                        .matches(&this.inv, connection, this.state.generation)
-                {
-                    return;
-                }
-                *panel.request(read) = None;
-                panel.data.finish(read, result);
-                if read == Read::Details && !panel.data.details.failed {
-                    let ms = web_time::SystemTime::now()
-                        .duration_since(web_time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_millis();
-                    panel.time = Some(timestamp(ms as i64));
-                    panel.filter(&this.state.find.read(cx).text);
-                    this.open_logs(cx);
-                }
-                cx.notify()
-            });
+            let _ =
+                weak.update(cx, |this, cx| {
+                    let (Some(panel), Some(connection)) =
+                        (this.state.panel.as_mut(), this.state.connection.as_deref())
+                    else {
+                        return;
+                    };
+                    if !panel
+                        .request(read)
+                        .as_ref()
+                        .is_some_and(|r| Rc::ptr_eq(&r.token, &expected))
+                        || !panel
+                            .data
+                            .matches(&this.inv, connection, this.state.generation)
+                    {
+                        return;
+                    }
+                    *panel.request(read) = None;
+                    panel.data.finish(read, result);
+                    if read == Read::Details && !panel.data.details.failed {
+                        let ms = web_time::SystemTime::now()
+                            .duration_since(web_time::UNIX_EPOCH)
+                            .unwrap_or_default()
+                            .as_millis();
+                        panel.time = Some(timestamp(ms as i64));
+                        panel.filter(&this.state.find.read(cx).text);
+                        if this.inv.kind.as_ref().is_some_and(Kind::pods)
+                            && let Some(s) = panel.data.details.value.as_ref()
+                        {
+                            panel.opened.refresh(&s.object);
+                            if panel.target.as_ref().is_some_and(|(name, _)| {
+                                !panel.data.containers().any(|n| n == name)
+                            }) {
+                                panel.target = None;
+                                panel.logs = None;
+                            }
+                        }
+                        this.open_logs(cx);
+                    }
+                    cx.notify()
+                });
         });
         *panel.request(read) = Some(Request { token, _task: task });
         cx.notify()
     }
     fn change_tab(&mut self, tab: &'static str, cx: &mut Context<Self>) {
+        self.open_tab(tab, None, cx)
+    }
+    fn open_tab(
+        &mut self,
+        tab: &'static str,
+        target: Option<(String, bool)>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(panel) = self.state.panel.as_mut() else {
             return;
         };
         if panel.tab == tab {
             return;
         }
+        if let Some((name, _)) = &target
+            && !panel.data.containers().any(|n| n == name)
+        {
+            return;
+        }
+        panel.opened.hide();
+        panel.target = target;
         panel.tab = tab;
         panel.logs = None;
         panel.metrics = None;
@@ -520,6 +557,8 @@ impl Explorer {
                         }
                     }
                 }
+            } else if tab == "Containers" {
+                content = self.container_view(content, p, o, width, cx);
             } else {
                 for (title, fields) in pod_fields(tab, o) {
                     content = content.child(section(title));
@@ -628,54 +667,6 @@ fn pod_fields(tab: &str, o: &Value) -> Vec<(String, Fields)> {
     let status = &o["status"];
     let mut groups = vec![];
     match tab {
-        "Containers" => {
-            for (key, states, role) in [
-                ("initContainers", "initContainerStatuses", "Init"),
-                ("containers", "containerStatuses", "App"),
-                (
-                    "ephemeralContainers",
-                    "ephemeralContainerStatuses",
-                    "Ephemeral",
-                ),
-            ] {
-                for c in spec[key].as_array().into_iter().flatten() {
-                    let state = status[states]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .find(|s| s["name"] == c["name"]);
-                    let mut fields = selected_fields(
-                        c,
-                        &[("image", "Image"), ("imagePullPolicy", "Pull policy")],
-                    );
-                    if let Some(state) = state {
-                        fields.extend(selected_fields(
-                            state,
-                            &[("ready", "Ready"), ("restartCount", "Restarts")],
-                        ));
-                        for phase in ["running", "waiting", "terminated"] {
-                            let info = &state["state"][phase];
-                            if info.is_object() {
-                                fields.push(("State".into(), phase.into()));
-                                fields.extend(selected_fields(
-                                    info,
-                                    &[
-                                        ("reason", "Reason"),
-                                        ("message", "Message"),
-                                        ("exitCode", "Exit code"),
-                                    ],
-                                ));
-                            }
-                        }
-                    }
-                    fields.extend(selected_fields(
-                        &c["resources"],
-                        &[("requests", "Requests"), ("limits", "Limits")],
-                    ));
-                    groups.push((format!("{} · {role}", text(&c["name"])), fields));
-                }
-            }
-        }
         "Networking" => {
             let mut fields = selected_fields(status, &[("podIP", "Pod IP"), ("hostIP", "Host IP")]);
             fields.extend(selected_fields(

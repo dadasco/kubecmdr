@@ -199,6 +199,14 @@ await page.route("**/*", async (route) => {
                 name: "app",
                 image: "fixture.invalid/demo:1",
                 ports: [{ containerPort: 80 }],
+                resources: { requests: { cpu: "50m", memory: "128Mi" } },
+                env: [
+                  { name: "MODE", value: "demo" },
+                  {
+                    name: "SOURCE",
+                    valueFrom: { secretKeyRef: { name: "ref", key: "key" } },
+                  },
+                ],
               },
             ],
             initContainers: [
@@ -208,6 +216,14 @@ await page.route("**/*", async (route) => {
           },
           status: {
             podIP: "192.0.2.1",
+            initContainerStatuses: [
+              {
+                name: "setup",
+                ready: false,
+                restartCount: 1,
+                state: { waiting: { reason: "CrashLoopBackOff" } },
+              },
+            ],
             containerStatuses: [
               {
                 name: "app",
@@ -283,7 +299,7 @@ await page.route("**/*", async (route) => {
             partial: count === 3,
             containers: [
               { name: "app", cpu: 0.0125 * count, memory: 0.125 / count },
-              { name: "worker", cpu: 0.035, memory: 0.0625 },
+              { name: "setup", cpu: 0.035, memory: 0.0625 },
             ],
           },
         }) + "\n",
@@ -525,8 +541,42 @@ try {
   assert.equal(await page.evaluate(() => window.stopped), 1);
   await click(545, 550);
   assert.equal(await page.evaluate(() => window.following), 2);
-  await click(832, 515);
+  await click(350, 515);
   assert.equal(await page.evaluate(() => window.stopped), 2);
+  const oldLogCount = logRequests.length;
+  await click(405, 647);
+  assert.equal(logRequests.length, oldLogCount + 1);
+  assert.equal(logRequests.at(-1).container, "setup");
+  assert.equal(logRequests.at(-1).previous, true);
+  await click(350, 515);
+  await click(278, 647);
+  assert.equal(logRequests.length, oldLogCount + 2);
+  assert.equal(logRequests.at(-1).container, "setup");
+  assert.equal(logRequests.at(-1).previous, false);
+  await click(350, 515);
+  await click(490, 647);
+  await shot("container-metrics");
+  assert.equal(metricsRequests.length, 4);
+  await click(350, 515);
+  await click(260, 565);
+  await shot("container-open");
+  const envRow = () =>
+    page.screenshot({ clip: { x: 881, y: 682, width: 290, height: 30 } });
+  const hidden = await envRow();
+  await click(955, 697);
+  await page.mouse.move(1105, 477);
+  await shot("variable");
+  assert(!(await envRow()).equals(hidden));
+  await click(1105, 477);
+  assert((await envRow()).equals(hidden));
+  await click(955, 697);
+  await click(1145, 65);
+  assert((await envRow()).equals(hidden));
+  await page.setViewportSize({ width: 590, height: 800 });
+  await shot("narrow-containers");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  await click(832, 515);
   await shot("yaml");
   await click(367, 552);
   await page.keyboard.type("IMAGE");

@@ -10,6 +10,8 @@ The [connected inspector](../experiments/gpui-pods/src/live/details.rs) fetches 
 
 The [Pod usage projection](../experiments/gpui-pods/src/inventory/usage.rs) must agree with [React usage validation](../src/usePodUsage.ts) on scope, Pod identity, running containers and sample times. Cover stale batches, missing values and sorting in [usage tests](../experiments/gpui-pods/tests/usage.rs). Keep optional reads independent of the watch. The selected Pod has a separate [metrics history](../experiments/gpui-pods/src/pod_metrics.rs). Exercise the [history limit and gaps](../experiments/gpui-pods/tests/pod_metrics.rs) and verify that leaving Metrics cancels its request.
 
+The [container summaries](../experiments/gpui-pods/src/pod_containers.rs) join container status by name within each role. Store disclosure state separately from the snapshot. Test [expansion and masking](../experiments/gpui-pods/tests/pod_containers.rs) and cover container-specific shortcuts in Chrome. Never resolve a Secret reference to display a Pod environment variable.
+
 The [log viewer](../experiments/gpui-pods/src/live/logs.rs) owns a single Pod log stream while the tab is open. Cover the [rolling tail](../experiments/gpui-pods/tests/pod_logs.rs) with split lines, UTF-8 boundaries and filtered clipboard tests. Verify Stop, tab changes and container switches with the [browser suite](../experiments/gpui-pods/tests/connected.mjs).
 
 ## Example change

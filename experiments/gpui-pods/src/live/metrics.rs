@@ -163,10 +163,17 @@ impl Explorer {
                     .bg(rgb(BG))
                     .text_color(rgb(MUTED)),
             );
+            let highlight = self
+                .state
+                .panel
+                .as_ref()
+                .and_then(|p| p.target.as_ref())
+                .map(|(name, _)| name.as_str());
             for item in &data.containers {
                 let [cpu, memory] = scaled(item).map(display);
                 list = list.child(
                     sample_row(&item.name, &cpu, &memory)
+                        .when(Some(item.name.as_str()) == highlight, |el| el.bg(rgb(TINT)))
                         .border_t_1()
                         .border_color(rgb(LINE)),
                 );
