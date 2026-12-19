@@ -181,6 +181,8 @@ node tests/browser.mjs
 node tests/benchmark.mjs
 ```
 
+For fresh performance trials, follow the [four-size check](tests/parity.md#search-and-scroll-check-at-e4cc764). Rebuild the synthetic executable after running with the live feature. Keep the desktop unlocked during native trials.
+
 The interaction suite needs the preview server above and Chrome. It writes screenshots to the repository's ignored target directory. The benchmark check evaluates recorded GPUI timings. See [measurements and remaining checks](tests/parity.md) for reproduction and limits. For additional engine checks install Firefox and WebKit with the matching Playwright CLI and run `node tests/engines.mjs`.
 
 The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From this directory use the Playwright builds matching the installed test dependency to repeat the checks. Keep the synthetic server running for engines.mjs and browser.mjs. Connected checks use intercepted local responses and require a connected web build.

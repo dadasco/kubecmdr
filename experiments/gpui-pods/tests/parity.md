@@ -2,6 +2,41 @@
 
 Local development runs on an M5 Pro, 19 December 2026. **No cutover or parity decision.** The current React desktop and browser builds remain the defaults.
 
+## Search and scroll check at e4cc764
+
+The [six Chrome runs](measurements-e4cc764-chrome.jsonl) cover the synthetic preview. Each rendered 26 rows initially, scrolled to row 180 and applied 120 scheduled updates. The last update changed a visible row at every size. No dispatch backlog was recorded. Values for 10,000 Pods are three-run medians. Other sizes have a single trial.
+
+| Pods | First list after fixture setup | Search | Clear | Peak sampled Chrome RSS |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 140.4 ms | 20.9 ms | 31.5 ms | 841 MiB |
+| 10,000 | 168.6 ms | 30.2 ms | 34.7 ms | 901 MiB |
+| 50,000 | 346.3 ms | 27.2 ms | 33.2 ms | 1,152 MiB |
+| 100,000 | 782.7 ms | 26.8 ms | 33.0 ms | 1,464 MiB |
+
+Chrome RSS covers the whole synthetic client, including generated fixtures. The [connected allocation probe](../README.md#verify-connected-behavior) measures only Rust allocations. The synthetic search enters one complete query. The separate Rust typing probe checks progressively narrower searches. Clearing or broadening a search still scans and sorts the inventory.
+
+The latest macOS run is incomplete. An earlier build with the live feature left the synthetic executable disabled. After rebuilding the synthetic executable, the 10,000-Pod window timed out at 90 seconds while the display was locked. The two-platform check correctly rejected this capture. The native figures below are historical.
+
+To check the Chrome evidence, run these commands from the preview directory.
+
+```sh
+node --test tests/benchmark.test.mjs
+node tests/benchmark.mjs tests/measurements-e4cc764-chrome.jsonl --matrix Chrome
+```
+
+For a new two-platform capture on macOS, keep the desktop unlocked, serve the synthetic build on port 4173 and use the same absolute CARGO_TARGET_DIR in both terminals. Rebuild the synthetic binary after any live-feature tests. A recorder failure leaves the error in the output and exits with a nonzero status.
+
+```sh
+set -e
+cargo build --release --locked --bin gpui-pods
+out="$CARGO_TARGET_DIR/preview-trials.jsonl"
+node tests/record.mjs Chrome gpui 1000 10000 10000 10000 50000 100000 > "$out"
+node tests/record.mjs macOS gpui 1000 10000 10000 10000 50000 100000 >> "$out"
+node tests/benchmark.mjs "$out" --matrix
+```
+
+The matrix check requires every size and three 10,000-Pod trials per platform. It checks row counts, visible updates and the 10,000-Pod timing thresholds. Omit the platform argument for both platforms. Keep single-platform results separate.
+
 ## Revised 10k check with an on-screen update
 
 The independent review found that the original schedule missed rows 180–205 at 10k and above. Those rows were on screen after scrolling. The runs in the next section measure offscreen update throughput at those sizes. They cannot establish how long it takes to display a changed status.

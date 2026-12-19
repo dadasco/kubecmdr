@@ -16,6 +16,7 @@
   - Inspect Pod conditions and configuration, jump to scheduling events or failing containers and check dual-stack addresses, port bindings, volume mounts, devices and placement rules. Explore labels, annotations and read-only YAML. Secret summaries list key names only.
   - Search YAML and current or previous container logs with Find and Filter. Copy the full manifest or matching log lines. The log viewer remembers the wrapping preference.
   - Check readiness, capacity and workload counts in Cluster Info. Inspect resource usage for nodes, Pods, controllers, autoscalers, configuration and network resources. Network → Routes groups matches by hostname and shows destinations, listener evidence and usage. Cluster Info and Pod Metrics include interactive live charts and one-hour Cloud Monitoring charts for Google connections.
+  - GPUI performance checks now flag incomplete recordings and can verify visible updates from 1,000 through 100,000 Pods.
   - The synthetic GPUI preview uses loopback port 4173 so WebKit can open it.
 - Single-namespace lists and watches now discard resources returned outside the selected namespace.
 
