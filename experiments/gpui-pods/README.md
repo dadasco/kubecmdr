@@ -118,12 +118,14 @@ Use the repository's [workstation setup](../../CONTRIBUTING.md#prepare-a-worksta
 export CARGO_TARGET_DIR="$PWD/target"
 bash build.sh
 "$CARGO_TARGET_DIR/release/gpui-pods" --count=10000
-python3 -m http.server 4190 --bind 127.0.0.1 --directory "$CARGO_TARGET_DIR/pods-web"
+python3 -m http.server 4173 --bind 127.0.0.1 --directory "$CARGO_TARGET_DIR/pods-web"
 ```
 
-Open [the browser preview](http://127.0.0.1:4190/). The desktop command blocks until you close the window. Start the server in a second terminal to use both. Build artifacts are local and unshipped. On Windows use the native Rust toolchain with the [repository prerequisites](../../docs/guides/windows.md) and a Bash shell. Windows verification is outstanding.
+Use port 4173 for the synthetic preview. WebKit blocks port 4190. The connected app continues to use its existing private session URL.
 
-Try [stale data](http://127.0.0.1:4190/?scenario=stale), [GKE history](http://127.0.0.1:4190/?gke) or [a larger list](http://127.0.0.1:4190/?count=100000). Use the equivalent desktop arguments `--scenario=stale`, `--gke` and `--count=100000`. The default count is 10,000, bounded to 1–100,000. The default scenario is live. Other scenarios are pending, empty, denied, namespace-denied, error, expired, replacement, partial and metrics-denied. Use the last two with GKE. A stale snapshot fails its first detail refresh and can be retried. Replacement changes the selected identity after opening the panel. All log, event and metrics data is synthetic.
+Open [the browser preview](http://127.0.0.1:4173/). The desktop command blocks until you close the window. Start the server in a second terminal to use both. Build artifacts are local and unshipped. On Windows use the native Rust toolchain with the [repository prerequisites](../../docs/guides/windows.md) and a Bash shell. Windows verification is outstanding.
+
+Try [stale data](http://127.0.0.1:4173/?scenario=stale), [GKE history](http://127.0.0.1:4173/?gke) or [a larger list](http://127.0.0.1:4173/?count=100000). Use the equivalent desktop arguments `--scenario=stale`, `--gke` and `--count=100000`. The default count is 10,000, bounded to 1–100,000. The default scenario is live. Other scenarios are pending, empty, denied, namespace-denied, error, expired, replacement, partial and metrics-denied. Use the last two with GKE. A stale snapshot fails its first detail refresh and can be retried. Replacement changes the selected identity after opening the panel. All log, event and metrics data is synthetic.
 
 Select a row or use the up and down keys with the workspace focused. Escape clears a nonempty field, dismisses a picker or closes details. Use the cluster selector to switch between two synthetic contexts. Drag a divider or focus it and use arrows, Home or End. Double-click to reset. Layout preferences use the browser key `gpui-pods-fixture-layout` or the file `.kubecmdr-gpui-fixture-layout` under HOME on macOS and LOCALAPPDATA on Windows. The `test` flag bypasses preferences and logs fixture state.
 
@@ -138,6 +140,24 @@ node tests/benchmark.mjs
 ```
 
 The interaction suite needs the preview server above and Chrome. It writes screenshots to the repository's ignored target directory. The benchmark check evaluates recorded GPUI timings. See [measurements and remaining checks](tests/parity.md) for reproduction and limits. For additional engine checks install Firefox and WebKit with the matching Playwright CLI and run `node tests/engines.mjs`.
+
+The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From this directory use the Playwright builds matching the installed test dependency to repeat the checks. Keep the synthetic server running for engines.mjs and browser.mjs. Connected checks use intercepted local responses and require a connected web build.
+
+```sh
+(
+  set -e
+  ../../target/browser/node_modules/.bin/playwright-core install firefox webkit
+  node tests/engines.mjs
+  for engine in chromium firefox webkit; do
+    GPUI_ENGINE="$engine" node tests/browser.mjs
+    GPUI_ENGINE="$engine" node tests/connected.mjs
+    GPUI_ENGINE="$engine" node tests/connected.mjs --selectors
+    GPUI_ENGINE="$engine" node tests/connected.mjs --routes
+  done
+)
+```
+
+The Firefox test process uses a disposable home directory. WebKit captures read the GPUI canvas directly because Playwright injects an inline stylesheet during its usual WebKit screenshot preparation. Tests keep the application content security policy in force. Non-Chrome screenshots go to engine-specific subdirectories under the repository target directory. Playwright WebKit coverage leaves Safari verification outstanding.
 
 ## Dependencies and notices
 

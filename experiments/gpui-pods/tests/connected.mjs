@@ -1,11 +1,7 @@
-import { createRequire } from "node:module";
+import { launch, capture, close } from "./browser-engine.mjs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
-const { chromium } = createRequire(
-  resolve("../../target/browser/package.json"),
-)("playwright-core");
-const browser = await chromium.launch({ channel: "chrome" });
-const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+let page;
 const calls = [],
   views = [],
   errors = [];
@@ -36,7 +32,7 @@ const yaml =
   "  note: " +
   "W".repeat(4000) +
   "needle\n";
-await page.addInitScript(() => {
+function installSpies() {
   window.copied = [];
   window.following = 0;
   window.stopped = 0;
@@ -186,7 +182,7 @@ await page.addInitScript(() => {
   Object.defineProperty(navigator, "clipboard", {
     value: { writeText: async (t) => window.copied.push(t) },
   });
-});
+}
 const kinds = [
   ["Namespace", "Cluster"],
   ["Node", "Cluster"],
@@ -274,13 +270,7 @@ let hosted = false,
   selection,
   expire = false,
   revoked = false;
-page.on("pageerror", (e) => errors.push(e.message));
-page.on("console", (m) => {
-  if (expire && m.text().includes("401 (Unauthorized)")) return;
-  if (m.type() === "error" || m.text().startsWith("pods:"))
-    errors.push(m.text().slice(0, 200));
-});
-await page.route("**/*", async (route) => {
+async function handleRoute(route) {
   const req = route.request(),
     url = new URL(req.url()),
     path = url.pathname;
@@ -908,7 +898,7 @@ await page.route("**/*", async (route) => {
   }
   errors.push("unexpected request " + path);
   return route.abort();
-});
+}
 const pause = (ms) => page.waitForTimeout(ms);
 async function hasColors(png, colors) {
   return page.evaluate(
@@ -936,7 +926,7 @@ async function hasColors(png, colors) {
 }
 async function shot(name) {
   await pause(400);
-  await page.screenshot({ path: "../../target/live-" + name + ".png" });
+  await capture(page, { path: "../../target/live-" + name + ".png" });
 }
 const click = async (x, y) => {
   await page.mouse.click(x, y);
@@ -944,9 +934,15 @@ const click = async (x, y) => {
 };
 async function holdPrimaryChanges() {
   await page.evaluate(() => {
+    window.batchSizes = [];
     const next = window.gpuiNext;
     window.gpuiNext = async (id, paging) => {
       const data = await next(id, paging);
+      if (data && !paging) {
+        const { payload } = JSON.parse(data);
+        if (payload.type === "podUsage")
+          window.batchSizes.push(payload.samples.length);
+      }
       if (
         data &&
         paging &&
@@ -972,11 +968,18 @@ async function releasePrimaryChange() {
 }
 const allocationBars = async () =>
   hasColors(
-    await page.screenshot({
+    await capture(page, {
       clip: { x: 235, y: 132, width: 1480, height: 24 },
     }),
     [0x69469b, 0xdf8200],
   );
+async function waitForAllocation() {
+  for (let i = 0; i < 40; i++) {
+    if (await allocationBars()) return;
+    await pause(150);
+  }
+  throw new Error("Missing CPU and memory request and limit markers");
+}
 async function routingInteractions() {
   await page.setViewportSize({ width: 1720, height: 800 });
   await holdPrimaryChanges();
@@ -987,6 +990,7 @@ async function routingInteractions() {
   ]) {
     const before = views.length;
     await click(53, y);
+    await waitForAllocation();
     await shot("routing-" + kind);
     const primary = views[before].view;
     assert.equal(primary.resource, kind);
@@ -1011,7 +1015,15 @@ async function routingInteractions() {
   }
   const count = views.length;
   omitRemote = true;
+  await page.evaluate(() => (window.batchSizes = []));
   await releasePrimaryChange();
+  await page.waitForFunction(() => window.batchSizes.length === 2, undefined, {
+    timeout: 10000,
+  });
+  assert.deepEqual(
+    await page.evaluate(() => window.batchSizes.sort((a, b) => a - b)),
+    [9999, 10000],
+  );
   await shot("routing-changed");
   assert.deepEqual(
     views
@@ -1072,6 +1084,7 @@ async function routingInteractions() {
   );
   denyService = false;
   await click(1660, 64);
+  await waitForAllocation();
   await shot("routing-retry");
   assert(
     await allocationBars(),
@@ -1091,6 +1104,7 @@ async function selectorInteractions() {
   ]) {
     const before = views.length;
     await click(53, y);
+    await waitForAllocation();
     await shot("selector-" + kind);
     assert.deepEqual(
       views.slice(before).map((r) => r.view.resource),
@@ -1149,12 +1163,10 @@ async function workloadInteractions() {
     usageRequests.at(-1),
     views.slice(1).find((r) => r.view.resource === "Pod").view,
   );
-  assert(
-    await hasColors(await page.screenshot(), [0x169879, 0x69469b, 0xdf8200]),
-  );
+  assert(await hasColors(await capture(page), [0x169879, 0x69469b, 0xdf8200]));
   assert(
     await hasColors(
-      await page.screenshot({
+      await capture(page, {
         clip: { x: 1046, y: 49, width: 53, height: 26 },
       }),
       [0x169879],
@@ -1171,7 +1183,7 @@ async function workloadInteractions() {
   }
   assert(
     await hasColors(
-      await page.screenshot({
+      await capture(page, {
         clip: { x: 316, y: 85, width: 330, height: 18 },
       }),
       [0xac400f],
@@ -1184,9 +1196,9 @@ async function workloadInteractions() {
   await click(1145, 65);
   await shot("related-denied");
   assert.equal(usageRequests.length, 2);
-  assert(!(await hasColors(await page.screenshot(), [0x69469b])));
+  assert(!(await hasColors(await capture(page), [0x69469b])));
   assert(
-    await hasColors(await page.screenshot(), [0xdef6eb]),
+    await hasColors(await capture(page), [0xdef6eb]),
     "Denied ReplicaSets must leave the Deployment list available",
   );
   await page.evaluate(() => {
@@ -1205,9 +1217,7 @@ async function workloadInteractions() {
     ["Namespace", "Pod"],
   );
   assert.equal(usageRequests.at(-1).namespace, null);
-  assert(
-    await hasColors(await page.screenshot(), [0x169879, 0x69469b, 0xdf8200]),
-  );
+  assert(await hasColors(await capture(page), [0x169879, 0x69469b, 0xdf8200]));
   assert.deepEqual(errors, []);
 }
 async function cloudInteractions() {
@@ -1227,7 +1237,7 @@ async function cloudInteractions() {
   ]);
   const plot = async () => {
     await pause(250);
-    return page.screenshot({
+    return capture(page, {
       clip: { x: 568, y: 267, width: 282, height: 80 },
     });
   };
@@ -1272,7 +1282,7 @@ async function cloudInteractions() {
   assert.equal(historyRequests.length, 2);
   assert(
     await hasColors(
-      await page.screenshot({
+      await capture(page, {
         clip: { x: 565, y: 242, width: 290, height: 18 },
       }),
       [0xe05c20],
@@ -1309,7 +1319,7 @@ async function infoInteractions() {
   assert.equal(nodeRequests.length, 2);
   assert(
     await hasColors(
-      await page.screenshot(),
+      await capture(page),
       [0x169879, 0xe05c20, 0x7960d5, 0xee9b19, 0x9b2039, 0xdf8200, 0x69469b],
     ),
   );
@@ -1334,7 +1344,7 @@ async function infoInteractions() {
   }
   await page.mouse.move(380, 710);
   const rows = () =>
-    page.screenshot({ clip: { x: 240, y: 685, width: 180, height: 105 } });
+    capture(page, { clip: { x: 240, y: 685, width: 180, height: 105 } });
   const first = await rows();
   await page.mouse.wheel(0, 35000);
   await shot("info-scroll");
@@ -1352,7 +1362,7 @@ async function infoInteractions() {
   await click(305, 496);
   await shot("info-pending");
   const statuses = () =>
-    page.screenshot({ clip: { x: 515, y: 140, width: 145, height: 130 } });
+    capture(page, { clip: { x: 515, y: 140, width: 145, height: 130 } });
   assert(await hasColors(await statuses(), [0xfff1ce]));
   assert(!(await hasColors(await statuses(), [0xdef6eb])));
   assert.equal(views.length, 2);
@@ -1470,7 +1480,7 @@ async function namespaceInteractions() {
 }
 async function catalogInteractions() {
   const sidebar = () =>
-    page.screenshot({ clip: { x: 12, y: 94, width: 192, height: 652 } });
+    capture(page, { clip: { x: 12, y: 94, width: 192, height: 652 } });
   const top = await sidebar();
   await page.mouse.move(86, 373);
   await page.mouse.wheel(0, 20000);
@@ -1511,7 +1521,7 @@ async function catalogInteractions() {
   await page.keyboard.press("Shift+Tab");
   await pause(450);
   await shot("nav-tab-out");
-  const area = await page.screenshot({
+  const area = await capture(page, {
     clip: { x: 9, y: 145, width: 194, height: 190 },
   });
   assert(
@@ -1521,7 +1531,7 @@ async function catalogInteractions() {
 
   await click(21, 62);
   await click(21, 62);
-  const closed = await page.screenshot({
+  const closed = await capture(page, {
     clip: { x: 9, y: 145, width: 194, height: 190 },
   });
   assert(
@@ -1594,7 +1604,7 @@ async function interactions() {
   if (process.argv.includes("--catalog")) return catalogInteractions();
   const indicators = async () => {
     await pause(230);
-    return page.screenshot({
+    return capture(page, {
       clip: { x: 330, y: 129, width: 500, height: 138 },
     });
   };
@@ -1631,7 +1641,7 @@ async function interactions() {
   await click(609, 115);
   await page.keyboard.press("Tab");
   await pause(230);
-  const focusedIcon = await page.screenshot({
+  const focusedIcon = await capture(page, {
     clip: { x: 0, y: 132, width: 650, height: 21 },
   });
   assert(
@@ -1669,7 +1679,7 @@ async function interactions() {
   await click(1135, 556);
   await shot("metrics-history");
   const caption = () =>
-    page.screenshot({ clip: { x: 242, y: 669, width: 346, height: 16 } });
+    capture(page, { clip: { x: 242, y: 669, width: 346, height: 16 } });
   const peakCaption = await caption();
   await page.mouse.move(273, 635, { steps: 5 });
   await shot("metrics-hover");
@@ -1716,7 +1726,7 @@ async function interactions() {
   ]);
   const logText = async () => {
     await pause(220);
-    return page.screenshot({
+    return capture(page, {
       clip: { x: 230, y: 602, width: 350, height: 116 },
     });
   };
@@ -1816,7 +1826,7 @@ async function interactions() {
   await click(260, 565);
   await shot("container-open");
   const envRow = () =>
-    page.screenshot({ clip: { x: 881, y: 682, width: 290, height: 30 } });
+    capture(page, { clip: { x: 881, y: 682, width: 290, height: 30 } });
   const hidden = await envRow();
   await click(955, 697);
   await page.mouse.move(1105, 477);
@@ -1835,7 +1845,7 @@ async function interactions() {
   await shot("yaml");
   const yamlText = async () => {
     await pause(250);
-    return page.screenshot({
+    return capture(page, {
       clip: { x: 229, y: 580, width: 515, height: 205 },
     });
   };
@@ -1864,7 +1874,7 @@ async function interactions() {
   // Wide glyphs used to exhaust horizontal scrolling before reaching the hit.
   await page.keyboard.type("needle");
   await shot("yaml-wide");
-  const area = await page.screenshot({
+  const area = await capture(page, {
     clip: { x: 229, y: 580, width: 955, height: 205 },
   });
   assert(
@@ -1972,7 +1982,7 @@ async function interactions() {
         });
       await page.setViewportSize({ width: 1640, height: 800 });
       await shot("nodes");
-      const row = await page.screenshot({
+      const row = await capture(page, {
         clip: { x: 240, y: 132, width: 1380, height: 23 },
       });
       assert(
@@ -1985,7 +1995,7 @@ async function interactions() {
       await page.mouse.move(1195, 142);
       await pause(700);
       await shot("node-usage");
-      const popup = await page.screenshot({
+      const popup = await capture(page, {
         clip: { x: 780, y: 156, width: 820, height: 120 },
       });
       assert(await hasColors(popup, tip), "allocation tooltip");
@@ -2005,7 +2015,7 @@ async function interactions() {
           { timeout: 35000 },
         );
         await pause(500);
-        const timedOut = await page.screenshot({
+        const timedOut = await capture(page, {
           clip: { x: 240, y: 132, width: 1380, height: 23 },
         });
         assert(
@@ -2045,7 +2055,7 @@ async function interactions() {
       );
     }
     if (kind === "Widget") {
-      const row = await page.screenshot({
+      const row = await capture(page, {
         clip: { x: 240, y: 132, width: 950, height: 23 },
       });
       assert(
@@ -2055,7 +2065,7 @@ async function interactions() {
       await page.mouse.move(807, 143);
       await shot("condition");
       await pause(250);
-      const popup = await page.screenshot({
+      const popup = await capture(page, {
         clip: { x: 760, y: 155, width: 300, height: 110 },
       });
       assert(await hasColors(popup, tip), "condition tooltip should open");
@@ -2066,14 +2076,14 @@ async function interactions() {
       await page.mouse.move(350, 543);
       await pause(650);
       await shot("secret-keys");
-      const keyTip = await page.screenshot({
+      const keyTip = await capture(page, {
         clip: { x: 330, y: 550, width: 440, height: 185 },
       });
       assert(await hasColors(keyTip, tip), "long key tooltip should open");
       await page.mouse.move(270, 477);
       await pause(450);
       const keyRows = () =>
-        page.screenshot({ clip: { x: 235, y: 550, width: 300, height: 180 } });
+        capture(page, { clip: { x: 235, y: 550, width: 300, height: 180 } });
       const before = await keyRows();
       await page.mouse.move(350, 610);
       await page.mouse.wheel(0, 840);
@@ -2206,7 +2216,7 @@ async function interactions() {
   await page.keyboard.press("Escape");
   await shot("metrics-escape");
   const trends = () =>
-    page.screenshot({ clip: { x: 235, y: 630, width: 460, height: 136 } });
+    capture(page, { clip: { x: 235, y: 630, width: 460, height: 136 } });
   assert(await hasColors(await trends(), [0x087d70]));
   await page.keyboard.press("Escape");
   await shot("metrics-closed");
@@ -2215,7 +2225,17 @@ async function interactions() {
   assert.equal(reads.length, oldReads + 1);
   assert.deepEqual(errors, []);
 }
+const browser = await launch();
 try {
+  page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  await page.addInitScript(installSpies);
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (expire && m.text().includes("401 (Unauthorized)")) return;
+    if (m.type() === "error" || m.text().startsWith("pods:"))
+      errors.push(m.text().slice(0, 200));
+  });
+  await page.route("**/*", handleRoute);
   if (benchmark) {
     const { measure } = await import("./paging.mjs");
     await measure(page);
@@ -2227,5 +2247,5 @@ try {
     views: views.map((v) => v.view.resource),
     errors: errors.slice(0, 5),
   });
-  await browser.close();
+  await close(browser);
 }

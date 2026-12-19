@@ -8,7 +8,7 @@ const { chromium } = createRequire(
 const [platform, ui, ...sizes] = process.argv.slice(2);
 const target = process.env.CARGO_TARGET_DIR || resolve("target");
 const isGpui = ui === "gpui";
-const url = isGpui ? "http://127.0.0.1:4190/" : "http://127.0.0.1:4191/";
+const url = isGpui ? "http://127.0.0.1:4173/" : "http://127.0.0.1:4191/";
 function rss(pids) {
   const lines = execFileSync("ps", ["-p", pids.join(","), "-o", "rss="], {
     encoding: "utf8",
