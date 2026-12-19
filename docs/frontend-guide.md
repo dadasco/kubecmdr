@@ -4,6 +4,8 @@ Start with [setup](../CONTRIBUTING.md) and the [request trace](../ARCHITECTURE.m
 
 ## GPUI development preview
 
+Run `npm run build:gpui -- both --full` for the connected desktop and browser builds. Omit `--full` to test the read-only defaults. Use `node --test scripts/build-gpui.test.mjs` to check the shared options and browser toolchain checks on macOS and Windows.
+
 [Build the opt-in resource explorer](../experiments/gpui-pods/README.md#connected-preview) to exercise the shared Rust view on desktop and in the browser. Keep the React implementation fully operational until application parity. Use [webTransport.ts](../src/webTransport.ts) for shared browser behavior. Run `node --test scripts/runtime-scope.test.mjs` to check the GPUI module graph and dependency restrictions.
 
 On a startup failure, release only the affected tab. Exercise the React model failure with `npm test -- --run src/launch.test.ts` and the GPUI renderer failure with `node tests/connected.mjs --startup-failure` from the experiment directory. Check that polling stops and the error message stays visible. With the optional volume browser enabled, use `--volume-startup` to verify failed child cleanup. Run `node tests/connected.mjs --session-ended` to verify local and hosted expiry in a fresh document without a GPUI canvas or a session request.

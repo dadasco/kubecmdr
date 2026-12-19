@@ -1,0 +1,116 @@
+import { execFileSync } from "node:child_process";
+import { copyFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+
+const options = {
+  GPUI_YAML_EDITS: "yaml-edits",
+  GPUI_WORKLOAD_ACTIONS: "workload-actions",
+  GPUI_POD_SHELLS: "pod-shells",
+  GPUI_PORT_FORWARDS: "port-forwards",
+  GPUI_POD_FILES: "pod-files",
+  GPUI_VOLUME_BROWSER: "volume-browser",
+};
+
+export function profile(args, env) {
+  let target;
+  let full = false;
+  for (const arg of args) {
+    if (arg === "--full" && !full) full = true;
+    else if (
+      !target &&
+      ["both", "desktop", "web", "--print-features"].includes(arg)
+    )
+      target = arg;
+    else
+      throw Error(
+        "Usage: npm run build:gpui -- [desktop|web|both|--print-features] [--full]",
+      );
+  }
+  const features = ["live"];
+  for (const [key, name] of Object.entries(options)) {
+    const value = env[key] ?? (full ? "1" : "0");
+    if (value === "1") features.push(name);
+    else if (value !== "0") throw Error("Expected 0 or 1 for " + key);
+  }
+  return { target: target ?? "both", features: features.join(",") };
+}
+
+export function webInputs(packages, cli) {
+  const fonts = packages.find(
+    (p) => p.name === "cosmic-text" && p.version === "0.19.0",
+  );
+  if (!fonts)
+    throw Error("Expected the pinned cosmic-text 0.19.0 font package");
+  const bindgen = packages.find((p) => p.name === "wasm-bindgen");
+  if (!bindgen || cli !== "wasm-bindgen " + bindgen.version)
+    throw Error(
+      "Install wasm-bindgen-cli matching Cargo.lock (" + bindgen?.version + ")",
+    );
+  return { fonts: join(dirname(fonts.manifest_path), "fonts") };
+}
+
+function build({ target, features }) {
+  if (target === "--print-features") return console.log(features);
+  console.log("GPUI " + target + " features: " + features);
+  const cwd = resolve(import.meta.dirname, "../experiments/gpui-pods");
+  const run = (tool, args, env = process.env) =>
+    execFileSync(tool, args, { cwd, env, stdio: "inherit" });
+  const read = (tool, args) =>
+    execFileSync(tool, args, {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  const common = ["--locked", "--features", features];
+  const binary = ["build", "--release", ...common, "--bin", "kubecmdr-gpui"];
+  if (target !== "web") run("cargo", binary);
+  if (target === "desktop") return;
+
+  const wasm = "wasm32-unknown-unknown";
+  const { packages, target_directory } = JSON.parse(
+    read("cargo", [
+      "metadata",
+      "--format-version",
+      "1",
+      "--filter-platform",
+      wasm,
+      ...common,
+    ]),
+  );
+  const { fonts } = webInputs(
+    packages,
+    read("wasm-bindgen", ["--version"]).trim(),
+  );
+  run("cargo", [...binary, "--target", wasm], {
+    ...process.env,
+    POD_FONT: join(fonts, "Inter-Regular.ttf"),
+    POD_MONO_FONT: join(fonts, "FiraMono-Medium.ttf"),
+  });
+  run(process.execPath, [
+    "../../node_modules/typescript/bin/tsc",
+    "--noEmit",
+    "-p",
+    "live-web",
+  ]);
+  run(process.execPath, ["bundle.mjs", features]);
+  const assets = resolve(cwd, "../../dist/gpui/assets");
+  run("wasm-bindgen", [
+    "--out-name",
+    "gpui-pods",
+    "--target",
+    "web",
+    "--no-typescript",
+    "--out-dir",
+    assets,
+    join(target_directory, wasm, "release", "kubecmdr-gpui.wasm"),
+  ]);
+  for (const file of [
+    join(fonts, "FiraMono-LICENSE"),
+    join(fonts, "Inter-LICENSE"),
+    join(cwd, "assets", "Lucide-LICENSE"),
+  ]) {
+    copyFileSync(file, join(assets, "gpui-" + basename(file) + ".txt"));
+  }
+}
+
+if (import.meta.main) build(profile(process.argv.slice(2), process.env));

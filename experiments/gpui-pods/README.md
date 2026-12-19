@@ -7,11 +7,11 @@ React remains the supported default on desktop, local web and hosted web until f
 Use the [workstation setup](../../CONTRIBUTING.md#prepare-a-workstation). Desktop needs the native Rust toolchain and platform prerequisites. For web, also run `npm ci` and install the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130. From the repository root in Bash, build one or both targets. Use Git Bash with the native Rust toolchain on Windows. The desktop and local server require macOS or Windows.
 
 ```sh
-bash experiments/gpui-pods/build-live.sh desktop
+npm run build:gpui -- desktop
 experiments/gpui-pods/target/release/kubecmdr-gpui
 ```
 
-On Windows, run Cargo directly in PowerShell from the repository root. The release executable uses the Windows GUI subsystem. Debug builds keep the console for diagnostics.
+The same npm command works in PowerShell. To run the Windows launch checks and start directly with Cargo from the repository root, use the commands below. The release executable uses the Windows GUI subsystem. Debug builds keep the console for diagnostics.
 
 ```powershell
 cargo test --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --features live --test windows_desktop
@@ -23,7 +23,7 @@ The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR i
 For a standalone browser build, the server can embed only GPUI. This development configuration serves the same client at `/`, `/index.html` and `/assets/gpui.html`. It works without `dist/web`. It preserves the same authentication and host permissions.
 
 ```sh
-bash experiments/gpui-pods/build-live.sh web
+npm run build:gpui -- web
 cargo run --locked -p kubecmdr-server --features gpui-only -- local
 ```
 
@@ -50,12 +50,12 @@ The main desktop window opens at 1200 × 800 with a 740 × 540 minimum. On macOS
 For parity testing, build all six optional workflows together. This includes YAML editing, workload restart, scaling and deletion, Pod shells, port forwarding, Pod files and persistent volume browsing. **These features can change live resources.** Use synthetic profiles for verification. The existing permission checks and confirmation dialogs still apply. The normal build keeps these options off.
 
 ```sh
-bash experiments/gpui-pods/build-live.sh --print-features --full
-bash experiments/gpui-pods/build-live.sh both --full
+npm run build:gpui -- --print-features --full
+npm run build:gpui -- both --full
 cargo run --locked -p kubecmdr-server --features gpui-only -- local
 ```
 
-Substitute `desktop` or `web` for `both` to build one target. Explicit flags override the combined option. For example, `GPUI_WORKLOAD_ACTIONS=0 GPUI_YAML_EDITS=0 bash experiments/gpui-pods/build-live.sh web --full` leaves those two workflows out. The remaining features can still have side effects. Run `bash experiments/gpui-pods/tests/build-profile.sh` to check the resolved options without launching the app.
+Use these npm commands from the repository root in PowerShell or a macOS shell. The older `build-live.sh` commands call the same [builder](../../scripts/build-gpui.mjs). Substitute `desktop` or `web` for `both` to build one target. Explicit flags override the combined option. For example, `GPUI_WORKLOAD_ACTIONS=0 GPUI_YAML_EDITS=0 bash experiments/gpui-pods/build-live.sh web --full` leaves those two workflows out. The remaining features can still have side effects. Run `bash experiments/gpui-pods/tests/build-profile.sh` to check the resolved options without launching the app.
 
 For a combined build, run `node tests/connected.mjs --yaml-edit --with-files` from the preview directory. Use `--with-files` with the other YAML checks too, since the Files tab changes the position of YAML.
 
