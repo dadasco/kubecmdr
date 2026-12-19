@@ -3,6 +3,7 @@ use super::*;
 use crate::adapter::Host;
 use gpui_pods::{
     live_protocol::{Choice, Health, Payload, Watch, choices, cloud_choices, subscription},
+    navigation::{Catalog, Item, Matches},
     resources::{Kind, SECTIONS, discover},
 };
 use kubecmdr_model::Change;
@@ -10,6 +11,8 @@ use serde_json::{Value, json};
 
 #[path = "details.rs"]
 mod details;
+#[path = "navigation.rs"]
+mod navigation;
 #[path = "usage.rs"]
 mod usage;
 
@@ -19,7 +22,10 @@ pub(super) struct Live {
     host: Option<Host>,
     connection: Option<String>,
     gke: bool,
-    kinds: Vec<Kind>,
+    catalog: Catalog,
+    sidebar: navigation::MenuList,
+    sidebar_focus: FocusHandle,
+    quick: navigation::MenuList,
     choices: Vec<Choice>,
     pub(super) cluster: String,
     pub(super) namespaces: Vec<String>,
@@ -94,6 +100,27 @@ impl Explorer {
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
         let picker = cx.new(|cx| Field::new("Search", false, cx));
+        let sidebar_focus = cx.focus_handle();
+        cx.on_focus_out(&sidebar_focus, w, |this, _, _, cx| {
+            if this.overlay {
+                this.overlay = false;
+                cx.notify()
+            }
+        })
+        .detach();
+        for (field, quick) in [(&nav, false), (&picker, true)] {
+            cx.on_blur(&field.read(cx).focus.clone(), w, move |this, _, cx| {
+                let list = if quick {
+                    &mut this.state.quick
+                } else {
+                    &mut this.state.sidebar
+                };
+                if list.matches.highlight.take().is_some() {
+                    cx.notify();
+                }
+            })
+            .detach();
+        }
         let find = cx.new(|cx| Field::new("Find in YAML", false, cx));
         cx.observe(&find, |this, field, cx| {
             if let Some(panel) = this.state.panel.as_mut() {
@@ -112,9 +139,22 @@ impl Explorer {
             }
         })
         .detach();
-        for field in [&nav, &picker] {
-            cx.observe(field, |_, _, cx| cx.notify()).detach()
-        }
+        cx.observe(&nav, |this, field, cx| {
+            this.state
+                .sidebar
+                .filter(&this.state.catalog, &field.read(cx).text);
+            cx.notify()
+        })
+        .detach();
+        cx.observe(&picker, |this, field, cx| {
+            if this.menu == Some(Menu::Resource) {
+                this.state
+                    .quick
+                    .filter(&this.state.catalog, &field.read(cx).text);
+            }
+            cx.notify()
+        })
+        .detach();
         cx.spawn(async move |weak, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
@@ -140,7 +180,10 @@ impl Explorer {
                 host: Host::new().ok(),
                 connection: None,
                 gke: false,
-                kinds: vec![],
+                catalog: Catalog::default(),
+                sidebar: Default::default(),
+                sidebar_focus,
+                quick: Default::default(),
                 choices: vec![],
                 cluster: "Choose cluster".into(),
                 namespaces: vec![],
@@ -171,6 +214,7 @@ impl Explorer {
             )),
             menu: None,
             overlay: false,
+            overlay_on_press: false,
             narrow: false,
             drag: None,
             width: 1200.,
@@ -207,7 +251,9 @@ impl Explorer {
         self.state.identity = None;
         self.state.generation += 1;
         self.inv = Inventory::new(self.state.generation);
-        self.state.kinds.clear();
+        self.state.catalog = Catalog::default();
+        self.state.sidebar = Default::default();
+        self.state.quick = Default::default();
         self.state.namespaces.clear();
         self.state.choices.clear();
         self.state.scope.clear();
@@ -256,7 +302,13 @@ impl Explorer {
                         if !namespace.is_empty() {
                             this.state.scope.push(namespace)
                         }
-                        this.state.kinds = kinds;
+                        this.state.catalog = Catalog::new(kinds);
+                        this.state.sidebar = Default::default();
+                        this.state.quick = Default::default();
+                        this.state
+                            .sidebar
+                            .filter(&this.state.catalog, &this.nav.read(cx).text);
+                        this.state.quick.filter(&this.state.catalog, "");
                         this.load_namespaces(cx);
                         this.open_kind(0, cx);
                     }
@@ -291,7 +343,13 @@ impl Explorer {
         }));
     }
     fn load_namespaces(&mut self, cx: &mut Context<Self>) {
-        let Some(kind) = self.state.kinds.iter().find(|k| k.core("Namespace")) else {
+        let Some(kind) = self
+            .state
+            .catalog
+            .kinds
+            .iter()
+            .find(|k| k.core("Namespace"))
+        else {
             return;
         };
         let Some(host) = self.state.host.clone() else {
@@ -329,7 +387,7 @@ impl Explorer {
         }));
     }
     fn open_kind(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(k) = self.state.kinds.get(index).cloned() else {
+        let Some(k) = self.state.catalog.kinds.get(index).cloned() else {
             return;
         };
         self.overlay = false;
@@ -450,97 +508,11 @@ impl Explorer {
                 .on_click(cx.listener(|this, _, _, cx| this.catalog(cx))),
         )
     }
-    fn matching(&self, q: &str) -> Vec<(usize, String)> {
-        self.state
-            .kinds
-            .iter()
-            .enumerate()
-            .map(|(i, k)| (i, k.title()))
-            .filter(|(_, name)| name.to_ascii_lowercase().contains(q))
-            .collect()
-    }
-    pub(super) fn first_match(&mut self, cx: &mut Context<Self>) {
-        if let Some((i, _)) = self
-            .matching(&self.picker.read(cx).text.trim().to_ascii_lowercase())
-            .first()
-        {
-            self.open_kind(*i, cx)
-        }
-    }
-    fn option(&self, i: usize, label: String, cx: &mut Context<Self>) -> Stateful<Div> {
-        control(("kind", i), label.clone())
-            .border_0()
-            .flex_shrink_0()
-            .child(
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .child(label),
-            )
-            .on_click(cx.listener(move |this, _, w, cx| {
-                this.open_kind(i, cx);
-                w.focus(&this.focus, cx)
-            }))
-    }
-    pub(super) fn resource_options(
-        &self,
-        mut options: Stateful<Div>,
-        q: &str,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        for (i, name) in self.matching(q) {
-            options = options.child(self.option(i, name, cx))
-        }
-        options
-    }
     pub(super) fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let matches = self.matching(&self.nav.read(cx).text.to_ascii_lowercase());
-        let mut menu = column()
-            .id("nav-list")
-            .overflow_y_scroll()
-            .flex_1()
-            .pt(px(6.));
-        for (section, icon_name) in SECTIONS {
-            let mut heading = false;
-            for (i, title) in &matches {
-                let k = &self.state.kinds[*i];
-                if k.section != section {
-                    continue;
-                }
-                if !heading {
-                    heading = true;
-                    menu = menu.child(
-                        line()
-                            .rounded(px(5.))
-                            .bg(rgb(RAISED))
-                            .h(px(24.))
-                            .mt(px(4.))
-                            .mb(px(3.))
-                            .px(px(7.))
-                            .child(icon(icon_name).text_color(rgb(PEACH)))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_size(px(11.))
-                                    .child(section),
-                            ),
-                    );
-                }
-                let active = self.inv.kind.as_ref().is_some_and(|s| s.id == k.id);
-                menu = menu.child(
-                    self.option(*i, title.clone(), cx)
-                        .w_full()
-                        .h(px(26.))
-                        .pl(px(15.))
-                        .text_color(rgb(if active { PEACH } else { LIGHT }))
-                        .bg(rgb(if active { 0x533629 } else { CHROME }))
-                        .hover(|e| e.bg(rgb(RAISED))),
-                );
-            }
-        }
+        let menu = self.resource_options(false, cx);
         column()
+            .id("resource-sidebar")
+            .track_focus(&self.state.sidebar_focus)
             .relative()
             .flex_shrink_0()
             .h_full()

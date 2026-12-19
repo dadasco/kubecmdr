@@ -5,6 +5,7 @@ pub mod inventory;
 pub mod layout;
 pub mod live_protocol;
 pub mod metrics;
+pub mod navigation;
 pub mod pod_containers;
 pub mod pod_logs;
 pub mod pod_metrics;

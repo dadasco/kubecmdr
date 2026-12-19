@@ -642,7 +642,84 @@ const click = async (x, y) => {
   await page.mouse.click(x, y);
   await pause(420);
 };
+async function catalogInteractions() {
+  const sidebar = () =>
+    page.screenshot({ clip: { x: 12, y: 94, width: 192, height: 652 } });
+  const top = await sidebar();
+  await page.mouse.move(86, 373);
+  await page.mouse.wheel(0, 20000);
+  await pause(500);
+  await shot("nav-scroll");
+  assert(!top.equals(await sidebar()), "resource sidebar should scroll");
+  await click(66, 63);
+  await page.keyboard.press("Enter");
+  await pause(250);
+  assert.equal(views.at(-1).view.resource, "Pod");
+  await page.keyboard.type("addon0999");
+  await shot("nav-filter");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await pause(550);
+  assert.equal(views.at(-1).view.resource, "Addon09991");
+  await shot("nav-picked");
+  await click(240, 63);
+  await click(83, 63);
+  await shot("nav-menu");
+  await page.keyboard.type("widget");
+  await shot("nav-menu-filter");
+  await page.keyboard.press("Enter");
+  await pause(600);
+  assert.equal(views.at(-1).view.resource, "Widget");
+  await shot("nav-final");
+  await page.setViewportSize({ width: 740, height: 720 });
+  await pause(400);
+  await click(21, 62);
+  await page.keyboard.press("Escape"); // clear retained sidebar filter
+  await page.keyboard.type("addon0999");
+  await shot("nav-overlay");
+  await page.keyboard.press("Enter");
+  await pause(550);
+  assert.equal(views.at(-1).view.resource, "Addon09990");
+  await click(21, 62);
+  await page.keyboard.press("Shift+Tab");
+  await pause(450);
+  await shot("nav-tab-out");
+  const area = await page.screenshot({
+    clip: { x: 9, y: 145, width: 194, height: 190 },
+  });
+  assert(
+    !(await hasColors(area, [0x29252f])),
+    "Tab leaving navigation should close its overlay",
+  );
+
+  await click(21, 62);
+  await click(21, 62);
+  const closed = await page.screenshot({
+    clip: { x: 9, y: 145, width: 194, height: 190 },
+  });
+  assert(
+    !(await hasColors(closed, [0x29252f])),
+    "second toggle click should close sidebar",
+  );
+  assert.deepEqual(errors, []);
+}
 async function interactions() {
+  if (process.argv.includes("--catalog")) {
+    for (let i = 0; i < 10000; i++) {
+      const name = "Addon" + String(i).padStart(5, "0");
+      kinds.push({
+        kind: name,
+        section: "generic",
+        group: "extensions.test",
+        namespaced: true,
+        id: name,
+        plural: name.toLowerCase() + "s",
+        version: "v1",
+        watchable: true,
+      });
+    }
+  }
   await page.goto("http://127.0.0.1:4197/assets/gpui.html#" + "a".repeat(64));
   for (let n = 0; n < 60 && !calls.includes("localChoices"); n++)
     await pause(200);
@@ -678,6 +755,7 @@ async function interactions() {
   assert.deepEqual(usageRequests, [
     views.find((r) => r.view.resource === "Pod").view,
   ]);
+  if (process.argv.includes("--catalog")) return catalogInteractions();
   const indicators = async () => {
     await pause(230);
     return page.screenshot({
@@ -1031,7 +1109,7 @@ async function interactions() {
   for (const [y, kind] of [
     [155, "Node"],
     [325, "Secret"],
-    [382, "Widget"],
+    [406, "Widget"],
     [268, "Service"],
   ]) {
     await click(52, y);

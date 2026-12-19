@@ -40,6 +40,7 @@ pub struct Explorer {
     logo: Arc<Image>,
     menu: Option<Menu>,
     overlay: bool,
+    overlay_on_press: bool,
     narrow: bool,
     drag: Option<(bool, f32)>,
     width: f32,
@@ -222,6 +223,7 @@ impl Explorer {
             )),
             menu: None,
             overlay: false,
+            overlay_on_press: false,
             narrow: false,
             drag: None,
             width: 1200.,
@@ -265,6 +267,10 @@ impl Explorer {
     fn toggle(&mut self, menu: Menu, w: &mut Window, cx: &mut Context<Self>) {
         self.menu = (self.menu != Some(menu)).then_some(menu);
         self.picker.update(cx, |field, cx| field.clear(cx));
+        #[cfg(feature = "live")]
+        if self.menu == Some(Menu::Resource) {
+            self.reset_picker();
+        }
         if self.menu.is_some() && menu != Menu::Cluster {
             w.focus(&self.picker.read(cx).focus.clone(), cx)
         } else {
@@ -276,6 +282,12 @@ impl Explorer {
         #[cfg(feature = "live")]
         if self.menu.is_none() && !self.overlay && self.search_shortcut(event, w, cx) {
             cx.stop_propagation();
+            return;
+        }
+        #[cfg(feature = "live")]
+        if self.resource_key(event, w, cx) {
+            cx.stop_propagation();
+            cx.notify();
             return;
         }
         match event.keystroke.key.as_str() {
@@ -315,9 +327,8 @@ impl Explorer {
                     self.choose_ns(ns, cx)
                 }
             }
+            #[cfg(not(feature = "live"))]
             "enter" if self.menu == Some(Menu::Resource) => {
-                #[cfg(feature = "live")]
-                self.first_match(cx);
                 self.menu = None;
                 w.focus(&self.focus, cx)
             }
@@ -467,6 +478,7 @@ impl Explorer {
     fn toolbar(&self, cx: &mut Context<Self>) -> Div {
         let compact = self.width <= 680.;
         let hidden = self.narrow || self.layout.closed;
+        let overlay = self.overlay;
         let ns = match self.inv.scope.len() {
             0 => "All namespaces".into(),
             1 => self.inv.scope[0].clone(),
@@ -506,9 +518,24 @@ impl Explorer {
                         })
                         .size(px(18.)),
                     )
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    // Outside dismissal and blur can run before the completed click.
+                    // Toggle the state the user saw when the press began.
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, _| {
+                            this.overlay_on_press = overlay;
+                        }),
+                    )
+                    .on_click(cx.listener(|this, event, _w, cx| {
                         if this.narrow {
-                            this.overlay = !this.overlay
+                            this.overlay = !match event {
+                                ClickEvent::Mouse(_) => this.overlay_on_press,
+                                _ => this.overlay,
+                            };
+                            #[cfg(feature = "live")]
+                            if this.overlay {
+                                _w.focus(&this.nav.read(cx).focus.clone(), cx);
+                            }
                         } else {
                             this.layout.closed = !this.layout.closed;
                             this.save()
@@ -718,7 +745,9 @@ impl Explorer {
         if menu == Menu::Resource {
             #[cfg(feature = "live")]
             {
-                options = self.resource_options(options, &q, cx);
+                return panel
+                    .child(self.picker.clone())
+                    .child(self.resource_options(true, cx));
             }
             #[cfg(not(feature = "live"))]
             if "pods".contains(&q) {

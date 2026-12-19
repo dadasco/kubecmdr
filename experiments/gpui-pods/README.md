@@ -27,6 +27,8 @@ The connected explorer supports discovery, name filtering, sorting, namespace se
 
 Hover over a condition badge to see its value. A false Ready condition is red. False Degraded, Failed and Stalled conditions are green. An unknown value is gray. An empty status shows a dash.
 
+Use **Filter resources** to search the sidebar by resource name, API group or version. Discovered kinds are grouped by API group. When a group has several versions of a kind, the version stays visible while filtering. Use the up and down arrows in the filter to highlight a kind and Enter to open it. With the sidebar hidden, the resource picker offers the same filtering and keyboard controls.
+
 In the Pods table, hover over a container icon or tab to it for the name, role, state, reason when available and restart count. The icons group application, init and ephemeral containers. **Escape** dismisses the focused tooltip. A missing container restart count is unknown. The Pod total sums reported restarts. Empty Ports and Controlled by cells sort last in either direction.
 
 Select a row to fetch an Overview and read-only YAML for that object. The heading reflects the current watch. The body and YAML show the same timestamped snapshot. Use the inspector refresh button to update it. Opening Events loads related events for the selected UID. Pods also have Containers, Networking, Storage and Scheduling tabs. Treat manifests, annotations and events as sensitive.
@@ -50,6 +52,8 @@ On Google cluster connections the Metrics tab also requests the last hour of Pod
 Use React for editing YAML, operations, dashboards and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
 
 ### Verify connected behavior
+
+Run `node tests/connected.mjs --catalog` to exercise a synthetic discovery result with 10,000 extra kinds in the sidebar, picker and narrow overlay. Only visible menu rows are rendered. On an Apple Silicon Mac, six alternating Chrome runs with 3,000 extra kinds compared the current virtual list to `693787a`. Median WebAssembly memory capacity after scrolling fell from 80.0 to 41.7 MiB. The median time from issuing a 320-pixel wheel input through two animation callbacks fell from 83 to 67 ms. Each run used 15 measured inputs following two warmups. These figures include browser automation overhead. Memory capacity measures the WebAssembly buffer, excluding Chrome process memory.
 
 Pass `--node-timers` to `node tests/connected.mjs` to verify that stalled workload reads time out while usage keeps refreshing. This adds about a minute. Pass `--timers` to `node tests/connected.mjs` to include two additional minutes of Chrome checks for real polling intervals and suppressed retries after a simulated access denial.
 
