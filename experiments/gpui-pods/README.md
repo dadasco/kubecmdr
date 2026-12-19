@@ -34,6 +34,20 @@ If the renderer fails to load, the browser releases its tab and displays a start
 
 On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in started in GPUI returns to the GPUI explorer. The standard client continues to return to the root. The browser shares session and transport code with React. GPUI links the model directly, so the browser loads a single WebAssembly module. The GPUI bundle can be built before the React client. Never publish private launch links, captures of real workloads or credentials.
 
+### Combined development build
+
+For parity testing, build all six optional workflows together. This includes YAML editing, workload restart, scaling and deletion, Pod shells, port forwarding, Pod files and persistent volume browsing. **These features can change live resources.** Use synthetic profiles for verification. The existing permission checks and confirmation dialogs still apply. The normal build keeps these options off.
+
+```sh
+bash experiments/gpui-pods/build-live.sh --print-features --full
+bash experiments/gpui-pods/build-live.sh both --full
+cargo run --locked -p kubecmdr-server --features gpui-only -- local
+```
+
+Substitute `desktop` or `web` for `both` to build one target. Explicit flags override the combined option. For example, `GPUI_WORKLOAD_ACTIONS=0 GPUI_YAML_EDITS=0 bash experiments/gpui-pods/build-live.sh web --full` leaves those two workflows out. The remaining features can still have side effects. Run `bash experiments/gpui-pods/tests/build-profile.sh` to check the resolved options without launching the app.
+
+For a combined build, run `node tests/connected.mjs --yaml-edit --with-files` from the preview directory. Use `--with-files` with the other YAML checks too, since the Files tab changes the position of YAML.
+
 ### About kubecmdr
 
 Select the kubecmdr logo on Connections or in the resource explorer to see the application version, license and third-party notices. On desktop, About opens in a separate window. Selecting the logo again brings that window forward. The application menu also includes **About kubecmdr** on macOS. Closing the explorer closes About.

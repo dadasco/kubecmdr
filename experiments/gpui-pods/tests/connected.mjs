@@ -29,6 +29,8 @@ let enabled = false,
   listeners = [];
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
+// Enabling Pod files inserts a tab immediately before YAML.
+const yamlTabX = process.argv.includes("--with-files") ? 875 : 832;
 const yamlCopy = process.argv.includes("--yaml-copy");
 const stallApply = process.argv.includes("--yaml-stall");
 const discardDraft = process.argv.includes("--yaml-discard");
@@ -5828,7 +5830,7 @@ async function interactions() {
   await shot("narrow-containers");
   await page.setViewportSize({ width: 1200, height: 800 });
   await pause(450);
-  await click(832, 515);
+  await click(yamlTabX, 515);
   await shot("yaml");
   const yamlText = async () => {
     await pause(250);
@@ -6416,7 +6418,7 @@ async function draftInteractions() {
 
 async function yamlCopyInteractions() {
   await click(261, 142);
-  await click(832, 515);
+  await click(yamlTabX, 515);
   const originalReads = reads.length;
   const copy = () => click(280, 552);
   const manual = async (trusted = true) => {
@@ -6512,7 +6514,7 @@ async function yamlCopyInteractions() {
   assert.equal(await manual(), yaml);
   await click(270, 515);
   assert.equal(await manual(), null, "leaving YAML clears the selection");
-  await click(832, 515);
+  await click(yamlTabX, 515);
   assert.equal(await manual(), null);
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("yaml-copy-narrow");
@@ -6597,7 +6599,7 @@ async function discardInteractions() {
 
 async function yamlInteractions() {
   await click(261, 142);
-  await click(832, 515);
+  await click(yamlTabX, 515);
   await shot("editor-tab");
   if (process.argv.includes("--yaml-edit")) {
     await click(395, 552);

@@ -1,22 +1,20 @@
 import { build } from "vite";
 import { resolve } from "node:path";
+const features = new Set(process.argv[2]?.split(","));
+if (!features.has("live")) throw Error("Run build-live.sh web");
+const enabled = (name) => JSON.stringify(features.has(name));
+
 await build({
   configFile: resolve("../../vite.config.runtime.ts"),
   root: resolve("live-web"),
   mode: "gpui",
   define: {
-    __GPUI_VOLUME_BROWSER__: JSON.stringify(
-      process.env.GPUI_VOLUME_BROWSER === "1",
-    ),
-    __GPUI_PORT_FORWARDS__: JSON.stringify(
-      process.env.GPUI_PORT_FORWARDS === "1",
-    ),
-    __GPUI_POD_FILES__: JSON.stringify(process.env.GPUI_POD_FILES === "1"),
-    __GPUI_POD_SHELLS__: JSON.stringify(process.env.GPUI_POD_SHELLS === "1"),
-    __GPUI_WORKLOAD_ACTIONS__: JSON.stringify(
-      process.env.GPUI_WORKLOAD_ACTIONS === "1",
-    ),
-    __GPUI_YAML_EDITS__: JSON.stringify(process.env.GPUI_YAML_EDITS === "1"),
+    __GPUI_VOLUME_BROWSER__: enabled("volume-browser"),
+    __GPUI_PORT_FORWARDS__: enabled("port-forwards"),
+    __GPUI_POD_FILES__: enabled("pod-files"),
+    __GPUI_POD_SHELLS__: enabled("pod-shells"),
+    __GPUI_WORKLOAD_ACTIONS__: enabled("workload-actions"),
+    __GPUI_YAML_EDITS__: enabled("yaml-edits"),
   },
   build: {
     outDir: resolve("../../dist/gpui"),
