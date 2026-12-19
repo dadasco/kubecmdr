@@ -402,7 +402,8 @@ let monitorCluster = false,
 const savedClusters = [{ label: "Team", selection: alternate }];
 let rejectSave = true,
   holdSave = false,
-  finishSave;
+  finishSave,
+  finishStage;
 const recovery = process.argv.includes("--recovery");
 const recoveryCalls = [];
 let unreadableInfo = 0;
@@ -831,6 +832,10 @@ async function handleRoute(route) {
               revoked: false,
             });
           case "connect":
+            if (body.selection.context === "stage" && !finishStage)
+              await new Promise((resolve) => {
+                finishStage = resolve;
+              });
             selection = body.selection;
             return reply({
               type: "connected",
@@ -4422,6 +4427,13 @@ async function clusterInteractions() {
   await shot("cluster-add-source");
   assert.equal(commands("disconnect").length, 0);
   await click(438, 520);
+  assert(finishStage, "stage is waiting for its connection");
+  await click(27, 22);
+  await shot("cluster-pending-about");
+  finishStage();
+  await pause(900);
+  await page.keyboard.type("behind");
+  await click(921, 85);
   await shot("cluster-offer");
   assert.deepEqual(selection, stage);
   assert.equal(commands("disconnect").length, 1);
@@ -4793,6 +4805,81 @@ async function credentialInteractions() {
   assert(calls.includes("logout"));
   assert.deepEqual(errors, []);
 }
+async function aboutInteractions() {
+  const panel = () =>
+    capture(page, { clip: { x: 260, y: 210, width: 665, height: 480 } });
+  const header = () =>
+    capture(page, { clip: { x: 245, y: 66, width: 710, height: 86 } });
+  const first = await header();
+  const baseline = calls.length;
+  await click(66, 22);
+  await shot("about");
+  const heading = await header();
+  assert(!heading.equals(first), "open About from Connections");
+  const terms = await panel();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("End");
+  await shot("about-notices");
+  assert(!terms.equals(await panel()), "reach the third-party notices");
+  await page.keyboard.press("Home");
+  await pause(300);
+  assert(terms.equals(await panel()), "return to the license");
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Escape");
+  await pause(350);
+  assert(first.equals(await header()), "restore the chooser");
+  await page.keyboard.press("Enter");
+  await pause(350);
+  assert(
+    !first.equals(await header()),
+    "keyboard focus returns to the About button",
+  );
+  await page.keyboard.press("Enter");
+  await pause(350);
+  assert(first.equals(await header()), "activate Close with the keyboard");
+  assert.equal(calls.length, baseline, "About does not access the host");
+  await openContext();
+  await shot("about-connected");
+  await click(266, 142);
+  await pause(300);
+  const subscriptions = views.length;
+  const details = reads.length;
+  const inspector = () =>
+    capture(page, { clip: { x: 230, y: 462, width: 630, height: 64 } });
+  const before = await inspector();
+  await click(32, 22);
+  await shot("about-inspector");
+  assert(!before.equals(await inspector()));
+  await click(1151, 64);
+  await click(1172, 477);
+  await click(922, 86);
+  assert(
+    before.equals(await inspector()),
+    "restore the selected Pod and inspector",
+  );
+  assert.equal(
+    views.length,
+    subscriptions,
+    "no resubscribe or background refresh",
+  );
+  assert.equal(reads.length, details, "no additional Pod reads");
+  assert.equal(calls.filter((c) => c === "connect").length, 1);
+  await page.setViewportSize({ width: 390, height: 640 });
+  await newProfile();
+  const compact = () =>
+    capture(page, { clip: { x: 16, y: 70, width: 350, height: 410 } });
+  const hosted = await compact();
+  await click(23, 16);
+  await shot("about-hosted");
+  assert(
+    !hosted.equals(await compact()),
+    "show About on narrow hosted windows",
+  );
+  await page.keyboard.press("Escape");
+  await pause(350);
+  assert(hosted.equals(await compact()));
+  assert.deepEqual(errors, []);
+}
 async function chooserInteractions() {
   assert(await hasColors(await capture(page), [0xfaf8f7, 0xffebdb, 0x29252f]));
   await click(430, 298);
@@ -4864,6 +4951,7 @@ async function interactions() {
     await pause(200);
   await shot("sources");
   assert(!page.url().includes("#"));
+  if (process.argv.includes("--about")) return aboutInteractions();
   if (clusterTest) return clusterInteractions();
   if (recovery) return recoveryInteractions();
   if (credentials) return credentialInteractions();

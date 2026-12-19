@@ -58,15 +58,16 @@ impl Explorer {
     pub(in crate::workspace::connected) fn protect_window(w: &Window, cx: &mut Context<Self>) {
         let weak = cx.weak_entity();
         w.on_window_should_close(cx, move |w, cx| {
-            weak.update(cx, |this, cx| {
-                if this.action_sending() {
-                    return false;
-                }
-                this.dismiss_editor(w, cx);
-                this.state.editor.is_none()
-            })
-            .unwrap_or(true)
+            weak.update(cx, |this, cx| this.can_close(w, cx))
+                .unwrap_or(true)
         })
+    }
+    pub(crate) fn can_close(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.action_sending() {
+            return false;
+        }
+        self.dismiss_editor(w, cx);
+        self.state.editor.is_none()
     }
     fn dismiss_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(e) = self.state.editor.as_mut() else {

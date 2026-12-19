@@ -226,23 +226,26 @@ impl Explorer {
             .text_color(rgb(0xcebfb8))
             .text_size(px(12.))
             .child(
-                line()
-                    .when(compact && web, |el| {
-                        el.flex_col()
-                            .gap_0()
-                            .line_height(px(13.))
-                            .text_size(px(11.))
-                    })
-                    .child(img(self.logo.clone()).w(px(23.)).h(px(25.)))
-                    .when(!web || !compact, |el| {
-                        el.child(
-                            heading(div())
-                                .text_color(rgb(LIGHT))
-                                .text_size(px(if web { 16. } else { 15. }))
-                                .child("kubecmdr"),
-                        )
-                    })
-                    .when_some(mode, |el, name| el.child(name)),
+                self.about_button(
+                    line()
+                        .when(compact && web, |el| {
+                            el.flex_col()
+                                .gap_0()
+                                .line_height(px(13.))
+                                .text_size(px(11.))
+                        })
+                        .child(img(self.logo.clone()).w(px(23.)).h(px(25.)))
+                        .when(!web || !compact, |el| {
+                            el.child(
+                                heading(div())
+                                    .text_color(rgb(LIGHT))
+                                    .text_size(px(if web { 16. } else { 15. }))
+                                    .child("kubecmdr"),
+                            )
+                        })
+                        .when_some(mode, |el, name| el.child(name)),
+                    cx,
+                ),
             )
             .child(div().flex_1())
             .when(page.mode != Mode::Unknown, |el| {

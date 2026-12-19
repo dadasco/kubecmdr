@@ -216,6 +216,8 @@ impl Explorer {
     pub fn new(_args: &str, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = Self::root_focus(w, cx);
         Self::protect_window(w, cx);
+        #[cfg(not(target_family = "wasm"))]
+        crate::about::install_menu(w, cx);
         Self::observe_conceal(w, cx);
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
@@ -415,6 +417,11 @@ impl Explorer {
             search,
             nav,
             picker,
+            brand_focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            #[cfg(target_family = "wasm")]
+            about: None,
+            #[cfg(not(target_family = "wasm"))]
+            opening_about: None,
             logo: Arc::new(Image::from_bytes(
                 ImageFormat::Svg,
                 include_bytes!("../../../../src/port-side.svg").to_vec(),

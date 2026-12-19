@@ -43,6 +43,12 @@ pub struct Explorer {
     #[cfg(not(feature = "live"))]
     pub trial: crate::bench::Trial,
     logo: Arc<Image>,
+    #[cfg(feature = "live")]
+    brand_focus: FocusHandle,
+    #[cfg(all(feature = "live", target_family = "wasm"))]
+    about: Option<Entity<crate::about::About>>,
+    #[cfg(all(feature = "live", not(target_family = "wasm")))]
+    pub(crate) opening_about: Option<Task<()>>,
     menu: Option<Menu>,
     menu_on_press: Option<Menu>,
     overlay: bool,
@@ -335,6 +341,10 @@ impl Explorer {
         }
     }
     fn key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        if self.about.is_some() {
+            return;
+        }
         #[cfg(feature = "volume-browser")]
         if self.volume_key(event, w, cx) {
             return;
@@ -467,6 +477,41 @@ impl Explorer {
         self.picker.update(cx, |f, cx| f.clear(cx));
         cx.notify()
     }
+    #[cfg(feature = "live")]
+    fn about_button(&self, brand: Div, cx: &mut Context<Self>) -> Stateful<Div> {
+        let button = brand
+            .id("about")
+            .track_focus(&self.brand_focus)
+            .role(accesskit::Role::Button)
+            .aria_label(crate::about::TITLE)
+            .cursor_pointer()
+            .rounded_md()
+            .focus_visible(|el| el.bg(rgb(RAISED)));
+        #[cfg(target_family = "wasm")]
+        if self.about.is_some() {
+            return button;
+        }
+        button
+            .tooltip(|_, cx| cx.new(|_| Tip(crate::about::TITLE.into())).into())
+            .on_click(cx.listener(|this, _, w, cx| this.show_about(w, cx)))
+    }
+
+    #[cfg(all(feature = "live", target_family = "wasm"))]
+    fn show_about(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.about.is_some() {
+            return;
+        }
+        let about = cx.new(|cx| crate::about::About::new(w, cx));
+        cx.subscribe_in(&about, w, |this, _, _: &crate::about::Dismiss, w, cx| {
+            this.about = None;
+            w.focus(&this.brand_focus, cx);
+            cx.notify();
+        })
+        .detach();
+        self.about = Some(about);
+        cx.notify();
+    }
+
     fn header(&self, cx: &mut Context<Self>) -> Div {
         #[cfg(feature = "live")]
         let cluster = self.cluster_label();
@@ -476,35 +521,36 @@ impl Explorer {
         } else {
             "synthetic-local"
         };
+        let brand = line()
+            .w(px(if self.width < 600. { 135. } else { 202. }))
+            .child(img(self.logo.clone()).w(px(23.)).h(px(25.)))
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::BOLD)
+                    .child("kubecmdr"),
+            )
+            .when(self.width >= 600., |el| {
+                el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child({
+                    #[cfg(feature = "live")]
+                    let mode = self.cluster_mode();
+                    #[cfg(not(feature = "live"))]
+                    let mode = if cfg!(target_family = "wasm") {
+                        "Local web"
+                    } else {
+                        "Desktop"
+                    };
+                    mode
+                }))
+            });
+        #[cfg(feature = "live")]
+        let brand = self.about_button(brand, cx);
         line()
             .h(px(44.))
             .bg(rgb(CHROME))
             .text_color(rgb(LIGHT))
             .px(px(12.))
-            .child(
-                line()
-                    .w(px(if self.width < 600. { 135. } else { 202. }))
-                    .child(img(self.logo.clone()).w(px(23.)).h(px(25.)))
-                    .child(
-                        div()
-                            .text_size(px(16.))
-                            .font_weight(FontWeight::BOLD)
-                            .child("kubecmdr"),
-                    )
-                    .when(self.width >= 600., |el| {
-                        el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child({
-                            #[cfg(feature = "live")]
-                            let mode = self.cluster_mode();
-                            #[cfg(not(feature = "live"))]
-                            let mode = if cfg!(target_family = "wasm") {
-                                "Local web"
-                            } else {
-                                "Desktop"
-                            };
-                            mode
-                        }))
-                    }),
-            )
+            .child(brand)
             .child(
                 line()
                     .id("cluster")
@@ -1016,7 +1062,10 @@ impl Render for Explorer {
         #[cfg(feature = "live")]
         if self.show_connections() {
             self.ages = Default::default();
-            return self.connections(cx).into_any_element();
+            let root = self.connections(cx);
+            #[cfg(target_family = "wasm")]
+            let root = root.relative().children(self.about.clone());
+            return root.into_any_element();
         }
         #[cfg(feature = "port-forwards")]
         if self.forward_dialog_open() {
@@ -1058,8 +1107,16 @@ impl Render for Explorer {
         let sidebar = self.sidebar_width();
         #[cfg(feature = "live")]
         let area = self.connected_area(sidebar, w, cx);
+        // A pending connection can finish under About. Keep the Save popup
+        // and its focus request pending until the top dialog is dismissed.
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        let about_open = self.about.is_some();
+        #[cfg(not(all(feature = "live", target_family = "wasm")))]
+        let about_open = false;
         #[cfg(feature = "live")]
-        self.focus_cluster_panel(w, cx);
+        if !about_open {
+            self.focus_cluster_panel(w, cx);
+        }
         #[cfg(not(feature = "live"))]
         let area = {
             if self.test {
@@ -1192,11 +1249,15 @@ impl Render for Explorer {
                         .child(self.nav(cx)),
                 )
             })
-            .when_some(self.menu, |el, m| el.child(self.popup(m, cx)));
+            .when_some(self.menu.filter(|_| !about_open), |el, m| {
+                el.child(self.popup(m, cx))
+            });
         #[cfg(feature = "live")]
         let root = root.children(self.cluster_dialog(cx));
         #[cfg(feature = "volume-browser")]
         let root = root.children(self.volume_overlay(cx));
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        let root = root.children(self.about.clone());
         root.into_any_element()
     }
 }

@@ -23,6 +23,14 @@ Open the private, single-use link printed in the terminal. The local server uses
 
 On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in returns to React at the root. Reopen the preview path after signing in. The browser uses the existing session and transport code. Never publish private launch links, captures of real workloads or credentials.
 
+### About kubecmdr
+
+Select the kubecmdr logo on Connections or in the resource explorer to see the application version, license and third-party notices. On desktop, About opens in a separate window. Selecting the logo again brings that window forward. The application menu also includes **About kubecmdr** on macOS. Closing the explorer closes About.
+
+On local and hosted web, About opens over the current screen. Use **Tab** to move between Close and the license. Scroll with the arrow keys, Page Up, Page Down, Home or End. Press **Escape** or select **Close** to return to the same view. An incoming Save cluster prompt waits until About closes.
+
+Run `node tests/connected.mjs --about` for the chooser, an open Pod inspector and a narrow hosted window. Run `node tests/connected.mjs --clusters` for a connection that completes while About is open. The browser build includes Fira Mono for the notices and ships its license alongside the Inter license.
+
 ### Connections screen
 
 Open a saved cluster directly or expand **Kubeconfig** to choose a context under its source file. Each context shows its default namespace when available. Choose an account to browse projects and cluster endpoints. Larger lists include a search field. Use **Reload connections** inside a provider after updating the profile. A failed connection leaves the choices available.

@@ -1,3 +1,5 @@
+#[cfg(feature = "live")]
+mod about;
 #[cfg(any(feature = "volume-browser", feature = "pod-files"))]
 mod file_browser;
 mod input;
@@ -21,7 +23,7 @@ fn launch(app: Application, args: String) {
                     std::borrow::Cow::Borrowed(
                         include_bytes!("../fonts/ConnectionsSans-SemiBold.ttf").as_slice(),
                     ),
-                    #[cfg(feature = "pod-shells")]
+                    #[cfg(feature = "live")]
                     std::borrow::Cow::Borrowed(include_bytes!(env!("POD_MONO_FONT")).as_slice()),
                 ])
                 .expect("bundled explorer fonts");

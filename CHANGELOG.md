@@ -20,6 +20,7 @@
 
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
+  - Open [About kubecmdr](experiments/gpui-pods/README.md#about-kubecmdr) from the GPUI header to check the application version, license and third-party notices without interrupting the current connection.
   - Expand folders in [Pod Files](experiments/gpui-pods/README.md#optional-pod-files) while keeping a file open. The GPUI preview now pages long files and highlights YAML on desktop and web.
   - [Browse persistent volumes and claims](experiments/gpui-pods/README.md#optional-volume-browser) in a separate GPUI window. The optional preview uses a temporary Job for read-only access. Local sessions can also recover eligible released volumes with explicit approval.
   - Reveal and copy one authorized [Secret key](experiments/gpui-pods/README.md#secret-details) in the GPUI preview. Values hide after 30 seconds or when the window loses focus.
