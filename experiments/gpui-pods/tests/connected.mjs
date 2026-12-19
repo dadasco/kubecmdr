@@ -5195,8 +5195,16 @@ async function clusterInteractions() {
   await key("Enter");
   await page.setViewportSize({ width: 1200, height: 800 });
   await pause(500);
+  const chooserStart = clusterCalls.length;
   await click(430, 192);
-  assert.equal(clusterCalls.at(-1).type, "projects");
+  // A hosted capabilities poll can complete while the picker opens.
+  assert.deepEqual(
+    clusterCalls
+      .slice(chooserStart)
+      .filter((c) => c.type !== "capabilities")
+      .map((c) => c.type),
+    ["projects"],
+  );
   assert.equal(
     clusterCalls.slice(before).filter((c) => c.type === "disconnect").length,
     2,
