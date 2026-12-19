@@ -101,6 +101,15 @@ mod window_tests {
         assert!(!normal.fullscreen && full.fullscreen);
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_decodes_the_desktop_icon() {
+        let icon = super::desktop_icon().expect("bundled kubecmdr icon");
+        assert!(icon.isValid());
+        assert_eq!(icon.size().width, icon.size().height);
+        assert!(icon.size().width >= 128.);
+    }
+
     #[test]
     fn desktop_window_matches_main_window_configuration() {
         let config: serde_json::Value =
@@ -129,9 +138,31 @@ mod window_tests {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn desktop_icon() -> Option<objc2::rc::Retained<objc2_app_kit::NSImage>> {
+    use objc2::AnyThread;
+    use objc2_app_kit::NSImage;
+    let data =
+        objc2_foundation::NSData::with_bytes(include_bytes!("../../../src-tauri/icons/icon.icns"));
+    NSImage::initWithData(NSImage::alloc(), &data)
+}
+
+#[cfg(target_os = "macos")]
+fn install_dock_icon() {
+    // A standalone executable has no app bundle to supply CFBundleIconFile.
+    let main = objc2::MainThreadMarker::new().expect("GPUI runs on the main thread");
+    let app = objc2_app_kit::NSApplication::sharedApplication(main);
+    if let Some(icon) = desktop_icon() {
+        // SAFETY: AppKit requires a non-null NSImage on the main thread.
+        unsafe { app.setApplicationIconImage(Some(&icon)) };
+    }
+}
+
 fn launch(app: Application, args: String) {
     app.with_quit_mode(QuitMode::LastWindowClosed)
         .run(move |cx| {
+            #[cfg(target_os = "macos")]
+            install_dock_icon();
             #[cfg(target_family = "wasm")]
             cx.text_system()
                 .add_fonts(vec![

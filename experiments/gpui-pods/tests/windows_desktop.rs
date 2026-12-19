@@ -28,3 +28,21 @@ fn connected_binary_uses_the_expected_windows_subsystem() {
         }
     );
 }
+
+// Resource compilation separates the ICO directory from its individual images.
+#[test]
+fn connected_binary_contains_the_desktop_icon() {
+    let exe = std::fs::read(env!("CARGO_BIN_EXE_kubecmdr-gpui")).unwrap();
+    let ico = include_bytes!("../../../src-tauri/icons/icon.ico");
+    let count = u16::from_le_bytes(ico[4..6].try_into().unwrap()) as usize;
+    assert!(count > 0);
+    for entry in ico[6..6 + count * 16].chunks_exact(16) {
+        let len = u32::from_le_bytes(entry[8..12].try_into().unwrap()) as usize;
+        let offset = u32::from_le_bytes(entry[12..].try_into().unwrap()) as usize;
+        let image = &ico[offset..offset + len];
+        assert!(
+            exe.windows(len).any(|bytes| bytes == image),
+            "missing icon image at offset {offset}"
+        );
+    }
+}

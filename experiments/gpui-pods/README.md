@@ -41,6 +41,8 @@ If the renderer fails to load, the browser releases its tab and displays a start
 
 On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in started in GPUI returns to the GPUI explorer. The standard client continues to return to the root. The browser shares session and transport code with React. GPUI links the model directly, so the browser loads a single WebAssembly module. The GPUI bundle can be built before the React client. Never publish private launch links, captures of real workloads or credentials.
 
+The standalone preview uses the same desktop icon as the main app. On macOS, look for kubecmdr in the Dock while the preview is running. On Windows, check the taskbar and window icon.
+
 The main desktop window opens at 1200 × 800 with a 740 × 540 minimum. On macOS, the logo moves left when full screen hides the window controls. Click **Exit Full Screen** at the right of the header to return to the window. Move the pointer to the top edge to reveal the native controls. Windows uses a standard title bar. The browser continues to adapt to smaller viewports.
 
 ### Combined development build
