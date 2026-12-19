@@ -35,6 +35,8 @@ In the Pods table, hover over a container icon or tab to it for the name, role, 
 
 Select a row to fetch an Overview and read-only YAML for that object. The heading reflects the current watch. The body and YAML show the same timestamped snapshot. Use the inspector refresh button to update it. Opening Events loads related events for the selected UID. Pods also have Containers, Networking, Storage and Scheduling tabs. Treat manifests, annotations and events as sensitive.
 
+Pod Overview shows the Pod, its configuration and conditions side by side when space allows. An unscheduled Pod offers **View events**. For a failing container, **Inspect** opens that container and closes the others. Both actions move keyboard focus to the destination tab. Use Tab or Shift+Tab to reach tabs outside the visible area.
+
 Overview lists the first 12 labels and annotations in each group. Choose **Show more** to scroll through the rest. Long values and the last applied configuration start collapsed. **Show value** opens a scrollable block. Use Tab to focus a group or block, then the arrow keys, Page Up, Page Down, Home or End. Switching tabs or refreshing collapses expanded values. Small JSON objects and arrays are indented without rewriting number or string tokens. Large, deeply nested and malformed values use the original text.
 
 In YAML and Logs, press **Cmd+F** or **Ctrl+F** to search for up to 4,096 UTF-8 bytes of literal text. **Find** highlights literal matches and keeps the surrounding lines visible. Press **Enter** or **Shift+Enter** to move between results, use **Aa** to match case and **Escape** to clear. **Filter** shows only matching lines. YAML keeps the original line numbers, including when a long line spans several rows of up to 4,096 characters. Keys, values and comments use the same colors as in React. Large or densely formatted documents switch to plain text and retain search highlighting. **Copy YAML** always copies the complete host document, including lines hidden by the filter.
@@ -176,6 +178,7 @@ The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From
     GPUI_ENGINE="$engine" node tests/connected.mjs --scalers
     GPUI_ENGINE="$engine" node tests/connected.mjs --table
     GPUI_ENGINE="$engine" node tests/connected.mjs --metadata
+    GPUI_ENGINE="$engine" node tests/connected.mjs --pod-page
   done
 )
 ```

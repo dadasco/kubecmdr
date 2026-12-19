@@ -5,6 +5,7 @@ let page;
 const calls = [],
   views = [],
   errors = [];
+const podPage = process.argv.includes("--pod-page");
 const metadataTest = process.argv.includes("--metadata");
 const tableTest = process.argv.includes("--table");
 const benchmark = process.argv.includes("--paging");
@@ -19,6 +20,7 @@ const workloadTimers = process.argv.includes("--related-timers");
 const workloadTest = workloadTimers || process.argv.includes("--related");
 const scalerTest = process.argv.includes("--scalers");
 let deniedWorkload;
+let longPod = false;
 const parentTest = process.argv.includes("--parents");
 const routeTableTest = process.argv.includes("--route-table");
 const routeRequests = [];
@@ -357,6 +359,8 @@ async function handleRoute(route) {
     if (body.type === "details" || body.type === "events") {
       const { view, name, uid, namespace } = body.object;
       reads.push(body);
+      if (podPage && reads.length === 1)
+        return reply({ type: "error", message: "Access denied" });
       if (body.type === "events")
         return reply({
           type: "events",
@@ -383,6 +387,14 @@ async function handleRoute(route) {
             uid,
             name,
             namespace,
+            ...(podPage
+              ? {
+                  creationTimestamp: "2026-01-02T03:04:05Z",
+                  ownerReferences: [
+                    { kind: "Job", name: "demo-job", controller: true },
+                  ],
+                }
+              : {}),
             labels: metadataTest
               ? Object.fromEntries(
                   Array.from({ length: 10000 }, (_, i) => [
@@ -408,6 +420,15 @@ async function handleRoute(route) {
               : {}),
           },
           spec: {
+            ...(podPage
+              ? {
+                  priority: 0,
+                  serviceAccountName: "default",
+                  terminationGracePeriodSeconds: 30,
+                  restartPolicy: "OnFailure",
+                  securityContext: { runAsNonRoot: true },
+                }
+              : {}),
             containers: [
               {
                 name: "app",
@@ -429,6 +450,34 @@ async function handleRoute(route) {
             nodeName: "worker",
           },
           status: {
+            ...(podPage
+              ? {
+                  phase: "Pending",
+                  ...(longPod
+                    ? {
+                        message: Array.from(
+                          { length: 2000 },
+                          (_, i) => "Reason " + i,
+                        ).join("\n"),
+                      }
+                    : {}),
+                  qosClass: "Burstable",
+                  conditions: [
+                    {
+                      type: "PodScheduled",
+                      status: "False",
+                      reason: "Unschedulable",
+                      message: "Insufficient memory",
+                      lastTransitionTime: "2026-01-02T03:04:05Z",
+                    },
+                    {
+                      type: "Ready",
+                      status: "False",
+                      reason: "ContainersNotReady",
+                    },
+                  ],
+                }
+              : {}),
             podIP: "192.0.2.1",
             initContainerStatuses: [
               {
@@ -436,6 +485,13 @@ async function handleRoute(route) {
                 ready: false,
                 restartCount: 1,
                 state: { waiting: { reason: "CrashLoopBackOff" } },
+                ...(podPage
+                  ? {
+                      lastState: {
+                        terminated: { reason: "OOMKilled", exitCode: 137 },
+                      },
+                    }
+                  : {}),
               },
             ],
             containerStatuses: [
@@ -2071,18 +2127,89 @@ async function catalogInteractions() {
   );
   assert.deepEqual(errors, []);
 }
+async function podPageInteractions() {
+  await click(265, 142);
+  await click(1140, 477);
+  await shot("pod-denied");
+  assert(
+    (
+      await capture(page, { clip: { x: 235, y: 249, width: 410, height: 270 } })
+    ).equals(
+      await capture(page, {
+        clip: { x: 730, y: 249, width: 410, height: 270 },
+      }),
+    ),
+    "A denied read must not render a watch row as the Pod snapshot",
+  );
+  await click(1105, 125);
+  await shot("pod-overview");
+  assert(await hasColors(await capture(page), [0xfff5ee, 0xdb6f38]));
+  await click(1118, 206);
+  await shot("pod-page-events");
+  assert.equal(reads.at(-1).type, "events");
+  await click(260, 163);
+  await click(1118, 252);
+  await shot("pod-inspect");
+  assert(!(await hasColors(await capture(page), [0xfff5ee])));
+  await click(260, 163);
+  await page.setViewportSize({ width: 540, height: 900 });
+  await shot("pod-overview-narrow");
+  await click(476, 229);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await shot("pod-tab-metrics");
+  assert.equal(
+    metricsRequests.length,
+    1,
+    "Focus moves to Events and Tab reaches Metrics",
+  );
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await shot("pod-tab-yaml");
+  assert(
+    await hasColors(
+      await capture(page, { clip: { x: 486, y: 148, width: 54, height: 31 } }),
+      [0xac400f],
+    ),
+    "Tab scrolls the focused YAML header into view",
+  );
+  assert.equal(
+    reads.length,
+    3,
+    "Reuse the overview snapshot and cached events",
+  );
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  await click(260, 163);
+  longPod = true;
+  await click(1105, 125);
+  await click(832, 163);
+  await click(260, 163);
+  for (let i = 0; i < 11; i++) await page.keyboard.press("Tab");
+  await shot("pod-message");
+  const message = () =>
+    capture(page, { clip: { x: 359, y: 399, width: 161, height: 166 } });
+  const first = await message();
+  await page.keyboard.press("End");
+  await shot("pod-message-end");
+  assert(!(await message()).equals(first), "End scrolls the focused message");
+  await page.keyboard.press("Home");
+  await pause(400);
+  assert((await message()).equals(first), "Home returns to the first line");
+  assert.deepEqual(errors, []);
+}
 async function metadataInteractions() {
   await click(265, 142);
   await click(1140, 477);
   await page.setViewportSize({ width: 1200, height: 1160 });
   await shot("metadata");
   const labelRows = async () =>
-    capture(page, { clip: { x: 235, y: 521, width: 444, height: 275 } });
+    capture(page, { clip: { x: 235, y: 446, width: 444, height: 275 } });
   const value = async () =>
-    capture(page, { clip: { x: 727, y: 569, width: 420, height: 133 } });
+    capture(page, { clip: { x: 727, y: 494, width: 420, height: 133 } });
   const original = await labelRows();
   const hidden = await value();
-  await click(305, 843);
+  await click(305, 768);
   await page.keyboard.press("Shift+Tab");
   await pause(250);
   const expanded = await labelRows();
@@ -2095,14 +2222,14 @@ async function metadataInteractions() {
     (await labelRows()).equals(expanded),
     "Home restores the first group rows",
   );
-  await page.mouse.move(350, 657);
+  await page.mouse.move(350, 582);
   await page.mouse.wheel(0, 6000);
   await shot("metadata-all");
   assert(
     !(await labelRows()).equals(original),
     "Show more mounts a scrollable label list",
   );
-  await click(984, 520);
+  await click(984, 445);
   await shot("metadata-open");
   const opened = await value();
   assert(!opened.equals(hidden));
@@ -2117,18 +2244,18 @@ async function metadataInteractions() {
   await page.keyboard.press("Home");
   await pause(400);
   assert((await value()).equals(opened), "Home returns to the first line");
-  await page.mouse.move(865, 655);
+  await page.mouse.move(865, 580);
   await page.mouse.wheel(0, 700);
   await shot("metadata-scroll");
   assert(!(await value()).equals(opened), "Read long annotations by scrolling");
-  await click(760, 540);
+  await click(760, 465);
   await page.mouse.move(250, 220);
   await pause(250);
   assert(
     (await value()).equals(hidden),
     "Hide returns to the original metadata",
   );
-  await click(975, 606);
+  await click(975, 531);
   await shot("metadata-last");
   assert(!(await value()).equals(hidden));
   await click(1105, 125);
@@ -2266,6 +2393,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (podPage) return podPageInteractions();
   if (metadataTest) return metadataInteractions();
   if (tableTest) return tableInteractions();
   if (scalerTest) return scalerInteractions();

@@ -731,7 +731,7 @@ impl Explorer {
             area = area.child(self.table(self.width - sidebar, w, cx))
         }
         if let Some(slot) = self.inv.selected() {
-            area = area.child(self.live_details(slot, self.width - sidebar, cx));
+            area = area.child(self.live_details(slot, self.width - sidebar, w, cx));
         }
         area
     }

@@ -46,30 +46,32 @@ impl Container<'_> {
                 && matches!(self.role, "Application" | "Init sidecar"))
     }
     pub fn state(&self) -> String {
-        let state = &self.status["state"];
-        let exit = &state["terminated"];
-        if exit.is_object() {
-            let reason = exit["reason"]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .unwrap_or("Terminated");
-            return exit["exitCode"].as_i64().map_or_else(
-                || reason.to_owned(),
-                |code| format!("{reason} · exit {code}"),
-            );
-        }
-        if state["waiting"].is_object() {
-            return state["waiting"]["reason"]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .unwrap_or("Waiting")
-                .into();
-        }
-        if state["running"].is_object() {
-            "Running".into()
-        } else {
-            "Unknown".into()
-        }
+        state_label(&self.status["state"])
+    }
+}
+pub fn state_label(state: &Value) -> String {
+    let exit = &state["terminated"];
+    if exit.is_object() {
+        let reason = exit["reason"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Terminated");
+        return exit["exitCode"].as_i64().map_or_else(
+            || reason.to_owned(),
+            |code| format!("{reason} · exit {code}"),
+        );
+    }
+    if state["waiting"].is_object() {
+        return state["waiting"]["reason"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Waiting")
+            .into();
+    }
+    if state["running"].is_object() {
+        "Running".into()
+    } else {
+        "Unknown".into()
     }
 }
 pub fn items(pod: &Value) -> Vec<Container<'_>> {
@@ -128,6 +130,10 @@ impl Opened {
     }
     pub fn has(&self, name: &str) -> bool {
         self.names.as_ref().is_some_and(|ns| ns.contains(name))
+    }
+    pub fn inspect(&mut self, name: &str) {
+        self.hide();
+        self.names = Some(HashSet::from([name.into()]));
     }
     pub fn toggle(&mut self, name: &str) {
         self.hide();

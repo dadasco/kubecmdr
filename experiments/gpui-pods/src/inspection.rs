@@ -216,3 +216,4 @@ mod yaml;
 pub use yaml::{Snapshot, YamlStyle};
 
 pub mod metadata;
+pub mod pod;

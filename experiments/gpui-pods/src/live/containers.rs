@@ -93,8 +93,8 @@ impl Explorer {
                     actions = actions.child(
                         control((label, i), format!("{label} for {name}"))
                             .child(label)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.open_tab(tab, Some((name.clone(), previous)), cx)
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                this.open_tab(tab, Some((name.clone(), previous)), w, cx)
                             })),
                     )
                 }

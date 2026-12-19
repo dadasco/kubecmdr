@@ -15,6 +15,8 @@ mod logs;
 mod metadata;
 #[path = "metrics.rs"]
 mod metrics;
+#[path = "pod.rs"]
+mod pod;
 #[path = "search.rs"]
 mod search;
 struct Request {
@@ -24,6 +26,10 @@ struct Request {
 
 pub(super) struct Panel {
     data: Inspection,
+    tabs: Vec<(&'static str, FocusHandle)>,
+    tab_scroll: ScrollHandle,
+    container_scroll: ScrollHandle,
+    page: Option<pod::View>,
     opened: gpui_pods::pod_containers::Opened,
     target: Option<(String, bool)>,
     logs: Option<logs::Logs>,
@@ -101,10 +107,13 @@ fn button(name: &'static str, glyph: &'static str) -> Stateful<Div> {
     control(name, name).border_0().px(px(6.)).child(icon(glyph))
 }
 fn formatted(v: &Value) -> String {
-    v.as_str()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+    v.as_str().map(format_timestamp).unwrap_or_else(|| text(v))
+}
+fn format_timestamp(s: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(s)
+        .ok()
         .map(|t| timestamp(t.timestamp_millis()))
-        .unwrap_or_else(|| text(v))
+        .unwrap_or_else(|| s.to_owned())
 }
 impl Explorer {
     pub(super) fn rebind_panel(&mut self, cx: &mut Context<Self>) {
@@ -154,7 +163,29 @@ impl Explorer {
             return;
         };
         self.state.find.update(cx, |field, cx| field.clear(cx));
+        let tabs: &[&str] = if self.inv.kind.as_ref().is_some_and(Kind::pods) {
+            &[
+                "Overview",
+                "Containers",
+                "Networking",
+                "Storage",
+                "Scheduling",
+                "Events",
+                "Metrics",
+                "Logs",
+                "YAML",
+            ]
+        } else {
+            &["Overview", "YAML", "Events"]
+        };
         self.state.panel = Some(Panel {
+            tabs: tabs
+                .iter()
+                .map(|&name| (name, cx.focus_handle().tab_index(0).tab_stop(true)))
+                .collect(),
+            tab_scroll: ScrollHandle::new(),
+            container_scroll: ScrollHandle::new(),
+            page: None,
             data,
             tab: "Overview",
             opened: Default::default(),
@@ -226,6 +257,7 @@ impl Explorer {
                         if this.inv.kind.as_ref().is_some_and(Kind::pods)
                             && let Some(s) = panel.data.details.value.as_ref()
                         {
+                            panel.page = pod::page(panel.tab, &s.object);
                             panel.opened.refresh(&s.object);
                             if panel.target.as_ref().is_some_and(|(name, _)| {
                                 !panel.data.containers().any(|n| n == name)
@@ -242,13 +274,11 @@ impl Explorer {
         *panel.request(read) = Some(Request { token, _task: task });
         cx.notify()
     }
-    fn change_tab(&mut self, tab: &'static str, cx: &mut Context<Self>) {
-        self.open_tab(tab, None, cx)
-    }
     fn open_tab(
         &mut self,
         tab: &'static str,
         target: Option<(String, bool)>,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(panel) = self.state.panel.as_mut() else {
@@ -265,6 +295,25 @@ impl Explorer {
         panel.opened.hide();
         if let Some(meta) = &mut panel.metadata {
             meta.collapse();
+        }
+        if let Some((_, focus)) = panel.tabs.iter().find(|(t, _)| *t == tab) {
+            w.focus(focus, cx);
+        }
+        if self.inv.kind.as_ref().is_some_and(Kind::pods)
+            && let Some(s) = panel.data.details.value.as_ref()
+        {
+            panel.page = pod::page(tab, &s.object);
+            if tab == "Containers"
+                && let Some((name, _)) = &target
+            {
+                panel.opened.inspect(name);
+                if let Some(index) = gpui_pods::pod_containers::items(&s.object)
+                    .iter()
+                    .position(|c| c.name == name)
+                {
+                    panel.container_scroll.scroll_to_top_of_item(index);
+                }
+            }
         }
         panel.target = target;
         panel.tab = tab;
@@ -293,7 +342,13 @@ impl Explorer {
             height
         }
     }
-    pub(super) fn live_details(&mut self, slot: usize, width: f32, cx: &mut Context<Self>) -> Div {
+    pub(super) fn live_details(
+        &mut self,
+        slot: usize,
+        width: f32,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         if let Some(logs) = self.state.panel.as_mut().and_then(|p| p.logs.as_mut()) {
             logs.resize(width)
         }
@@ -336,7 +391,7 @@ impl Explorer {
                 el.child(format!(
                     "{} ready · {} restarts",
                     row.ready.as_deref().unwrap_or("—"),
-                    row.restarts.unwrap_or(0)
+                    row.restarts.map_or_else(|| "—".into(), |n| n.to_string())
                 ))
             })
             .child(div().flex_1())
@@ -479,43 +534,48 @@ impl Explorer {
                 .child(list);
         }
         if let Some(p) = panel {
-            let tabs: &[&str] = if pods {
-                &[
-                    "Overview",
-                    "Containers",
-                    "Networking",
-                    "Storage",
-                    "Scheduling",
-                    "Events",
-                    "Metrics",
-                    "Logs",
-                    "YAML",
-                ]
-            } else {
-                &["Overview", "YAML", "Events"]
-            };
             let mut strip = line()
-                .id("detail-tabs")
-                .overflow_x_scroll()
                 .px_2()
                 .gap(px(2.))
                 .h(px(35.))
                 .border_b_1()
                 .border_color(rgb(LINE));
-            for &tab in tabs {
+            for (i, &(tab, ref focus)) in p.tabs.iter().enumerate() {
+                if focus.is_focused(w) {
+                    // A tracked scroll handle owns its direct children's bounds.
+                    // Reveal on focus entry or resize, leaving wheel gestures alone.
+                    w.with_global_id(("detail-tab-reveal", i).into(), |id, w| {
+                        w.with_element_state(id, |previous: Option<f32>, _| {
+                            if previous != Some(width) {
+                                p.tab_scroll.scroll_to_item(i);
+                            }
+                            ((), width)
+                        });
+                    });
+                }
                 strip = strip.child(
                     control(tab, tab)
-                        .border_0()
+                        .track_focus(focus)
+                        .border_color(transparent_black())
+                        .px(px(7.))
+                        .focus_visible(|el| el.border_color(rgb(ACCENT)))
                         .child(tab)
                         .when(tab == p.tab, |el| {
                             el.bg(rgb(TINT))
                                 .text_color(rgb(ACCENT))
                                 .font_weight(FontWeight::SEMIBOLD)
                         })
-                        .on_click(cx.listener(move |this, _, _, cx| this.change_tab(tab, cx))),
+                        .on_click(
+                            cx.listener(move |this, _, w, cx| this.open_tab(tab, None, w, cx)),
+                        ),
                 );
             }
-            root = root.child(strip);
+            root = root.child(
+                strip
+                    .id("detail-tabs")
+                    .track_scroll(&p.tab_scroll)
+                    .overflow_x_scroll(),
+            );
             if let Some(metrics) = &p.metrics {
                 return root.child(self.metric_view(metrics, width, cx));
             }
@@ -608,6 +668,22 @@ impl Explorer {
             }
             return root.child(content);
         }
+        if let Some(p) = panel
+            && let Some(page) = &p.page
+        {
+            content = self.pod_page(content, page, width, cx);
+            if tab == "Overview"
+                && let Some(metadata) = &p.metadata
+            {
+                content = content.child(self.metadata_view(metadata, width, cx));
+            }
+            return root.child(content);
+        }
+        // An initial Pod read can be pending or denied. Only the heading
+        // follows the watch. Never substitute a row for a details snapshot.
+        if pods && tab == "Overview" {
+            return root;
+        }
         if tab == "Overview" {
             // Keep the summary, conditions and YAML on one snapshot. The heading follows the watch.
             let entry = panel
@@ -656,7 +732,8 @@ impl Explorer {
                     content = content.child(self.metadata_view(metadata, width, cx));
                 }
             } else if tab == "Containers" {
-                content = self.container_view(content, p, o, width, cx);
+                content =
+                    self.container_view(content.track_scroll(&p.container_scroll), p, o, width, cx);
             } else {
                 for (title, fields) in pod_fields(tab, o) {
                     content = content.child(section(title));

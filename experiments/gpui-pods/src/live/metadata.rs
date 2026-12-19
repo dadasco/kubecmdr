@@ -63,12 +63,16 @@ impl Panel {
 }
 
 #[derive(Clone)]
-enum Scroll {
+pub(super) enum Scroll {
     List(ListState),
     Block(ScrollHandle),
 }
 impl Scroll {
-    fn with_keys(&self, element: Stateful<Div>, cx: &mut Context<Explorer>) -> Stateful<Div> {
+    pub(super) fn with_keys(
+        &self,
+        element: Stateful<Div>,
+        cx: &mut Context<Explorer>,
+    ) -> Stateful<Div> {
         let scroll = self.clone();
         element.focusable().tab_index(0).on_key_down(cx.listener(
             move |_, event: &KeyDownEvent, _, cx| {

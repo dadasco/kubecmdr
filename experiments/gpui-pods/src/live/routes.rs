@@ -280,7 +280,7 @@ impl Explorer {
             );
         }
         if let Some(slot) = self.inv.selected() {
-            area = area.child(self.live_details(slot, width, cx));
+            area = area.child(self.live_details(slot, width, w, cx));
         }
         area
     }

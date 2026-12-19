@@ -51,7 +51,12 @@ pub struct Document {
 }
 impl Document {
     pub fn new(raw: &str) -> Self {
-        let formatted = pretty(raw);
+        Self::index(raw, pretty(raw))
+    }
+    pub fn plain(raw: &str) -> Self {
+        Self::index(raw, None)
+    }
+    fn index(raw: &str, formatted: Option<String>) -> Self {
         let mut starts = vec![0];
         let mut chars = 0;
         let mut lines = 0;
