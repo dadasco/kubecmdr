@@ -11,6 +11,10 @@ fn launch(app: Application, args: String) {
             cx.text_system()
                 .add_fonts(vec![
                     std::borrow::Cow::Borrowed(include_bytes!(env!("POD_FONT")).as_slice()),
+                    #[cfg(feature = "live")]
+                    std::borrow::Cow::Borrowed(
+                        include_bytes!("../fonts/ConnectionsSans-SemiBold.ttf").as_slice(),
+                    ),
                     #[cfg(feature = "pod-shells")]
                     std::borrow::Cow::Borrowed(include_bytes!(env!("POD_MONO_FONT")).as_slice()),
                 ])

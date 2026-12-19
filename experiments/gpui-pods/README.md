@@ -23,6 +23,18 @@ Open the private, single-use link printed in the terminal. The local server uses
 
 On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in returns to React at the root. Reopen the preview path after signing in. The browser uses the existing session and transport code. Never publish private launch links, captures of real workloads or credentials.
 
+### Connections screen
+
+Open a saved cluster directly or expand **Kubeconfig** to choose a context under its source file. Each context shows its default namespace when available. Choose an account to browse projects and cluster endpoints. Larger lists include a search field. Use **Reload connections** inside a provider after updating the profile. A failed connection leaves the choices available.
+
+Desktop and local web use separate profiles. Set up Google Sign-In, Application Default Credentials and trusted files in the supported React app for the same profile. Account removal and credential changes remain there. Signed-in hosted sessions show Google accounts only. The YAML indicator reflects the current build and host capability. After connecting, the header lists enabled preview features.
+
+Run `node tests/connected.mjs --connections` from this directory after building the connected web preview. The test uses synthetic accounts and contexts, captures desktop-width and narrow views and checks recovery from a connection failure and unavailable capabilities.
+
+The browser uses a 40 KiB Latin subset of Inter for chooser headings. The [generator](fonts/semibold.py) derives it from the pinned cosmic-text 0.19.0 `fonts/InterVariable.ttf` and verifies the input digest. To reproduce it with FontTools 4.61.1, run `python3 fonts/semibold.py PATH_TO_INTER_VARIABLE_TTF`. The [Inter license](fonts/Inter-LICENSE) ships with the web preview. Normal builds use the checked-in face and do not require Python.
+
+### Exploring resources
+
 The connected explorer supports discovery, name filtering, sorting, namespace selection, refresh, incremental watches and a resizable inspector. Open the namespace picker to load the list. Type to filter, use the arrows to highlight a name and press Enter to toggle it. Selected names remain available when namespace discovery is denied. Enter a name manually to use it in that case. Closing the picker cancels outstanding discovery. Generic kinds show their API group and version. Configuration headers stay visible even when the list is empty. The Status column on generic resources appears when a visible row has a status. Select a Secret to see its type and sorted key names. The preview renders only the visible keys and never requests values, a detail document or related events. The standard preview offers no editing, shells, forwarding or file operations. Secret values remain unavailable in all builds. Standard host authorization still applies. The preview is not an authorization boundary.
 
 Open **Cluster → FluxCD** when a supported namespaced Flux API is discovered. The tree spans all namespaces. Counts include Flux objects once each. Expand a source, Kustomization, HelmRelease or controller to trace its children. Choose a resource name for details. Secret and undiscovered resource names have no detail action. Unlinked objects lack a reachable source or form a cycle.

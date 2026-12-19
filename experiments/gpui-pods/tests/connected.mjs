@@ -377,6 +377,8 @@ const sources = {
     },
   ],
 };
+let savedProfile = false,
+  rejectChoice;
 let hosted = false,
   selection,
   expire = false,
@@ -570,6 +572,8 @@ async function handleRoute(route) {
   }
   if (path === "/api/v1/call") {
     calls.push(body.type);
+    if (body.type === rejectChoice)
+      return reply({ type: "error", message: "Fixture denied" });
     if (
       (actionTest || actionsDisabled) &&
       /^(check|restart|read|scale|delete)(Deployment|StatefulSet)/.test(
@@ -866,7 +870,12 @@ async function handleRoute(route) {
             accounts: [{ id: "g", label: "Team", provider: "google" }],
             sources: [],
           }
-        : sources,
+        : savedProfile
+          ? {
+              ...sources,
+              accounts: [{ id: "g", label: "Team", provider: "google" }],
+            }
+          : sources,
       projects: {
         type: "projects",
         projects: [{ id: "project-a", name: "Team" }],
@@ -887,15 +896,25 @@ async function handleRoute(route) {
         type: "capabilities",
         yamlEdits: yamlEdit,
         portForwarding: forwardTest || accessDisabled,
-        mode: "hosted",
-        providers: ["google"],
+        mode: hosted ? "hosted" : "localWeb",
+        providers: hosted ? ["google"] : ["kubeconfig", "adc", "google"],
       },
       oidcInfo: {
         type: "oidcInfo",
         revoked,
         state: revoked ? "reconnect" : "ready",
       },
-      localChoices: { type: "localChoices", saved: [] },
+      localChoices: {
+        type: "localChoices",
+        saved: savedProfile
+          ? [
+              {
+                label: "Development",
+                selection: { type: "local", source: "s", context: "sample" },
+              },
+            ]
+          : [],
+      },
       connect: {
         type: "connected",
         connection: "c",
@@ -2455,7 +2474,7 @@ async function cloudInteractions() {
   for (let n = 0; n < 60 && calls.length === before; n++) await pause(200);
   await pause(500);
   for (const step of ["projects", "clusters", "connect"]) {
-    await click(90, 184);
+    await click(430, 192);
     assert(calls.slice(before).includes(step));
   }
   await click(39, 126);
@@ -3534,6 +3553,76 @@ async function tableInteractions() {
   assert.equal(reads.length, 0);
   assert.deepEqual(errors, []);
 }
+async function openContext() {
+  await click(430, 298);
+  await click(430, 426);
+}
+async function reloadConnections() {
+  await click(430, 298);
+  await click(430, 470);
+}
+// A launch belongs to a fresh tab. Reusing the previous document can
+// race its session cleanup and redirect in Firefox.
+async function newProfile(token) {
+  const viewport = page.viewportSize();
+  await page.close();
+  await openFixturePage(viewport);
+  hosted = !token;
+  const suffix = token ? "#" + token.repeat(64) : "";
+  await page.goto("http://127.0.0.1:4197/assets/gpui.html" + suffix);
+  await page.waitForFunction(() => !!window.gpuiCall);
+  await pause(500);
+}
+async function chooserInteractions() {
+  assert(await hasColors(await capture(page), [0xfaf8f7, 0xffebdb, 0x29252f]));
+  await click(430, 298);
+  await shot("kubeconfig");
+  assert(!calls.includes("connect"));
+  await click(430, 298);
+  await click(580, 776);
+  await page.mouse.wheel(0, 400);
+  await shot("license");
+  await page.setViewportSize({ width: 390, height: 720 });
+  await newProfile("b");
+  await shot("connections-small");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  savedProfile = true;
+  await newProfile("c");
+  await shot("connections-saved");
+  assert(!calls.includes("connect"));
+  await click(430, 192);
+  assert.deepEqual(selection, {
+    type: "local",
+    source: "s",
+    context: "sample",
+  });
+  savedProfile = false;
+  rejectChoice = "connect";
+  await newProfile("d");
+  await openContext();
+  await shot("connections-failed");
+  assert.equal(calls.at(-1), "connect");
+  assert(await hasColors(await capture(page), [0xfff8ed]));
+  const before = calls.length;
+  await click(430, 470);
+  assert.deepEqual(calls.slice(before), [
+    "sources",
+    "capabilities",
+    "localChoices",
+  ]);
+  rejectChoice = "capabilities";
+  await newProfile();
+  await shot("connections-unavailable");
+  assert(await hasColors(await capture(page), [0xfff8ed]));
+  rejectChoice = undefined;
+  const retry = calls.length;
+  await click(395, 138);
+  await shot("connections-hosted");
+  assert.deepEqual(calls.slice(retry), ["sources", "capabilities"]);
+  await click(430, 192);
+  assert.equal(calls.at(-1), "projects");
+  assert.deepEqual(errors, []);
+}
 async function interactions() {
   if (process.argv.includes("--catalog")) {
     for (let i = 0; i < 10000; i++) {
@@ -3555,6 +3644,7 @@ async function interactions() {
     await pause(200);
   await shot("sources");
   assert(!page.url().includes("#"));
+  if (process.argv.includes("--connections")) return chooserInteractions();
   assert(!calls.includes("connect"));
   await page.evaluate(() => {
     const read = window.gpuiReadPage;
@@ -3574,7 +3664,7 @@ async function interactions() {
     };
   });
   if (anchorTest) await holdPrimaryChanges(true);
-  await click(90, 184);
+  await openContext();
   await shot("list");
   assert.deepEqual(await page.evaluate(() => window.pageSizes), [256, 256, 1]);
   largeSnapshot = false;
@@ -4178,7 +4268,7 @@ async function interactions() {
     true,
   );
   assert(calls.includes("oidcInfo"));
-  await click(90, 184);
+  await openContext();
   revoked = true;
   for (
     let n = 0;
@@ -4190,7 +4280,7 @@ async function interactions() {
   await pause(450);
   assert.deepEqual(errors, []);
   expire = true;
-  await click(530, 78);
+  await reloadConnections();
   await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
   assert.equal(await page.locator("canvas").count(), 0);
   assert.equal(historyRequests.length, 0);
@@ -4201,7 +4291,7 @@ async function interactions() {
   for (let n = 0; n < 60 && calls.length === before; n++) await pause(200);
   await pause(500);
   for (const step of ["projects", "clusters", "connect"]) {
-    await click(90, 184);
+    await click(430, 192);
     assert(calls.slice(before).includes(step));
   }
   assert.deepEqual(selection, {
@@ -4276,8 +4366,8 @@ async function interactions() {
   assert.deepEqual(errors, []);
 }
 const browser = await launch();
-try {
-  page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+async function openFixturePage(viewport) {
+  page = await browser.newPage({ viewport });
   await page.addInitScript(installSpies);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -4286,6 +4376,9 @@ try {
       errors.push(m.text().slice(0, 200));
   });
   await page.route("**/*", handleRoute);
+}
+try {
+  await openFixturePage({ width: 1200, height: 800 });
   if (benchmark) {
     const { measure } = await import("./paging.mjs");
     await measure(page);
@@ -4766,7 +4859,7 @@ async function shellInteractions() {
   // simulated origin's authentication mode. Late local requests use a bearer token.
   await pause(450);
   expire = true;
-  await click(530, 78);
+  await reloadConnections();
   await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
   expire = false;
   assert(calls.includes("disconnect"));
@@ -4898,7 +4991,7 @@ async function accessInteractions() {
     );
     await pause(450);
     expire = true;
-    await click(530, 78);
+    await reloadConnections();
     await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
     expire = false;
     revoked = false;

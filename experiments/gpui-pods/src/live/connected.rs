@@ -3,13 +3,16 @@ use super::*;
 use crate::adapter::Host;
 use cloud::Target;
 use gpui_pods::{
-    live_protocol::{Choice, Health, Payload, Watch, choices, cloud_choices, subscription},
+    live_protocol::{Choice, Health, Payload, Watch, cloud_choices, subscription},
     navigation::{Catalog, Item, Matches},
     resources::{Kind, SECTIONS, discover},
 };
 use kubecmdr_model::Change;
 use serde_json::{Value, json};
 
+#[path = "connections.rs"]
+mod connections;
+use connections::Chooser;
 #[path = "calendar.rs"]
 mod calendar;
 #[path = "flux.rs"]
@@ -60,7 +63,7 @@ pub(super) struct Live {
     chart_focus: [FocusHandle; 3],
     pub(super) popup_focus: FocusHandle,
     quick: navigation::MenuList,
-    choices: Vec<Choice>,
+    chooser: Chooser,
     pub(super) cluster: String,
     pub(super) editable: bool,
     cluster_identity: (String, String),
@@ -81,6 +84,7 @@ pub(super) struct Live {
     expanded: bool,
 }
 enum Destination {
+    Home(Chooser),
     Choices(Vec<Choice>),
     Connected {
         connection: String,
@@ -95,13 +99,7 @@ enum Destination {
 async fn resolve(host: Host, command: Value) -> Result<Destination, ()> {
     let result = host.call(command.clone()).await?;
     match result["type"].as_str() {
-        Some("sources") => {
-            let mut list = choices(&result);
-            if let Ok(saved) = host.call(json!({"type":"localChoices"})).await {
-                list.extend(choices(&saved));
-            }
-            Ok(Destination::Choices(list))
-        }
+        Some("sources") => Chooser::load(host, result).await.map(Destination::Home),
         Some("projects" | "clusters") => Ok(Destination::Choices(cloud_choices(&command, &result))),
         Some("connected") => {
             let connection = result["connection"].as_str().ok_or(())?.to_owned();
@@ -330,7 +328,7 @@ impl Explorer {
                 calendar: None,
                 panel: None,
                 find,
-                host: Host::new().ok(),
+                host: None,
                 connection: None,
                 gke: false,
                 catalog: Catalog::default(),
@@ -339,7 +337,7 @@ impl Explorer {
                 chart_focus,
                 popup_focus,
                 quick: Default::default(),
-                choices: vec![],
+                chooser: Default::default(),
                 cluster: "Choose cluster".into(),
                 namespaces: None,
                 scope: vec![],
@@ -385,6 +383,9 @@ impl Explorer {
         this
     }
     fn catalog(&mut self, cx: &mut Context<Self>) {
+        if self.state.host.is_none() {
+            self.state.host = Host::new().ok();
+        }
         self.choose(
             Choice {
                 label: "Choose cluster".into(),
@@ -413,7 +414,11 @@ impl Explorer {
         self.drop_editor(cx);
         self.close();
         self.state.busy = true;
-        self.state.notice = "Loading…";
+        self.state.notice = match choice.command["type"].as_str() {
+            Some("sources") => "Loading connections…",
+            Some("connect") => "Connecting…",
+            _ => "Loading…",
+        };
         self.state.task = None;
         self.state.usage.clear();
         self.state.related = None;
@@ -430,7 +435,9 @@ impl Explorer {
         self.state.catalog = Catalog::default();
         self.state.sidebar = Default::default();
         self.state.quick = Default::default();
-        self.state.choices.clear();
+        if choice.command["type"] == "sources" {
+            self.state.chooser = Chooser::default();
+        }
         self.state.scope.clear();
         self.state.cluster = "Choose cluster".into();
         self.state.cluster_identity = Default::default();
@@ -473,13 +480,18 @@ impl Explorer {
                         this.state.notice =
                             "Unable to open this source. Check access and try again."
                     }
+                    Ok(Destination::Home(page)) => {
+                        this.state.notice = "";
+                        this.state.chooser = page;
+                    }
                     Ok(Destination::Choices(list)) => {
                         this.state.notice = if list.is_empty() {
-                            "No connections available. Set up a connection in kubecmdr."
+                            "No matches available for this account."
                         } else {
                             ""
                         };
-                        this.state.choices = list;
+                        this.state.chooser.cloud = Some(list);
+                        this.state.chooser.license = false;
                     }
                     Ok(Destination::Connected {
                         editable,
@@ -489,6 +501,7 @@ impl Explorer {
                         namespace,
                         identity,
                     }) => {
+                        this.state.chooser = Chooser::default();
                         this.state.editable = editable;
                         this.state.gke = gke;
                         this.state.connection = Some(connection.clone());
@@ -697,11 +710,7 @@ impl Explorer {
         panel: Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let label = if self.state.connection.is_some() {
-            "Disconnect and switch cluster"
-        } else {
-            "Reload connections"
-        };
+        let label = "Disconnect and switch cluster";
         panel.child(
             control("connections", label)
                 .child(label)
@@ -746,55 +755,6 @@ impl Explorer {
         }
         if self.state.routes.is_some() {
             return self.routes_area(area, self.width - sidebar, w, cx);
-        }
-        if self.inv.kind.is_none() {
-            let mut list = column()
-                .id("connections-list")
-                .overflow_y_scroll()
-                .gap_1()
-                .mt_2();
-            let q = self.picker.read(cx).text.to_ascii_lowercase();
-            for (i, item) in self.state.choices.iter().enumerate() {
-                if !item.label.to_ascii_lowercase().contains(&q) {
-                    continue;
-                }
-                let choice = item.clone();
-                list = list.child(
-                    control(("choice", i), item.label.clone())
-                        .h(px(36.))
-                        .flex_shrink_0()
-                        .child(icon("Server"))
-                        .child(item.label.clone())
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.choose(choice.clone(), cx)),
-                        ),
-                );
-            }
-            return area.p_4().child(
-                column()
-                    .max_w(px(560.))
-                    .gap_2()
-                    .child(
-                        line()
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_size(px(18.))
-                                    .child("Connections"),
-                            )
-                            .child(div().flex_1())
-                            .when(!self.state.busy, |el| {
-                                el.child(
-                                    control("reload", "Reload connections")
-                                        .child("All sources")
-                                        .on_click(cx.listener(|this, _, _, cx| this.catalog(cx))),
-                                )
-                            }),
-                    )
-                    .child(self.picker.clone())
-                    .child(div().text_color(rgb(MUTED)).child(self.state.notice))
-                    .child(list),
-            );
         }
         area = area.child(self.toolbar(cx));
         if let Some(status) = self.inv.status_filter {

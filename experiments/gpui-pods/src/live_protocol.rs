@@ -10,39 +10,7 @@ pub struct Choice {
     pub label: String,
     pub command: Value,
 }
-pub fn choices(result: &Value) -> Vec<Choice> {
-    let mut out = vec![];
-    for source in result["sources"].as_array().into_iter().flatten() {
-        for context in source["contexts"].as_array().into_iter().flatten() {
-            if let (Some(name), Some(label)) = (context["name"].as_str(), source["label"].as_str())
-            {
-                out.push(Choice {
-                    label: format!("{name} · {label}"),
-                    command: json!({"type":"connect","selection":{
-                        "type":"local","source":source["id"],"context":name
-                    }}),
-                });
-            }
-        }
-    }
-    for saved in result["saved"].as_array().into_iter().flatten() {
-        if let Some(label) = saved["label"].as_str() {
-            out.push(Choice {
-                label: label.into(),
-                command: json!({"type":"connect","selection":saved["selection"]}),
-            })
-        }
-    }
-    for account in result["accounts"].as_array().into_iter().flatten() {
-        if let Some(label) = account["label"].as_str() {
-            out.push(Choice {
-                label: format!("{label} · Projects"),
-                command: json!({"type":"projects","account":account["id"]}),
-            })
-        }
-    }
-    out
-}
+pub mod connections;
 pub fn cloud_choices(command: &Value, result: &Value) -> Vec<Choice> {
     let mut out = vec![];
     let account = &command["account"];

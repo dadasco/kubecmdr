@@ -90,8 +90,10 @@ export async function measure(page) {
         return id;
       };
     }, mode);
+    await page.mouse.click(430, 298);
+    await page.waitForTimeout(300);
     for (const [operation, x, y] of [
-      ["initial", 90, 184],
+      ["initial", 430, 426],
       ["refresh", 1145, 65],
     ]) {
       await page.mouse.click(x, y);

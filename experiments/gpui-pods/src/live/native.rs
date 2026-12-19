@@ -352,7 +352,7 @@ fn isolated_desktop_profile_and_read_boundary() {
         let result = host.call(json!({"type":"sources"})).await.unwrap();
         assert_eq!(result["sources"][0]["contexts"][0]["name"], "test");
         assert!(!result.to_string().contains("fake-only"));
-        let selection = gpui_pods::live_protocol::choices(&result).remove(0).command;
+        let selection = first_context(&result);
         assert!(matches!(
             serde_json::from_value(selection),
             Ok(Command::Connect { .. })
@@ -400,7 +400,7 @@ mod fixture_api {
 fn desktop_profile_discovers_lists_and_watches_pods() {
     use gpui_pods::{
         inventory::Inventory,
-        live_protocol::{Health, Watch, choices, subscription},
+        live_protocol::{Health, Watch, subscription},
         resources,
     };
     use serde_json::json;
@@ -483,7 +483,7 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
     host.1.block_on(async {
         let sources = host.call(json!({"type":"sources"})).await.unwrap();
         let reply = host
-            .call(choices(&sources).remove(0).command)
+            .call(first_context(&sources))
             .await
             .unwrap();
         let id = reply["connection"].as_str().unwrap();
@@ -808,7 +808,7 @@ mod shell_tty {
 #[test]
 fn desktop_pty_round_trip() {
     use gpui_pods::{
-        live_protocol::{choices, subscription},
+        live_protocol::subscription,
         terminal::{Phase, Terminal},
     };
     use serde_json::json;
@@ -835,10 +835,7 @@ fn desktop_pty_round_trip() {
     let host = Host::at(home.path()).unwrap();
     let round_trip = async {
         let sources = host.call(json!({"type":"sources"})).await.unwrap();
-        let reply = host
-            .call(choices(&sources).remove(0).command)
-            .await
-            .unwrap();
+        let reply = host.call(first_context(&sources)).await.unwrap();
         let id = reply["connection"].as_str().unwrap();
         let mut catalog = host
             .call(json!({"type":"kinds","connection":id}))
@@ -904,7 +901,7 @@ fn desktop_forward_round_trip() {
     use forward_api::Reply::{Echo, Http};
     use gpui_pods::{
         forwarding::{Scheme, Snapshot, Target},
-        live_protocol::{choices, subscription},
+        live_protocol::subscription,
     };
     use serde_json::json;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -942,10 +939,7 @@ fn desktop_forward_round_trip() {
     let host = Host::at(home.path()).unwrap();
     let run = async {
         let sources = host.call(json!({"type":"sources"})).await.unwrap();
-        let reply = host
-            .call(choices(&sources).remove(0).command)
-            .await
-            .unwrap();
+        let reply = host.call(first_context(&sources)).await.unwrap();
         let id = reply["connection"].as_str().unwrap();
         let mut reply = host
             .call(json!({"type":"kinds","connection":id}))
@@ -991,4 +985,15 @@ fn desktop_forward_round_trip() {
             .await
             .unwrap()
     });
+}
+
+#[cfg(test)]
+fn first_context(result: &Value) -> Value {
+    gpui_pods::live_protocol::connections::sources(result)
+        .into_iter()
+        .flat_map(|source| source.contexts)
+        .next()
+        .unwrap()
+        .choice
+        .command
 }
