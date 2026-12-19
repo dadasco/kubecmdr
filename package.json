@@ -12,6 +12,7 @@
     "verify": "node scripts/verify.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "vite --mode desktop",
+    "bundle:gpui": "node scripts/bundle-gpui.mjs",
     "build:gpui": "node scripts/build-gpui.mjs",
     "build:desktop": "vite build --mode desktop",
     "build:dmg": "bash scripts/build-dmg.sh",

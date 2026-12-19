@@ -45,6 +45,15 @@ The standalone preview uses the same desktop icon as the main app. On macOS, loo
 
 The main desktop window opens at 1200 × 800 with a 740 × 540 minimum. On macOS, double-click the empty part of the top bar on Connections or in the explorer to maximize the window. Double-click again to restore its previous size. In full screen, the logo moves left when the window controls disappear. Click **Exit Full Screen** at the right of the header to return to the window. Move the pointer to the top edge to reveal the native controls. Windows uses a standard title bar. The browser continues to adapt to smaller viewports.
 
+### Local desktop packages
+
+Run `npm run bundle:gpui -- --full` from the repository root after `npm ci`. Omit `--full` for the read-only defaults. The script prints a new path under `target/gpui-preview-*` on each build. It uses the Tauri CLI to package the native GPUI executable without running the React build. The preview has its own app identifier and **still uses the Desktop profile**. Test with an isolated account when checking startup or credentials.
+
+- On Apple Silicon the output is an ad hoc signed **kubecmdr GPUI.app**. The script checks its signature, architecture, files and linked libraries.
+- On Windows x64 the command builds a portable executable and an NSIS installer with SHA-256 files. It runs the GUI subsystem and icon checks. The installer skips the WebView2 runtime because the GPUI window is native.
+
+Use these local packages for development only. The command removes release OAuth and signing variables from its build environment. The packages have no notarization or Windows release signature. Keep using the supported release jobs for distribution.
+
 ### Combined development build
 
 For parity testing, build all six optional workflows together. This includes YAML editing, workload restart, scaling and deletion, Pod shells, port forwarding, Pod files and persistent volume browsing. **These features can change live resources.** Use synthetic profiles for verification. The existing permission checks and confirmation dialogs still apply. The normal build keeps these options off.

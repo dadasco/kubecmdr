@@ -55,6 +55,7 @@
   - Close the active GPUI volume browser with Command-W on macOS and run the same session cleanup as the native close button.
   - Read the highlighted cluster, namespace and Google picker choices during GPUI browser keyboard navigation.
   - Announce GPUI browser focus changes and selected resources through a single status region.
+  - Package a local native GPUI preview with `npm run bundle:gpui` in a separate directory from release builds.
   - Build the GPUI desktop and browser previews from PowerShell or a Mac shell with `npm run build:gpui`.
   - Read GPUI shell history with Shift+Page Up and Shift+Page Down. Forward modified function and editing keys to terminal programs.
   - Report focus changes and pixel mouse positions to GPUI Pod shell programs that request them.
