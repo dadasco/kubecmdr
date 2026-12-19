@@ -27,6 +27,9 @@ impl Kind {
     pub fn core(&self, name: &str) -> bool {
         self.group.is_empty() && self.version == "v1" && self.kind == name
     }
+    pub fn namespaces(&self) -> bool {
+        self.core("Namespace") && self.plural == "namespaces" && !self.namespaced
+    }
     pub fn nodes(&self) -> bool {
         self.core("Node") && !self.namespaced && self.plural == "nodes"
     }

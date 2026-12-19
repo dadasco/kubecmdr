@@ -39,6 +39,7 @@ pub struct Explorer {
     pub trial: crate::bench::Trial,
     logo: Arc<Image>,
     menu: Option<Menu>,
+    menu_on_press: Option<Menu>,
     overlay: bool,
     overlay_on_press: bool,
     narrow: bool,
@@ -222,6 +223,7 @@ impl Explorer {
                 include_bytes!("../../../src/port-side.svg").to_vec(),
             )),
             menu: None,
+            menu_on_press: None,
             overlay: false,
             overlay_on_press: false,
             narrow: false,
@@ -264,8 +266,35 @@ impl Explorer {
             self.layout.save()
         }
     }
+    fn menu_trigger(
+        &self,
+        button: Stateful<Div>,
+        menu: Menu,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let open = self.menu;
+        button
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, _| this.menu_on_press = open),
+            )
+            .on_click(cx.listener(move |this, event, w, cx| {
+                // Outside dismissal occurs on mouse-down before the trigger click.
+                if matches!(event, ClickEvent::Mouse(_)) && this.menu_on_press == Some(menu) {
+                    this.menu = None;
+                    #[cfg(feature = "live")]
+                    this.sync_namespaces(cx);
+                    w.focus(&this.focus, cx);
+                    cx.notify();
+                } else {
+                    this.toggle(menu, w, cx);
+                }
+            }))
+    }
     fn toggle(&mut self, menu: Menu, w: &mut Window, cx: &mut Context<Self>) {
         self.menu = (self.menu != Some(menu)).then_some(menu);
+        #[cfg(feature = "live")]
+        self.sync_namespaces(cx);
         self.picker.update(cx, |field, cx| field.clear(cx));
         #[cfg(feature = "live")]
         if self.menu == Some(Menu::Resource) {
@@ -285,7 +314,7 @@ impl Explorer {
             return;
         }
         #[cfg(feature = "live")]
-        if self.resource_key(event, w, cx) {
+        if self.resource_key(event, w, cx) || self.namespace_key(event, w, cx) {
             cx.stop_propagation();
             cx.notify();
             return;
@@ -299,6 +328,8 @@ impl Explorer {
                         self.close()
                     }
                 }
+                #[cfg(feature = "live")]
+                self.sync_namespaces(cx);
                 w.focus(&self.focus, cx)
             }
             "tab" => {
@@ -315,6 +346,7 @@ impl Explorer {
                     w.focus_next(cx)
                 }
             }
+            #[cfg(not(feature = "live"))]
             "enter"
                 if self.menu == Some(Menu::Namespace)
                     && self.picker.read(cx).focus.is_focused(w) =>
@@ -352,16 +384,8 @@ impl Explorer {
         }
         cx.notify()
     }
+    #[cfg(not(feature = "live"))]
     fn namespaces(&self, q: &str) -> Vec<String> {
-        #[cfg(feature = "live")]
-        let mut names: Vec<_> = self
-            .state
-            .namespaces
-            .iter()
-            .filter(|n| n.contains(q))
-            .cloned()
-            .collect();
-        #[cfg(not(feature = "live"))]
         let mut names: Vec<_> = (0..50)
             .filter(|_| self.scenario != "namespace-denied")
             .map(namespace)
@@ -381,6 +405,9 @@ impl Explorer {
     fn choose_ns(&mut self, name: String, cx: &mut Context<Self>) {
         let mut scopes = self.inv.scope.clone();
         if name.is_empty() {
+            if scopes.is_empty() {
+                return;
+            }
             scopes.clear()
         } else if scopes.contains(&name) {
             scopes.retain(|s| s != &name)
@@ -393,7 +420,10 @@ impl Explorer {
             self.inv.set_scope(scopes);
         }
         #[cfg(feature = "live")]
-        self.open_scope(scopes, cx);
+        {
+            self.select_namespaces(&scopes);
+            self.open_scope(scopes, cx);
+        }
         self.top();
         self.picker.update(cx, |f, cx| f.clear(cx));
         cx.notify()
@@ -461,7 +491,7 @@ impl Explorer {
                             .child(cluster),
                     )
                     .child(icon("ChevronDown").text_color(rgb(LIGHT)))
-                    .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Cluster, w, cx))),
+                    .map(|b| self.menu_trigger(b, Menu::Cluster, cx)),
             )
             .child(div().flex_1())
             .child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
@@ -551,7 +581,7 @@ impl Explorer {
                     .whitespace_nowrap()
                     .child(caption)
                     .child(icon("ChevronDown"))
-                    .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Resource, w, cx))),
+                    .map(|b| self.menu_trigger(b, Menu::Resource, cx)),
             )
         } else {
             bar.child(
@@ -579,7 +609,7 @@ impl Explorer {
                             .child(ns),
                     )
                     .child(icon("ChevronDown"))
-                    .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Namespace, w, cx))),
+                    .map(|b| self.menu_trigger(b, Menu::Namespace, cx)),
             )
         })
         .child(
@@ -712,8 +742,14 @@ impl Explorer {
             .occlude()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.menu = None;
+                #[cfg(feature = "live")]
+                this.sync_namespaces(cx);
                 cx.notify()
             }));
+        #[cfg(feature = "live")]
+        {
+            panel = panel.track_focus(&self.state.popup_focus);
+        }
         if menu == Menu::Cluster {
             #[cfg(feature = "live")]
             {
@@ -740,67 +776,64 @@ impl Explorer {
             }
             return panel;
         }
-        let q = self.picker.read(cx).text.trim().to_ascii_lowercase();
-        let mut options = column().id("options").overflow_y_scroll().mt_1();
-        if menu == Menu::Resource {
-            #[cfg(feature = "live")]
-            {
-                return panel
-                    .child(self.picker.clone())
-                    .child(self.resource_options(true, cx));
-            }
-            #[cfg(not(feature = "live"))]
-            if "pods".contains(&q) {
-                options = options.child(
-                    control("pods-option", "Pods")
-                        .border_0()
-                        .child("Pods")
-                        .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Resource, w, cx))),
-                )
-            }
-        } else {
-            if self.discovery_denied() {
-                options = options.child(
-                    div()
-                        .px_2()
-                        .text_color(rgb(MUTED))
-                        .child("Discovery denied. Enter a namespace."),
-                );
-            }
-            let mut names = self.namespaces(&q);
-            names.insert(0, String::new());
-            for name in names {
-                let label = if name.is_empty() {
-                    "All namespaces".into()
-                } else {
-                    name.clone()
-                };
-                let active = if name.is_empty() {
-                    self.inv.scope.is_empty()
-                } else {
-                    self.inv.scope.contains(&name)
-                };
-                options = options.child(
-                    control(SharedString::from(label.clone()), label.clone())
-                        .border_0()
-                        .child(label)
-                        .when(active, |el| el.bg(rgb(TINT)).child(icon("Check")))
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.choose_ns(name.clone(), cx)),
-                        ),
-                );
-            }
-        }
-        panel.child(self.picker.clone()).child(options)
-    }
-    fn discovery_denied(&self) -> bool {
-        #[cfg(not(feature = "live"))]
-        {
-            self.scenario == "namespace-denied"
-        }
         #[cfg(feature = "live")]
         {
-            self.state.namespaces.is_empty()
+            let options = if menu == Menu::Resource {
+                self.resource_options(true, cx)
+            } else {
+                self.namespace_options(cx)
+            };
+            panel.child(self.picker.clone()).child(options)
+        }
+        #[cfg(not(feature = "live"))]
+        {
+            let q = self.picker.read(cx).text.trim().to_ascii_lowercase();
+            let mut options = column().id("options").overflow_y_scroll().mt_1();
+            if menu == Menu::Resource {
+                if "pods".contains(&q) {
+                    options = options.child(
+                        control("pods-option", "Pods")
+                            .border_0()
+                            .child("Pods")
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.toggle(Menu::Resource, w, cx)),
+                            ),
+                    )
+                }
+            } else {
+                if self.scenario == "namespace-denied" {
+                    options = options.child(
+                        div()
+                            .px_2()
+                            .text_color(rgb(MUTED))
+                            .child("Discovery denied. Enter a namespace."),
+                    );
+                }
+                let mut names = self.namespaces(&q);
+                names.insert(0, String::new());
+                for name in names {
+                    let label = if name.is_empty() {
+                        "All namespaces".into()
+                    } else {
+                        name.clone()
+                    };
+                    let active = if name.is_empty() {
+                        self.inv.scope.is_empty()
+                    } else {
+                        self.inv.scope.contains(&name)
+                    };
+                    options = options.child(
+                        control(SharedString::from(label.clone()), label.clone())
+                            .border_0()
+                            .child(label)
+                            .when(active, |el| el.bg(rgb(TINT)).child(icon("Check")))
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.choose_ns(name.clone(), cx)),
+                            ),
+                    );
+                }
+            }
+            panel.child(self.picker.clone()).child(options)
         }
     }
     fn sidebar_width(&self) -> f32 {

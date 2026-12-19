@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 
 #[path = "details.rs"]
 mod details;
+#[path = "namespaces.rs"]
+mod namespaces;
 #[path = "navigation.rs"]
 mod navigation;
 #[path = "usage.rs"]
@@ -25,16 +27,16 @@ pub(super) struct Live {
     catalog: Catalog,
     sidebar: navigation::MenuList,
     sidebar_focus: FocusHandle,
+    pub(super) popup_focus: FocusHandle,
     quick: navigation::MenuList,
     choices: Vec<Choice>,
     pub(super) cluster: String,
-    pub(super) namespaces: Vec<String>,
+    namespaces: Option<namespaces::Picker>,
     scope: Vec<String>,
     pub(super) watch: Watch,
     generation: u64,
     task: Option<Task<()>>,
     usage: Vec<Task<()>>,
-    discovery: Option<Task<()>>,
     identity: Option<Task<()>>,
     busy: bool,
     notice: &'static str,
@@ -100,6 +102,14 @@ impl Explorer {
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
         let picker = cx.new(|cx| Field::new("Search", false, cx));
+        let popup_focus = cx.focus_handle();
+        cx.on_focus_out(&popup_focus, w, |this, _, _, cx| {
+            if this.menu.take().is_some() {
+                this.sync_namespaces(cx);
+                cx.notify();
+            }
+        })
+        .detach();
         let sidebar_focus = cx.focus_handle();
         cx.on_focus_out(&sidebar_focus, w, |this, _, _, cx| {
             if this.overlay {
@@ -110,6 +120,10 @@ impl Explorer {
         .detach();
         for (field, quick) in [(&nav, false), (&picker, true)] {
             cx.on_blur(&field.read(cx).focus.clone(), w, move |this, _, cx| {
+                if quick && let Some(p) = &mut this.state.namespaces {
+                    p.blur();
+                    cx.notify();
+                }
                 let list = if quick {
                     &mut this.state.quick
                 } else {
@@ -147,6 +161,9 @@ impl Explorer {
         })
         .detach();
         cx.observe(&picker, |this, field, cx| {
+            if let Some(p) = &mut this.state.namespaces {
+                p.filter(&field.read(cx).text);
+            }
             if this.menu == Some(Menu::Resource) {
                 this.state
                     .quick
@@ -183,16 +200,16 @@ impl Explorer {
                 catalog: Catalog::default(),
                 sidebar: Default::default(),
                 sidebar_focus,
+                popup_focus,
                 quick: Default::default(),
                 choices: vec![],
                 cluster: "Choose cluster".into(),
-                namespaces: vec![],
+                namespaces: None,
                 scope: vec![],
                 watch: Watch::new(0),
                 generation: 0,
                 task: None,
                 usage: vec![],
-                discovery: None,
                 identity: None,
                 busy: false,
                 notice: "",
@@ -213,6 +230,7 @@ impl Explorer {
                 include_bytes!("../../../../src/port-side.svg").to_vec(),
             )),
             menu: None,
+            menu_on_press: None,
             overlay: false,
             overlay_on_press: false,
             narrow: false,
@@ -247,14 +265,13 @@ impl Explorer {
         self.state.notice = "Loading…";
         self.state.task = None;
         self.state.usage.clear();
-        self.state.discovery = None;
+        self.state.namespaces = None;
         self.state.identity = None;
         self.state.generation += 1;
         self.inv = Inventory::new(self.state.generation);
         self.state.catalog = Catalog::default();
         self.state.sidebar = Default::default();
         self.state.quick = Default::default();
-        self.state.namespaces.clear();
         self.state.choices.clear();
         self.state.scope.clear();
         self.state.cluster = "Choose cluster".into();
@@ -309,7 +326,6 @@ impl Explorer {
                             .sidebar
                             .filter(&this.state.catalog, &this.nav.read(cx).text);
                         this.state.quick.filter(&this.state.catalog, "");
-                        this.load_namespaces(cx);
                         this.open_kind(0, cx);
                     }
                 }
@@ -342,56 +358,13 @@ impl Explorer {
             }
         }));
     }
-    fn load_namespaces(&mut self, cx: &mut Context<Self>) {
-        let Some(kind) = self
-            .state
-            .catalog
-            .kinds
-            .iter()
-            .find(|k| k.core("Namespace"))
-        else {
-            return;
-        };
-        let Some(host) = self.state.host.clone() else {
-            return;
-        };
-        let id = self.state.connection.clone().unwrap();
-        let request = subscription(&id, kind, &[], self.state.generation);
-        self.state.discovery = Some(cx.spawn(async move |weak, cx| {
-            let Ok(mut stream) = host.stream(request) else {
-                return;
-            };
-            while let Some(packet) = stream.next().await {
-                match packet.payload {
-                    Payload::Change {
-                        change: Change::Snapshot { objects, .. },
-                    } => {
-                        let mut names: Vec<_> = objects
-                            .iter()
-                            .filter_map(|o| o["metadata"]["name"].as_str().map(str::to_owned))
-                            .collect();
-                        names.sort();
-                        names.dedup();
-                        let _ = weak.update(cx, |this, cx| {
-                            if this.state.connection.as_ref() == Some(&id) {
-                                this.state.namespaces = names;
-                                cx.notify()
-                            }
-                        });
-                        break;
-                    }
-                    Payload::End => break,
-                    _ => {}
-                }
-            }
-        }));
-    }
     fn open_kind(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(k) = self.state.catalog.kinds.get(index).cloned() else {
             return;
         };
         self.overlay = false;
         self.menu = None;
+        self.state.namespaces = None;
         self.close();
         self.search.update(cx, |f, cx| f.clear(cx));
         self.inv.kind = Some(k);

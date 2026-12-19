@@ -284,6 +284,21 @@ impl Inventory {
             epoch: 0,
         }
     }
+    /// Release the temporary discovery rows as soon as the picker has its names.
+    pub fn into_namespace_names(self) -> Option<Vec<String>> {
+        let kind = self.kind.as_ref()?;
+        if !self.loaded || !kind.namespaces() {
+            return None;
+        }
+        Some(
+            self.slots
+                .into_iter()
+                .flatten()
+                .map(|e| e.row.name)
+                .filter(|s| crate::namespaces::valid(s))
+                .collect(),
+        )
+    }
     pub fn secret_summary(&self) -> Option<&kubecmdr_model::SecretSummary> {
         if !self.kind.as_ref()?.secret() {
             return None;

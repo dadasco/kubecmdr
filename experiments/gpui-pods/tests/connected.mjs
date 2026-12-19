@@ -10,6 +10,7 @@ const calls = [],
   views = [],
   errors = [];
 const benchmark = process.argv.includes("--paging");
+const namespaceTest = process.argv.includes("--namespaces");
 let largeSnapshot = true;
 const reads = [],
   nodeRequests = [],
@@ -28,6 +29,23 @@ await page.addInitScript(() => {
   window.stopped = 0;
   const originalFetch = window.fetch;
   window.fetch = (input, init) => {
+    if (
+      window.holdNamespace &&
+      input === "/api/v1/subscribe" &&
+      JSON.parse(init.body).view?.resource === "Namespace"
+    ) {
+      window.loadingNamespace = (window.loadingNamespace || 0) + 1;
+      return new Promise((_, reject) => {
+        init.signal.addEventListener(
+          "abort",
+          () => {
+            window.cancelledNamespace = (window.cancelledNamespace || 0) + 1;
+            reject(new DOMException("cancelled", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }
     if (
       window.holdHistory &&
       input === "/api/v1/subscribe" &&
@@ -469,10 +487,27 @@ await page.route("**/*", async (route) => {
   if (path === "/api/v1/subscribe") {
     const { generation, resource, namespace } = body.view;
     views.push(body);
+    if (
+      namespaceTest &&
+      resource === "Namespace" &&
+      views.filter((r) => r.view.resource === "Namespace").length === 2
+    ) {
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body:
+          JSON.stringify({ error: { code: "forbidden", retryable: false } }) +
+          "\n",
+      });
+    }
     const k = kinds.find((k) => k.id === resource);
     const objects = (
       k.kind === "Namespace"
-        ? ["default", "team"]
+        ? namespaceTest
+          ? Array.from(
+              { length: 10000 },
+              (_, i) => "team-" + String(i).padStart(5, "0"),
+            )
+          : ["default", "team"]
         : ["example-" + resource.toLowerCase()]
     ).map((name) => ({
       apiVersion: k.group ? k.group + "/v1" : "v1",
@@ -561,7 +596,8 @@ await page.route("**/*", async (route) => {
       }
     }
     const requested = req.headers()["x-kubecmdr-snapshot"] === "pages-v1";
-    if (!benchmark && resource === "Pod") assert(requested);
+    if (!benchmark && ["Pod", "Namespace"].includes(resource))
+      assert(requested);
     // Keep an older-server case exercising the JS-to-WASM paging fallback.
     const pages = requested && (!largeSnapshot || benchmark);
     const snapshot = pages
@@ -642,6 +678,80 @@ const click = async (x, y) => {
   await page.mouse.click(x, y);
   await pause(420);
 };
+async function namespaceInteractions() {
+  await page.evaluate(() => {
+    const next = window.gpuiNext;
+    window.nsPages = 0;
+    window.gpuiNext = async (...args) => {
+      const result = await next(...args);
+      if (
+        result &&
+        args[1] &&
+        JSON.parse(result)?.[1]?.payload?.type === "snapshotPage"
+      )
+        window.nsPages++;
+      return result;
+    };
+  });
+  await click(387, 63);
+  await page.waitForFunction(() => window.nsPages === 40, undefined, {
+    timeout: 10000,
+  });
+  await shot("namespace-large");
+  await page.mouse.move(393, 265);
+  await page.mouse.wheel(0, 3200);
+  await pause(450);
+  await shot("namespace-scrolled");
+  await click(393, 265);
+  assert.match(views.at(-1).namespaces[1], /^team-00[1-9]/);
+  await click(393, 265);
+  assert.equal(
+    views.at(-1).view.namespace,
+    "default",
+    "unfiltered scope toggles should preserve scroll",
+  );
+  await page.keyboard.type("team-0999");
+  await pause(300);
+  await page.keyboard.press("ArrowUp");
+  await shot("namespace-end");
+  await page.keyboard.press("Enter");
+  await pause(650);
+  assert.deepEqual(views.at(-1).namespaces, ["default", "team-09999"]);
+  await page.keyboard.press("Escape");
+  await pause(350);
+  await click(387, 63);
+  await page.keyboard.type("team");
+  await shot("namespace-denied");
+  await page.keyboard.press("Enter");
+  await pause(500);
+  assert.deepEqual(views.at(-1).namespaces, ["default", "team-09999", "team"]);
+  await page.keyboard.press("Escape");
+  await pause(300);
+  await page.evaluate(() => {
+    window.holdNamespace = true;
+  });
+  for (const [index, action] of ["Escape", "toggle", "Shift+Tab"].entries()) {
+    await click(387, 63);
+    assert.equal(await page.evaluate(() => window.loadingNamespace), index + 1);
+    if (action === "toggle") await click(387, 63);
+    else await page.keyboard.press(action);
+    await pause(450);
+    assert.equal(
+      await page.evaluate(() => window.cancelledNamespace),
+      index + 1,
+      action + " should cancel discovery",
+    );
+    assert.equal(
+      await page.evaluate(() => window.loadingNamespace),
+      index + 1,
+      action + " should leave the picker closed",
+    );
+  }
+  assert.deepEqual(errors, []);
+  console.log(
+    "Namespace discovery, 40 pages, manual selection and cancellation verified",
+  );
+}
 async function catalogInteractions() {
   const sidebar = () =>
     page.screenshot({ clip: { x: 12, y: 94, width: 192, height: 652 } });
@@ -755,6 +865,11 @@ async function interactions() {
   assert.deepEqual(usageRequests, [
     views.find((r) => r.view.resource === "Pod").view,
   ]);
+  assert(
+    !views.some((v) => v.view.resource === "Namespace"),
+    "discovery should wait for the namespace picker",
+  );
+  if (namespaceTest) return namespaceInteractions();
   if (process.argv.includes("--catalog")) return catalogInteractions();
   const indicators = async () => {
     await pause(230);
