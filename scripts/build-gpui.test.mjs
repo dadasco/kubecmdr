@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { profile, webInputs } from "./build-gpui.mjs";
+import { profile, webInputs, desktopArtifact } from "./build-gpui.mjs";
 import { join } from "node:path";
 
 const full =
@@ -52,4 +52,22 @@ test("GPUI uses Cargo's resolved font location and checks the bindgen CLI", () =
     () => webInputs(packages.slice(1), "wasm-bindgen 0.2.130"),
     /cosmic-text/,
   );
+});
+
+test("package the exact binary reported by Cargo, including explicit target triples", () => {
+  const built = {
+    reason: "compiler-artifact",
+    target: { name: "kubecmdr-gpui", kind: ["bin"] },
+    executable: join("cache", "platform", "release", "kubecmdr-gpui"),
+  };
+  const helper = {
+    ...built,
+    target: { name: "build-script-build", kind: ["custom-build"] },
+  };
+  const log = [helper, built, { reason: "build-finished", success: true }]
+    .map((m) => JSON.stringify(m))
+    .join("\n");
+  assert.equal(desktopArtifact(log), built.executable);
+  assert.throws(() => desktopArtifact(JSON.stringify(helper)));
+  assert.throws(() => desktopArtifact(log + "\n" + log));
 });

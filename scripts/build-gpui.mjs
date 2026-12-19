@@ -49,6 +49,50 @@ export function webInputs(packages, cli) {
   return { fonts: join(dirname(fonts.manifest_path), "fonts") };
 }
 
+export function desktopArtifact(log) {
+  const found = [];
+  for (const line of log.trim().split(/\r?\n/)) {
+    const message = JSON.parse(line);
+    if (
+      message.reason === "compiler-artifact" &&
+      message.target.name === "kubecmdr-gpui" &&
+      message.target.kind.includes("bin") &&
+      message.executable
+    )
+      found.push(message.executable);
+  }
+  if (found.length !== 1)
+    throw Error("Expected one GPUI desktop executable from Cargo");
+  return found[0];
+}
+
+function binaryArgs(features) {
+  return [
+    "build",
+    "--release",
+    "--locked",
+    "--features",
+    features,
+    "--bin",
+    "kubecmdr-gpui",
+  ];
+}
+
+export function buildDesktop(features, env) {
+  const log = execFileSync(
+    "cargo",
+    [...binaryArgs(features), "--message-format=json-render-diagnostics"],
+    {
+      cwd: resolve(import.meta.dirname, "../experiments/gpui-pods"),
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+      maxBuffer: 128 * 1024 * 1024,
+    },
+  );
+  return desktopArtifact(log);
+}
+
 function build({ target, features }) {
   if (target === "--print-features") return console.log(features);
   console.log("GPUI " + target + " features: " + features);
@@ -62,8 +106,7 @@ function build({ target, features }) {
       maxBuffer: 64 * 1024 * 1024,
     });
   const common = ["--locked", "--features", features];
-  const binary = ["build", "--release", ...common, "--bin", "kubecmdr-gpui"];
-  if (target !== "web") run("cargo", binary);
+  if (target !== "web") console.log(buildDesktop(features, process.env));
   if (target === "desktop") return;
 
   const wasm = "wasm32-unknown-unknown";
@@ -81,7 +124,7 @@ function build({ target, features }) {
     packages,
     read("wasm-bindgen", ["--version"]).trim(),
   );
-  run("cargo", [...binary, "--target", wasm], {
+  run("cargo", [...binaryArgs(features), "--target", wasm], {
     ...process.env,
     POD_FONT: join(fonts, "Inter-Regular.ttf"),
     POD_MONO_FONT: join(fonts, "FiraMono-Medium.ttf"),
