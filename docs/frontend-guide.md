@@ -10,6 +10,8 @@ On a startup failure, release only the affected tab. Exercise the React model fa
 
 Compare the [GPUI explorer window](../experiments/gpui-pods/src/app.rs) with the [main desktop window](../src-tauri/tauri.conf.json). On macOS, check the native controls at the left of the header. On Windows, check the standard title bar. On both, resize to the minimum, drag and maximize the window and verify that About and the cluster picker still open. Check the inspector and terminal dock after restoring the window.
 
+Run `node tests/connected.mjs --layout` in the preview directory to verify [panel settings](../experiments/gpui-pods/README.md#panel-settings). Check both edges of an overlay drag. Releasing over the sidebar must save once. Opening and resizing a window must leave the saved values alone.
+
 Check the connected header with `node tests/connected.mjs --hosted-logout` from the preview directory. The cluster name must yield space to the shield and Sign out at narrow widths. The tooltip on the shield lists enabled preview features.
 
 Use the [combined GPUI build](../experiments/gpui-pods/README.md#combined-development-build) with synthetic data to exercise interactions between the optional workflows. Verify `--files`, `--forwards`, `--shells`, `--volumes`, `--workload-actions` and `--yaml-edit` separately with `node tests/connected.mjs` from the experiment directory. Rebuild without flags to verify the default restrictions.

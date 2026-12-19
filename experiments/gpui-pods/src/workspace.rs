@@ -1083,6 +1083,33 @@ impl Explorer {
             self.layout.sidebar(self.width)
         }
     }
+    fn move_divider(&mut self, event: &MouseMoveEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(feature = "pod-shells")]
+        self.drag_dock(event, _w, cx);
+        if let Some((details, offset)) = self.drag {
+            if event.pressed_button != Some(MouseButton::Left) {
+                self.drag = None;
+                self.save();
+                return;
+            }
+            let position = if details {
+                -f32::from(event.position.y)
+            } else {
+                f32::from(event.position.x)
+            };
+            self.resize(details, Some(offset + position));
+            cx.notify()
+        }
+    }
+
+    fn release_divider(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
+        #[cfg(feature = "pod-shells")]
+        self.finish_dock_drag();
+        if self.drag.take().is_some() {
+            self.save();
+        }
+    }
+
     fn resize(&mut self, details: bool, value: Option<f32>) {
         if details {
             self.layout.height = value.map(|v| v.clamp(160., (self.height - 204.).max(160.)))
@@ -1297,39 +1324,9 @@ impl Render for Explorer {
             .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
-            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _w, cx| {
-                #[cfg(feature = "pod-shells")]
-                this.drag_dock(e, _w, cx);
-                if let Some((details, offset)) = this.drag {
-                    if e.pressed_button != Some(MouseButton::Left) {
-                        this.drag = None;
-                        this.save();
-                        return;
-                    }
-                    this.resize(
-                        details,
-                        Some(
-                            offset
-                                + if details {
-                                    -f32::from(e.position.y)
-                                } else {
-                                    f32::from(e.position.x)
-                                },
-                        ),
-                    );
-                    cx.notify()
-                }
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, _, _| {
-                    #[cfg(feature = "pod-shells")]
-                    this.finish_dock_drag();
-                    if this.drag.take().is_some() {
-                        this.save()
-                    }
-                }),
-            )
+            .on_mouse_move(cx.listener(Self::move_divider))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::release_divider))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_divider))
             .child(self.header(cx));
         #[cfg(feature = "live")]
         let root = root.children(self.identity_notice(cx));
@@ -1347,6 +1344,8 @@ impl Render for Explorer {
                         .bottom_0()
                         .left_0()
                         .occlude()
+                        // The overlay masks the root when dragging its edge inward.
+                        .on_mouse_move(cx.listener(Self::move_divider))
                         .shadow_lg()
                         .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                             this.overlay = false;

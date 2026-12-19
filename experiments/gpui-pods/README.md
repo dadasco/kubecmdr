@@ -184,7 +184,13 @@ Open Metrics for a selected Pod to see millicores and memory working set per con
 
 On Google connections, Cluster Info and Pod Metrics request an hour of Cloud Monitoring history in one-minute intervals. Cluster charts show ready nodes, CPU cores and GiB of memory. Choose Live to cancel history reads and display local readings. Missing history falls back to live data. The per-container table always uses the Metrics API. If access is denied, use Refresh after resolving permissions.
 
-Use React for supported YAML editing, resource operations, routing and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
+Use React for supported YAML editing, resource operations, routing and account recovery. An identity check failure returns to the chooser. The live target ignores fixture parameters and has no benchmark telemetry.
+
+### Panel settings
+
+The local web preview reads sidebar visibility, both sidebar widths and the details height from the [same server profile](../../docs/guides/local-web.md#choose-a-connection) as React. Changes apply to new tabs on either client, including after a server restart on another port. Existing tabs keep their own layout. A drag saves on release. Double-clicking a divider resets that panel. A failed save leaves the current tab usable.
+
+Desktop uses the separate `.kubecmdr-gpui-layout` file. Hosted web and browser log wrapping use `kubecmdr-gpui-layout` in browser storage. Run `node tests/connected.mjs --layout` to check a local profile, resizing, resets, changes from another tab and a fresh launch.
 
 ### Secret details
 

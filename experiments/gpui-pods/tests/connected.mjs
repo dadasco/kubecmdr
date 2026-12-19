@@ -5,6 +5,9 @@ let page;
 const calls = [],
   views = [],
   errors = [];
+const layoutTest = process.argv.includes("--layout");
+const savedPanels = { open: false, sidebar: 300, overlay: 200, details: 280 };
+const panelWrites = [];
 const graphTest =
   process.argv.includes("--graph") ||
   process.argv.includes("--graph-timers") ||
@@ -529,7 +532,11 @@ async function handleRoute(route) {
     return reply({ tab: "webtab", csrf: "fixture", remaining: 300 });
   if (path === "/api/v1/close") return route.fulfill({ status: 204 });
   if (path === "/api/v1/launch")
-    return reply({ token: "fixture", csrf: "fixture" });
+    return reply({
+      token: "fixture",
+      csrf: "fixture",
+      layout: layoutTest ? savedPanels : {},
+    });
   const body = req.postDataJSON();
   if (
     (hosted
@@ -539,6 +546,13 @@ async function handleRoute(route) {
   )
     errors.push("missing authentication");
   if (expire) return route.fulfill({ status: 401 });
+  if (path === "/api/v1/layout") {
+    if (hosted || !layoutTest || req.method() !== "POST")
+      errors.push("unexpected layout request");
+    panelWrites.push(body);
+    Object.assign(savedPanels, body);
+    return route.fulfill({ status: 204 });
+  }
   if (volumeTest && /[vV]olume/.test(body.type)) {
     volumeCalls.push(body);
     const temporaryClaim = volumeMode === "released";
@@ -4315,6 +4329,64 @@ async function newProfile(token) {
   assert(calls.includes(ready, start), "Missing profile response");
   await pause(500);
 }
+async function layoutInteractions() {
+  const drag = async (x, y, dx, dy) => {
+    const count = panelWrites.length;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 5 });
+    await pause(250);
+    assert.equal(panelWrites.length, count, "no requests while dragging");
+    await page.mouse.up();
+    await pause(450);
+  };
+  await page.evaluate(() => {
+    window.gpuiSavePanel("unknown", 310);
+    window.gpuiSavePanel("open", 2);
+    window.gpuiSavePanel("sidebar", 521);
+    window.gpuiSavePanel("overlay", -1);
+    window.gpuiSavePanel("details", 65536);
+  });
+  assert.deepEqual(
+    panelWrites,
+    [],
+    "loading a profile and invalid values do not save it",
+  );
+  await click(25, 65);
+  assert.deepEqual(panelWrites, [{ open: true }]);
+  await drag(297, 260, 32, 0);
+  assert.deepEqual(panelWrites.at(-1), { sidebar: 332 });
+  // Another tab changed this setting since launch.
+  savedPanels.sidebar = 412;
+  await click(367, 142);
+  await drag(470, 522, 0, -36);
+  assert.deepEqual(panelWrites.at(-1), { details: 316 });
+  await page.mouse.dblclick(470, 486);
+  await pause(450);
+  assert.deepEqual(panelWrites.at(-1), { details: null });
+  await page.setViewportSize({ width: 740, height: 800 });
+  await pause(400);
+  await click(25, 65);
+  await drag(197, 260, 22, 0);
+  assert.deepEqual(panelWrites.at(-1), { overlay: 222 });
+  await drag(219, 260, -38, 0);
+  assert.deepEqual(panelWrites.at(-1), { overlay: 184 });
+  assert.equal(panelWrites.length, 6);
+  assert.deepEqual(savedPanels, {
+    open: true,
+    sidebar: 412,
+    overlay: 184,
+    details: null,
+  });
+  // A new launch must use the profile over this origin's earlier 332px width.
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await newProfile("b");
+  await openContext();
+  await drag(409, 260, -22, 0);
+  assert.deepEqual(panelWrites.slice(6), [{ sidebar: 390 }]);
+  assert.deepEqual(errors, []);
+}
+
 async function volumeInteractions() {
   if (volumeStartup) {
     await page.context().route("**/assets/gpui-pods.js", (route) =>
@@ -5334,6 +5406,11 @@ async function interactions() {
       assert(calls.includes(step));
     }
     await shot("hosted-connected");
+    assert.equal(
+      await page.evaluate(() => window.gpuiPanelLayout()),
+      undefined,
+    );
+    await page.evaluate(() => window.gpuiSavePanel("sidebar", 410));
     assert.equal(views.at(-1).view.resource, "Pod");
     await page.setViewportSize({ width: 390, height: 720 });
     await shot("hosted-connected-narrow");
@@ -5537,6 +5614,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (layoutTest) return layoutInteractions();
   if (volumeTest) return volumeInteractions();
   if (secretTest) return secretInteractions();
   if (anchorTest) {

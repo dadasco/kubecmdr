@@ -219,7 +219,28 @@ async function start() {
     "applyYaml",
   ]);
   let editable = false;
+  const panels = mode === "localWeb" ? host.layout : undefined;
   Object.assign(globalThis, {
+    gpuiPanelLayout() {
+      if (panels && !signal.aborted) return JSON.stringify(panels.values);
+    },
+    gpuiSavePanel(name: string, value?: number) {
+      if (!panels || signal.aborted) return;
+      if (name === "open") {
+        if (value === 0 || value === 1) panels.save({ open: value === 1 });
+        return;
+      }
+      if (name !== "sidebar" && name !== "overlay" && name !== "details")
+        return;
+      if (
+        value !== undefined &&
+        (!Number.isInteger(value) ||
+          value < 1 ||
+          value > (name === "details" ? 65535 : 520))
+      )
+        return;
+      panels.save({ [name]: value ?? null });
+    },
     // Use the browser host's popup reservation and URL check. Never accept
     // a URL from the view or return the authorization URL to WASM.
     async gpuiStartLogin() {

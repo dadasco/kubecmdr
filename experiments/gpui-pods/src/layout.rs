@@ -12,6 +12,65 @@ const STORAGE_KEY: &str = if cfg!(feature = "live") {
 } else {
     "gpui-pods-fixture-layout"
 };
+#[cfg(all(feature = "live", target_family = "wasm"))]
+mod local_web {
+    use super::Layout;
+    use wasm_bindgen::prelude::*;
+
+    #[wasm_bindgen]
+    extern "C" {
+        #[wasm_bindgen(js_name = gpuiPanelLayout)]
+        fn snapshot() -> Option<String>;
+        #[wasm_bindgen(js_name = gpuiSavePanel)]
+        fn save_panel(name: &str, value: Option<u16>);
+    }
+
+    #[derive(serde::Deserialize)]
+    pub(super) struct Panels {
+        open: Option<bool>,
+        sidebar: Option<u16>,
+        overlay: Option<u16>,
+        details: Option<u16>,
+    }
+
+    impl Panels {
+        pub(super) fn current() -> Option<Self> {
+            serde_json::from_str(&snapshot()?).ok()
+        }
+
+        pub(super) fn restore(&self, unwrapped_logs: bool) -> Layout {
+            let width = |value: Option<u16>| value.filter(|v| (1..=520).contains(v)).map(f32::from);
+            Layout {
+                closed: self.open == Some(false),
+                width: width(self.sidebar),
+                overlay: width(self.overlay),
+                height: self.details.filter(|v| *v > 0).map(f32::from),
+                unwrapped_logs,
+            }
+        }
+
+        pub(super) fn save_changes(&self, layout: &Layout) {
+            // Compare with this tab's snapshot so other tabs' unrelated
+            // preferences survive. A double-click resets only one dimension.
+            let open = !layout.closed;
+            if self.open.unwrap_or(true) != open {
+                save_panel("open", Some(u16::from(open)));
+            }
+            let previous = self.restore(layout.unwrapped_logs);
+            for (name, old, size) in [
+                ("sidebar", previous.width, layout.width),
+                ("overlay", previous.overlay, layout.overlay),
+                ("details", previous.height, layout.height),
+            ] {
+                let value = size.map(|n| n.round() as u16);
+                if old != value.map(f32::from) {
+                    save_panel(name, value);
+                }
+            }
+        }
+    }
+}
+
 impl Layout {
     pub fn sidebar(&self, w: f32) -> f32 {
         let (pref, max) = if w <= 910. {
@@ -71,7 +130,12 @@ impl Layout {
         let text = Self::storage().and_then(|store| store.get_item(STORAGE_KEY).ok().flatten());
         #[cfg(not(target_family = "wasm"))]
         let text = Self::path().and_then(|path| std::fs::read_to_string(path).ok());
-        Self::decode(text.as_deref().unwrap_or(""))
+        let layout = Self::decode(text.as_deref().unwrap_or(""));
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        if let Some(panels) = local_web::Panels::current() {
+            return panels.restore(layout.unwrapped_logs);
+        }
+        layout
     }
     pub fn encode(&self) -> String {
         format!(
@@ -84,6 +148,10 @@ impl Layout {
         )
     }
     pub fn save(&self) {
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        if let Some(panels) = local_web::Panels::current() {
+            panels.save_changes(self);
+        }
         let text = self.encode();
         #[cfg(target_family = "wasm")]
         if let Some(store) = Self::storage() {
