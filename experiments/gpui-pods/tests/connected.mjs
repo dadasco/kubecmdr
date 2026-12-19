@@ -6792,7 +6792,11 @@ try {
   await openFixturePage({ width: 1200, height: 800 });
   if (benchmark) {
     const { measure } = await import("./paging.mjs");
-    await measure(page);
+    await measure(page, () => {
+      // Each navigation starts disconnected. An earlier OIDC selection
+      // would insert the storage controls above the context row.
+      selection = undefined;
+    });
     assert.deepEqual(errors, []);
   } else await interactions();
 } finally {

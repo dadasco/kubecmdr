@@ -1,6 +1,6 @@
 // Test-page instrumentation only. Compare the same release bundle, feed and renderer.
 import assert from "node:assert/strict";
-export async function measure(page) {
+export async function measure(page, resetConnection) {
   await page.addInitScript(() => {
     for (const name of ["instantiate", "instantiateStreaming"]) {
       const original = WebAssembly[name];
@@ -30,6 +30,7 @@ export async function measure(page) {
     "transport",
     "full",
   ]) {
+    resetConnection();
     await page.goto("http://127.0.0.1:4197/assets/gpui.html#" + "a".repeat(64));
     await page.waitForFunction(
       () => window.gpuiNext && document.querySelector("canvas") && window.heap,
