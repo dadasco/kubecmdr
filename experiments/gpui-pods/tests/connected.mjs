@@ -4264,7 +4264,10 @@ async function eventInteractions() {
   eventMode = "many";
   await click(52, 434);
   await click(265, 142);
-  assert.match(await page.getByRole("status").textContent(), /Ready: False$/);
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /Ready: False, 1 of 1$/,
+  );
   await reset();
   await click(401, 515);
   await shot("events-resource");
