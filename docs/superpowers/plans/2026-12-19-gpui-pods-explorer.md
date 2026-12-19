@@ -58,11 +58,11 @@
 
 **Interfaces:** Consume Task 2 selection. Produce `Inspector::new(pod: &Value, time: u64) -> Self` and `refresh(&mut self, result: Result<&Value, String>, time: u64)`. Bind inspector lifetime to scope and UID.
 
-- [ ] In `stale_snapshot` refresh with an error at time 20 after opening at 10 and assert `panel.time == 10 && panel.error.is_some()`. In `late_sample` assert `None` on a mismatched UID and `Some(0)` for a valid zero.
-- [ ] Run `cargo test --test inspector` and confirm the missing API.
-- [ ] Implement the resizable bottom inspector, snapshot controls, metadata, Containers, Networking, Storage, Scheduling, Events, Metrics, Logs, unavailable Files and read-only YAML. Include search, copy, previous logs, synthetic GKE history, failure and retry. Implement 15-second table sampling, 30-second inspector readings and cancellable ordered fixture updates.
-- [ ] Run both test suites and browser scenarios for stale, denied, empty, expired, replacement, manual refresh and context switch. Verify that disabled actions have no operational path.
-- [ ] Sign inspector and recovery changes.
+- [x] In `stale_snapshot` refresh with an error at time 20 after opening at 10 and assert `panel.time == 10 && panel.error.is_some()`. In `late_sample` assert `None` on a mismatched UID and `Some(0)` for a valid zero.
+- [x] Run `cargo test --test inspector` and confirm the missing API.
+- [x] Implement the resizable bottom inspector, snapshot controls, metadata, Containers, Networking, Storage, Scheduling, Events, Metrics, Logs, unavailable Files and read-only YAML. Include search, copy, previous logs, synthetic GKE history, failure and retry. Implement 15-second table sampling, 30-second inspector readings and cancellable ordered fixture updates.
+- [x] Run both test suites and browser scenarios for stale, denied, empty, expired, replacement, manual refresh and context switch. Verify that disabled actions have no operational path.
+- [x] Sign inspector and recovery changes.
 
 ### Task 4: Matched benchmarks and parity evidence
 

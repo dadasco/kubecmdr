@@ -33,7 +33,9 @@ pub struct Explorer {
     narrow: bool,
     drag: Option<(bool, f32)>,
     width: f32,
-    height: f32,
+    pub height: f32,
+    pub panel: Option<gpui_pods::inspector::Inspector>,
+    pub find: Entity<Field>,
 }
 const SECTIONS: &[(&str, &str, &[&str])] = &[
     ("Server", "CLUSTER", &["Info", "Nodes", "Events", "FluxCD"]),
@@ -99,8 +101,10 @@ impl Explorer {
         };
         let mut inv = Inventory::new(feed.generation);
         inv.pending = scenario == "pending";
-        let snapshot = feed.snapshot();
-        inv.apply(feed.sequence, snapshot);
+        if !matches!(scenario.as_str(), "expired" | "error") {
+            let snapshot = feed.snapshot();
+            inv.apply(feed.sequence, snapshot);
+        }
         let focus = cx.focus_handle();
         w.focus(&focus, cx);
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
@@ -115,7 +119,8 @@ impl Explorer {
             }
         })
         .detach();
-        for field in [&nav, &picker] {
+        let find = cx.new(|cx| Field::new("Find", false, cx));
+        for field in [&nav, &picker, &find] {
             cx.observe(field, |_, _, cx| cx.notify()).detach()
         }
         cx.spawn(async move |weak, cx| {
@@ -126,13 +131,35 @@ impl Explorer {
                 if weak
                     .update(cx, |this, cx| {
                         this.tick += 1;
-                        if this.scenario == "live" || this.scenario == "pending" {
+                        if this.scenario == "replacement" && this.inv.selected().is_some() {
+                            let id = this.inv.selected().unwrap();
+                            let mut object = this.inv.entry(id).raw.clone();
+                            object["metadata"]["uid"] = "replacement".into();
+                            this.feed.sequence += 1;
+                            this.inv.apply(
+                                this.feed.sequence,
+                                kubecmdr_model::Change::Upsert {
+                                    object,
+                                    generation: this.feed.generation,
+                                    resource_version: "new".into(),
+                                },
+                            );
+                            this.close();
+                            this.scenario = "live".into();
+                            cx.notify();
+                        } else if matches!(
+                            this.scenario.as_str(),
+                            "live" | "pending" | "partial" | "metrics-denied"
+                        ) {
                             if let Some(change) = this.feed.next_change() {
                                 this.inv.apply(this.feed.sequence, change);
+                                cx.notify()
                             }
-                            if this.tick % 150 == 0 {
-                                this.inv.resample((this.tick / 150) as u32)
-                            }
+                        }
+                        if this.tick % 150 == 0 {
+                            this.inv.resample((this.tick / 150) as u32)
+                        }
+                        if this.tick % 10 == 0 {
                             cx.notify()
                         }
                     })
@@ -171,13 +198,21 @@ impl Explorer {
             drag: None,
             width: 1200.,
             height: 800.,
+            panel: None,
+            find,
         }
     }
     pub fn top(&self) {
         self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top)
     }
     pub fn select(&mut self, slot: usize) {
-        self.inv.select(slot)
+        if self.inv.selected() != Some(slot) {
+            self.panel = Some(gpui_pods::inspector::Inspector::new(
+                &self.inv.entry(slot).raw,
+                self.tick / 10,
+            ));
+            self.inv.select(slot)
+        }
     }
     fn refresh(&mut self) {
         self.feed.generation += 1;
@@ -190,9 +225,12 @@ impl Explorer {
         next.scope = self.inv.scope.clone();
         let snapshot = self.feed.snapshot();
         next.apply(self.feed.sequence, snapshot);
+        self.panel = None;
         self.inv = next;
         self.top();
-        self.scenario = "live".into()
+        if self.scenario != "denied" {
+            self.scenario = "live".into()
+        }
     }
     fn save(&self) {
         if !self.test {
@@ -216,7 +254,7 @@ impl Explorer {
                     if self.overlay {
                         self.overlay = false
                     } else {
-                        self.inv.deselect()
+                        self.close()
                     }
                 }
                 w.focus(&self.focus, cx)
@@ -267,6 +305,7 @@ impl Explorer {
         } else {
             scopes.push(name)
         }
+        self.panel = None;
         self.inv.set_scope(scopes);
         self.top();
         self.picker.update(cx, |f, cx| f.clear(cx));
@@ -345,6 +384,7 @@ impl Explorer {
             "stale" => "Disconnected · stale",
             "denied" => "Manual refresh",
             "expired" => "Session expired",
+            "error" => "Load failed",
             _ => "Live",
         };
         let mut bar = line()
@@ -547,6 +587,7 @@ impl Explorer {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.menu = None;
                             this.gke = flag;
+                            this.scenario = "live".into();
                             this.inv.scope.clear();
                             this.refresh();
                             cx.notify()
@@ -699,7 +740,7 @@ impl Render for Explorer {
         if self.test {
             let s = format!(
                 "pods:{}",
-                serde_json::json!({"rows":self.inv.visible.len(),"uid":self.inv.selected().map(|i|&self.inv.entry(i).row.uid),"desc":self.inv.descending,"overlay":self.overlay,"first":self.first,"tick":self.tick})
+                serde_json::json!({"generation":self.feed.generation,"rows":self.inv.visible.len(),"uid":self.inv.selected().map(|i|&self.inv.entry(i).row.uid),"desc":self.inv.descending,"overlay":self.overlay,"first":self.first,"tick":self.tick,"scenario":self.scenario,"gke":self.gke,"tab":self.panel.as_ref().map(|p|p.tab),"stale":self.panel.as_ref().is_some_and(|p|p.error.is_some()),"expanded":self.panel.as_ref().is_some_and(|p|p.expanded)})
             );
             #[cfg(target_family = "wasm")]
             web_sys::console::log_1(&s.into());
@@ -733,7 +774,22 @@ impl Render for Explorer {
                     .child("Watch interrupted. Showing stale data. Refresh to retry."),
             )
         }
-        area = area.child(self.table(self.width - sidebar, cx));
+        if matches!(self.scenario.as_str(), "expired" | "error" | "denied") {
+            area = area.child(line().px_3().text_color(rgb(ACCENT)).child(
+                match self.scenario.as_str() {
+                    "expired" => "Session expired. Refresh to restart the fixture.",
+                    "error" => "Unable to list Pods. Refresh to retry.",
+                    _ => "Watch denied. Refresh manually to update the list.",
+                },
+            ));
+        }
+        let slot = self.inv.selected();
+        if slot.is_none() || !self.panel.as_ref().is_some_and(|p| p.expanded) {
+            area = area.child(self.table(self.width - sidebar, cx));
+        }
+        if let Some(slot) = slot {
+            area = area.child(self.details(slot, self.width - sidebar, cx))
+        }
         let body = div()
             .flex()
             .flex_1()

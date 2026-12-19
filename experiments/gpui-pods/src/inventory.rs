@@ -51,7 +51,7 @@ impl Entry {
             .as_deref()
             .and_then(|s| s.split_once('/'))
             .and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?)));
-        let mut entry = Self {
+        Self {
             raw,
             row,
             pending,
@@ -60,20 +60,12 @@ impl Entry {
             ports,
             owner,
             ready,
-        };
-        entry.sample(0);
-        entry
+        }
     }
-    pub fn sample(&mut self, epoch: u32) {
-        let i = self
-            .row
-            .uid
-            .strip_prefix("fixture-")
-            .and_then(|s| s.parse::<u32>().ok())
-            .unwrap_or_default();
-        let available = !self.pending && i % 23 != 7;
-        self.cpu = available.then_some((i * 37 + epoch * 7) % 325);
-        self.memory = available.then_some(48 + (i * 91 + epoch * 13) % 684);
+    fn sample(&mut self, generation: u64, epoch: u32) {
+        (self.cpu, self.memory) = crate::metrics::Sample::fixture(&self.row, generation, epoch)
+            .map(|s| s.usage(&self.row, generation, i64::from(epoch) * 15))
+            .unwrap_or_default()
     }
 }
 fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
@@ -185,7 +177,7 @@ impl Inventory {
     pub fn resample(&mut self, epoch: u32) {
         self.epoch = epoch;
         for e in self.slots.iter_mut().flatten() {
-            e.sample(epoch)
+            e.sample(self.generation, epoch)
         }
         if matches!(self.column, Column::Cpu | Column::Memory) {
             self.rebuild()
@@ -244,7 +236,7 @@ impl Inventory {
             return;
         }
         let mut e = Entry::new(object);
-        e.sample(self.epoch);
+        e.sample(self.generation, self.epoch);
         let key = format!("{}/{}", e.row.namespace.as_ref().unwrap(), e.row.name);
         let mut rescale = false;
         let id = if let Some(&id) = self.keys.get(&key) {

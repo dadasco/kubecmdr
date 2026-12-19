@@ -39,6 +39,28 @@ try {
   await page.mouse.click(260, 123);
   await wait((s) => s?.uid === "fixture-7");
   await snap("selected");
+  for (const [tab, x] of Object.entries({
+    Containers: 340,
+    Networking: 427,
+    Storage: 509,
+    Scheduling: 587,
+    Events: 658,
+    Metrics: 722,
+    Logs: 777,
+    YAML: 874,
+  })) {
+    await page.mouse.click(x, 535);
+    await wait((s) => s.tab === tab);
+    if (tab === "YAML") await snap("yaml");
+  }
+  await page.mouse.click(826, 535);
+  await page.waitForTimeout(100);
+  assert.equal(state.tab, "YAML");
+  await page.mouse.click(1140, 496);
+  await wait((s) => s.expanded);
+  await page.mouse.click(1140, 106);
+  await wait((s) => !s.expanded);
+  await page.waitForTimeout(100);
   await page.mouse.click(545, 64);
   await page.keyboard.press("Escape");
   await wait((s) => s?.rows === 10000);
@@ -59,6 +81,51 @@ try {
   await snap("narrow");
   await page.keyboard.press("Escape");
   await wait((s) => !s?.overlay);
+  for (const width of [910, 911, 1440, 1200]) {
+    await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 });
+    await snap(String(width));
+  }
+  const scenario = async (name, rows = 50) => {
+    state = null;
+    await page.goto(url + "?test&count=50&scenario=" + name);
+    await wait((s) => s?.scenario === name && s.rows === rows);
+    await page.waitForTimeout(300);
+  };
+  await scenario("stale");
+  await page.mouse.click(260, 143);
+  await wait((s) => s.tab === "Overview");
+  await page.mouse.click(1106, 496);
+  await wait((s) => s.stale);
+  await snap("stale");
+  await page.mouse.click(1106, 496);
+  await wait((s) => !s.stale);
+  await page.mouse.click(1163, 66);
+  await wait((s) => s.scenario === "live");
+  await page.mouse.click(265, 124);
+  await wait((s) => s.uid === "fixture-0");
+  await page.mouse.click(265, 22);
+  await page.waitForTimeout(200);
+  await page.mouse.click(268, 91);
+  await wait((s) => s.gke && !s.uid && !s.tab);
+  await page.mouse.click(265, 124);
+  await wait((s) => s.tab === "Overview");
+  await page.mouse.click(721, 535);
+  await wait((s) => s.tab === "Metrics");
+  await snap("gke");
+  for (const name of ["empty", "error", "expired", "denied"]) {
+    await scenario(name, name === "denied" ? 50 : 0);
+    await snap(name);
+    await page.mouse.click(1156, 66);
+    await wait(
+      (s) =>
+        s.generation === 2 &&
+        s.rows === (name === "empty" ? 0 : 50) &&
+        s.scenario === (name === "denied" ? "denied" : "live"),
+    );
+  }
+  await scenario("replacement");
+  await page.mouse.click(260, 124);
+  await wait((s) => s.scenario === "live" && !s.uid && !s.tab);
   assert.deepEqual(errors, []);
   console.log("PASS", state);
 } finally {
