@@ -336,6 +336,8 @@ From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-
 
 ### Verify connected behavior
 
+When testing a build that includes Pod Files, add `--with-files` to the connected checks. For example, `node tests/connected.mjs --with-files --configuration` accounts for the Files tab when navigating from Storage to its page and long values.
+
 Run `node tests/connected.mjs --trends` for Pod Metrics, `--info` for the cluster dashboard and `--info-cloud` for one-hour history, keyboard inspection and fallback to live readings.
 
 Run `node tests/connected.mjs --events` to check a synthetic 2,000-event response, visible row formatting, keyboard navigation, narrow layouts, failed refreshes and replacement results.

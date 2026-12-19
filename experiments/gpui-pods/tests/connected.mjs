@@ -36,7 +36,8 @@ const consoleWrap = process.argv.includes("--console-wrap");
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
 // Enabling Pod files inserts a tab immediately before YAML.
-const yamlTabX = process.argv.includes("--with-files") ? 875 : 832;
+const withFiles = process.argv.includes("--with-files");
+const yamlTabX = withFiles ? 875 : 832;
 const yamlCopy = process.argv.includes("--yaml-copy");
 const stallApply = process.argv.includes("--yaml-stall");
 const discardDraft = process.argv.includes("--yaml-discard");
@@ -4049,6 +4050,11 @@ async function idleInteractions() {
   assert.deepEqual(errors, []);
 }
 async function configurationInteractions() {
+  // The Files button adds a tab stop before YAML in a combined build.
+  const focusBody = async (count) => {
+    for (let i = 0; i < count + Number(withFiles); i++)
+      await page.keyboard.press("Tab");
+  };
   await click(265, 142);
   await click(1140, 477);
   const body = () =>
@@ -4070,7 +4076,7 @@ async function configurationInteractions() {
   await click(290, 181);
   const small = () =>
     capture(page, { clip: { x: 18, y: 233, width: 493, height: 390 } });
-  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+  await focusBody(6);
   await pause(500);
   const firstVolume = await small();
   await page.keyboard.press("End");
@@ -4090,7 +4096,7 @@ async function configurationInteractions() {
   await pause(500);
   assert.equal(reads.length, 2);
   await click(510, 163);
-  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+  await focusBody(6);
   await shot("storage-grid");
   const start = await body();
   assert(!start.equals(storage));
@@ -4126,7 +4132,7 @@ async function configurationInteractions() {
     [435, 8, 734, "ports"],
   ]) {
     await click(x, 163);
-    for (let i = 0; i < tabs; i++) await page.keyboard.press("Tab");
+    await focusBody(tabs);
     await shot("many-" + name);
     const group = () =>
       capture(page, { clip: { x: side, y: 335, width: 275, height: 203 } });
