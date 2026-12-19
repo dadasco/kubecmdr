@@ -1,4 +1,5 @@
 //! Index the exact host document once. Search and rendering borrow its UTF-8 bytes.
+use super::{Token, syntax::Syntax};
 use crate::{
     inventory::Entry,
     text_search::{Hits, pattern},
@@ -6,6 +7,7 @@ use crate::{
 use regex::Regex;
 use serde_json::Value;
 use std::ops::Range;
+use std::sync::OnceLock;
 
 const MAX_COLUMNS: usize = 4096;
 #[derive(Default)]
@@ -18,10 +20,17 @@ struct Search {
     filtered: Option<Vec<usize>>,
     matching_lines: usize,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum YamlStyle {
+    Syntax(Token),
+    Match(bool),
+}
+
 pub struct Snapshot {
     pub object: Value,
     pub entry: Entry,
     yaml: String,
+    syntax: OnceLock<Syntax>,
     starts: Vec<usize>,
     continuations: Vec<usize>,
     search: Search,
@@ -53,6 +62,7 @@ impl Snapshot {
             entry: Entry::project(&object, true),
             object,
             yaml,
+            syntax: OnceLock::new(),
             starts,
             continuations,
             search: Search::default(),
@@ -169,6 +179,43 @@ impl Snapshot {
     pub fn line(&self, pos: usize) -> Option<(usize, &str)> {
         let (n, span) = self.span(pos)?;
         Some((n, &self.yaml[span]))
+    }
+    pub fn syntax(&self, pos: usize) -> impl Iterator<Item = (Range<usize>, Token)> + '_ {
+        let span = self.span(pos).map_or(0..0, |(_, range)| range);
+        self.syntax
+            .get_or_init(|| Syntax::new(&self.yaml))
+            .row(span)
+    }
+    // GPUI needs sorted, non-overlapping byte ranges. A search result
+    // replaces the foreground over every token and separator it crosses.
+    pub fn paint(
+        &self,
+        pos: usize,
+        hits: Vec<(Range<usize>, bool)>,
+    ) -> Vec<(Range<usize>, YamlStyle)> {
+        let mut tokens = self.syntax(pos).peekable();
+        let mut spans = Vec::new();
+        for (hit, active) in hits {
+            while let Some((range, color)) = tokens.peek_mut() {
+                if range.start >= hit.end {
+                    break;
+                }
+                if range.start < hit.start {
+                    spans.push((
+                        range.start..range.end.min(hit.start),
+                        YamlStyle::Syntax(*color),
+                    ));
+                }
+                if range.end > hit.end {
+                    range.start = hit.end;
+                    break;
+                }
+                tokens.next();
+            }
+            spans.push((hit, YamlStyle::Match(active)));
+        }
+        spans.extend(tokens.map(|(range, color)| (range, YamlStyle::Syntax(color))));
+        spans
     }
     pub fn highlights(&self, pos: usize) -> Vec<(Range<usize>, bool)> {
         let s = &self.search;

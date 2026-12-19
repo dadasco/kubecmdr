@@ -14,9 +14,19 @@ pub(super) fn reveal(scroll: &ScrollHandle, text: &str, hits: &[Mark], left: f32
         return;
     };
     let run = w.text_style().to_run(text.len());
+    reveal_runs(scroll, text, span, left, w, &[run]);
+}
+fn reveal_runs(
+    scroll: &ScrollHandle,
+    text: &str,
+    span: &std::ops::Range<usize>,
+    left: f32,
+    w: &mut Window,
+    runs: &[TextRun],
+) {
     let shaped = w
         .text_system()
-        .shape_line(text.to_owned().into(), px(13.), &[run], None);
+        .shape_line(text.to_owned().into(), px(13.), runs, None);
     let width = scroll.bounds().size.width;
     let x = shaped.x_for_index(span.start);
     let right = shaped.x_for_index(span.end) + px(left + 12.);
@@ -27,7 +37,7 @@ pub(super) fn reveal(scroll: &ScrollHandle, text: &str, hits: &[Mark], left: f32
         w.refresh();
     }
 }
-pub(super) fn marked(text: &str, hits: Vec<Mark>) -> StyledText {
+fn grouped(hits: Vec<Mark>) -> Vec<Mark> {
     let mut groups: Vec<Mark> = Vec::new();
     for (range, active) in hits {
         if !active
@@ -39,17 +49,84 @@ pub(super) fn marked(text: &str, hits: Vec<Mark>) -> StyledText {
             groups.push((range, active))
         }
     }
-    let marks = groups.into_iter().map(|(range, active)| {
-        (
-            range,
-            HighlightStyle {
-                background_color: Some(rgb(if active { 0xff953c } else { 0xffe486 }).into()),
-                color: Some(rgb(if active { 0x241407 } else { 0x362800 }).into()),
-                ..Default::default()
-            },
-        )
-    });
+    groups
+}
+fn hit_style(active: bool) -> HighlightStyle {
+    HighlightStyle {
+        background_color: Some(rgb(if active { 0xff953c } else { 0xffe486 }).into()),
+        color: Some(rgb(if active { 0x241407 } else { 0x362800 }).into()),
+        ..Default::default()
+    }
+}
+pub(super) fn marked(text: &str, hits: Vec<Mark>) -> StyledText {
+    let marks = grouped(hits)
+        .into_iter()
+        .map(|(range, active)| (range, hit_style(active)));
     StyledText::new(text.to_owned()).with_highlights(marks)
+}
+pub(super) fn yaml_line(
+    snap: &Snapshot,
+    pos: usize,
+    text: &str,
+    hits: Vec<Mark>,
+    reveal: Option<&ScrollHandle>,
+    w: &mut Window,
+) -> StyledText {
+    use gpui_pods::inspection::{Token, YamlStyle};
+    let active = reveal.and_then(|scroll| {
+        hits.iter()
+            .find(|(_, active)| *active)
+            .map(|(range, _)| (scroll, range.clone()))
+    });
+    let marks = snap
+        .paint(pos, grouped(hits))
+        .into_iter()
+        .map(|(range, style)| {
+            let color = match style {
+                YamlStyle::Match(active) => hit_style(active),
+                YamlStyle::Syntax(token) => HighlightStyle {
+                    color: Some(
+                        rgb(match token {
+                            Token::Key => ACCENT,
+                            Token::String => 0x0a624f,
+                            Token::Number => 0x884069,
+                            Token::Literal => 0x753bb5,
+                            Token::Marker => 0xa42a5d,
+                            Token::Comment => MUTED,
+                        })
+                        .into(),
+                    ),
+                    font_weight: match token {
+                        Token::Key => Some(FontWeight::SEMIBOLD),
+                        Token::Marker => Some(FontWeight::BOLD),
+                        _ => None,
+                    },
+                    font_style: (token == Token::Comment).then_some(FontStyle::Italic),
+                    ..Default::default()
+                },
+            };
+            (range, color)
+        });
+    let line = StyledText::new(text.to_owned());
+    let Some((scroll, span)) = active else {
+        return line.with_highlights(marks);
+    };
+    // Measure and render the selected line with the exact same font runs.
+    let base = w.text_style();
+    let mut runs = Vec::new();
+    let mut cursor = 0;
+    for (range, style) in marks {
+        if cursor < range.start {
+            runs.push(base.to_run(range.start - cursor));
+        }
+        runs.push(base.clone().highlight(style).to_run(range.len()));
+        cursor = range.end;
+    }
+    if cursor < text.len() {
+        runs.push(base.to_run(text.len() - cursor));
+    }
+    reveal_runs(scroll, text, &span, 56., w, &runs);
+    line.with_runs(runs)
 }
 impl Explorer {
     pub(in crate::workspace) fn search_shortcut(

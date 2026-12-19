@@ -189,3 +189,138 @@ fn long_yaml_fields_are_bounded_and_matches_cross_display_breaks() {
     assert_eq!(s.status(), "1 matching line");
     assert_eq!(s.yaml(), doc);
 }
+
+fn colors(s: &Snapshot, row: usize) -> Vec<(&str, gpui_pods::inspection::Token)> {
+    let line = s.line(row).unwrap().1;
+    s.syntax(row)
+        .map(|(range, token)| (&line[range], token))
+        .collect()
+}
+
+#[test]
+fn yaml_colors_preserve_source_and_distinguish_quoted_and_plain_scalars() {
+    use gpui_pods::inspection::Token::*;
+    let doc = concat!(
+        "  - image: registry.test:5000/api:v1.2  # stable\r\n",
+        "    'url: #1': https://example.test/a#section\n",
+        "    \"a\\\"b\": 'it''s # literal'\n",
+        "    args: [true, \"false\", null, -2.5e+4, 0, {port: 80, ready: False}, ~, 200m]\n",
+        "    例: 🌼\n",
+    );
+    let mut s = with_yaml(doc);
+    assert_eq!(
+        colors(&s, 0),
+        [
+            ("-", Marker),
+            ("image", Key),
+            ("registry.test:5000/api:v1.2", String),
+            ("# stable", Comment)
+        ]
+    );
+    assert_eq!(
+        colors(&s, 1),
+        [
+            ("'url: #1'", Key),
+            ("https://example.test/a#section", String)
+        ]
+    );
+    assert_eq!(
+        colors(&s, 2),
+        [("\"a\\\"b\"", Key), ("'it''s # literal'", String)]
+    );
+    assert_eq!(
+        colors(&s, 3),
+        [
+            ("args", Key),
+            ("true", Literal),
+            ("\"false\"", String),
+            ("null", Literal),
+            ("-2.5e+4", Number),
+            ("0", Number),
+            ("port", Key),
+            ("80", Number),
+            ("ready", Key),
+            ("False", Literal),
+            ("~", Literal),
+            ("200m", String)
+        ]
+    );
+    s.filter("🌼");
+    assert_eq!(colors(&s, 0), [("例", Key), ("🌼", String)]);
+    assert_eq!(s.yaml(), doc);
+}
+
+#[test]
+fn yaml_block_context_survives_filtering_and_continuations() {
+    use gpui_pods::inspection::Token::*;
+    let doc = format!(
+        "- script: |- # shell\n    #!/bin/sh\n\n    nested: true\n  message: >\n    count: 42\n- end: 3\nkey: {}🌱\n",
+        "x".repeat(4091)
+    );
+    let mut s = with_yaml(&doc);
+    assert_eq!(colors(&s, 1), [("#!/bin/sh", String)]);
+    assert_eq!(colors(&s, 5), [("count: 42", String)]);
+    assert_eq!(colors(&s, 6), [("-", Marker), ("end", Key), ("3", Number)]);
+    assert_eq!(colors(&s, 8), [("🌱", String)]);
+    s.filter("nested");
+    assert_eq!(colors(&s, 0), [("nested: true", String)]);
+}
+
+#[test]
+fn dense_or_large_yaml_falls_back_to_searchable_plain_text() {
+    for doc in [
+        "k: 1\n".repeat(10000),
+        format!("k: {}", "x".repeat(256 * 1024)),
+    ] {
+        let mut s = with_yaml(&doc);
+        assert!(colors(&s, 0).is_empty());
+        s.search("k:", true, false);
+        assert_eq!(s.highlights(0), [(0..2, true)]);
+        assert_eq!(s.yaml(), doc);
+    }
+}
+
+#[test]
+fn find_marks_override_syntax_across_token_boundaries() {
+    use gpui_pods::inspection::{Token, YamlStyle};
+    let mut s = with_yaml("ready: true # ok\n");
+    s.search("dy: tr", true, false);
+    assert_eq!(
+        s.paint(0, s.highlights(0)),
+        [
+            (0..3, YamlStyle::Syntax(Token::Key)),
+            (3..9, YamlStyle::Match(true)),
+            (9..11, YamlStyle::Syntax(Token::Literal)),
+            (12..16, YamlStyle::Syntax(Token::Comment)),
+        ]
+    );
+    s.search("e", true, false);
+    assert_eq!(
+        s.paint(0, s.highlights(0)),
+        [
+            (0..1, YamlStyle::Syntax(Token::Key)),
+            (1..2, YamlStyle::Match(true)),
+            (2..5, YamlStyle::Syntax(Token::Key)),
+            (7..10, YamlStyle::Syntax(Token::Literal)),
+            (10..11, YamlStyle::Match(false)),
+            (12..16, YamlStyle::Syntax(Token::Comment)),
+        ]
+    );
+    s.search(" ", true, false);
+    let spans = s.paint(0, s.highlights(0));
+    assert!(
+        spans
+            .windows(2)
+            .all(|pair| pair[0].0.end <= pair[1].0.start)
+    );
+    assert!(spans.iter().all(|(range, _)| !range.is_empty()));
+}
+
+#[test]
+fn syntax_limit_counts_utf16_units_like_react() {
+    let doc = format!("k: {}\n", "好🌱".repeat((256 * 1024 - 4) / 3));
+    let s = with_yaml(&doc);
+    assert!(!colors(&s, 0).is_empty());
+    let large = with_yaml(&(doc + "🌱"));
+    assert!(colors(&large, 0).is_empty());
+}

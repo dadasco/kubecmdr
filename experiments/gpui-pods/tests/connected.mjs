@@ -471,6 +471,30 @@ await page.route("**/*", async (route) => {
   return route.abort();
 });
 const pause = (ms) => page.waitForTimeout(ms);
+async function hasColors(png, colors) {
+  return page.evaluate(
+    async ({ data, colors }) => {
+      const img = await createImageBitmap(
+        new Blob([Uint8Array.fromBase64(data)], { type: "image/png" }),
+      );
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
+      const missing = new Set(colors);
+      for (let i = 0; i < pixels.length; i += 4) {
+        missing.delete(
+          (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2],
+        );
+        if (!missing.size) return true;
+      }
+      return false;
+    },
+    { data: png.toString("base64"), colors },
+  );
+}
 async function shot(name) {
   await pause(400);
   await page.screenshot({ path: "../../target/live-" + name + ".png" });
@@ -709,6 +733,10 @@ async function interactions() {
     });
   };
   const doc = await yamlText();
+  assert(
+    await hasColors(doc, [0xac400f, 0x0a624f]),
+    "YAML keys and string values should use the React palette",
+  );
   await page.keyboard.press("Control+f");
   await page.keyboard.type("NAME");
   const firstName = await yamlText();
@@ -733,22 +761,7 @@ async function interactions() {
     clip: { x: 229, y: 580, width: 955, height: 205 },
   });
   assert(
-    await page.evaluate(async (data) => {
-      const img = await createImageBitmap(
-        new Blob([Uint8Array.fromBase64(data)], { type: "image/png" }),
-      );
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(img, 0, 0);
-      const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
-      for (let i = 0; i < pixels.length; i += 4) {
-        if (pixels[i] === 255 && pixels[i + 1] === 149 && pixels[i + 2] === 60)
-          return true;
-      }
-      return false;
-    }, area.toString("base64")),
+    await hasColors(area, [0xff953c]),
     "Find should bring the active highlight into view",
   );
   await page.keyboard.press("Escape");

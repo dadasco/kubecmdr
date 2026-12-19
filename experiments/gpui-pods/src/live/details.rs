@@ -625,10 +625,12 @@ impl Explorer {
                     .map(|pos| {
                         let (n, value) = snap.line(pos).unwrap_or_default();
                         let hits = snap.highlights(pos);
-                        if panel.yaml_reveal == Some(pos) {
+                        let reveal = if panel.yaml_reveal == Some(pos) {
                             panel.yaml_reveal = None;
-                            search::reveal(&panel.yaml_horizontal, value, &hits, 56., w);
-                        }
+                            Some(&panel.yaml_horizontal)
+                        } else {
+                            None
+                        };
                         line()
                             .h(px(21.))
                             .whitespace_nowrap()
@@ -640,7 +642,7 @@ impl Explorer {
                                     .text_color(rgb(MUTED))
                                     .child(n.to_string()),
                             )
-                            .child(search::marked(value, hits))
+                            .child(search::yaml_line(snap, pos, value, hits, reveal, w))
                     })
                     .collect()
             }),
