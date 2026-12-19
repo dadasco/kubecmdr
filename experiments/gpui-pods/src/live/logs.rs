@@ -5,7 +5,6 @@ use gpui_pods::pod_logs::Tail;
 
 const MARGIN: f32 = 12.;
 const PADDING: f32 = 9.;
-const LINE_HEIGHT: f32 = 17.;
 
 pub(super) struct Logs {
     request: Option<Request>,
@@ -279,7 +278,7 @@ impl Explorer {
                     .child("Log stream interrupted. Check access and refresh."),
             )
         }
-        let console = column()
+        let console = console::surface()
             .flex_1()
             .mx(px(MARGIN))
             .mt(px(6.))
@@ -287,12 +286,7 @@ impl Explorer {
             .py(px(6.))
             .px(px(PADDING))
             .rounded(px(7.))
-            .overflow_hidden()
-            .bg(rgb(console::BACK))
-            .text_color(rgb(console::FOREGROUND))
-            .font_family(console::FONT)
-            .text_size(px(console::SIZE))
-            .line_height(px(LINE_HEIGHT));
+            .overflow_hidden();
         if logs.tail.is_empty() {
             let msg = if !logs.search.read(cx).text.is_empty() {
                 "No matching lines."
@@ -400,7 +394,7 @@ impl Logs {
             search::reveal(&self.horizontal, text, &hits, 0., w);
         }
         div()
-            .h(px(LINE_HEIGHT))
+            .h(px(console::ROW))
             .whitespace_nowrap()
             .child(search::marked(text, hits))
     }

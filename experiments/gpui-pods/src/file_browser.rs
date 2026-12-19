@@ -144,7 +144,11 @@ fn modified(time: i64) -> String {
 }
 impl Files {
     pub fn scroll(&mut self, key: &str, cx: &mut Context<Self>) {
-        let row_height = if self.preview.is_some() { 18. } else { 32. };
+        let row_height = if self.preview.is_some() {
+            console::ROW
+        } else {
+            32.
+        };
         let (top, step) = {
             let list = self.right.0.borrow();
             let top = (f32::from(-list.base_handle.offset().y) / row_height) as usize;
@@ -842,19 +846,7 @@ impl Files {
                                 .row(start..start + text.len())
                                 .map(|(range, token)| (range, yaml_token(token)));
                             let content = StyledText::new(text.to_owned()).with_highlights(marks);
-                            Some(
-                                line()
-                                    .h(px(18.))
-                                    .text_size(px(12.))
-                                    .whitespace_nowrap()
-                                    .child(
-                                        div()
-                                            .w(px(54.))
-                                            .text_color(rgb(MUTED))
-                                            .child(n.to_string()),
-                                    )
-                                    .child(content),
-                            )
+                            Some(console::numbered(n).child(content))
                         })
                         .collect::<Vec<_>>()
                 }),
@@ -862,7 +854,7 @@ impl Files {
             .track_scroll(&self.right)
             .size_full();
             return pane.child(
-                column()
+                console::surface()
                     .id("preview-scroll")
                     .flex_1()
                     .overflow_x_scroll()

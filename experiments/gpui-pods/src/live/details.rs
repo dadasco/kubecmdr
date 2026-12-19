@@ -889,35 +889,24 @@ impl Explorer {
                 range
                     .map(|pos| {
                         let (n, value) = snap.line(pos).unwrap_or_default();
-                        line()
-                            .h(px(21.))
-                            .whitespace_nowrap()
-                            .child(
-                                div()
-                                    .w(px(56.))
-                                    .pr_2()
-                                    .text_right()
-                                    .text_color(rgb(MUTED))
-                                    .child(n.to_string()),
-                            )
-                            .child(if panel.yaml_copy.selected() {
-                                StyledText::new(value.to_owned()).with_highlights([(
-                                    0..value.len(),
-                                    HighlightStyle {
-                                        background_color: Some(rgb(0xc9defc).into()),
-                                        ..Default::default()
-                                    },
-                                )])
+                        console::numbered(n).child(if panel.yaml_copy.selected() {
+                            StyledText::new(value.to_owned()).with_highlights([(
+                                0..value.len(),
+                                HighlightStyle {
+                                    background_color: Some(rgb(console::SELECTED).into()),
+                                    ..Default::default()
+                                },
+                            )])
+                        } else {
+                            let hits = snap.highlights(pos);
+                            let reveal = if panel.yaml_reveal == Some(pos) {
+                                panel.yaml_reveal = None;
+                                Some(&panel.yaml_horizontal)
                             } else {
-                                let hits = snap.highlights(pos);
-                                let reveal = if panel.yaml_reveal == Some(pos) {
-                                    panel.yaml_reveal = None;
-                                    Some(&panel.yaml_horizontal)
-                                } else {
-                                    None
-                                };
-                                search::yaml_line(snap, pos, value, hits, reveal, w)
-                            })
+                                None
+                            };
+                            search::yaml_line(snap, pos, value, hits, reveal, w)
+                        })
                     })
                     .collect()
             }),
@@ -935,7 +924,7 @@ impl Explorer {
                 el.child(div().p_3().child("No matches."))
             })
             .child(
-                column()
+                console::surface()
                     .id("yaml-scroll")
                     .track_scroll(&p.yaml_horizontal)
                     .flex_1()

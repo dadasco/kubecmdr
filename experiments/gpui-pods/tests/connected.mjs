@@ -2398,9 +2398,9 @@ async function handleRoute(route) {
   return route.abort();
 }
 const pause = (ms) => page.waitForTimeout(ms);
-async function hasColors(png, colors) {
+async function hasColors(png, colors, tolerance = 0) {
   return page.evaluate(
-    async ({ data, colors }) => {
+    async ({ data, colors, tolerance }) => {
       const img = await createImageBitmap(
         new Blob([Uint8Array.fromBase64(data)], { type: "image/png" }),
       );
@@ -2415,11 +2415,28 @@ async function hasColors(png, colors) {
         missing.delete(
           (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2],
         );
+        if (tolerance) {
+          for (const color of missing) {
+            if (
+              Math.abs(pixels[i] - (color >> 16)) <= tolerance &&
+              Math.abs(pixels[i + 1] - ((color >> 8) & 255)) <= tolerance &&
+              Math.abs(pixels[i + 2] - (color & 255)) <= tolerance
+            )
+              missing.delete(color);
+          }
+        }
         if (!missing.size) return true;
       }
       return false;
     },
-    { data: png.toString("base64"), colors },
+    { data: png.toString("base64"), colors, tolerance },
+  );
+}
+async function hasYamlPalette(png) {
+  // At 11 px even the thickest part of a glyph may be antialiased.
+  return (
+    (await hasColors(png, [0x211e27])) &&
+    (await hasColors(png, [0xffbc7a, 0x84e3c2], 16))
   );
 }
 async function shot(name) {
@@ -5978,8 +5995,8 @@ async function interactions() {
   };
   const doc = await yamlText();
   assert(
-    await hasColors(doc, [0xac400f, 0x0a624f]),
-    "YAML keys and string values should use the React palette",
+    await hasYamlPalette(doc),
+    "YAML keys and string values should use the console palette",
   );
   await page.keyboard.press("Control+f");
   await page.keyboard.type("NAME");
@@ -6469,7 +6486,7 @@ async function draftInteractions() {
   }
   await shot("draft-new");
   assert(
-    await hasColors(await block(), [0xedf9f3, 0x2eab76]),
+    await hasColors(await block(), [0x183f38, 0x2eab76]),
     "changed line in the gutter",
   );
   await page.keyboard.press("Control+f");
@@ -6598,7 +6615,7 @@ async function yamlCopyInteractions() {
     "explain manual copy when permission is denied",
   );
   assert(
-    await hasColors(await capture(page), [0xc9defc]),
+    await hasColors(await capture(page), [0x375983]),
     "highlight selected YAML",
   );
   assert.equal(await manual(false), null);
@@ -6786,7 +6803,7 @@ async function yamlInteractions() {
     const gutter = () =>
       capture(page, { clip: { x: 45, y: 200, width: 60, height: 110 } });
     assert(
-      await hasColors(await gutter(), [0xc94855, 0xfff0ef]),
+      await hasColors(await gutter(), [0xc94855, 0x502e3a]),
       "show the invalid line with context",
     );
     await page.keyboard.press("Control+End");
@@ -6859,7 +6876,7 @@ async function yamlInteractions() {
       clip: { x: 86, y: 148, width: 180, height: 96 },
     });
     assert(
-      await hasColors(selection, [0xffcf9a]),
+      await hasColors(selection, [0x375983]),
       "Oversized paste preserves selection",
     );
     assert(await paste(false));
@@ -6874,7 +6891,7 @@ async function yamlInteractions() {
   await page.mouse.click(1105, 697);
   await shot("editor-preview");
   assert(
-    await hasColors(await capture(page), [0xfff0ef, 0xe5f8ee]),
+    await hasColors(await capture(page), [0x502e3a, 0x183f38]),
     "before and after colors",
   );
   assert.deepEqual(edits[1], {
@@ -6972,7 +6989,7 @@ async function yamlInteractions() {
     capture(page, { clip: { x: 45, y: 155, width: 1100, height: 505 } });
   const first = await review();
   assert(
-    await hasColors(first, [0xfff8ed, 0xf3efed, 0xfff0ef, 0xe5f8ee]),
+    await hasColors(first, [0xfff8ed, 0x211e27, 0x502e3a, 0x183f38]),
     "conflict guidance and three values",
   );
   await click(1105, 697);
@@ -7025,7 +7042,7 @@ async function yamlInteractions() {
     assert.deepEqual(errors, []);
     return;
   }
-  await click(220, 565);
+  await click(220, 547);
   assert.deepEqual(edits.at(-1), {
     type: "acceptYamlCurrent",
     edit: "edit-1",
@@ -7051,7 +7068,7 @@ async function yamlInteractions() {
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("editor-narrow-review");
   assert(
-    await hasColors(await capture(page), [0xfff0ef, 0xe5f8ee]),
+    await hasColors(await capture(page), [0x502e3a, 0x183f38]),
     "narrow review",
   );
   await page.setViewportSize({ width: 1200, height: 800 });
@@ -7986,10 +8003,7 @@ async function accessInteractions() {
     await click(320, 647);
     await shot("file-yaml");
     assert.equal(localOps.at(-1).path, "/etc/demo.yaml");
-    assert(
-      await hasColors(await preview(), [0xac400f, 0x0a624f]),
-      "YAML palette",
-    );
+    assert(await hasYamlPalette(await preview()), "YAML palette");
     const count = localOps.length;
     await click(299, 621);
     await click(283, 594);

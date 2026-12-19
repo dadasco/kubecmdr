@@ -2,7 +2,7 @@ use gpui::{prelude::*, *};
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
 #[cfg(feature = "live")]
 pub mod console {
-    // Shared by Pod logs and the interactive shell. Match the React terminal variables.
+    use super::{Div, column, div, line, prelude::*, px, rgb};
     pub const CELL: f32 = 7.;
     pub const FONT: &str = if cfg!(target_family = "wasm") {
         "Fira Mono"
@@ -16,6 +16,32 @@ pub mod console {
     pub const BACK: u32 = 0x211e27;
     pub const FOREGROUND: u32 = 0xfff4ea;
     pub const SIZE: f32 = 11.;
+    pub const ROW: f32 = 17.;
+    pub const GUTTER: u32 = 0xb7afbe;
+    pub const SELECTED: u32 = 0x375983;
+    pub const REMOVED: u32 = 0x502e3a;
+    pub const ADDED: u32 = 0x183f38;
+
+    pub fn surface() -> Div {
+        column()
+            .bg(rgb(BACK))
+            .text_color(rgb(FOREGROUND))
+            .font_family(FONT)
+            .text_size(px(SIZE))
+            .line_height(px(ROW))
+    }
+
+    pub fn numbered(n: impl ToString) -> Div {
+        line().h(px(ROW)).whitespace_nowrap().child(
+            div()
+                .w(px(56.))
+                .flex_shrink_0()
+                .pr_2()
+                .text_right()
+                .text_color(rgb(GUTTER))
+                .child(n.to_string()),
+        )
+    }
 
     #[test]
     fn console_matches_react_terminal_theme() {
@@ -210,12 +236,12 @@ pub fn yaml_token(token: gpui_pods::inspection::Token) -> HighlightStyle {
     HighlightStyle {
         color: Some(
             rgb(match token {
-                Token::Key => ACCENT,
-                Token::String => 0x0a624f,
-                Token::Number => 0x884069,
-                Token::Literal => 0x753bb5,
-                Token::Marker => 0xa42a5d,
-                Token::Comment => MUTED,
+                Token::Key => PEACH,
+                Token::String => 0x84e3c2,
+                Token::Number => 0xffabd6,
+                Token::Literal => 0xc9acff,
+                Token::Marker => 0xff90a4,
+                Token::Comment => console::GUTTER,
             })
             .into(),
         ),
