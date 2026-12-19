@@ -659,27 +659,4 @@ impl Explorer {
         }
         panel
     }
-
-    pub(super) fn sign_out(&mut self, cx: &mut Context<Self>) {
-        if self.state.busy || self.state.chooser.mode != Mode::Hosted {
-            return;
-        }
-        let Some(host) = self.state.host.clone() else {
-            return;
-        };
-        self.state.busy = true;
-        self.state.notice = "Closing session…";
-        // The browser host tears down the authenticated document on success.
-        self.state.chooser.task = Some(cx.spawn(async move |weak, cx| {
-            if host.call(json!({"type":"logout"})).await.is_err() {
-                let _ = weak.update(cx, |this, cx| {
-                    this.state.busy = false;
-                    this.state.notice =
-                        "Could not confirm sign-out. Reopen kubecmdr to check the session.";
-                    cx.notify()
-                });
-            }
-        }));
-        cx.notify();
-    }
 }

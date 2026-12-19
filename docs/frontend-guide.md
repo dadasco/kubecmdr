@@ -10,7 +10,7 @@ On a startup failure, release only the affected tab. Exercise the React model fa
 
 Test the [server build modes](../experiments/gpui-pods/README.md#connected-preview) with `cargo test --locked -p kubecmdr-server` first using the default features, then with `--features gpui-ui` and `--features gpui-only`. The latter also works in a clean checkout with only the GPUI browser assets built. Keep release builds on the default until platform parity is verified.
 
-For hosted sign-in, run `npm test -- --run src/hosted.test.ts` and the server test `oauth_returns_only_to_an_embedded_client` in all three modes. Test with the synthetic provider and keep the registered callback URI unchanged. Check the signed-out GPUI chooser and retry behavior with `node tests/connected.mjs --hosted-login` from the experiment directory.
+For hosted sign-in, run `npm test -- --run src/hosted.test.ts` and the server test `oauth_returns_only_to_an_embedded_client` in all three modes. Test with the synthetic provider and keep the registered callback URI unchanged. Check the signed-out GPUI chooser with `node tests/connected.mjs --hosted-login`. Use `--hosted-logout` in the same directory to verify disconnect, failed logout and an explicit retry at narrow width.
 
 Compare [GPUI About](../experiments/gpui-pods/README.md#about-kubecmdr) with [React About](../src/About.tsx). Verify the release version against the application package, check that the GPUI notices include Lucide and Feather, scroll to the final notice and close with the keyboard. Check that the open Pod and its watch survive. On desktop, reopen About to verify window reuse, then close the explorer and verify that About closes too.
 

@@ -198,7 +198,11 @@ fn format_timestamp(s: &str) -> String {
         .unwrap_or_else(|| s.to_owned())
 }
 // A transport timeout cannot establish whether a patch reached Kubernetes.
-async fn bounded(host: &Host, command: Value, deadline: Task<()>) -> Result<Value, String> {
+pub(super) async fn bounded(
+    host: &Host,
+    command: Value,
+    deadline: Task<()>,
+) -> Result<Value, String> {
     let mut request = std::pin::pin!(host.operation(command));
     let mut deadline = std::pin::pin!(deadline);
     std::future::poll_fn(|ctx| {

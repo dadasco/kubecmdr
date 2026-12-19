@@ -5285,6 +5285,28 @@ async function checkSessionEnded(mode) {
   }
 }
 async function interactions() {
+  if (process.argv.includes("--hosted-logout")) {
+    await newProfile();
+    for (const step of ["projects", "clusters", "connect"]) {
+      await click(430, 192);
+      assert(calls.includes(step));
+    }
+    await shot("hosted-connected");
+    assert.equal(views.at(-1).view.resource, "Pod");
+    const start = calls.length;
+    rejectChoice = "logout";
+    await click(1154, 22);
+    await shot("hosted-logout-failure");
+    assert.deepEqual(calls.slice(start), ["disconnect", "logout"]);
+    rejectChoice = undefined;
+    await page.setViewportSize({ width: 390, height: 720 });
+    await pause(450);
+    await click(358, 22);
+    await checkSessionEnded("hosted");
+    assert.deepEqual(calls.slice(start), ["disconnect", "logout", "logout"]);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (process.argv.includes("--session-ended")) {
     for (const mode of ["localWeb", "hosted"]) {
       await newProfile(mode === "localWeb" ? "a" : undefined);

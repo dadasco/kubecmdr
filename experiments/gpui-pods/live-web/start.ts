@@ -368,6 +368,10 @@ async function start() {
         }
         const before = revision;
         const reply = await host.call(command, read?.signal);
+        // webTransport expires the tab synchronously on this acknowledgement.
+        // Return just the acknowledgement, never other data from a closed tab.
+        if (command.type === "logout" && reply.type === "loggedOut")
+          return JSON.stringify({ type: "loggedOut" });
         if (command.type === "oidcBegin" && reply.type === "oidcStarted")
           loginAttempts.add(reply.attempt);
         if (

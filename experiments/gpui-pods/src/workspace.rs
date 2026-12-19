@@ -622,6 +622,11 @@ impl Explorer {
                     "Synthetic data · Read only",
                 ))
             })
+            .map(|bar| {
+                #[cfg(feature = "live")]
+                let bar = bar.children(self.sign_out_button(cx));
+                bar
+            })
     }
     fn toolbar(&self, cx: &mut Context<Self>) -> Div {
         let compact = self.width <= 680.;

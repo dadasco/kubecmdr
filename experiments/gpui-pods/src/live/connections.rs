@@ -267,18 +267,44 @@ impl Explorer {
                     "YAML editing disabled"
                 })
             })
-            .when(page.mode == Mode::Hosted && !page.signed_out, |el| {
-                el.child(
-                    control("sign-out", "Sign out")
-                        .bg(rgb(RAISED))
-                        .text_color(rgb(LIGHT))
-                        .border_color(rgb(0x514853))
-                        .hover(|el| el.bg(rgb(0x514853)))
-                        .child(icon("LogOut").text_color(rgb(LIGHT)))
-                        .when(self.width > 500., |el| el.child("Sign out"))
-                        .on_click(cx.listener(|this, _, _, cx| this.sign_out(cx))),
-                )
-            })
+            .children(self.sign_out_button(cx))
+    }
+
+    pub(in crate::workspace) fn sign_out_button(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let page = &self.state.chooser;
+        if page.mode != Mode::Hosted || page.signed_out {
+            return None;
+        }
+        let button = control("sign-out", "Sign out")
+            .bg(rgb(RAISED))
+            .text_color(rgb(LIGHT))
+            .border_color(rgb(0x514853))
+            .hover(|el| el.bg(rgb(0x514853)))
+            .child(icon("LogOut").text_color(rgb(LIGHT)))
+            .when(self.width > 500., |el| el.child("Sign out"))
+            .tooltip(|_, cx| cx.new(|_| Tip("Sign out".into())).into());
+        if self.state.busy || self.state.editor.is_some() || self.state.actions.is_some() {
+            return Some(inactive(button));
+        }
+        Some(button.on_click(cx.listener(|this, _, _, cx| {
+            if this.state.chooser.mode == Mode::Hosted
+                && !this.state.chooser.signed_out
+                && this.state.editor.is_none()
+                && this.state.actions.is_none()
+            {
+                this.navigate(
+                    Choice {
+                        label: "Sign out".into(),
+                        command: json!({"type":"logout"}),
+                    },
+                    None,
+                    cx,
+                );
+            }
+        })))
     }
     fn select_entry(
         &self,

@@ -72,6 +72,7 @@ Select the cluster name in the header to switch to a saved cluster or another ku
 - **Manage clusters…** lets you rename a saved entry, change its context within the same source file or confirm removal. These changes leave the current connection, credentials and kubeconfig files intact.
 - **Add cluster…** keeps the current view open while you browse. Choosing a new target switches connections and offers to save it.
 - **Disconnect** returns to Connections. Hosted saved entries stay in this tab until reload or sign-out.
+- On hosted web, **Sign out** in the header ends the hosted session, including other tabs. You can sign out from the explorer or Connections. Close any edit or workload dialog first. If the server does not confirm sign-out, the explorer clears the open cluster and offers a retry.
 
 Run `node tests/connected.mjs --clusters` to exercise these controls with simulated local and hosted profiles, including a failed save, a pending write and identity loss during sign-in.
 

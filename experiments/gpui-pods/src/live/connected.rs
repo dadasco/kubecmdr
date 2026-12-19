@@ -537,6 +537,7 @@ impl Explorer {
         self.state.advisory = None;
         self.state.busy = true;
         self.state.notice = match choice.command["type"].as_str() {
+            Some("logout") => "Closing session…",
             Some("sources") => "Loading connections…",
             Some("connect") => "Connecting…",
             _ => "Loading…",
@@ -557,7 +558,11 @@ impl Explorer {
         self.state.catalog = Catalog::default();
         self.state.sidebar = Default::default();
         self.state.quick = Default::default();
-        if choice.command["type"] == "sources" {
+        let signing_out = choice.command["type"] == "logout";
+        if signing_out {
+            self.state.chooser.reset_panels();
+            self.state.chooser.directory = Default::default();
+        } else if choice.command["type"] == "sources" {
             // Keep tab-only entries across a failed reload and its retry.
             let saved = self.state.chooser.take_tab_saved();
             self.state.chooser = Chooser::default();
@@ -574,6 +579,33 @@ impl Explorer {
         let old = self.state.connection.take();
         cx.notify();
         cx.spawn(async move |weak, cx| {
+            if signing_out {
+                // Invalidate the connection before logout, including pending
+                // volume windows. Never retry a sign-out without a new click.
+                if let Some(id) = old {
+                    let _ = details::bounded(
+                        &host,
+                        json!({"type":"disconnect","connection":id}),
+                        cx.background_executor().timer(Duration::from_secs(5)),
+                    )
+                    .await;
+                }
+                let result = details::bounded(
+                    &host,
+                    choice.command,
+                    cx.background_executor().timer(Duration::from_secs(15)),
+                )
+                .await;
+                if !result.is_ok_and(|reply| reply["type"] == "loggedOut") {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.state.busy = false;
+                        this.state.notice =
+                            "Could not confirm sign-out. Reopen kubecmdr to check the session.";
+                        cx.notify();
+                    });
+                }
+                return;
+            }
             if let Some(id) = old {
                 let _ = host
                     .call(json!({"type":"disconnect","connection":id}))
