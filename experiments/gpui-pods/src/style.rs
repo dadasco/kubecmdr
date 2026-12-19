@@ -51,31 +51,24 @@ pub fn notice_bar(
     error: bool,
     dismiss: Stateful<Div>,
 ) -> Stateful<Div> {
+    let (role, foreground, background) = if error {
+        (accesskit::Role::Alert, 0x794610, 0xfff8ed)
+    } else {
+        (accesskit::Role::Status, 0x12604c, 0xebfaf5)
+    };
     line()
         .id(id)
+        .role(role)
         .aria_label(text.clone())
         .justify_between()
+        .mx(px(12.))
+        .mb(px(6.))
         .py(px(6.))
         .px(px(10.))
+        .rounded(px(6.))
         .text_size(px(13.))
-        .map(|el| {
-            if error {
-                el.role(accesskit::Role::Alert)
-                    .my(px(8.))
-                    .border_1()
-                    .border_color(rgb(0xecd7ba))
-                    .rounded(px(8.))
-                    .text_color(rgb(0x794610))
-                    .bg(rgb(0xfff8ed))
-            } else {
-                el.role(accesskit::Role::Status)
-                    .mx(px(12.))
-                    .mb(px(6.))
-                    .rounded(px(6.))
-                    .text_color(rgb(0x12604c))
-                    .bg(rgb(0xebfaf5))
-            }
-        })
+        .text_color(rgb(foreground))
+        .bg(rgb(background))
         .child(div().min_w_0().flex_1().whitespace_normal().child(text))
         .child(
             dismiss

@@ -7062,6 +7062,18 @@ async function yamlInteractions() {
 }
 
 async function actionInteractions() {
+  // Sample the same edges of both banners so changing outcomes cannot move the table.
+  const checkNoticeLayout = async (color) => {
+    const sample = async (x, y, width, height) =>
+      hasColors(await capture(page, { clip: { x, y, width, height } }), [
+        color,
+      ]);
+    assert(await sample(905, 104, 8, 2), "Aligned top edge");
+    assert(await sample(905, 135, 8, 2), "Aligned bottom edge");
+    assert(!(await sample(905, 140, 8, 6)), "No extra height");
+    assert(!(await sample(221, 110, 10, 20)), "Left inset");
+    assert(!(await sample(1189, 110, 10, 20)), "Right inset");
+  };
   const hasNotice = async (color) =>
     hasColors(
       await capture(page, { clip: { x: 235, y: 102, width: 900, height: 50 } }),
@@ -7119,6 +7131,7 @@ async function actionInteractions() {
   assert.equal(actionCalls.length, 5);
   assert.equal(deploymentViews(), beforeScale + 1, "Refresh once after submit");
   assert(await hasNotice(0xebfaf5), "Scale status appears above the table");
+  await checkNoticeLayout(0xebfaf5);
   await click(1164, 121);
   assert(!(await hasNotice(0xebfaf5)), "Dismiss scale status");
   denied = false;
@@ -7163,6 +7176,7 @@ async function actionInteractions() {
     "Rejected restart replaces deletion status",
   );
   assert(!(await hasNotice(0xebfaf5)));
+  await checkNoticeLayout(0xfff8ed);
   await click(39, 320);
   assert(!(await hasNotice(0xfff8ed)), "Clear notification on navigation");
   assert.equal(actionCalls.length, 13, "Never retry a mutation");
@@ -7554,26 +7568,26 @@ async function forwardAlertInteractions() {
   );
   assert(await hasAlert(111), "failures have separate alerts");
   const second = await capture(page, {
-    clip: { x: 12, y: 105, width: 480, height: 37 },
+    clip: { x: 12, y: 91, width: 480, height: 35 },
   });
-  await click(1176, 70);
+  await click(1164, 67);
   assert(await hasAlert(58));
   assert(!(await hasAlert(111)));
   assert(
     (
-      await capture(page, { clip: { x: 12, y: 52, width: 480, height: 37 } })
+      await capture(page, { clip: { x: 12, y: 50, width: 480, height: 35 } })
     ).equals(second),
     "dismiss only the selected listener",
   );
   const count = reads();
-  await click(64, 346);
+  await click(64, 340);
   assert(reads() > count, "reopen Port Forwards to refresh the snapshot");
   await page.keyboard.press("Escape");
   await pause(450);
   assert(!(await hasAlert(111)), "refresh keeps the first alert dismissed");
   await page.setViewportSize({ width: 390, height: 720 });
   await shot("port-failure-narrow");
-  await click(365, 76);
+  await click(354, 76);
   assert(!(await hasAlert(58)));
   assert.equal(localOps.filter((c) => c.type === "startForward").length, 1);
   assert(!localOps.some((c) => c.type === "stopForward"));

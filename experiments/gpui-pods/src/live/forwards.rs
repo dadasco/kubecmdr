@@ -308,7 +308,8 @@ impl Explorer {
         Some(
             column()
                 .id("forward-alerts")
-                .max_h(px((self.height * 0.25).clamp(54., 159.)))
+                .pt(px(6.))
+                .max_h(px((self.height * 0.25).clamp(47., 129.)))
                 .flex_shrink_0()
                 .overflow_y_scroll()
                 .children(failures.iter().map(|f| {
