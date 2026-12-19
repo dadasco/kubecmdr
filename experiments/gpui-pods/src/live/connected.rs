@@ -43,6 +43,7 @@ pub(super) struct Live {
     pub(super) info: Option<info::Dashboard>,
     pub(super) routes: Option<routes::Browse>,
     calendar: Option<calendar::Calendar>,
+    pub(super) editor: Option<Box<details::edit::Editor>>,
     panel: Option<details::Panel>,
     find: Entity<Field>,
     host: Option<Host>,
@@ -56,6 +57,7 @@ pub(super) struct Live {
     quick: navigation::MenuList,
     choices: Vec<Choice>,
     pub(super) cluster: String,
+    pub(super) editable: bool,
     cluster_identity: (String, String),
     namespaces: Option<namespaces::Picker>,
     scope: Vec<String>,
@@ -80,6 +82,7 @@ enum Destination {
         kinds: Vec<Kind>,
         namespace: String,
         identity: Option<Value>,
+        editable: bool,
     },
 }
 
@@ -116,7 +119,13 @@ async fn resolve(host: Host, command: Value) -> Result<Destination, ()> {
                     "type":"oidcInfo","source":selection["source"],"context":selection["context"]
                 })
             });
+            let editable = cfg!(feature = "yaml-edits")
+                && host
+                    .call(json!({"type":"capabilities"}))
+                    .await
+                    .is_ok_and(|r| r["type"] == "capabilities" && r["yamlEdits"] == true);
             Ok(Destination::Connected {
+                editable,
                 identity,
                 connection,
                 kinds,
@@ -130,6 +139,7 @@ async fn resolve(host: Host, command: Value) -> Result<Destination, ()> {
 impl Explorer {
     pub fn new(_args: &str, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = Self::root_focus(w, cx);
+        Self::protect_window(w, cx);
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
         let picker = cx.new(|cx| Field::new("Search", false, cx));
@@ -234,6 +244,7 @@ impl Explorer {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 if weak
                     .update(cx, |this, cx| {
+                        this.expire_review(cx);
                         if let Some(info) = this.state.info.as_mut() {
                             if info
                                 .summary
@@ -266,6 +277,8 @@ impl Explorer {
         .detach();
         let mut this = Self {
             state: Live {
+                editable: false,
+                editor: None,
                 cluster_identity: Default::default(),
                 info: None,
                 routes: None,
@@ -346,6 +359,7 @@ impl Explorer {
         };
         self.menu = None;
         self.overlay = false;
+        self.drop_editor(cx);
         self.close();
         self.state.busy = true;
         self.state.notice = "Loading…";
@@ -372,6 +386,7 @@ impl Explorer {
         self.picker.update(cx, |f, cx| f.clear(cx));
         self.search.update(cx, |f, cx| f.clear(cx));
         self.nav.update(cx, |f, cx| f.clear(cx));
+        self.state.editable = false;
         self.state.gke = false;
         let old = self.state.connection.take();
         cx.notify();
@@ -416,11 +431,13 @@ impl Explorer {
                         this.state.choices = list;
                     }
                     Ok(Destination::Connected {
+                        editable,
                         connection,
                         kinds,
                         namespace,
                         identity,
                     }) => {
+                        this.state.editable = editable;
                         this.state.gke = gke;
                         this.state.connection = Some(connection.clone());
                         if let Some(request) = identity {
@@ -590,6 +607,7 @@ impl Explorer {
             let _ = weak.update(cx, |this, cx| {
                 if this.state.generation == generation {
                     this.state.watch.fail();
+                    this.guard_edit(cx);
                     cx.notify()
                 }
             });

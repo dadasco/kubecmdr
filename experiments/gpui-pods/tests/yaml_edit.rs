@@ -1,0 +1,189 @@
+use gpui_pods::yaml_edit::{Action::*, Effect, MAX_BYTES, Session};
+use serde_json::{Value, json};
+
+fn draft() -> Session {
+    let mut s = Session::default();
+    assert!(matches!(
+        s.finish(
+            Ok(json!({"type":"yamlDraft","edit":"e","baseline":"x: 1","yaml":"x: 1"})),
+            0
+        ),
+        Effect::Draft(_)
+    ));
+    s
+}
+fn preview(id: &str) -> Value {
+    json!({"type":"yamlReview","review":id,"rows":[{"path":"/x","before":"1","after":"2","current":null,"server":false}]})
+}
+#[test]
+fn edits_require_review_and_single_use_apply() {
+    let mut s = draft();
+    assert!(s.request(Apply, "x: 2", 0).is_none());
+    for v in ["x: 1", "", "  ", &"🦀".repeat(MAX_BYTES / 4 + 1)] {
+        assert!(s.request(Review, v, 0).is_none());
+    }
+    assert_eq!(
+        s.request(Review, "x: 2", 0),
+        Some(json!({"type":"reviewYaml","edit":"e","yaml":"x: 2"}))
+    );
+    assert!(s.request(Review, "x: 2", 0).is_none());
+    s.finish(Ok(preview("a")), 1);
+    assert_eq!(
+        s.request(Apply, "x: 2", 2),
+        Some(json!({"type":"applyYaml","review":"a"}))
+    );
+    assert!(s.request(Apply, "x: 2", 2).is_none());
+    assert!(s.applying());
+    s.finish(Ok(preview("b")), 3);
+    assert!(s.preview.is_some());
+    assert_eq!(s.request(Apply, "x: 2", 4).unwrap()["review"], "b");
+    s.finish(Err("outcomeUnknown".into()), 5);
+    assert!(s.notice.contains("unknown"));
+    assert!(s.request(Apply, "x: 2", 6).is_none());
+    assert!(s.request(Review, "x: 2", 7).is_some());
+    s.finish(Ok(preview("b")), 8);
+    assert!(s.request(Apply, "x: 2", 9).is_none());
+}
+#[test]
+fn changed_expired_or_unavailable_reviews_never_apply() {
+    for mode in 0..3 {
+        let mut s = draft();
+        s.request(Review, "x: 2", 0);
+        s.finish(Ok(preview("r")), 10);
+        if mode == 1 {
+            s.invalidate();
+        }
+        assert!(
+            s.request(
+                Apply,
+                if mode == 0 { "x: 3" } else { "x: 2" },
+                if mode == 2 { 300010 } else { 12 }
+            )
+            .is_none()
+        );
+        assert!(s.preview.is_none());
+        if mode == 1 {
+            assert!(s.request(Review, "x: 2", 13).is_none());
+        }
+    }
+}
+#[test]
+fn accepting_current_uses_original_conflict_index_and_never_server_rows() {
+    let mut s = draft();
+    s.request(Review, "x: 2", 0);
+    s.finish(
+        Ok(json!({"type":"yamlConflict","conflictSet":"set","rows":[
+            {"path":"/y","before":"a","after":"b","current":null,"server":true},
+            {"path":"/x","before":"1","after":"2","current":"3","server":false}
+        ]})),
+        1,
+    );
+    assert!(s.request(Apply, "x: 2", 2).is_none());
+    assert!(s.request(Accept(0), "x: 2", 2).is_none());
+    assert!(s.request(Accept(2), "x: 2", 2).is_none());
+    assert_eq!(
+        s.request(Accept(1), "x: 2", 2).unwrap(),
+        json!({"type":"acceptYamlCurrent","edit":"e","conflictSet":"set","index":1})
+    );
+    s.finish(Err(String::new()), 3);
+    assert!(s.locked);
+    assert!(s.request(Review, "x: 2", 4).is_none());
+}
+#[test]
+fn back_and_invalid_replies_fail_closed() {
+    let mut s = draft();
+    s.request(Review, "x: 2", 0);
+    s.finish(Ok(preview("a")), 1);
+    assert_eq!(s.request(Back, "x: 2", 2).unwrap()["type"], "backToYaml");
+    s.finish(Ok(json!({"type":"yamlCleared"})), 3);
+    assert!(s.preview.is_none());
+    for bad in [
+        json!({"type":"yamlReview","review":"bad","rows":[]}),
+        json!({"type":"yamlReview","review":"bad","rows":[{"path":"missing"}]}),
+    ] {
+        s.request(Review, "x: 2", 4);
+        s.finish(Ok(bad), 5);
+        assert!(s.request(Apply, "x: 2", 6).is_none());
+    }
+    assert_eq!(s.cancel().unwrap(), json!({"type":"cancelYaml","edit":"e"}));
+}
+#[test]
+fn late_reply_cannot_restore_an_invalidated_review() {
+    let mut s = draft();
+    s.request(Review, "x: 2", 0);
+    s.invalidate();
+    s.finish(Ok(preview("x")), 1);
+    assert!(s.preview.is_none());
+    assert!(s.request(Apply, "x: 2", 2).is_none());
+}
+
+#[test]
+fn multiline_edits_preserve_unicode_indent_and_undo() {
+    use gpui_pods::yaml_edit::Buffer;
+    let mut text = "spec:\n  label: é🦀\n".to_string();
+    let mut b = Buffer::new(&text);
+    let at = text.len() - 1;
+    assert_eq!(b.line(at), 1);
+    assert_eq!(b.line(at + 1), 2);
+    assert_eq!(b.indent(&text, at), "\n  ");
+    assert_eq!(b.vertical(&text, at, true), 5);
+    assert_eq!(b.vertical(&text, at, false), at + 1);
+    let new = b.replace(&mut text, at..at, "\n  new: yes").unwrap();
+    assert_eq!(b.len(), 4);
+    assert_eq!(&text[b.range(2)], "  new: yes");
+    assert_eq!(b.undo(&mut text, false), Some(at));
+    assert_eq!(b.undo(&mut text, true), Some(new));
+    b.replace(&mut text, 0..new, "a\nb");
+    assert_eq!(&text, "a\nb\n");
+    assert_eq!(b.undo(&mut text, false), Some(new));
+    b.replace(&mut text, 0..0, "#");
+    assert_eq!(b.undo(&mut text, true), None);
+}
+#[test]
+fn accepting_current_rotates_edit_id_and_baseline() {
+    let mut s = draft();
+    s.request(Review, "x: 2", 0);
+    s.finish(
+        Ok(json!({"type":"yamlConflict","conflictSet":"set","rows":[
+            {"path":"/x","before":"1","after":"2","current":"3","server":false}
+        ]})),
+        1,
+    );
+    s.request(Accept(0), "x: 2", 2).unwrap();
+    assert!(matches!(
+        s.finish(
+            Ok(json!({"type":"yamlDraft","edit":"new","baseline":"x: 3","yaml":"x: 3"})),
+            3
+        ),
+        Effect::Draft(_)
+    ));
+    assert!(!s.dirty("x: 3"));
+    assert_eq!(s.request(Review, "x: 4", 4).unwrap()["edit"], "new");
+}
+#[test]
+fn stalled_apply_requires_reopening_and_cannot_replay() {
+    let mut s = draft();
+    s.request(Review, "x: 2", 0).unwrap();
+    s.finish(Ok(preview("one")), 1);
+    s.request(Apply, "x: 2", 2).unwrap();
+    s.finish(Err("timeout".into()), 30002);
+    assert!(!s.applying());
+    assert!(s.notice.contains("unknown"));
+    assert!(s.request(Review, "x: 2", 30003).is_none());
+    assert!(s.cancel().is_some());
+}
+
+#[test]
+fn oversized_paste_preserves_document_and_history() {
+    use gpui_pods::yaml_edit::Buffer;
+    let mut text = "x: 1".to_string();
+    let mut b = Buffer::new(&text);
+    b.replace(&mut text, 3..4, "2");
+    assert!(
+        b.replace(&mut text, 0..4, &"a".repeat(2 * MAX_BYTES + 1))
+            .is_none()
+    );
+    assert!(text == "x: 2");
+    assert_eq!(b.undo(&mut text, false), Some(4));
+    assert_eq!(text, "x: 1");
+}

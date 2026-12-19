@@ -1,0 +1,245 @@
+//! Transient state for one inspector's host-owned YAML edit. Never log or persist the draft.
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::HashSet;
+
+pub const MAX_BYTES: usize = 1024 * 1024;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    Review,
+    Back,
+    Accept(usize),
+    Apply,
+}
+use Action::*;
+
+#[derive(Deserialize)]
+pub struct Diff {
+    pub path: String,
+    pub before: Option<String>,
+    pub current: Option<String>,
+    pub after: Option<String>,
+    pub server: bool,
+}
+pub struct Preview {
+    pub rows: Vec<Diff>,
+    pub conflict: bool,
+    id: String,
+    until: u64,
+}
+
+pub enum Effect {
+    Stay,
+    Draft(String),
+    Finished(Value),
+}
+
+#[derive(Default)]
+pub struct Session {
+    edit: Option<String>,
+    pub baseline: String,
+    submitted: String,
+    used: HashSet<String>,
+    pub preview: Option<Preview>,
+    pub pending: Option<Action>,
+    pub locked: bool,
+    pub notice: &'static str,
+}
+
+impl Session {
+    pub fn ready(&self) -> bool {
+        self.edit.is_some()
+    }
+    pub fn applying(&self) -> bool {
+        self.pending == Some(Apply)
+    }
+    pub fn dirty(&self, text: &str) -> bool {
+        self.ready() && text != self.baseline
+    }
+    pub fn can_review(&self, text: &str) -> bool {
+        self.dirty(text)
+            && !self.locked
+            && self.preview.is_none()
+            && self.pending.is_none()
+            && text.len() <= MAX_BYTES
+            && !text.trim().is_empty()
+    }
+    fn clear(&mut self, message: &'static str) {
+        self.preview = None;
+        self.submitted = String::new();
+        self.notice = message;
+    }
+    pub fn invalidate(&mut self) {
+        self.locked = true;
+        self.clear("Resource unavailable. Copy your draft before closing.");
+    }
+    pub fn expire(&mut self, now: u64) -> bool {
+        if self.pending.is_none()
+            && self
+                .preview
+                .as_ref()
+                .is_some_and(|p| !p.conflict && now >= p.until)
+        {
+            self.clear("Review expired. Review changes again.");
+            return true;
+        }
+        false
+    }
+    pub fn request(&mut self, action: Action, text: &str, now: u64) -> Option<Value> {
+        if self.locked || self.pending.is_some() || self.expire(now) {
+            return None;
+        }
+        if self.preview.is_some() && self.submitted != text {
+            self.clear("The draft changed. Review changes again.");
+            return None;
+        }
+        let edit = self.edit.as_ref()?;
+        let command = match action {
+            Review if self.can_review(text) => {
+                self.submitted = text.to_owned();
+                json!({"type":"reviewYaml","edit":edit,"yaml":text})
+            }
+            Back if self.preview.is_some() => json!({"type":"backToYaml","edit":edit}),
+            Accept(index) => {
+                let p = self.preview.as_ref()?;
+                if !p.conflict || p.rows.get(index)?.server {
+                    return None;
+                }
+                json!({"type":"acceptYamlCurrent","edit":edit,"conflictSet":p.id,"index":index})
+            }
+            Apply => {
+                let p = self.preview.as_ref()?;
+                if p.conflict || !self.used.insert(p.id.clone()) {
+                    return None;
+                }
+                json!({"type":"applyYaml","review":p.id})
+            }
+            _ => return None,
+        };
+        self.pending = Some(action);
+        self.notice = "";
+        Some(command)
+    }
+    pub fn cancel(&self) -> Option<Value> {
+        if self.applying() {
+            return None;
+        }
+        Some(json!({"type":"cancelYaml","edit":self.edit.as_ref()?}))
+    }
+    pub fn finish(&mut self, reply: Result<Value, String>, now: u64) -> Effect {
+        let action = self.pending.take();
+        if self.locked {
+            if action == Some(Apply) {
+                self.notice = "Resource unavailable. Check Kubernetes for the outcome of Apply.";
+            }
+            return Effect::Stay;
+        }
+        if let Ok(value) = reply {
+            if let Some(effect) = self.accept(action, value, now) {
+                return effect;
+            }
+            self.fail(action, "")
+        } else {
+            self.fail(action, &reply.unwrap_err())
+        }
+        Effect::Stay
+    }
+    fn accept(&mut self, action: Option<Action>, mut v: Value, now: u64) -> Option<Effect> {
+        let kind = v["type"].as_str()?;
+        match (action, kind) {
+            (None, "yamlDraft") if !self.ready() => {}
+            (Some(Accept(_)), "yamlDraft") => {}
+            (Some(Back), "yamlCleared") => {
+                self.clear("");
+                return Some(Effect::Stay);
+            }
+            (Some(Apply | Review), "yamlReview" | "yamlConflict") => {
+                let conflict = kind == "yamlConflict";
+                let id = v[if conflict { "conflictSet" } else { "review" }]
+                    .as_str()?
+                    .to_owned();
+                if id.is_empty() || self.used.contains(&id) {
+                    return None;
+                }
+                if v["rows"].as_array()?.iter().any(|r| {
+                    ["before", "current", "after"]
+                        .iter()
+                        .any(|k| r.get(*k).is_none())
+                }) {
+                    return None;
+                }
+                let rows: Vec<Diff> = serde_json::from_value(v["rows"].take()).ok()?;
+                if rows.is_empty() {
+                    return None;
+                }
+                self.preview = Some(Preview {
+                    rows,
+                    conflict,
+                    id,
+                    until: now.saturating_add(300_000),
+                });
+                self.notice = if conflict {
+                    "Resolve conflicts or revise your draft."
+                } else if action == Some(Apply) {
+                    "The preview changed. Check it before applying again."
+                } else {
+                    "Check every change before applying."
+                };
+                return Some(Effect::Stay);
+            }
+            (Some(Apply | Review), "yamlResult")
+                if v["written"].is_boolean()
+                    && v["adjusted"].is_boolean()
+                    && v["object"].is_object()
+                    && v["yaml"].is_string() =>
+            {
+                self.clear("");
+                return Some(Effect::Finished(v));
+            }
+            _ => return None,
+        }
+        let edit = v["edit"].as_str()?.to_owned();
+        if edit.is_empty() || self.edit.as_ref().is_some_and(|old| *old == edit) {
+            return None;
+        }
+        let (Value::String(baseline), Value::String(yaml)) =
+            (v["baseline"].take(), v["yaml"].take())
+        else {
+            return None;
+        };
+        if baseline.len() > MAX_BYTES || yaml.len() > MAX_BYTES {
+            return None;
+        }
+        self.baseline = baseline;
+        self.edit = Some(edit);
+        self.clear(if action.is_some() {
+            "Current value retained. Review the remaining changes."
+        } else {
+            ""
+        });
+        Some(Effect::Draft(yaml))
+    }
+    fn fail(&mut self, action: Option<Action>, code: &str) {
+        self.locked = action.is_none()
+            || matches!(code, "editExpired" | "timeout")
+            || matches!(action, Some(Accept(_))) && code.is_empty();
+        self.clear(match (action, code) {
+            (Some(Apply), "timeout") => {
+                "Apply outcome is unknown. Copy the draft and reopen to check the resource."
+            }
+            (Some(Apply), "" | "outcomeUnknown" | "network") => {
+                "Apply outcome is unknown. Check the current resource before applying again."
+            }
+            (_, "invalid_yaml" | "invalidFields") => {
+                "Invalid YAML or protected field. Check the draft and review again."
+            }
+            (_, "forbidden" | "denied") => "Permission denied. Check access to this resource.",
+            (_, "staleState") => "The resource changed. Review the current draft again.",
+            (None, _) => "Unable to open the editable resource. Check access and try again.",
+            _ if self.locked => "Edit no longer active. Copy your draft and reopen the editor.",
+            _ => "The operation failed. Check access and review again.",
+        });
+    }
+}
+mod buffer;
+pub use buffer::Buffer;

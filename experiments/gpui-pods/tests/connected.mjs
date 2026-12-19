@@ -19,6 +19,12 @@ const fluxTest =
   process.argv.includes("--flux-stall");
 const fluxRequests = [];
 let fluxScenario = "ready";
+const stallApply = process.argv.includes("--yaml-stall");
+const yamlEdit = stallApply || process.argv.includes("--yaml-edit");
+const yamlDenied = process.argv.includes("--yaml-denied");
+const edits = [];
+const baseline = "kind: Pod\nmetadata:\n  name: example-pod\n";
+let decision = "preview";
 const anchorTest = process.argv.includes("--anchor");
 const calendarTest = process.argv.includes("--calendar");
 let manyJobs = false;
@@ -393,6 +399,79 @@ async function handleRoute(route) {
   )
     errors.push("missing authentication");
   if (expire) return route.fulfill({ status: 401 });
+  if (body.type?.endsWith("Yaml") || body.type === "acceptYamlCurrent") {
+    edits.push(body);
+    if (
+      !yamlEdit ||
+      path !==
+        (body.type === "reviewYaml" ? "/api/v1/yaml/review" : "/api/v1/call")
+    )
+      errors.push("unexpected YAML command");
+    const rows = [
+      {
+        path: "/metadata/labels/app",
+        before: null,
+        current: decision === "conflict" ? "api" : null,
+        after: "demo",
+        server: false,
+      },
+    ];
+    switch (body.type) {
+      case "beginYaml":
+        return reply({
+          type: "yamlDraft",
+          baseline,
+          yaml: baseline,
+          edit: "edit-1",
+        });
+      case "reviewYaml":
+        if (decision === "conflict")
+          return reply({ type: "yamlConflict", rows, conflictSet: "c-1" });
+        return reply({ type: "yamlReview", rows, review: "r-" + edits.length });
+      case "acceptYamlCurrent":
+        return reply({
+          type: "yamlDraft",
+          edit: "edit-2",
+          baseline,
+          yaml: baseline + "  labels: {}",
+        });
+      case "backToYaml":
+      case "cancelYaml":
+        return reply({ type: "yamlCleared" });
+      case "applyYaml":
+        if (stallApply) return;
+        if (decision === "changed")
+          return reply({
+            type: "yamlReview",
+            rows: [
+              ...rows,
+              {
+                path: "/metadata/labels/injected",
+                before: null,
+                current: null,
+                after: "true",
+                server: true,
+              },
+            ],
+            review: "r-new",
+          });
+        return reply({
+          type: "yamlResult",
+          object: {
+            kind: "Pod",
+            apiVersion: "v1",
+            metadata: {
+              uid: "id-example-pod",
+              namespace: "default",
+              name: "example-pod",
+            },
+          },
+          yaml: baseline,
+          written: true,
+          adjusted: false,
+        });
+    }
+  }
   if (path === "/api/v1/call") {
     calls.push(body.type);
     if (body.type === "connect") selection = body.selection;
@@ -680,6 +759,7 @@ async function handleRoute(route) {
       },
       capabilities: {
         type: "capabilities",
+        yamlEdits: yamlEdit,
         mode: "hosted",
         providers: ["google"],
       },
@@ -3406,6 +3486,7 @@ async function interactions() {
     assert.deepEqual(errors, []);
     return;
   }
+  if (yamlEdit || yamlDenied) return yamlInteractions();
   if (process.argv.includes("--idle")) return idleInteractions();
   if (graphTest) return graphInteractions();
   if (fluxTest) return fluxInteractions();
@@ -4070,4 +4151,139 @@ try {
     errors: errors.slice(0, 5),
   });
   await close(browser);
+}
+
+async function yamlInteractions() {
+  await click(261, 142);
+  await click(832, 515);
+  await shot("editor-tab");
+  await click(1145, 552);
+  await shot("editor-draft");
+  if (yamlDenied) {
+    assert.deepEqual(edits, []);
+    assert.deepEqual(errors, []);
+    return;
+  }
+  assert.equal(edits[0]?.type, "beginYaml");
+  assert.deepEqual(edits[0].object, reads[0].object);
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("labels: {app: demo}");
+  if (!stallApply && (process.env.GPUI_ENGINE || "chromium") === "chromium") {
+    await page.keyboard.press("Control+a");
+    const paste = async (oversized) =>
+      page.evaluate(
+        ({ oversized, baseline }) => {
+          const data = new DataTransfer();
+          data.setData(
+            "text/plain",
+            oversized
+              ? "x".repeat(1024 * 1024 + 1)
+              : baseline + "  labels: {app: temporary}",
+          );
+          return !document.activeElement.dispatchEvent(
+            new ClipboardEvent("paste", {
+              cancelable: true,
+              bubbles: true,
+              clipboardData: data,
+            }),
+          );
+        },
+        { oversized, baseline },
+      );
+    assert(await paste(true));
+    await pause(280);
+    const selection = await capture(page, {
+      clip: { x: 86, y: 148, width: 180, height: 96 },
+    });
+    assert(
+      await hasColors(selection, [0xffcf9a]),
+      "Oversized paste preserves selection",
+    );
+    assert(await paste(false));
+    await pause(230);
+    await page.keyboard.press("Control+z");
+    await pause(250);
+  }
+  await shot("editor-changed");
+  await click(1105, 750);
+  await shot("editor-preview");
+  assert.deepEqual(edits[1], {
+    type: "reviewYaml",
+    edit: "edit-1",
+    yaml: baseline + "  labels: {app: demo}",
+  });
+  const guarded = () =>
+    page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  assert(await guarded());
+  assert.equal(edits.length, 2);
+  if (stallApply) {
+    await click(1026, 750);
+    await page.keyboard.press("Escape");
+    await pause(31000);
+    await shot("editor-unknown");
+    assert(await guarded());
+    await page.keyboard.press("Escape");
+    await pause(300);
+    await click(682, 439);
+    assert.deepEqual(edits.slice(2), [
+      { type: "applyYaml", review: "r-2" },
+      { type: "cancelYaml", edit: "edit-1" },
+    ]);
+    assert(!(await guarded()));
+    assert.deepEqual(errors, []);
+    return;
+  }
+  await click(1110, 750);
+  assert.equal(edits.at(-1)?.type, "backToYaml");
+  decision = "conflict";
+  await click(1105, 750);
+  await shot("editor-conflict");
+  await click(105, 376);
+  assert.deepEqual(edits.at(-1), {
+    type: "acceptYamlCurrent",
+    edit: "edit-1",
+    conflictSet: "c-1",
+    index: 0,
+  });
+  await page.keyboard.press("Escape");
+  await shot("editor-discard");
+  assert(await guarded());
+  await page.keyboard.press("Escape");
+  await pause(350);
+  decision = "changed";
+  await click(1105, 750);
+  assert.deepEqual(edits.at(-1), {
+    type: "reviewYaml",
+    edit: "edit-2",
+    yaml: baseline + "  labels: {}",
+  });
+  await click(1026, 750);
+  assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-6" });
+  await shot("editor-repreview");
+  assert.equal(edits.length, 7);
+  decision = "finish";
+  await click(1026, 750);
+  await shot("editor-success");
+  assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-new" });
+  assert.equal(edits.length, 8);
+  assert(!(await guarded()));
+  assert.equal(reads.at(-1)?.object.uid, "id-example-pod");
+  assert.equal(
+    reads.length,
+    1,
+    "Reuse the confirmed object without another GET",
+  );
+  await click(1145, 552);
+  await page.keyboard.type("#");
+  await page.keyboard.press("Escape");
+  await pause(300);
+  await click(682, 439);
+  await pause(220);
+  assert.deepEqual(edits.at(-1), { type: "cancelYaml", edit: "edit-1" });
+  assert(!(await guarded()));
+  assert.deepEqual(errors, []);
 }

@@ -59,7 +59,11 @@ impl Host {
             local = local.with_desktop_client(json)
         }
         let engine = Engine::default();
-        let owner = engine.register_with_options(local.registry().map_err(|_| ())?, false, false);
+        let owner = engine.register_with_options(
+            local.registry().map_err(|_| ())?,
+            cfg!(feature = "yaml-edits"),
+            false,
+        );
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
@@ -72,19 +76,32 @@ impl Host {
     }
     async fn invoke(&self, command: Value) -> Result<kubecmdr_core::Reply, String> {
         let request: Command = serde_json::from_value(command).map_err(|_| String::new())?;
-        if !matches!(
-            request,
-            Command::Sources
-                | Command::OidcInfo { .. }
-                | Command::LocalChoices
-                | Command::Projects { .. }
-                | Command::Clusters { .. }
-                | Command::Connect { .. }
-                | Command::Kinds { .. }
-                | Command::Details { .. }
-                | Command::Events { .. }
-                | Command::Disconnect { .. }
-        ) {
+        let editing = cfg!(feature = "yaml-edits")
+            && matches!(
+                request,
+                Command::BeginYaml { .. }
+                    | Command::ReviewYaml { .. }
+                    | Command::AcceptYamlCurrent { .. }
+                    | Command::BackToYaml { .. }
+                    | Command::CancelYaml { .. }
+                    | Command::ApplyYaml { .. }
+            );
+        if !editing
+            && !matches!(
+                request,
+                Command::Capabilities
+                    | Command::Sources
+                    | Command::OidcInfo { .. }
+                    | Command::LocalChoices
+                    | Command::Projects { .. }
+                    | Command::Clusters { .. }
+                    | Command::Connect { .. }
+                    | Command::Kinds { .. }
+                    | Command::Details { .. }
+                    | Command::Events { .. }
+                    | Command::Disconnect { .. }
+            )
+        {
             return Err(String::new());
         }
         let session = self.0.clone();
@@ -103,6 +120,10 @@ impl Host {
     }
     pub async fn call(&self, command: Value) -> Result<Value, ()> {
         serde_json::to_value(self.invoke(command).await.map_err(|_| ())?).map_err(|_| ())
+    }
+    pub fn protect_draft(_: bool) {}
+    pub async fn yaml(&self, command: Value) -> Result<Value, String> {
+        serde_json::to_value(self.invoke(command).await?).map_err(|_| String::new())
     }
     pub async fn details_missing(&self, command: Value) -> bool {
         command["type"] == "details"
@@ -294,6 +315,10 @@ fn isolated_desktop_profile_and_read_boundary() {
             Ok(Command::Connect { .. })
         ));
         assert!(host.call(json!({"type":"logout"})).await.is_err());
+        let capabilities = host.call(json!({"type":"capabilities"})).await.unwrap();
+        assert_eq!(capabilities["yamlEdits"], cfg!(feature="yaml-edits"));
+        let cmd=json!({"type":"cancelYaml","edit": kubecmdr_core::EditId::new()});
+        assert_eq!(host.yaml(cmd).await.unwrap_err(),if cfg!(feature="yaml-edits"){"editExpired"}else{""});
         assert_eq!(
             host.call(json!({"type":"sources"})).await.unwrap()["type"],
             "sources"
@@ -344,7 +369,7 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         let body = match r.path.split('?').next()? {
             "/api/v1" => json!({"resources":[
               {"name":"nodes","namespaced":false,"kind":"Node","verbs":["list","watch"]},
-              {"name":"pods","namespaced":true,"kind":"Pod","verbs":["list","watch"]}
+              {"name":"pods","namespaced":true,"kind":"Pod","verbs":["list","watch","get","patch"]}
             ]}),
             "/apis/kustomize.toolkit.fluxcd.io/v1"=>json!({"resources":[{"name":"kustomizations","namespaced":true,"kind":"Kustomization","verbs":["list"]}]}),
             "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"=>json!({"metadata":{"resourceVersion":"1"},"items":[{"metadata":{"uid":"site-id","name":"site","namespace":"default"}}]}),
@@ -366,6 +391,9 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
                 let mut value = pod("Running", "2");
                 value["apiVersion"] = "v1".into();
                 value["kind"] = "Pod".into();
+                if r.method=="PATCH" {
+                    value["metadata"]["labels"]=json!({"app":"demo"});
+                }
                 value
             }
             "/api/v1/namespaces/default/pods/api/log" => return Some((200, "hello 🌱\n".into())),
@@ -549,6 +577,24 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             let reply = host.call(panel.command(read)).await.unwrap();
             panel.finish(read, Some(reply));
         }
+        #[cfg(feature="yaml-edits")]
+        {
+            use gpui_pods::yaml_edit::{Action,Effect,Session};
+            let mut session=Session::default();
+            let mut request=panel.command(Read::Details);
+            request["type"]=json!("beginYaml");
+            let Effect::Draft(yaml)=session.finish(Ok(host.yaml(request).await.unwrap()),0) else {panic!("expected a draft")};
+            let draft=yaml.replace("metadata:", "metadata:\n  labels:\n    app: demo");
+            let review=session.request(Action::Review,&draft,1).unwrap();
+            session.finish(Ok(host.yaml(review).await.unwrap()),2);
+            let patches=||api.trace.lock().unwrap().iter().filter(|r| r.method=="PATCH").map(|r|r.path.contains("dryRun=All")).collect::<Vec<_>>();
+            assert_eq!(patches(),vec![true]);
+            let apply=session.request(Action::Apply,&draft,3).unwrap();
+            let Effect::Finished(result)=session.finish(Ok(host.yaml(apply).await.unwrap()),4) else {panic!("expected an applied patch")};
+            assert_eq!(result["written"],true);
+            assert_eq!(result["object"]["metadata"]["labels"]["app"],"demo");
+            assert_eq!(patches(),vec![true,false]);
+        }
         // A non-GKE fixture has no monitoring source. Preserve the engine retry
         // flag through the native adapter without exposing an error body.
         for command in [
@@ -609,6 +655,6 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         host.call(json!({"type":"disconnect","connection":id}))
             .await
             .unwrap();
-        assert!(api.trace.lock().unwrap().iter().all(|r| r.method == "GET"));
+        assert!(api.trace.lock().unwrap().iter().all(|r| r.method == "GET" || (cfg!(feature="yaml-edits") && r.method=="PATCH" && r.path.starts_with("/api/v1/namespaces/default/pods/api?"))));
     });
 }

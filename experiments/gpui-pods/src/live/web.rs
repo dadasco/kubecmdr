@@ -9,6 +9,8 @@ use serde_json::Value;
 use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(js_name=gpuiProtectDraft)]
+    fn protect(active: bool);
     #[wasm_bindgen(js_name=gpuiTimestamp)]
     fn format_time(ms: f64) -> String;
     #[wasm_bindgen(js_name=gpuiBeginRead)]
@@ -121,6 +123,17 @@ impl Host {
             .as_string()
             .ok_or(())?;
         serde_json::from_str(&data).map_err(|_| ())
+    }
+    pub fn protect_draft(active: bool) {
+        protect(active)
+    }
+    pub async fn yaml(&self, command: Value) -> Result<Value, String> {
+        let data = call_host(command.to_string(), 0, false)
+            .await
+            .map_err(|e| e.as_string().unwrap_or_default())?
+            .as_string()
+            .ok_or_else(String::new)?;
+        serde_json::from_str(&data).map_err(|_| String::new())
     }
     pub async fn details_missing(&self, command: Value) -> bool {
         if command["type"] != "details" {

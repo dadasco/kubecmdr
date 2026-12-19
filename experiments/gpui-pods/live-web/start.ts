@@ -2,6 +2,7 @@ import { formatTimestamp } from "../../../src/timestamp";
 import { createHost } from "../../../src/web";
 import type { Command, Frame, Resource, Subscription } from "../../../src/host";
 
+declare const __GPUI_YAML_EDITS__: boolean;
 async function start() {
   const host = await createHost();
   if (!host.session) {
@@ -46,7 +47,12 @@ async function start() {
     stream?.controller.abort();
     void stream?.frames.return?.().catch(() => {});
   }
+  function guard(event: BeforeUnloadEvent) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
   function expired() {
+    window.removeEventListener("beforeunload", guard);
     for (const id of reads.keys()) gpuiCancel(id);
     for (const id of streams.keys()) gpuiCancel(id);
     document.body.replaceChildren("Session ended. Open kubecmdr again.");
@@ -59,6 +65,7 @@ async function start() {
     if (signal.aborted) expired();
   });
   const commands = new Set([
+    "capabilities",
     "sources",
     "projects",
     "clusters",
@@ -69,7 +76,21 @@ async function start() {
     "disconnect",
   ]);
   if (mode === "localWeb") commands.add("localChoices").add("oidcInfo");
+  const yaml = new Set([
+    "beginYaml",
+    "reviewYaml",
+    "acceptYamlCurrent",
+    "backToYaml",
+    "cancelYaml",
+    "applyYaml",
+  ]);
+  let editable = false;
   Object.assign(globalThis, {
+    gpuiProtectDraft(active: boolean) {
+      if (active && !signal.aborted)
+        window.addEventListener("beforeunload", guard);
+      else window.removeEventListener("beforeunload", guard);
+    },
     gpuiTimestamp: formatTimestamp,
     gpuiBeginRead() {
       reads.set(++nextId, new AbortController());
@@ -77,18 +98,33 @@ async function start() {
     },
     async gpuiCall(input: string, id: number, presenceOnly: boolean) {
       const command: Command = JSON.parse(input);
-      if (signal.aborted || !commands.has(command.type))
+      const edit = __GPUI_YAML_EDITS__ && editable && yaml.has(command.type);
+      if (signal.aborted || (!commands.has(command.type) && !edit))
         throw new Error("Unavailable");
       const read = reads.get(id);
       if (id && !read) throw new Error("Read cancelled");
       try {
         const reply = await host.call(command, read?.signal);
+        if (command.type === "capabilities") {
+          editable =
+            __GPUI_YAML_EDITS__ &&
+            reply.type === "capabilities" &&
+            reply.yamlEdits === true;
+        }
         if (signal.aborted || read?.signal.aborted)
           throw new Error("Read cancelled");
         // Partial graphs need only a confirmed deletion. Avoid copying
         // unneeded object documents and YAML into WASM for this check.
         return presenceOnly ? "present" : JSON.stringify(reply);
       } catch (error) {
+        if (edit) {
+          throw error &&
+            typeof error === "object" &&
+            "code" in error &&
+            typeof error.code === "string"
+            ? error.code
+            : "";
+        }
         if (
           presenceOnly &&
           command.type === "details" &&

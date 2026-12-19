@@ -2,6 +2,9 @@ use crate::style::*;
 use gpui::{prelude::*, *};
 use std::ops::Range;
 
+#[cfg(feature = "live")]
+mod document;
+
 fn clipboard_selection(text: &str, range: Range<usize>) -> Option<&str> {
     (!range.is_empty()).then(|| &text[range])
 }
@@ -11,6 +14,8 @@ pub struct Field {
     pub text: String,
     pub(crate) placeholder: &'static str,
     dark: bool,
+    #[cfg(feature = "live")]
+    document: Option<document::Document>,
     anchor: usize,
     head: usize,
     marked: Option<Range<usize>>,
@@ -23,6 +28,8 @@ impl Field {
             text: String::new(),
             placeholder,
             dark,
+            #[cfg(feature = "live")]
+            document: None,
             anchor: 0,
             head: 0,
             marked: None,
@@ -72,17 +79,40 @@ impl Field {
     fn utf(&self, r: Range<usize>) -> Range<usize> {
         self.units(r.start)..self.units(r.end)
     }
-    fn replace(&mut self, r: Option<Range<usize>>, s: &str) {
+    fn replace(&mut self, r: Option<Range<usize>>, s: &str) -> bool {
         let range = r
             .map(|r| self.range(r))
-            .or(self.marked.take())
+            .or_else(|| self.marked.clone())
             .unwrap_or_else(|| self.selection());
+        #[cfg(feature = "live")]
+        if let Some(doc) = self.document.as_mut() {
+            if doc.locked {
+                return false;
+            }
+            let Some(head) = doc.buffer.replace(&mut self.text, range, s) else {
+                doc.oversized = true;
+                return false;
+            };
+            doc.oversized = false;
+            self.marked = None;
+            self.head = head;
+            self.anchor = self.head;
+            doc.geometry.clear();
+            doc.reveal(self.head);
+            return true;
+        }
         let s = s.replace(['\n', '\r'], " ");
         self.head = range.start + s.len();
         self.anchor = self.head;
+        self.marked = None;
         self.text.replace_range(range, &s);
+        true
     }
     fn key(&mut self, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(feature = "live")]
+        if self.document.is_some() && self.document_key(e, w, cx) {
+            return;
+        }
         let key = &e.keystroke;
         let m = key.modifiers;
         let cmd = m.control || m.platform;
@@ -109,12 +139,16 @@ impl Field {
                 };
                 cx.write_to_clipboard(ClipboardItem::new_string(selected.to_string()));
                 if key.key == "x" {
-                    self.replace(None, "")
+                    self.replace(None, "");
                 }
             }
             "v" if cmd => {
                 if let Some(s) = cx.read_from_clipboard().and_then(|i| i.text()) {
-                    self.replace(None, &s)
+                    if !self.replace(None, &s) {
+                        cx.stop_propagation();
+                        cx.notify();
+                        return;
+                    }
                 }
             }
             "left" | "right" | "home" | "end" => {
@@ -136,12 +170,16 @@ impl Field {
                 if range.is_empty() {
                     self.anchor = if key.key == "backspace" { prev } else { next }
                 }
-                self.replace(None, "")
+                self.replace(None, "");
             }
             "escape" if !self.text.is_empty() => self.clear(cx),
             _ => return,
         }
         self.marked = None;
+        #[cfg(feature = "live")]
+        if let Some(doc) = &mut self.document {
+            doc.reveal(self.head)
+        }
         w.notify_text_input_changed(&self.focus);
         cx.stop_propagation();
         cx.notify()
@@ -195,8 +233,11 @@ impl EntityInputHandler for Field {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.replace(r, s);
-        self.unmark_text(w, cx)
+        if self.replace(r, s) {
+            self.unmark_text(w, cx)
+        } else {
+            cx.notify()
+        }
     }
     fn replace_and_mark_text_in_range(
         &mut self,
@@ -206,7 +247,10 @@ impl EntityInputHandler for Field {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.replace(r, s);
+        if !self.replace(r, s) {
+            cx.notify();
+            return;
+        }
         let start = self.head - s.len();
         self.marked = (!s.is_empty()).then_some(start..self.head);
         if let Some(sel) = sel {
@@ -224,6 +268,10 @@ impl EntityInputHandler for Field {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
+        #[cfg(feature = "live")]
+        if let Some(doc) = self.document.as_ref() {
+            return doc.bounds(self.range(r));
+        }
         let (b, line) = self.geometry.as_ref()?;
         let r = self.range(r);
         Some(Bounds::from_corners(
@@ -237,12 +285,20 @@ impl EntityInputHandler for Field {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<usize> {
+        #[cfg(feature = "live")]
+        if let Some(doc) = self.document.as_ref() {
+            return doc.index(p).map(|pos| self.units(pos));
+        }
         let (b, l) = self.geometry.as_ref()?;
         Some(self.units(l.closest_index_for_x(p.x - b.left()).min(self.text.len())))
     }
 }
 impl Render for Field {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "live")]
+        if self.document.is_some() {
+            return self.document_view(w, cx).into_any_element();
+        }
         let focus = self.focus.clone();
         let active = focus.is_focused(w);
         let entity = cx.entity();
@@ -337,6 +393,7 @@ impl Render for Field {
                 el.child(icon("Search").text_color(rgb(MUTED)))
             })
             .child(div().overflow_hidden().flex_1().flex().child(text))
+            .into_any_element()
     }
 }
 #[cfg(test)]

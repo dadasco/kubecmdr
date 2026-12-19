@@ -4,6 +4,9 @@ await build({
   configFile: resolve("../../vite.config.ts"),
   root: resolve("live-web"),
   mode: "web",
+  define: {
+    __GPUI_YAML_EDITS__: JSON.stringify(process.env.GPUI_YAML_EDITS === "1"),
+  },
   build: {
     outDir: resolve("../../dist/gpui"),
     emptyOutDir: true,

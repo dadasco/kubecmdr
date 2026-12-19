@@ -516,11 +516,14 @@ impl Explorer {
             .child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
             .when(self.width >= 680., |el| {
                 el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
-                    if cfg!(feature = "live") {
-                        "Read only"
+                    #[cfg(feature = "live")]
+                    if self.state.editable {
+                        "YAML editing"
                     } else {
-                        "Synthetic data · Read only"
+                        "Read only"
                     },
+                    #[cfg(not(feature = "live"))]
+                    "Synthetic data · Read only",
                 ))
             })
     }
@@ -983,6 +986,11 @@ impl Render for Explorer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = w.viewport_size().width.into();
         self.height = w.viewport_size().height.into();
+        #[cfg(feature = "live")]
+        if self.state.editor.is_some() {
+            self.ages = Default::default();
+            return self.edit_area(w, cx).into_any_element();
+        }
         self.narrow = self.width <= 910.;
         if !self.narrow {
             self.overlay = false
@@ -1112,5 +1120,6 @@ impl Render for Explorer {
                 )
             })
             .when_some(self.menu, |el, m| el.child(self.popup(m, cx)))
+            .into_any_element()
     }
 }

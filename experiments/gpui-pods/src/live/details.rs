@@ -9,6 +9,8 @@ use std::rc::Rc;
 
 #[path = "containers.rs"]
 mod containers;
+#[path = "edit.rs"]
+pub(super) mod edit;
 #[path = "logs.rs"]
 mod logs;
 #[path = "metadata.rs"]
@@ -39,6 +41,7 @@ pub(super) struct Panel {
     events: Option<Request>,
     time: Option<String>,
     metadata: Option<metadata::Metadata>,
+    edit_result: Option<&'static str>,
     yaml_scroll: UniformListScrollHandle,
     yaml_sensitive: bool,
     yaml_filter: bool,
@@ -46,6 +49,32 @@ pub(super) struct Panel {
     yaml_reveal: Option<usize>,
 }
 impl Panel {
+    fn update_details(&mut self, query: &str, pods: bool) {
+        let ms = web_time::SystemTime::now()
+            .duration_since(web_time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        self.time = Some(timestamp(ms as i64));
+        self.metadata = self
+            .data
+            .details
+            .value
+            .as_ref()
+            .map(metadata::Metadata::new);
+        self.filter(query);
+        if pods && let Some(s) = self.data.details.value.as_ref() {
+            self.page = pod::page(self.tab, &s.object);
+            self.opened.refresh(&s.object);
+            if self
+                .target
+                .as_ref()
+                .is_some_and(|(name, _)| !self.data.containers().any(|n| n == name))
+            {
+                self.target = None;
+                self.logs = None;
+            }
+        }
+    }
     pub(super) fn clear_chart(&mut self, i: usize) -> bool {
         self.metrics.as_mut().is_some_and(|v| v.clear_chart(i))
     }
@@ -141,6 +170,7 @@ impl Explorer {
         self.poll_metrics(cx);
     }
     pub(super) fn sync_panel(&mut self, cx: &mut Context<Self>) {
+        self.guard_edit(cx);
         let Some(connection) = self.state.connection.as_deref() else {
             return;
         };
@@ -196,6 +226,7 @@ impl Explorer {
             events: None,
             time: None,
             metadata: None,
+            edit_result: None,
             yaml_scroll: UniformListScrollHandle::new(),
             yaml_sensitive: false,
             yaml_filter: false,
@@ -222,54 +253,34 @@ impl Explorer {
         let expected = token.clone();
         let task = cx.spawn(async move |weak, cx| {
             let result = host.call(command).await.ok();
-            let _ =
-                weak.update(cx, |this, cx| {
-                    let (Some(panel), Some(connection)) =
-                        (this.state.panel.as_mut(), this.state.connection.as_deref())
-                    else {
-                        return;
-                    };
-                    if !panel
-                        .request(read)
-                        .as_ref()
-                        .is_some_and(|r| Rc::ptr_eq(&r.token, &expected))
-                        || !panel
-                            .data
-                            .matches(&this.inv, connection, this.state.generation)
-                    {
-                        return;
-                    }
-                    *panel.request(read) = None;
-                    panel.data.finish(read, result);
-                    if read == Read::Details && !panel.data.details.failed {
-                        let ms = web_time::SystemTime::now()
-                            .duration_since(web_time::UNIX_EPOCH)
-                            .unwrap_or_default()
-                            .as_millis();
-                        panel.time = Some(timestamp(ms as i64));
-                        panel.metadata = panel
-                            .data
-                            .details
-                            .value
-                            .as_ref()
-                            .map(metadata::Metadata::new);
-                        panel.filter(&this.state.find.read(cx).text);
-                        if this.inv.kind.as_ref().is_some_and(Kind::pods)
-                            && let Some(s) = panel.data.details.value.as_ref()
-                        {
-                            panel.page = pod::page(panel.tab, &s.object);
-                            panel.opened.refresh(&s.object);
-                            if panel.target.as_ref().is_some_and(|(name, _)| {
-                                !panel.data.containers().any(|n| n == name)
-                            }) {
-                                panel.target = None;
-                                panel.logs = None;
-                            }
-                        }
-                        this.open_logs(cx);
-                    }
-                    cx.notify()
-                });
+            let _ = weak.update(cx, |this, cx| {
+                let (Some(panel), Some(connection)) =
+                    (this.state.panel.as_mut(), this.state.connection.as_deref())
+                else {
+                    return;
+                };
+                if !panel
+                    .request(read)
+                    .as_ref()
+                    .is_some_and(|r| Rc::ptr_eq(&r.token, &expected))
+                    || !panel
+                        .data
+                        .matches(&this.inv, connection, this.state.generation)
+                {
+                    return;
+                }
+                *panel.request(read) = None;
+                panel.data.finish(read, result);
+                if read == Read::Details && !panel.data.details.failed {
+                    panel.edit_result = None;
+                    panel.update_details(
+                        &this.state.find.read(cx).text,
+                        this.inv.kind.as_ref().is_some_and(Kind::pods),
+                    );
+                    this.open_logs(cx);
+                }
+                cx.notify()
+            });
         });
         *panel.request(read) = Some(Request { token, _task: task });
         cx.notify()
@@ -747,7 +758,16 @@ impl Explorer {
         root.child(content)
     }
     fn yaml_view(&self, s: &Snapshot, p: &Panel, width: f32, cx: &mut Context<Self>) -> Div {
-        let tools = self.search_bar(p, cx).pt_1();
+        let tools = self
+            .search_bar(p, cx)
+            .pt_1()
+            .when(self.can_edit_yaml(), |el| {
+                el.child(
+                    control("edit-yaml", "Edit YAML")
+                        .child("Edit YAML")
+                        .on_click(cx.listener(|this, _, w, cx| this.open_editor(w, cx))),
+                )
+            });
         let list = uniform_list(
             "yaml-lines",
             s.len(),
@@ -789,6 +809,9 @@ impl Explorer {
         column()
             .flex_1()
             .child(tools)
+            .when_some(p.edit_result, |el, msg| {
+                el.child(line().px_3().text_color(rgb(GREEN)).child(msg))
+            })
             .when(s.is_empty(), |el| {
                 el.child(div().p_3().child("No matches."))
             })
