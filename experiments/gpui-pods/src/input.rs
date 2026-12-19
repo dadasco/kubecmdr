@@ -9,7 +9,7 @@ fn clipboard_selection(text: &str, range: Range<usize>) -> Option<&str> {
 pub struct Field {
     pub focus: FocusHandle,
     pub text: String,
-    placeholder: &'static str,
+    pub(crate) placeholder: &'static str,
     dark: bool,
     anchor: usize,
     head: usize,

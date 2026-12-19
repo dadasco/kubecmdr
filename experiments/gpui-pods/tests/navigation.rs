@@ -114,3 +114,19 @@ fn info_is_distinct_from_discovered_kinds_even_without_nodes() {
     assert_eq!(list.step(false), Some(4));
     assert_eq!(list.chosen(), Some(Item::Kind(0)));
 }
+#[test]
+fn routes_use_exact_discovery_and_are_keyboard_selectable() {
+    for group in ["gateway.networking.k8s.io", "example.test"] {
+        let catalog = Catalog::new(discover(vec![kind(group, "v1", "HTTPRoute", "Network")]));
+        let mut menu = Matches::default();
+        menu.update(&catalog, "routes");
+        if group == "example.test" {
+            assert!(!menu.rows.contains(&Item::Routes));
+        } else {
+            assert_eq!(menu.chosen(), Some(Item::Routes));
+            assert_eq!(menu.step(true), Some(1));
+            assert_eq!(catalog.label(Item::Routes), "Routes");
+            assert!(menu.rows.contains(&Item::Kind(0)));
+        }
+    }
+}

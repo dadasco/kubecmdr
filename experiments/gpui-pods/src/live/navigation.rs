@@ -19,6 +19,7 @@ impl Explorer {
     fn open_resource(&mut self, item: Item, cx: &mut Context<Self>) {
         match item {
             Item::Info => self.open_info(cx),
+            Item::Routes => self.open_routes(cx),
             Item::Kind(i) => self.open_kind(i, cx),
             _ => {}
         }
@@ -113,14 +114,22 @@ impl Explorer {
                 )
                 .tooltip(move |_, cx| cx.new(|_| Tip(label.clone())).into())
                 .into_any_element(),
-            Item::Kind(_) | Item::Info => {
+            Item::Kind(_) | Item::Info | Item::Routes => {
                 let (id, full, active, discovered) = if let Item::Kind(i) = item {
                     let k = &catalog.kinds[i];
                     (
                         ElementId::from(("kind", i)),
                         catalog.full(i),
-                        self.inv.kind.as_ref().is_some_and(|s| s.id == k.id),
+                        self.state.routes.is_none()
+                            && self.inv.kind.as_ref().is_some_and(|s| s.id == k.id),
                         k.section == "Discovered",
+                    )
+                } else if item == Item::Routes {
+                    (
+                        ElementId::from("routes"),
+                        "Routes",
+                        self.state.routes.is_some(),
+                        false,
                     )
                 } else {
                     (

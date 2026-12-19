@@ -72,8 +72,14 @@ impl Entry {
     }
 
     pub(crate) fn project(raw: &Value, live: bool) -> Self {
-        let mut row = resource_row(raw, (!live).then_some(NOW));
-        let workload = workload_status(raw);
+        let row = resource_row(raw, (!live).then_some(NOW));
+        Self::from_row(row, workload_status(raw), live)
+    }
+    fn from_row(
+        mut row: kubecmdr_model::Row,
+        workload: Option<WorkloadStatus>,
+        live: bool,
+    ) -> Self {
         let ports = row
             .pod
             .as_ref()

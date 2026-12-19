@@ -404,7 +404,10 @@ impl Explorer {
         names
     }
     fn choose_ns(&mut self, name: String, cx: &mut Context<Self>) {
+        #[cfg(not(feature = "live"))]
         let mut scopes = self.inv.scope.clone();
+        #[cfg(feature = "live")]
+        let mut scopes = self.resource_scope().to_owned();
         if name.is_empty() {
             if scopes.is_empty() {
                 return;
@@ -510,9 +513,13 @@ impl Explorer {
         let compact = self.width <= 680.;
         let hidden = self.narrow || self.layout.closed;
         let overlay = self.overlay;
-        let ns = match self.inv.scope.len() {
+        #[cfg(feature = "live")]
+        let scope = self.resource_scope();
+        #[cfg(not(feature = "live"))]
+        let scope = &self.inv.scope;
+        let ns = match scope.len() {
             0 => "All namespaces".into(),
-            1 => self.inv.scope[0].clone(),
+            1 => scope[0].clone(),
             n => format!("{n} namespaces"),
         };
         let caption = self
@@ -522,13 +529,17 @@ impl Explorer {
             .map(|k| k.title())
             .unwrap_or("Pods".into());
         #[cfg(feature = "live")]
-        let caption = if self.state.info.is_some() {
+        let caption = if self.state.routes.is_some() {
+            "Routes".into()
+        } else if self.state.info.is_some() {
             "Info".to_string()
         } else {
             caption
         };
         #[cfg(feature = "live")]
-        let status = self.state.watch.health.label();
+        let status = self
+            .route_count()
+            .unwrap_or_else(|| self.state.watch.health.label().into());
         #[cfg(not(feature = "live"))]
         let status = match self.scenario.as_str() {
             "stale" => "Disconnected · stale",
@@ -849,7 +860,7 @@ impl Explorer {
     }
     fn sidebar_width(&self) -> f32 {
         #[cfg(feature = "live")]
-        if self.inv.kind.is_none() && self.state.info.is_none() {
+        if self.inv.kind.is_none() && self.state.info.is_none() && self.state.routes.is_none() {
             return 0.;
         }
         if self.narrow || self.layout.closed {

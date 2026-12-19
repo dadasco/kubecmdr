@@ -55,6 +55,10 @@ Service, NetworkPolicy and PodDisruptionBudget rows count matching running Pods 
 
 ConfigMap and Secret rows count a running Pod once even when several containers or volumes reference the same name. The supporting watch reads typed references such as environment sources, image pull secrets and projected volumes. It ignores literal values. The Secret list continues to use key summaries and never requests Secret values.
 
+Open **Network → Routes** to group Ingress, HTTPRoute and GRPCRoute matches by hostname. This view appears when discovery reports at least one supported API. Search by hostname, path, method, backend, source or parent. Select a matcher for addresses, listener evidence, conditions, filters and weights. **Open source** opens the resource inspector. The route projection hides header values. The separate source manifest can contain sensitive data.
+
+Routes takes a snapshot on entry, namespace change and refresh. A partial inventory warning identifies missing inputs or a limit. Narrow the scope if the list reaches 64,000 matches. CPU and memory follow matching Service backends, counting each running Pod once per hostname. Sorting by either column keeps each hostname together. Large lists render only the rows in view.
+
 Ingress, HTTPRoute and GRPCRoute tables also need Service list and watch access. Usage describes Pods selected by backend Services. It does not measure routed traffic. Paths and Services sharing a Pod count it once per route. Redirect rules and zero-weight backends contribute nothing. A route in a selected namespace can name a Service in another namespace. HTTPRoute and GRPCRoute reads follow the backend namespaces of matching rows as you search. The host applies its existing namespace filtering rules.
 
 These views need permission to list and watch Pods in the selected scope and read their metrics. Deployment and CronJob views also use ReplicaSets and Jobs respectively. If a supporting list is denied, the main table remains available without usage. If a supporting watch is denied, the warning indicates that membership and readings need manual refresh. Incomplete readings and samples older than two minutes leave a dash.
@@ -74,6 +78,8 @@ Use React for editing YAML, operations, routing and account recovery. An identit
 Run `node tests/connected.mjs --scalers` to check target changes, denied workload reads, refresh and cancellation with 10,000 synthetic Pods. Run `cargo test --locked --release --test workload_usage repeated_targets -- --nocapture` to time three membership and usage updates for 1,000 autoscalers sharing a CronJob with 10,000 Jobs.
 
 Run `node tests/connected.mjs --parents` for Gateways and classes with 10,000 synthetic Pods. This covers manual snapshots, denied access to one route kind, empty search results and cancellation while loading.
+
+Run `node tests/connected.mjs --route-table` to check the combined view with 10,000 hostnames and 10,000 synthetic Pods. This covers search, inspection, narrow keyboard navigation, partial and duplicate snapshots, retry and cancellation. Run `cargo test --release --locked --test workload_usage shared_rule_hostnames -- --nocapture` to time grouping and four searches with 16 shared backends.
 
 Run `node tests/connected.mjs --routes` to check cross-namespace backend changes, incomplete readings, search and cancellation. The Rust suite includes 1,000 Ingress rows pointing to the same Service and 10,000 synthetic Pods.
 
@@ -163,6 +169,7 @@ The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From
     GPUI_ENGINE="$engine" node tests/connected.mjs
     GPUI_ENGINE="$engine" node tests/connected.mjs --selectors
     GPUI_ENGINE="$engine" node tests/connected.mjs --routes
+    GPUI_ENGINE="$engine" node tests/connected.mjs --route-table
     GPUI_ENGINE="$engine" node tests/connected.mjs --parents
     GPUI_ENGINE="$engine" node tests/connected.mjs --scalers
     GPUI_ENGINE="$engine" node tests/connected.mjs --table

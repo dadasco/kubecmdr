@@ -128,6 +128,9 @@ pub enum Payload {
         allocations:
             Option<std::collections::BTreeMap<String, crate::inventory::nodes::NodeAllocation>>,
     },
+    Routes {
+        snapshot: crate::inventory::related::route_table::Snapshot,
+    },
     PodUsage {
         samples: Vec<crate::inventory::usage::PodUsageSample>,
     },
@@ -218,6 +221,7 @@ impl Watch {
             Payload::SnapshotPage { .. }
             | Payload::Log { .. }
             | Payload::ClusterInfo { .. }
+            | Payload::Routes { .. }
             | Payload::Workloads { .. }
             | Payload::PodUsage { .. }
             | Payload::PodMetrics(_)

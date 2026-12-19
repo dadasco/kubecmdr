@@ -130,6 +130,7 @@ impl Host {
                 | Subscription::Namespaces { .. }
                 | Subscription::PodLogs { .. }
                 | Subscription::ClusterInfo { .. }
+                | Subscription::Routes { .. }
                 | Subscription::Workloads { .. }
                 | Subscription::PodUsage { .. }
                 | Subscription::PodMetrics { .. }
@@ -195,6 +196,7 @@ impl Host {
                         nodes_error,
                         metrics_error,
                     },
+                    kubecmdr_core::Payload::Routes { snapshot } => Payload::Routes { snapshot },
                     kubecmdr_core::Payload::Workloads {
                         allocations,
                         charts,
@@ -330,7 +332,13 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
               {"name":"nodes","namespaced":false,"kind":"Node","verbs":["list","watch"]},
               {"name":"pods","namespaced":true,"kind":"Pod","verbs":["list","watch"]}
             ]}),
-            "/apis" => json!({"groups":[{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}}]}),
+            "/apis" => json!({"groups":[{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}},{"name":"networking.k8s.io","preferredVersion":{"version":"v1"}}]}),
+            "/apis/networking.k8s.io/v1"=>json!({"resources":[{"name":"ingresses","namespaced":true,"kind":"Ingress","verbs":["list","watch"]}]}),
+            "/apis/networking.k8s.io/v1/namespaces/default/ingresses"=>json!({
+                "metadata":{"resourceVersion":"1"},
+                "items":[{"kind":"Ingress","apiVersion":"networking.k8s.io/v1","metadata":{"name":"portal","namespace":"default","uid":"portal"},
+                "spec":{"rules":[{"host":"web.example.test","http":{"paths":[{"path":"/orders","pathType":"Prefix","backend":{"service":{"name":"api","port":{"number":80}}}}]}}]}}]
+            }),
             "/apis/metrics.k8s.io/v1beta1"=>json!({"resources":[{"name":"nodes","kind":"NodeMetrics","namespaced":false,"verbs":["list"]},{"name":"pods","kind":"PodMetrics","namespaced":true,"verbs":["list","get"]}]}),
             "/api/v1/nodes"=>json!({"items":[{"metadata":{"name":"worker"},"status":{"allocatable":{"cpu":"4","memory":"8Gi"}}}]}),
             "/apis/metrics.k8s.io/v1beta1/nodes"=>json!({"items":[{"metadata":{"name":"worker"},"timestamp":"2026-01-01T00:00:10Z","usage":{"cpu":"125m","memory":"1Gi"}}]}),
@@ -379,8 +387,24 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             .call(json!({"type":"kinds","connection":id}))
             .await
             .unwrap();
-        let kind =
-            resources::discover(serde_json::from_value(reply["kinds"].take()).unwrap()).remove(0);
+        let mut catalog=resources::discover(serde_json::from_value(reply["kinds"].take()).unwrap());
+        let mut routes=host.stream(json!({"type":"routes","view":{"connection":id,"generation":3},"namespaces":["default"]})).unwrap();
+        let reply=routes.next().await.unwrap();
+        assert_eq!((reply.sequence,reply.generation),(1,3));
+        let Payload::Routes{snapshot}=reply.payload else{panic!("Expected route inventory");};
+        let end=routes.next().await.unwrap();
+        assert!(matches!(end.payload,Payload::End));
+        assert_eq!((end.sequence,end.generation),(2,3));
+        let table=gpui_pods::inventory::related::route_table::Table::new(3,vec!["default".into()],snapshot);
+        assert!(table.notices.is_empty());
+        assert_eq!(table.group_count(),1);
+        let row=table.row(0);
+        assert_eq!(row.host,"web.example.test");
+        assert_eq!(row.matcher.path,"/orders");
+        assert_eq!(row.action(),"api:80");
+        let source=table.inspector(row.id,&catalog).unwrap();
+        assert_eq!(source.entry(source.selected().unwrap()).row.uid,"portal");
+        let kind=catalog.remove(0);
         assert!(kind.pods());
         for command in ["clusterInfo", "workloads"] {
             let mut stream = host

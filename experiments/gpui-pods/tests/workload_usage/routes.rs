@@ -185,3 +185,6 @@ fn scoped_gateway_route_search_follows_only_visible_backend_namespaces() {
 
 #[path = "parents.rs"]
 mod parents;
+
+#[path = "route_table.rs"]
+mod route_table;

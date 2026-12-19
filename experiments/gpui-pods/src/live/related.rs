@@ -16,16 +16,20 @@ pub(super) struct Sources {
 
 impl Explorer {
     pub(super) fn sync_usage(&mut self, cx: &mut Context<Self>) {
-        let Some(kind) = &self.inv.kind else {
-            return;
-        };
-        if kind.pods() {
-            if self.state.usage.is_empty() {
-                self.poll_usage(cx);
+        let scope = if let Some(routes) = &self.state.routes {
+            routes.table.as_ref().and_then(|t| t.support_scope())
+        } else {
+            let Some(kind) = &self.inv.kind else {
+                return;
+            };
+            if kind.pods() {
+                if self.state.usage.is_empty() {
+                    self.poll_usage(cx);
+                }
+                return;
             }
-            return;
-        }
-        let scope = self.inv.support_scope();
+            self.inv.support_scope()
+        };
         // Search and primary watch changes must not turn a rejected
         // subscription into an automatic retry loop.
         if self.state.failed_support.is_some() && self.state.failed_support == scope {
@@ -54,12 +58,20 @@ impl Explorer {
         self.state.support_epoch += 1;
         self.state.usage.clear();
         self.state.related = None;
-        let kind = kind.clone();
-        self.inv.clear_totals();
+        self.clear_usage_totals();
         let Some(scope) = scope else {
             return;
         };
-        let Some(plan) = Plan::new(&kind, &self.state.catalog.kinds) else {
+        let kinds = &self.state.catalog.kinds;
+        let plan = if self.state.routes.is_some() {
+            Plan::routes(kinds)
+        } else {
+            self.inv
+                .kind
+                .as_ref()
+                .and_then(|kind| Plan::new(kind, kinds))
+        };
+        let Some(plan) = plan else {
             return;
         };
         let generation = self.state.generation;
@@ -163,7 +175,7 @@ impl Explorer {
                                 }
                             } else if was_ready {
                                 this.state.usage.clear();
-                                this.inv.clear_totals();
+                                this.clear_usage_totals();
                                 cx.notify();
                             }
                             true
@@ -187,13 +199,22 @@ impl Explorer {
                     this.state.support_epoch += 1;
                     this.state.usage.clear();
                     this.state.failed_support = this.state.related.take().map(|r| r.pods.scope);
-                    this.inv.clear_totals();
+                    this.clear_usage_totals();
                     cx.notify();
                 }
             });
         })
     }
 
+    fn clear_usage_totals(&mut self) {
+        if let Some(routes) = &mut self.state.routes {
+            if let Some(t) = &mut routes.table {
+                t.clear_totals();
+            }
+        } else {
+            self.inv.clear_totals();
+        }
+    }
     // Batch bursts of owner changes and metrics arrivals into one table sort.
     pub(super) fn refresh_totals(&mut self, cx: &mut Context<Self>) {
         let Some(r) = &mut self.state.related else {
@@ -216,12 +237,19 @@ impl Explorer {
                     return;
                 };
                 r.refresh = None;
-                if r.pods_ready
-                    && r.parents_ready
-                    && this
-                        .inv
-                        .aggregate(&r.pods, r.parents.as_ref(), usage::now())
-                {
+                if !r.pods_ready || !r.parents_ready {
+                    return;
+                }
+                let now = usage::now();
+                let changed = if let Some(routes) = &mut this.state.routes {
+                    routes
+                        .table
+                        .as_mut()
+                        .is_some_and(|t| t.aggregate(&r.pods, r.parents.as_ref(), now))
+                } else {
+                    this.inv.aggregate(&r.pods, r.parents.as_ref(), now)
+                };
+                if changed {
                     cx.notify();
                 }
             });

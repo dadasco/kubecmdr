@@ -117,6 +117,7 @@ impl Explorer {
         self.state.namespaces = None;
         self.close();
         self.state.task = None;
+        self.state.routes = None;
         self.state.info = Some(Dashboard::default());
         self.refresh_info(cx);
     }

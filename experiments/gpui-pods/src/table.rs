@@ -53,7 +53,11 @@ fn age(seconds: u64) -> String {
         _ => format!("{}d", seconds / 86400),
     }
 }
-fn table_focus(key: ElementId, window: &mut Window, cx: &mut Context<Explorer>) -> FocusHandle {
+pub(crate) fn table_focus(
+    key: ElementId,
+    window: &mut Window,
+    cx: &mut Context<Explorer>,
+) -> FocusHandle {
     window.with_global_id(key, |id, window| {
         window.with_element_state(id, |prev: Option<FocusHandle>, _| {
             let handle = prev.unwrap_or_else(|| cx.focus_handle().tab_index(0).tab_stop(true));
@@ -61,7 +65,7 @@ fn table_focus(key: ElementId, window: &mut Window, cx: &mut Context<Explorer>) 
         })
     })
 }
-fn reveal_child(row: Div, name: &'static str, i: usize, scroll: &ScrollHandle) -> Div {
+pub(crate) fn reveal_child(row: Div, name: &'static str, i: usize, scroll: &ScrollHandle) -> Div {
     // Reveal on keyboard entry only, so subsequent wheel gestures stay in control.
     let scroll = scroll.clone();
     row.on_children_prepainted(move |bounds, w, _| {

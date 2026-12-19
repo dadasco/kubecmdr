@@ -13,13 +13,14 @@ pub enum Route {
     Gateway,
     GatewayClass,
     IngressClass,
+    Summary,
 }
 
 fn items(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or_default()
 }
 
-fn label(name: &str) -> bool {
+pub(super) fn label(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 63
         && !name.starts_with('-')
@@ -44,7 +45,7 @@ impl Route {
             }
         };
         match self {
-            Self::Gateway | Self::GatewayClass | Self::IngressClass => return None,
+            Self::Summary | Self::Gateway | Self::GatewayClass | Self::IngressClass => return None,
             Self::Ingress => {
                 let mut backend = |v: &Value| {
                     add(
@@ -114,7 +115,7 @@ impl Inventory {
             )
     }
 
-    fn active_routes(&self) -> impl Iterator<Item = (&str, &str, &Backends)> {
+    pub(super) fn active_routes(&self) -> impl Iterator<Item = (&str, &str, &Backends)> {
         self.bindings.routes.iter().filter_map(|(key, backends)| {
             let entry = self.entry(*self.keys.get(key)?);
             if !self.matches(entry) {
@@ -148,61 +149,65 @@ impl Inventory {
         }
         Some(self.scope.clone())
     }
-
-    pub(super) fn route_totals(&self, pods: &Related, services: &Related, now: i64) -> Totals {
-        // Many routes share a backend set. Accumulate that set once, even
-        // when thousands of hostnames point to the same Service.
-        let mut ids = HashMap::new();
-        let mut groups = Vec::new();
-        let mut targets: HashMap<&str, Vec<usize>> = HashMap::new();
-        for (ns, uid, backends) in self.active_routes() {
-            let id = *ids.entry(backends).or_insert_with(|| {
-                let id = groups.len();
-                groups.push(Group::default());
-                for backend in backends {
-                    targets.entry(backend).or_default().push(id);
-                }
-                id
-            });
-            groups[id].rows.push((ns, uid));
-        }
-        let index = selectors::Index::build(targets.keys().filter_map(|&backend| {
-            let service = services.rows.get(backend)?;
-            let Membership::Service(selector) = &service.membership else {
-                return None;
-            };
-            Some((backend.split_once('/')?.0, backend, selector))
-        }));
-        let mut totals = Totals::default();
-        for (i, (key, row)) in pods.rows.iter().enumerate() {
-            let (Some((ns, _)), Some(pod), Membership::Labels(labels)) =
-                (key.split_once('/'), &row.pod, &row.membership)
-            else {
-                continue;
-            };
-            index.visit(ns, labels, |backend| {
-                for &id in &targets[backend] {
-                    let group = &mut groups[id];
-                    // Overlapping selectors still count the Pod once.
-                    if group.last_pod != Some(i) {
-                        group.last_pod = Some(i);
-                        Totals::accumulate(&mut group.readings, pod, now, &mut totals.expires);
-                    }
-                }
-            });
-        }
-        for group in groups {
-            if group.last_pod.is_none() {
-                continue;
+}
+pub(super) fn route_totals<'a>(
+    active: impl Iterator<Item = (&'a str, &'a str, &'a Backends)>,
+    pods: &Related,
+    services: &Related,
+    now: i64,
+) -> Totals {
+    // Many routes share a backend set. Accumulate that set once, even
+    // when thousands of hostnames point to the same Service.
+    let mut ids = HashMap::new();
+    let mut groups = Vec::new();
+    let mut targets: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (ns, uid, backends) in active {
+        let id = *ids.entry(backends).or_insert_with(|| {
+            let id = groups.len();
+            groups.push(Group::default());
+            for backend in backends {
+                targets.entry(backend).or_default().push(id);
             }
-            for (ns, id) in group.rows {
-                totals
-                    .groups
-                    .entry(ns.into())
-                    .or_default()
-                    .insert(id.into(), group.readings);
-            }
-        }
-        totals
+            id
+        });
+        groups[id].rows.push((ns, uid));
     }
+    let index = selectors::Index::build(targets.keys().filter_map(|&backend| {
+        let service = services.rows.get(backend)?;
+        let Membership::Service(selector) = &service.membership else {
+            return None;
+        };
+        Some((backend.split_once('/')?.0, backend, selector))
+    }));
+    let mut totals = Totals::default();
+    for (i, (key, row)) in pods.rows.iter().enumerate() {
+        let (Some((ns, _)), Some(pod), Membership::Labels(labels)) =
+            (key.split_once('/'), &row.pod, &row.membership)
+        else {
+            continue;
+        };
+        index.visit(ns, labels, |backend| {
+            for &id in &targets[backend] {
+                let group = &mut groups[id];
+                // Overlapping selectors still count the Pod once.
+                if group.last_pod != Some(i) {
+                    group.last_pod = Some(i);
+                    Totals::accumulate(&mut group.readings, pod, now, &mut totals.expires);
+                }
+            }
+        });
+    }
+    for group in groups {
+        if group.last_pod.is_none() {
+            continue;
+        }
+        for (ns, id) in group.rows {
+            totals
+                .groups
+                .entry(ns.into())
+                .or_default()
+                .insert(id.into(), group.readings);
+        }
+    }
+    totals
 }

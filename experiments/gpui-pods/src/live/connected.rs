@@ -26,11 +26,14 @@ mod namespaces;
 mod navigation;
 #[path = "related.rs"]
 mod related;
+#[path = "routes.rs"]
+mod routes;
 #[path = "usage.rs"]
 mod usage;
 
 pub(super) struct Live {
     pub(super) info: Option<info::Dashboard>,
+    pub(super) routes: Option<routes::Browse>,
     panel: Option<details::Panel>,
     find: Entity<Field>,
     host: Option<Host>,
@@ -176,6 +179,10 @@ impl Explorer {
         .detach();
         cx.observe(&search, |this, field, cx| {
             let q = field.read(cx).text.trim().to_ascii_lowercase();
+            if this.state.routes.is_some() {
+                this.filter_routes(&q, cx);
+                return;
+            }
             if q != this.inv.query {
                 this.inv.filter(&q);
                 if this.inv.filter_changes_usage()
@@ -222,6 +229,10 @@ impl Explorer {
                             {
                                 cx.notify();
                             }
+                        } else if let Some(view) = &this.state.routes {
+                            if view.table.as_ref().is_some_and(|t| t.expired(usage::now())) {
+                                this.refresh_totals(cx);
+                            }
                         } else if this.inv.kind.is_some() {
                             this.tick += 10;
                             let now = usage::now();
@@ -243,6 +254,7 @@ impl Explorer {
             state: Live {
                 cluster_identity: Default::default(),
                 info: None,
+                routes: None,
                 panel: None,
                 find,
                 host: Host::new().ok(),
@@ -328,6 +340,7 @@ impl Explorer {
         self.state.namespaces = None;
         self.state.identity = None;
         self.state.info = None;
+        self.state.routes = None;
         self.state.generation += 1;
         self.inv = Inventory::new(self.state.generation);
         self.state.catalog = Catalog::default();
@@ -446,8 +459,12 @@ impl Explorer {
         self.menu = None;
         self.state.namespaces = None;
         self.close();
-        self.search.update(cx, |f, cx| f.clear(cx));
+        self.search.update(cx, |f, cx| {
+            f.placeholder = "Search by name";
+            f.clear(cx)
+        });
         self.state.info = None;
+        self.state.routes = None;
         if self.inv.kind.as_ref().is_none_or(|old| old.id != k.id) {
             self.inv.status_filter = None;
             self.table_horizontal.set_offset(point(px(0.), px(0.)));
@@ -457,10 +474,18 @@ impl Explorer {
     }
     pub(super) fn open_scope(&mut self, scope: Vec<String>, cx: &mut Context<Self>) {
         self.state.scope = scope;
-        self.start_watch(false, cx)
+        if self.state.routes.is_some() {
+            self.refresh_routes(cx)
+        } else {
+            self.start_watch(false, cx)
+        }
     }
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.start_watch(true, cx)
+        if self.state.routes.is_some() {
+            self.refresh_routes(cx)
+        } else {
+            self.start_watch(true, cx)
+        }
     }
     fn start_watch(&mut self, retry: bool, cx: &mut Context<Self>) {
         let (Some(kind), Some(host), Some(id)) = (
@@ -601,6 +626,9 @@ impl Explorer {
                 .min_w_0()
                 .child(self.toolbar(cx))
                 .child(self.dashboard(self.width - sidebar, cx));
+        }
+        if self.state.routes.is_some() {
+            return self.routes_area(area, self.width - sidebar, w, cx);
         }
         if self.inv.kind.is_none() {
             let mut list = column()

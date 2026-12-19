@@ -19,7 +19,11 @@ const workloadTest = workloadTimers || process.argv.includes("--related");
 const scalerTest = process.argv.includes("--scalers");
 let deniedWorkload;
 const parentTest = process.argv.includes("--parents");
-const routingTest = parentTest || process.argv.includes("--routes");
+const routeTableTest = process.argv.includes("--route-table");
+const routeRequests = [];
+let routeScenario = "ready";
+const routingTest =
+  routeTableTest || parentTest || process.argv.includes("--routes");
 let denyRoute = false;
 let gatewayClassView = false;
 const selectorTest = process.argv.includes("--selectors");
@@ -47,9 +51,10 @@ function installSpies() {
     if (
       window.holdRelated &&
       input === "/api/v1/subscribe" &&
-      ["Pod", "ReplicaSet", "HTTPRoute", "GRPCRoute"].includes(
-        JSON.parse(init.body).view?.resource,
-      )
+      (JSON.parse(init.body).type === "routes" ||
+        ["Pod", "ReplicaSet", "HTTPRoute", "GRPCRoute"].includes(
+          JSON.parse(init.body).view?.resource,
+        ))
     ) {
       window.loadingRelated = (window.loadingRelated || 0) + 1;
       return new Promise((_, reject) => {
@@ -583,6 +588,101 @@ async function handleRoute(route) {
     return route.fulfill({
       contentType: "application/x-ndjson",
       body: JSON.stringify(packet) + "\n",
+    });
+  }
+  if (path === "/api/v1/subscribe" && body.type === "routes") {
+    routeRequests.push(body);
+    const generation = body.view.generation;
+    const hosts = Array.from(
+      { length: 10000 },
+      (_, i) => "web-" + String(i).padStart(5, "0") + ".example.test",
+    );
+    const resource = "HTTPRoute";
+    const snapshot = {
+      sources: [
+        {
+          kind: resource,
+          resource,
+          row: {
+            uid: "route-uid",
+            namespace: "default",
+            name: "portal",
+            status: "Accepted",
+          },
+          addresses: ["192.0.2.1"],
+          parents: [
+            {
+              kind: "Gateway",
+              name: "edge",
+              namespace: "gateway",
+              section: "https",
+              port: 443,
+              status: "Accepted",
+              gatewayKnown: true,
+              listenersPartial: false,
+              listeners: [{ host: hosts[0], description: "HTTPS · 443" }],
+              evidence: ["ResolvedRefs"],
+            },
+          ],
+          rules: [
+            {
+              hosts,
+              matches: [
+                {
+                  path: "/store",
+                  method: "GET",
+                  mode: "Prefix",
+                  conditions: ["Header X-Client"],
+                },
+              ],
+              backends: [
+                {
+                  namespace: "remote",
+                  serviceName: "example-service",
+                  label: "example-service:80",
+                  weight: 1,
+                  filters: [],
+                },
+              ],
+              filters: [],
+            },
+            {
+              hosts: [hosts[0]],
+              matches: [
+                { path: "/v1", method: "", mode: "Prefix", conditions: [] },
+              ],
+              backends: [],
+              filters: ["RequestRedirect 302"],
+            },
+          ],
+        },
+      ],
+      matchLimit: 64000,
+      truncated: false,
+      issues:
+        routeScenario === "partial"
+          ? [{ kind: "Ingress", namespace: "default", reason: "Access denied" }]
+          : [],
+    };
+    const frames = [
+      { type: "routes", snapshot },
+      routeScenario === "double"
+        ? { type: "routes", snapshot }
+        : { type: "end" },
+    ];
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body: frames
+        .map(
+          (payload, i) =>
+            JSON.stringify({
+              generation,
+              sequence: i + 1,
+              subscription: "routes",
+              payload,
+            }) + "\n",
+        )
+        .join(""),
     });
   }
   if (path === "/api/v1/subscribe" && body.type === "podMetrics") {
@@ -1170,6 +1270,122 @@ async function scalerInteractions() {
   });
   assert.deepEqual(errors, []);
 }
+async function routeTableInteractions() {
+  await page.setViewportSize({ width: 1720, height: 800 });
+  await click(53, 294);
+  await shot("routes");
+  assert.equal(routeRequests.length, 1);
+  const { view, namespaces } = routeRequests[0];
+  assert.deepEqual(namespaces, ["default"]);
+  assert.equal(view.resource, undefined);
+  const bars = async () =>
+    hasColors(
+      await capture(page, {
+        clip: { x: 1300, y: 140, width: 410, height: 31 },
+      }),
+      [0x69469b, 0xdf8200],
+    );
+  const waitBars = async () => {
+    for (let i = 0; i < 50; i++) {
+      if (await bars()) return;
+      await pause(150);
+    }
+    throw new Error("Missing hostname usage");
+  };
+  await waitBars();
+  assert.deepEqual(
+    views
+      .slice(1)
+      .map((v) => v.view.resource)
+      .sort(),
+    ["Pod", "Service"],
+  );
+  for (const v of views.slice(1)) assert.equal(v.view.namespace, "remote");
+  await shot("routes-ready");
+  await click(472, 160);
+  await shot("routes-expanded");
+  assert.equal(reads.length, 0);
+  await click(495, 189);
+  await shot("routes-source");
+  assert.deepEqual(reads[0]?.object, {
+    view: {
+      connection: view.connection,
+      generation: view.generation,
+      namespace: "default",
+      resource: "HTTPRoute",
+    },
+    name: "portal",
+    uid: "route-uid",
+    namespace: "default",
+  });
+  await page.keyboard.press("Escape");
+  await click(570, 64);
+  await page.keyboard.type("redirect");
+  await pause(500);
+  assert(!(await bars()));
+  assert.equal(routeRequests.length, 1);
+  assert.equal(views.length, 3);
+  await page.keyboard.press("Meta+a");
+  await page.keyboard.press("Backspace");
+  await waitBars();
+  await click(1400, 130);
+  await page.setViewportSize({ width: 650, height: 800 });
+  await pause(450);
+  await page.keyboard.press("Tab");
+  await pause(450);
+  await shot("routes-narrow");
+  assert(
+    await hasColors(
+      await capture(page, { clip: { x: 459, y: 117, width: 180, height: 24 } }),
+      [0xffebdb],
+    ),
+    "Reveal focused Memory header",
+  );
+  await page.keyboard.press("Enter");
+  await page.setViewportSize({ width: 1720, height: 800 });
+  await pause(400);
+  await page.mouse.move(670, 360);
+  await page.mouse.wheel(0, 60000);
+  await shot("routes-scrolled");
+  await click(590, 64);
+  await page.keyboard.type("web-09999");
+  await pause(500);
+  await waitBars();
+  await shot("routes-filter");
+  assert.equal(routeRequests.length, 1);
+  const before = views.length;
+  routeScenario = "double";
+  await click(1666, 64);
+  await shot("routes-interrupted");
+  assert.equal(routeRequests.length, 2);
+  assert.equal(views.length, before);
+  assert(!(await bars()));
+  routeScenario = "partial";
+  await click(1666, 64);
+  await pause(1100);
+  await shot("routes-partial");
+  assert(
+    await hasColors(
+      await capture(page, {
+        clip: { x: 1520, y: 117, width: 180, height: 24 },
+      }),
+      [0xac400f],
+    ),
+    "Memory sort survives refresh and an interrupted read",
+  );
+  assert.equal(routeRequests.length, 3);
+  assert.equal(views.length, before + 2);
+  await page.evaluate(() => (window.holdRelated = true));
+  await click(1666, 64);
+  await page.waitForFunction(() => window.loadingRelated === 1, undefined, {
+    timeout: 5000,
+  });
+  await click(50, 183);
+  await page.waitForFunction(() => window.cancelledRelated === 1, undefined, {
+    timeout: 5000,
+  });
+  assert.deepEqual(errors, []);
+}
 async function parentInteractions() {
   await page.evaluate(() => {
     const next = window.gpuiNext,
@@ -1196,7 +1412,7 @@ async function parentInteractions() {
   ]) {
     gatewayClassView = kind === "GatewayClass";
     const before = views.length;
-    await click(53, y);
+    await click(53, y + 28);
     await waitForAllocation();
     await shot("parents-" + kind);
     if (kind === "Gateway")
@@ -1246,7 +1462,7 @@ async function parentInteractions() {
   await waitForAllocation();
   denyRoute = true;
   const before = views.length;
-  await click(53, 322);
+  await click(53, 350);
   await shot("parents-denied");
   assert(!(await allocationBars()));
   assert(
@@ -1276,7 +1492,7 @@ async function routingInteractions() {
     [322, "HTTPRoute"],
   ]) {
     const before = views.length;
-    await click(53, y);
+    await click(53, y + 28);
     await waitForAllocation();
     await shot("routing-" + kind);
     const primary = views[before].view;
@@ -1357,7 +1573,7 @@ async function routingInteractions() {
   );
   assert(!(await allocationBars()));
   denyService = true;
-  await click(53, 294);
+  await click(53, 322);
   await pause(450);
   assert(!(await allocationBars()));
   const denied = views.length;
@@ -1949,6 +2165,7 @@ async function interactions() {
   );
   if (tableTest) return tableInteractions();
   if (scalerTest) return scalerInteractions();
+  if (routeTableTest) return routeTableInteractions();
   if (parentTest) return parentInteractions();
   if (routingTest) return routingInteractions();
   if (selectorTest) return selectorInteractions();

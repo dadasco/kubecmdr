@@ -5,6 +5,7 @@ pub mod dependencies;
 mod parents;
 pub use autoscaling::Workload;
 mod references;
+pub mod route_table;
 mod routes;
 pub use routes::Route;
 mod selectors;
@@ -110,7 +111,12 @@ pub struct Plan {
 }
 impl Plan {
     pub fn new(kind: &Kind, kinds: &[Kind]) -> Option<Self> {
-        let t = target(kind)?;
+        Self::for_target(target(kind)?, kinds)
+    }
+    pub fn routes(kinds: &[Kind]) -> Option<Self> {
+        Self::for_target(Target::Route(Route::Summary), kinds)
+    }
+    fn for_target(t: Target, kinds: &[Kind]) -> Option<Self> {
         let pods = kinds.iter().find(|k| k.pods())?.clone();
         let parent = match t.intermediate() {
             _ if matches!(t, Target::Route(_)) => Some(
@@ -602,7 +608,8 @@ impl Inventory {
             }) else {
                 return false;
             };
-            let totals = self.route_totals(
+            let totals = routes::route_totals(
+                self.active_routes(),
                 pods.related.as_ref().unwrap(),
                 services.related.as_ref().unwrap(),
                 now,

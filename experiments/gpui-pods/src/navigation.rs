@@ -5,6 +5,7 @@ use crate::resources::{Kind, SECTIONS};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
     Info,
+    Routes,
     Section(usize),
     Group(usize),
     Kind(usize),
@@ -22,6 +23,7 @@ pub struct Catalog {
     pub kinds: Vec<Kind>,
     entries: Vec<Entry>,
     order: Vec<usize>,
+    routes: bool,
 }
 
 fn group(k: &Kind) -> &str {
@@ -79,7 +81,11 @@ impl Catalog {
                 k.kind.clone()
             });
         }
+        let routes = kinds
+            .iter()
+            .any(crate::inventory::related::route_table::supported);
         Self {
+            routes,
             kinds,
             entries,
             order,
@@ -88,6 +94,7 @@ impl Catalog {
     pub fn label(&self, item: Item) -> &str {
         match item {
             Item::Info => "Info",
+            Item::Routes => "Routes",
             Item::Section(i) => SECTIONS[i].0,
             Item::Group(i) => group(&self.kinds[i]),
             Item::Kind(i) => self.entries[i]
@@ -121,8 +128,18 @@ impl Matches {
             self.rows.extend([Item::Section(0), Item::Info]);
             section = Some(0);
         }
+        let mut routes = catalog.routes && "routes".contains(&q);
+        let network = SECTIONS
+            .iter()
+            .position(|(name, _)| *name == "Network")
+            .unwrap();
         for &i in &catalog.order {
             let entry = &catalog.entries[i];
+            if routes && entry.section >= network {
+                self.rows.extend([Item::Section(network), Item::Routes]);
+                section = Some(network);
+                routes = false;
+            }
             if !entry.lower.contains(&q) {
                 continue;
             }
@@ -138,11 +155,14 @@ impl Matches {
             }
             self.rows.push(Item::Kind(i));
         }
+        if routes {
+            self.rows.extend([Item::Section(network), Item::Routes]);
+        }
         self.query = Some(q);
         true
     }
     pub fn step(&mut self, down: bool) -> Option<usize> {
-        let kind = |row: &Item| matches!(row, Item::Kind(_) | Item::Info);
+        let kind = |row: &Item| matches!(row, Item::Kind(_) | Item::Info | Item::Routes);
         let next = if down {
             let from = self.highlight.map_or(0, |i| i + 1);
             self.rows[from..]
@@ -167,7 +187,7 @@ impl Matches {
         self.rows
             .iter()
             .copied()
-            .find(|r| matches!(r, Item::Kind(_) | Item::Info))
+            .find(|r| matches!(r, Item::Kind(_) | Item::Info | Item::Routes))
     }
     pub fn first(&self) -> Option<usize> {
         self.rows.iter().find_map(|r| {

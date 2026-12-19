@@ -44,7 +44,7 @@ impl Explorer {
             return;
         }
         let mut picker = Picker {
-            options: Options::new(Discovery::Loading, &self.inv.scope),
+            options: Options::new(Discovery::Loading, &self.state.scope),
             scroll: UniformListScrollHandle::new(),
             token: Rc::new(()),
             task: None,
@@ -173,7 +173,7 @@ impl Explorer {
         let count = p.options.len();
         let mut out = column().mt_1().child(self.namespace_button(
             "",
-            self.inv.scope.is_empty(),
+            self.state.scope.is_empty(),
             false,
             false,
             cx,
