@@ -24,10 +24,19 @@ pub(crate) struct Editor {
     search: Entity<Field>,
     focus_draft: bool,
     discard: bool,
-    missed: bool,
+    sensitive: bool,
 }
 
 impl Editor {
+    fn find(&self, previous: Option<bool>, cx: &mut Context<Explorer>) {
+        if let Some(field) = &self.draft {
+            let query = self.search.read(cx).text.clone();
+            field.update(cx, |f, cx| {
+                f.search_draft(&query, self.sensitive, previous, cx)
+            });
+            cx.notify();
+        }
+    }
     fn now(&self) -> u64 {
         self.started.elapsed().as_millis() as u64
     }
@@ -147,6 +156,15 @@ impl Explorer {
         self.drag = None;
         w.focus(&self.focus, cx);
         self.state.panel.as_mut().unwrap().edit_result = None;
+        let search = cx.new(|cx| Field::new("Search…", false, cx));
+        cx.observe(&search, |this, search, cx| {
+            if let Some(editor) = &this.state.editor
+                && editor.search == search
+            {
+                editor.find(None, cx);
+            }
+        })
+        .detach();
         self.state.editor = Some(Box::new(Editor {
             target,
             started: Instant::now(),
@@ -158,10 +176,10 @@ impl Explorer {
             changes: ListState::new(0, ListAlignment::Top, px(REVIEW_OVERDRAW)),
             session: Session::default(),
             draft: None,
-            search: cx.new(|cx| Field::new("Find in draft", false, cx)),
+            search,
             focus_draft: false,
             discard: false,
-            missed: false,
+            sensitive: false,
         }));
         self.send_edit(cmd, cx)
     }
@@ -229,7 +247,7 @@ impl Explorer {
         let retained = matches!(effect, Effect::Draft(_));
         match effect {
             Effect::Draft(yaml) => {
-                let field = cx.new(|cx| Field::draft(yaml, cx));
+                let field = cx.new(|cx| Field::draft(yaml, e.session.baseline.clone(), cx));
                 cx.observe(&field, |this, field, cx| {
                     if let Some(e) = this.state.editor.as_ref()
                         && e.draft.as_ref() == Some(&field)
@@ -240,7 +258,7 @@ impl Explorer {
                 })
                 .detach();
                 e.draft = Some(field);
-                e.missed = false;
+                e.find(None, cx);
             }
             Effect::Finished(mut value) => {
                 let msg = if value["written"] == false {

@@ -86,7 +86,7 @@ pub enum Effect {
 #[derive(Default)]
 pub struct Session {
     edit: Option<String>,
-    pub baseline: String,
+    pub baseline: std::sync::Arc<str>,
     submitted: String,
     used: HashSet<String>,
     pub preview: Option<Preview>,
@@ -103,7 +103,7 @@ impl Session {
         self.pending == Some(Apply)
     }
     pub fn dirty(&self, text: &str) -> bool {
-        self.ready() && text != self.baseline
+        self.ready() && text != self.baseline.as_ref()
     }
     pub fn can_review(&self, text: &str) -> bool {
         self.dirty(text)
@@ -265,9 +265,9 @@ impl Session {
         if baseline.len() > MAX_BYTES || yaml.len() > MAX_BYTES {
             return None;
         }
-        self.baseline = baseline;
+        self.baseline = baseline.into();
         self.edit = Some(edit);
-        self.clear(if action.is_some() && yaml == self.baseline {
+        self.clear(if action.is_some() && yaml == self.baseline.as_ref() {
             "Current value retained. No draft changes remain."
         } else if action.is_some() {
             "Current value retained. Review the remaining changes."
@@ -298,5 +298,7 @@ impl Session {
         });
     }
 }
+mod draft;
+pub use draft::DraftView;
 mod buffer;
 pub use buffer::Buffer;

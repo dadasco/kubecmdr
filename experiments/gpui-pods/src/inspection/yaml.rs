@@ -193,29 +193,7 @@ impl Snapshot {
         pos: usize,
         hits: Vec<(Range<usize>, bool)>,
     ) -> Vec<(Range<usize>, YamlStyle)> {
-        let mut tokens = self.syntax(pos).peekable();
-        let mut spans = Vec::new();
-        for (hit, active) in hits {
-            while let Some((range, color)) = tokens.peek_mut() {
-                if range.start >= hit.end {
-                    break;
-                }
-                if range.start < hit.start {
-                    spans.push((
-                        range.start..range.end.min(hit.start),
-                        YamlStyle::Syntax(*color),
-                    ));
-                }
-                if range.end > hit.end {
-                    range.start = hit.end;
-                    break;
-                }
-                tokens.next();
-            }
-            spans.push((hit, YamlStyle::Match(active)));
-        }
-        spans.extend(tokens.map(|(range, color)| (range, YamlStyle::Syntax(color))));
-        spans
+        paint_yaml(self.syntax(pos), hits)
     }
     pub fn highlights(&self, pos: usize) -> Vec<(Range<usize>, bool)> {
         let s = &self.search;
@@ -236,4 +214,33 @@ impl Snapshot {
             })
             .collect()
     }
+}
+
+pub fn paint_yaml(
+    tokens: impl Iterator<Item = (Range<usize>, Token)>,
+    hits: Vec<(Range<usize>, bool)>,
+) -> Vec<(Range<usize>, YamlStyle)> {
+    let mut tokens = tokens.peekable();
+    let mut spans = Vec::new();
+    for (hit, active) in hits {
+        while let Some((range, color)) = tokens.peek_mut() {
+            if range.start >= hit.end {
+                break;
+            }
+            if range.start < hit.start {
+                spans.push((
+                    range.start..range.end.min(hit.start),
+                    YamlStyle::Syntax(*color),
+                ));
+            }
+            if range.end > hit.end {
+                range.start = hit.end;
+                break;
+            }
+            tokens.next();
+        }
+        spans.push((hit, YamlStyle::Match(active)));
+    }
+    spans.extend(tokens.map(|(range, color)| (range, YamlStyle::Syntax(color))));
+    spans
 }

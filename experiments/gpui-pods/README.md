@@ -160,7 +160,9 @@ To try the editor, replace the connected build step above with the following com
 GPUI_YAML_EDITS=1 bash experiments/gpui-pods/build-live.sh
 ```
 
-Open a resource and choose **YAML → Edit YAML**. The host must allow editing. The engine rechecks the object and excludes Secrets. Confirm the cluster, namespace and name in the heading. Use Ctrl+F or Cmd+F to find text, Enter to move to the next match, Tab to insert two spaces and Ctrl+Z or Cmd+Z to undo. The editor rejects input that would increase the draft beyond 1 MiB.
+Open a resource and choose **YAML → Edit YAML**. The host must allow editing. The engine rechecks the object and excludes Secrets. Confirm the cluster, namespace and name in the heading. Green line numbers mark unsaved changes, including the boundary of a deletion. Tab inserts two spaces. Ctrl+Z or Cmd+Z undoes an edit. The editor rejects input that would increase the draft beyond 1 MiB.
+
+Press **Ctrl+F** or **Cmd+F** to search the current draft. Matches update as you type. Use **Aa** to match case, **Enter** or **Shift+Enter** to move between matches and **Escape** in the search field to clear the query. Searching keeps the editor selection and undo history intact. Large or densely formatted drafts use plain text with search highlights. The query limit is 4,096 UTF-8 bytes.
 
 **Review changes** requests a Kubernetes dry run when needed. Confirm the resource and cluster again. Each field shows its old and new values. The review groups **Additional server changes** below your edits. Use the arrow keys, Page Up, Page Down, Home or End to read a long review. Tab to a field and use Left and Right to read wide values. Inspect each field before choosing **Apply**. Use **Back to editor** to revise the draft.
 
@@ -171,6 +173,8 @@ For isolated verification, run the following in `experiments/gpui-pods` after th
 ```sh
 cargo test --locked --release --features yaml-edits
 node tests/connected.mjs --yaml-edit
+node tests/connected.mjs --yaml-find
+node tests/connected.mjs --yaml-find-long
 node tests/connected.mjs --yaml-long
 node tests/connected.mjs --yaml-denied
 node tests/connected.mjs --yaml-stall

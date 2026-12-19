@@ -74,32 +74,82 @@ impl Editor {
         }
     }
     fn toolbar(&self, cx: &mut Context<Explorer>) -> Div {
-        let mut tools = line().px_3().py_1().flex_wrap().child(
-            div()
-                .flex_1()
-                .min_w(px(95.))
-                .max_w(px(360.))
-                .child(self.search.clone()),
-        );
+        let (status, found) = self.draft.as_ref().unwrap().read(cx).draft_status();
+        let empty = self.search.read(cx).text.is_empty();
+        let mut tools = line()
+            .px_3()
+            .py(px(6.))
+            .gap(px(4.))
+            .flex_wrap()
+            .border_b_1()
+            .border_color(rgb(LINE))
+            .child(div().flex_1().min_w(px(96.)).child(self.search.clone()))
+            .child(
+                control("draft-case", "Match case")
+                    .child("Aa")
+                    .aria_toggled(if self.sensitive {
+                        accesskit::Toggled::True
+                    } else {
+                        accesskit::Toggled::False
+                    })
+                    .when(self.sensitive, |el| {
+                        el.bg(rgb(TINT)).text_color(rgb(ACCENT))
+                    })
+                    .tooltip(|_, cx| cx.new(|_| Tip("Match case".into())).into())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(e) = this.state.editor.as_mut() {
+                            e.sensitive = !e.sensitive;
+                            e.find(None, cx);
+                        }
+                    })),
+            )
+            .child(div().text_size(px(12.)).whitespace_nowrap().child(status));
         for (prev, label, arrow) in [
             (true, "Previous match", "ChevronUp"),
             (false, "Next match", "ChevronDown"),
         ] {
             tools = tools.child(
                 control(label, label)
+                    .px(px(6.))
                     .child(icon(arrow))
-                    .on_click(cx.listener(move |this, _, _, cx| this.search_draft(prev, cx))),
+                    .when(!found, inactive)
+                    .when(found, |el| {
+                        el.on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(e) = &this.state.editor {
+                                e.find(Some(prev), cx);
+                            }
+                        }))
+                    }),
             )
         }
-        tools.when(self.missed, |el| el.child("No match")).child(
-            button("Copy draft")
-                .ml(Length::Auto)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(f) = this.state.editor.as_ref().and_then(|e| e.draft.as_ref()) {
-                        cx.write_to_clipboard(ClipboardItem::new_string(f.read(cx).text.clone()));
-                    }
-                })),
-        )
+        tools
+            .child(
+                control("draft-clear", "Clear search")
+                    .px(px(6.))
+                    .child(icon("X"))
+                    .when(empty, inactive)
+                    .when(!empty, |el| {
+                        el.on_click(cx.listener(|this, _, w, cx| {
+                            if let Some(e) = &this.state.editor {
+                                e.search.update(cx, |f, cx| {
+                                    f.clear(cx);
+                                    f.focus_search(w, cx);
+                                });
+                            }
+                        }))
+                    }),
+            )
+            .child(
+                button("Copy draft")
+                    .ml(Length::Auto)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(f) = this.state.editor.as_ref().and_then(|e| e.draft.as_ref()) {
+                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                f.read(cx).text.clone(),
+                            ));
+                        }
+                    })),
+            )
     }
     fn footer(&self, cx: &mut Context<Explorer>) -> Div {
         let ready = self.session.pending.is_none();
@@ -158,16 +208,6 @@ impl Explorer {
             e.sync(cx)
         }
     }
-    fn search_draft(&mut self, prev: bool, cx: &mut Context<Self>) {
-        if let Some(e) = self.state.editor.as_mut()
-            && let Some(field) = &e.draft
-        {
-            let query = e.search.read(cx).text.clone();
-            e.missed = !query.is_empty()
-                && !field.update(cx, |field, cx| field.find_draft(&query, prev, cx));
-            cx.notify()
-        }
-    }
     fn edit_key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
         let Some(e) = self.state.editor.as_ref() else {
             return;
@@ -175,6 +215,9 @@ impl Explorer {
         let m = event.keystroke.modifiers;
         match event.keystroke.key.as_str() {
             "escape" if e.discard => self.keep_editing(cx),
+            "escape" if e.search.read(cx).focus.is_focused(w) => {
+                e.search.update(cx, |field, cx| field.clear(cx))
+            }
             "escape" => self.dismiss_editor(w, cx),
             "tab" if !m.control && !m.platform && !m.alt => {
                 if m.shift {
@@ -184,6 +227,8 @@ impl Explorer {
                 }
             }
             "f" if (m.control || m.platform)
+                && !m.shift
+                && !m.alt
                 && e.draft.is_some()
                 && e.session.preview.is_none()
                 && !e.discard =>
@@ -191,7 +236,7 @@ impl Explorer {
                 e.search.update(cx, |f, cx| f.focus_search(w, cx))
             }
             "enter" if e.search.read(cx).focus.is_focused(w) && !e.discard => {
-                self.search_draft(m.shift, cx)
+                e.find(Some(m.shift), cx)
             }
             key if e.session.preview.is_some() && !e.discard => match key {
                 "home" => e.changes.scroll_to(Default::default()),

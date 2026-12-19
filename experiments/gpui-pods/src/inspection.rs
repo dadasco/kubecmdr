@@ -213,7 +213,7 @@ impl From<&Value> for Event {
 mod syntax;
 pub use syntax::{Syntax, Token};
 mod yaml;
-pub use yaml::{Snapshot, YamlStyle};
+pub use yaml::{Snapshot, YamlStyle, paint_yaml};
 
 pub mod metadata;
 pub mod pod;

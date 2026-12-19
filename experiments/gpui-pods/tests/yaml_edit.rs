@@ -247,3 +247,88 @@ fn review_groups_are_stable_and_keep_original_host_indices() {
         }
     }
 }
+
+#[test]
+fn draft_search_is_live_case_aware_and_wraps_without_editing() {
+    use gpui_pods::yaml_edit::DraftView;
+    let text = "Pod: Écho\npod: écho\n# Pod";
+    let mut view = DraftView::new(text, text.into());
+    assert!(view.search(text, "pod", false));
+    assert_eq!(view.status(), "1 of 3");
+    assert_eq!(view.active(), Some(0..3));
+    view.advance(text, true);
+    assert_eq!(view.status(), "3 of 3");
+    assert!(!view.search(text, "pod", false));
+    assert_eq!(view.status(), "3 of 3");
+    view.advance(text, false);
+    assert_eq!(view.active(), Some(0..3));
+    assert!(view.search(text, "pod", true));
+    assert_eq!(view.status(), "1 of 1");
+    assert_eq!(&text[view.active().unwrap()], "pod");
+    view.changed("only Pod");
+    assert_eq!(view.status(), "No matches");
+    assert!(view.active().is_none());
+    view.changed("pod");
+    assert_eq!(view.active(), Some(0..3));
+    view.search(text, "écho", false);
+    assert_eq!(view.status(), "1 of 2");
+    let start = text.find("pod").unwrap();
+    let marks = view.marks(text, start..text.len() - 6);
+    assert_eq!(marks, vec![(5..10, false)]);
+    view.search(text, "", false);
+    assert_eq!(view.status(), "");
+    assert!(view.marks(text, 0..text.len()).is_empty());
+}
+
+#[test]
+fn draft_search_bounds_dense_matches_and_treats_the_query_literally() {
+    use gpui_pods::yaml_edit::DraftView;
+    let text = ".".repeat(MAX_BYTES);
+    let mut view = DraftView::new(&text, "".into());
+    view.search(&text, ".", false);
+    assert_eq!(view.status(), "1 of 1048576");
+    assert_eq!(
+        view.marks(&text, 0..MAX_BYTES),
+        vec![(0..1, true), (1..MAX_BYTES, false)]
+    );
+    view.advance(&text, true);
+    assert_eq!(view.active(), Some(MAX_BYTES - 1..MAX_BYTES));
+    view.search(&text, &"é".repeat(2049), false);
+    assert_eq!(view.status(), "Search too long");
+    assert!(view.active().is_none());
+}
+
+#[test]
+fn draft_gutter_tracks_replacements_insertions_deletions_and_undo() {
+    use gpui_pods::yaml_edit::DraftView;
+    let original = "a\nb\nc\n";
+    let mut view = DraftView::new(original, original.into());
+    for (text, expected) in [
+        ("a\nx\nc\n", vec![1]),
+        ("a\nx\ny\nb\nc\n", vec![1, 2]),
+        ("a\nc\n", vec![1]),
+        ("a\nb\nc", vec![2]),
+        ("", vec![0]),
+        (original, vec![]),
+    ] {
+        view.changed(text);
+        let dirty: Vec<_> = (0..text.split('\n').count())
+            .filter(|&i| view.dirty(i))
+            .collect();
+        assert_eq!(dirty, expected);
+    }
+}
+
+#[test]
+fn spaced_draft_hits_are_bounded_by_the_visible_columns_and_clipped() {
+    use gpui_pods::yaml_edit::DraftView;
+    let text = "ab".repeat(MAX_BYTES / 2);
+    let mut view = DraftView::new(&text, "".into());
+    view.search(&text, "a", true);
+    view.advance(&text, true);
+    let hits = view.marks(&text, text.len() - 200..text.len());
+    assert_eq!(hits.len(), 100);
+    assert_eq!(hits.last(), Some(&(198..199, true)));
+    view.search(&text, "abab", true);
+    assert_eq!(view.marks(&text, 2..6), vec![(0..2, true), (2..4, false)]);
+}

@@ -30,13 +30,19 @@ let enabled = false,
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
 const stallApply = process.argv.includes("--yaml-stall");
+const tallDraft = process.argv.includes("--yaml-find-long");
+const draftFind = tallDraft || process.argv.includes("--yaml-find");
 const longReview = process.argv.includes("--yaml-long");
 const yamlEdit =
-  longReview || stallApply || process.argv.includes("--yaml-edit");
+  draftFind || longReview || stallApply || process.argv.includes("--yaml-edit");
 const yamlDisabled = process.argv.includes("--yaml-disabled");
 const yamlDenied = yamlDisabled || process.argv.includes("--yaml-denied");
 const edits = [];
-const baseline = "kind: Pod\nmetadata:\n  name: example-pod\n";
+const baseline =
+  "kind: Pod\nmetadata:\n  name: example-pod\n" +
+  (tallDraft
+    ? "# " + "ab".repeat(24000) + "needle\n" + "# filler\n".repeat(85)
+    : "");
 let decision = "preview";
 const anchorTest = process.argv.includes("--anchor");
 const calendarTest = process.argv.includes("--calendar");
@@ -5731,6 +5737,144 @@ try {
   await close(browser);
 }
 
+async function draftInteractions() {
+  const block = () =>
+    capture(page, { clip: { x: 45, y: 198, width: 1100, height: 190 } });
+  if (tallDraft) {
+    await page.keyboard.press("Control+f");
+    await page.keyboard.type("needle");
+    await shot("draft-wide");
+    assert(
+      await hasColors(await block(), [0xff953c]),
+      "find the end of a wide line",
+    );
+    await page.keyboard.press("Control+f");
+    await page.keyboard.type("a");
+    await pause(450);
+    assert(
+      await hasColors(await block(), [0xffe486]),
+      "spaced matches on a wide line",
+    );
+    await page.keyboard.press("Control+f");
+    await page.keyboard.type("kind");
+    await pause(400);
+    assert(await hasColors(await block(), [0xff953c]), "found the first line");
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      await pause(100);
+    }
+    await shot("draft-return");
+    const viewport = await capture(page, {
+      clip: { x: 45, y: 200, width: 720, height: 460 },
+    });
+    assert(
+      await hasColors(viewport, [0x2eab76]),
+      "returning to the draft reveals the caret",
+    );
+    await page.keyboard.type(" # tail");
+    await click(1090, 697);
+    assert.equal(edits.at(-1)?.type, "reviewYaml");
+    assert(
+      edits.at(-1).yaml === baseline + "  labels: {app: demo} # tail",
+      "original caret preserved",
+    );
+    assert.deepEqual(errors, []);
+    return;
+  }
+  await shot("draft-new");
+  assert(
+    await hasColors(await block(), [0xedf9f3, 0x2eab76]),
+    "changed line in the gutter",
+  );
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("pod");
+  await shot("draft-find");
+  const first = await block();
+  assert(
+    await hasColors(first, [0xff953c, 0xffe486]),
+    "all matches highlighted as you type",
+  );
+  await page.keyboard.press("Enter");
+  await shot("draft-next");
+  assert(!first.equals(await block()), "Enter advances the match");
+  await page.keyboard.press("Shift+Enter");
+  await pause(300);
+  assert(first.equals(await block()), "Shift+Enter restores the first match");
+  await page.keyboard.press("Escape");
+  await pause(300);
+  assert(
+    !(await hasColors(await block(), [0xff953c])),
+    "Escape clears the search",
+  );
+  await page.keyboard.type("DEMO");
+  await shot("draft-unsaved");
+  assert(await hasColors(await block(), [0xff953c]), "search unsaved edits");
+  await click(902, 171);
+  await shot("draft-case");
+  assert(
+    !(await hasColors(await block(), [0xff953c])),
+    "Aa requires matching case",
+  );
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("demo");
+  await pause(300);
+  assert(await hasColors(await block(), [0xff953c]), "case-sensitive result");
+  await click(1040, 171);
+  await pause(200);
+  assert(!(await hasColors(await block(), [0xff953c])), "clear search");
+  await page.keyboard.type("demo");
+  await pause(300);
+  assert(
+    await hasColors(await block(), [0xff953c]),
+    "clear restores input focus",
+  );
+  // Move through case, previous, next, clear and copy into the editor.
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    await pause(100);
+  }
+  await shot("draft-focused");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+z");
+  await pause(250);
+  assert(
+    !(await hasColors(await block(), [0xff953c])),
+    "undo updates the active results",
+  );
+  await page.keyboard.press("Control+Shift+z");
+  await page.keyboard.press("Control+Shift+z");
+  await pause(250);
+  assert(await hasColors(await block(), [0xff953c]), "redo restores the match");
+  await page.keyboard.type(" # kept");
+  await pause(250);
+  assert.equal(edits.length, 1, "search does not send anything to the host");
+  await click(1090, 697);
+  assert.deepEqual(
+    edits.at(-1),
+    {
+      type: "reviewYaml",
+      edit: "edit-1",
+      yaml: baseline + "  labels: {app: demo} # kept",
+    },
+    "typing resumes at the original edit position",
+  );
+  await click(1010, 697);
+  await pause(300);
+  assert(
+    await hasColors(await block(), [0xff953c]),
+    "returning from review preserves search",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("draft-narrow");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(400);
+  await page.keyboard.press("Escape");
+  await pause(300);
+  await click(682, 439);
+  assert.equal(edits.at(-1)?.type, "cancelYaml");
+  assert.deepEqual(errors, []);
+}
+
 async function yamlInteractions() {
   await click(261, 142);
   await click(832, 515);
@@ -5759,6 +5903,10 @@ async function yamlInteractions() {
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Tab");
   await page.keyboard.type("labels: {app: demo}");
+  if (draftFind) {
+    await draftInteractions();
+    return;
+  }
   if (!stallApply && (process.env.GPUI_ENGINE || "chromium") === "chromium") {
     await page.keyboard.press("Control+a");
     const paste = async (oversized) =>

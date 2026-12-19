@@ -1,21 +1,37 @@
 //! Multiline GPUI input for the transient YAML draft.
 use super::*;
-use gpui_pods::yaml_edit::Buffer;
+use gpui_pods::{
+    inspection::{YamlStyle, paint_yaml},
+    yaml_edit::{Buffer, DraftView},
+};
+use std::sync::Arc;
+
+const MONO: &str = if cfg!(target_family = "wasm") {
+    "Fira Mono"
+} else if cfg!(target_os = "macos") {
+    "Menlo"
+} else if cfg!(target_os = "windows") {
+    "Consolas"
+} else {
+    "monospace"
+};
 
 pub(super) struct Document {
     pub buffer: Buffer,
+    pub view: DraftView,
     scroll: UniformListScrollHandle,
     pub geometry: Vec<(usize, Bounds<Pixels>, ShapedLine)>,
     pub locked: bool,
     pub oversized: bool,
     left: Pixels,
-    follow: bool,
+    follow: Option<Range<usize>>,
+    restore_caret: bool,
 }
 impl Document {
     pub fn reveal(&mut self, head: usize) {
         self.scroll
             .scroll_to_item(self.buffer.line(head), ScrollStrategy::Nearest);
-        self.follow = true;
+        self.follow = Some(head..head);
     }
     pub fn index(&self, p: Point<Pixels>) -> Option<usize> {
         let (start, b, line) = self
@@ -39,16 +55,18 @@ impl Document {
     }
 }
 impl Field {
-    pub fn draft(text: String, cx: &mut Context<Self>) -> Self {
+    pub fn draft(text: String, baseline: Arc<str>, cx: &mut Context<Self>) -> Self {
         let mut field = Self::new("YAML draft", false, cx);
         field.document = Some(Document {
             buffer: Buffer::new(&text),
+            view: DraftView::new(&text, baseline),
             scroll: UniformListScrollHandle::new(),
             geometry: vec![],
             locked: false,
             oversized: false,
             left: px(0.),
-            follow: true,
+            follow: None,
+            restore_caret: false,
         });
         field.text = text;
         field
@@ -61,34 +79,30 @@ impl Field {
             doc.locked = locked;
         }
     }
-    pub fn find_draft(&mut self, query: &str, backward: bool, cx: &mut Context<Self>) -> bool {
-        if query.is_empty() || query.len() > 4096 {
-            return false;
+    pub fn draft_status(&self) -> (String, bool) {
+        let view = &self.document.as_ref().unwrap().view;
+        (view.status(), view.active().is_some())
+    }
+    pub fn search_draft(
+        &mut self,
+        query: &str,
+        sensitive: bool,
+        previous: Option<bool>,
+        cx: &mut Context<Self>,
+    ) {
+        let doc = self.document.as_mut().unwrap();
+        let changed = doc.view.search(&self.text, query, sensitive);
+        if let Some(back) = previous {
+            doc.view.advance(&self.text, back);
+        } else if !changed {
+            return;
         }
-        let Ok(pattern) = regex::RegexBuilder::new(&regex::escape(query))
-            .case_insensitive(true)
-            .build()
-        else {
-            return false;
-        };
-        let r = self.selection();
-        let hit = if backward {
-            pattern
-                .find_iter(&self.text[..r.start])
-                .last()
-                .or_else(|| pattern.find_iter(&self.text).last())
-        } else {
-            pattern
-                .find_at(&self.text, r.end)
-                .or_else(|| pattern.find(&self.text))
-        };
-        let Some(hit) = hit else { return false };
-        self.marked = None;
-        self.anchor = hit.start();
-        self.head = hit.end();
-        self.document.as_mut().unwrap().reveal(self.head);
+        if let Some(hit) = doc.view.active() {
+            doc.reveal(hit.start);
+            doc.follow = Some(hit);
+            doc.restore_caret = true;
+        }
         cx.notify();
-        true
     }
     pub(super) fn document_key(
         &mut self,
@@ -116,6 +130,7 @@ impl Field {
                     self.anchor = head;
                     doc.oversized = false;
                     doc.geometry.clear();
+                    doc.view.changed(&self.text);
                 }
             }
             "enter" | "tab" if !cmd && !m.alt && !m.shift => {
@@ -165,6 +180,7 @@ impl Field {
         if !self.text.is_char_boundary(pos) {
             return;
         }
+        self.document.as_mut().unwrap().restore_caret = false;
         self.head = pos;
         if !extend {
             self.anchor = pos
@@ -181,23 +197,27 @@ impl Field {
         let active = self.focus.is_focused(w);
         let doc = self.document.as_mut().unwrap();
         let row = doc.buffer.line(self.head);
-        if doc.follow {
-            let r = doc.buffer.range(row);
+        if active && std::mem::take(&mut doc.restore_caret) {
+            doc.reveal(self.head);
+        }
+        if let Some(target) = doc.follow.take() {
+            let r = doc.buffer.range(doc.buffer.line(target.start));
             let text: SharedString = self.text[r.clone()].to_owned().into();
-            let run = w.text_style().to_run(text.len());
-            let line = w.text_system().shape_line(text, px(13.), &[run], None);
-            let x = line.x_for_index(self.head - r.start);
+            let mut run = w.text_style().to_run(text.len());
+            run.font.family = MONO.into();
+            let line = w.text_system().shape_line(text, px(14.), &[run], None);
+            let x = line.x_for_index(target.start - r.start);
+            let end = line.x_for_index(target.end - r.start);
             let width =
-                (doc.scroll.0.borrow().base_handle.bounds().size.width - px(76.)).max(px(40.));
-            doc.left = doc.left.min(x).max(x - width);
-            doc.follow = false;
+                (doc.scroll.0.borrow().base_handle.bounds().size.width - px(94.)).max(px(40.));
+            doc.left = x.min(doc.left.max(end - width));
         }
         let left = doc.left;
         let scroll = doc.scroll.clone();
         let list = uniform_list(
             "draft-lines",
             doc.buffer.len(),
-            cx.processor(move |this, range: Range<usize>, _, cx| {
+            cx.processor(move |this, range: Range<usize>, w, cx| {
                 let selection = this.selection();
                 let head = this.head;
                 let entity = cx.entity();
@@ -207,6 +227,29 @@ impl Field {
                     .map(|i| {
                         let r = doc.buffer.range(i);
                         let text: SharedString = this.text[r.clone()].to_owned().into();
+                        let dirty = doc.view.dirty(i);
+                        // Locate the visible columns once on wide lines. Keep match
+                        // decoration proportional to the viewport even for a 1 MiB scalar.
+                        let visible = if text.len() > 4096 && doc.view.active().is_some() {
+                            let mut run = w.text_style().to_run(text.len());
+                            run.font.family = MONO.into();
+                            let shaped =
+                                w.text_system()
+                                    .shape_line(text.clone(), px(14.), &[run], None);
+                            let start = shaped.closest_index_for_x(left - px(32.));
+                            let end = shaped
+                                .closest_index_for_x(left + w.viewport_size().width + px(32.));
+                            r.start + start..r.start + end
+                        } else {
+                            r.clone()
+                        };
+                        let offset = visible.start - r.start;
+                        let mut marks = doc.view.marks(&this.text, visible);
+                        for (span, _) in &mut marks {
+                            span.start += offset;
+                            span.end += offset;
+                        }
+                        let styles = paint_yaml(doc.view.syntax.row(r.clone()), marks);
                         let focus = this.focus.clone();
                         let entity = entity.clone();
                         let selection = selection.clone();
@@ -220,15 +263,52 @@ impl Field {
                                         cx,
                                     );
                                 }
-                                let mut run = w.text_style().to_run(text.len());
-                                run.color = rgb(INK).into();
-                                let line = w.text_system().shape_line(text, px(13.), &[run], None);
+                                let mut base = w.text_style();
+                                base.font_family = MONO.into();
+                                base.color = rgb(INK).into();
+                                let mut runs = Vec::with_capacity(styles.len() * 2 + 1);
+                                let mut offset = 0;
+                                for (span, style) in &styles {
+                                    if span.start > offset {
+                                        runs.push(base.to_run(span.start - offset));
+                                    }
+                                    let run = match style {
+                                        YamlStyle::Syntax(token) => base
+                                            .clone()
+                                            .highlight(yaml_token(*token))
+                                            .to_run(span.len()),
+                                        YamlStyle::Match(current) => {
+                                            let mut run = base.to_run(span.len());
+                                            run.background_color = Some(
+                                                rgb(if *current { 0xff953c } else { 0xffe486 })
+                                                    .into(),
+                                            );
+                                            run
+                                        }
+                                    };
+                                    runs.push(run);
+                                    offset = span.end;
+                                }
+                                if offset < text.len() || runs.is_empty() {
+                                    runs.push(base.to_run(text.len() - offset));
+                                }
+                                let line = w.text_system().shape_line(text, px(14.), &runs, None);
                                 let mut b = bounds;
                                 b.origin.x -= left;
                                 let x = |at: usize| {
                                     b.left() + line.x_for_index(at.clamp(r.start, r.end) - r.start)
                                 };
-                                if !selection.is_empty()
+                                // GPUI paints all marked runs in a single glyph pass.
+                                let _ = line.paint_background(
+                                    b.origin,
+                                    b.size.height,
+                                    TextAlign::Left,
+                                    None,
+                                    w,
+                                    cx,
+                                );
+                                if active
+                                    && !selection.is_empty()
                                     && selection.start <= r.end
                                     && selection.end > r.start
                                 {
@@ -271,16 +351,36 @@ impl Field {
                         line()
                             .w_full()
                             .h(px(23.))
-                            .when(i == row, |d| d.bg(rgb(0xfff7f1)))
+                            .gap_0()
                             .child(
                                 div()
-                                    .w(px(56.))
-                                    .pr_2()
+                                    .w(px(54.))
+                                    .flex_shrink_0()
+                                    .h_full()
+                                    .font_family(MONO)
+                                    .text_size(px(12.))
+                                    .line_height(px(23.))
+                                    .pr(px(13.))
                                     .text_right()
+                                    .mr(px(1.))
                                     .text_color(rgb(MUTED))
+                                    .when(dirty, |el| {
+                                        el.border_l(px(3.))
+                                            .border_color(rgb(0x2eab76))
+                                            .bg(rgb(0xedf9f3))
+                                            .text_color(rgb(0x107155))
+                                    })
                                     .child((i + 1).to_string()),
                             )
-                            .child(div().flex_1().h_full().overflow_hidden().child(paint))
+                            .child(
+                                div()
+                                    .ml(px(18.))
+                                    .min_w_0()
+                                    .flex_1()
+                                    .h_full()
+                                    .overflow_hidden()
+                                    .child(paint),
+                            )
                     })
                     .collect()
             }),
@@ -289,6 +389,10 @@ impl Field {
         .size_full();
         column()
             .id("draft-editor")
+            .relative()
+            .py(px(14.))
+            .border_2()
+            .border_color(rgb(if active { 0xbf4b11 } else { WHITE }))
             .size_full()
             .overflow_hidden()
             .cursor_text()
@@ -316,6 +420,17 @@ impl Field {
                     cx.notify()
                 }
             }))
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .bottom_0()
+                    .w(px(55.))
+                    .border_r_1()
+                    .border_color(rgb(LINE))
+                    .bg(rgb(BG)),
+            )
             .child(list)
     }
 }

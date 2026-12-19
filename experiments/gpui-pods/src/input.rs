@@ -109,6 +109,7 @@ impl Field {
                 doc.oversized = true;
                 return false;
             };
+            doc.view.changed(&self.text);
             doc.oversized = false;
             self.marked = None;
             self.head = head;
