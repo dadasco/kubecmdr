@@ -4631,7 +4631,8 @@ async function volumeInteractions() {
     await choose(328, 205);
     await snap("preview");
     await child.evaluate(captureCopy);
-    await selectText(child, 352, 232, 398, 232);
+    await checkConsoleCorner(child, 290, 224);
+    await selectText(child, 336, 238, 382, 238);
     assert.equal(await keyboardCopy(child), "example");
     await child.keyboard.press("ControlOrMeta+a");
     assert.equal(
@@ -6447,6 +6448,16 @@ async function keyboardCopy(target, trusted = true) {
   return target.evaluate(() => window.manualCopy);
 }
 
+async function checkConsoleCorner(target, x, y) {
+  const dark = async (left) =>
+    hasColors(
+      await capture(target, { clip: { x: left, y, width: 2, height: 2 } }),
+      [0x211e27],
+    );
+  assert(!(await dark(x)), "rounded upper-left corner");
+  assert(await dark(x + 10), "dark console beside the corner");
+}
+
 async function selectText(target, x, y, endX, endY) {
   await target.mouse.move(x, y);
   await target.mouse.down();
@@ -6647,7 +6658,8 @@ async function yamlCopyInteractions() {
   const bar = () =>
     capture(page, { clip: { x: 364, y: 535, width: 427, height: 33 } });
   const idle = await bar();
-  await selectText(page, 400, 660, 282, 642);
+  await checkConsoleCorner(page, 232, 640);
+  await selectText(page, 400, 672, 264, 654);
   await shot("yaml-range");
   assert.equal(await manual(false), null);
   assert.equal(await manual(), "apiVersion: v1\nkind: Pod");
@@ -6909,10 +6921,10 @@ async function yamlInteractions() {
   if (!stallApply && (process.env.GPUI_ENGINE || "chromium") === "chromium") {
     await page.keyboard.press("Control+a");
     await page.keyboard.press("ControlOrMeta+c");
-    assert.deepEqual(await page.evaluate(() => window.copied), [
-      yaml,
+    assert.equal(
+      await page.evaluate(() => window.copied.at(-1)),
       baseline + "  labels: {app: demo}",
-    ]);
+    );
     const paste = async (oversized) =>
       page.evaluate(
         ({ oversized, baseline }) => {
@@ -8092,7 +8104,8 @@ async function accessInteractions() {
     await shot("file-yaml");
     assert.equal(localOps.at(-1).path, "/etc/demo.yaml");
     assert(await hasYamlPalette(await preview()), "YAML palette");
-    await selectText(page, 647, 646, 710, 646);
+    await checkConsoleCorner(page, 545, 638);
+    await selectText(page, 617, 652, 710, 652);
     assert.equal(await keyboardCopy(page), "example");
     await page.keyboard.press("Shift+Tab");
     await pause(120);

@@ -213,6 +213,7 @@ impl Field {
         let active = self.focus.is_focused(w);
         let doc = self.document.as_mut().unwrap();
         let row = doc.buffer.line(self.head);
+        let gutter = console::gutter_width(doc.buffer.len());
         if active && std::mem::take(&mut doc.restore_caret) {
             doc.reveal(self.head);
         }
@@ -226,8 +227,9 @@ impl Field {
                 .shape_line(text, px(console::SIZE), &[run], None);
             let x = line.x_for_index(target.start - r.start);
             let end = line.x_for_index(target.end - r.start);
-            let width =
-                (doc.scroll.0.borrow().base_handle.bounds().size.width - px(94.)).max(px(40.));
+            let width = (doc.scroll.0.borrow().base_handle.bounds().size.width
+                - px(gutter + console::GAP + console::PAD))
+            .max(px(40.));
             doc.left = x.min(doc.left.max(end - width));
         }
         let left = doc.left;
@@ -402,13 +404,13 @@ impl Field {
                             .gap_0()
                             .child(
                                 div()
-                                    .w(px(54.))
+                                    .w(px(gutter - 1.))
                                     .flex_shrink_0()
                                     .h_full()
                                     .font_family(console::FONT)
                                     .text_size(px(console::SIZE))
                                     .line_height(px(console::ROW))
-                                    .pr(px(13.))
+                                    .pr(px(console::PAD - 1.))
                                     .text_right()
                                     .mr(px(1.))
                                     .text_color(rgb(console::GUTTER))
@@ -428,7 +430,7 @@ impl Field {
                             )
                             .child(
                                 div()
-                                    .ml(px(18.))
+                                    .ml(px(console::GAP))
                                     .min_w_0()
                                     .flex_1()
                                     .h_full()
@@ -444,11 +446,9 @@ impl Field {
         console::surface()
             .id("draft-editor")
             .relative()
-            .py(px(6.))
             .border_2()
             .border_color(rgb(if active { 0xbf4b11 } else { console::BACK }))
             .size_full()
-            .overflow_hidden()
             .cursor_text()
             .role(accesskit::Role::MultilineTextInput)
             .aria_label("YAML draft")
@@ -493,7 +493,9 @@ impl Field {
                     .left_0()
                     .top_0()
                     .bottom_0()
-                    .w(px(55.))
+                    .w(px(gutter))
+                    .rounded_tl(px(console::RADIUS - 2.))
+                    .rounded_bl(px(console::RADIUS - 2.))
                     .border_r_1()
                     .border_color(rgb(0x4c4554))
                     .bg(rgb(CHROME)),

@@ -17,6 +17,10 @@ pub mod console {
     pub const FOREGROUND: u32 = 0xfff4ea;
     pub const SIZE: f32 = 11.;
     pub const ROW: f32 = 17.;
+    pub const RADIUS: f32 = 7.;
+    pub const MARGIN: f32 = 12.;
+    pub const GAP: f32 = 7.;
+    pub const PAD: f32 = 9.;
     pub const GUTTER: u32 = 0xb7afbe;
     pub const SELECTED: u32 = 0x375983;
     pub const REMOVED: u32 = 0x502e3a;
@@ -24,6 +28,9 @@ pub mod console {
 
     pub fn surface() -> Div {
         column()
+            .rounded(px(RADIUS))
+            .py(px(6.))
+            .overflow_hidden()
             .bg(rgb(BACK))
             .text_color(rgb(FOREGROUND))
             .font_family(FONT)
@@ -31,16 +38,33 @@ pub mod console {
             .line_height(px(ROW))
     }
 
-    pub fn numbered(n: impl ToString) -> Div {
-        line().h(px(ROW)).whitespace_nowrap().child(
+    pub fn inspector() -> Div {
+        surface().flex_1().mx(px(MARGIN)).mt(px(6.)).mb(px(10.))
+    }
+
+    pub fn gutter_width(last_line: usize) -> f32 {
+        let digits = last_line.max(1).ilog10() + 1;
+        2. * PAD + CELL * digits as f32
+    }
+
+    pub fn numbered(n: impl ToString, gutter: f32) -> Div {
+        line().h(px(ROW)).gap(px(GAP)).whitespace_nowrap().child(
             div()
-                .w(px(56.))
+                .w(px(gutter))
                 .flex_shrink_0()
-                .pr_2()
+                .pr(px(PAD))
                 .text_right()
                 .text_color(rgb(GUTTER))
                 .child(n.to_string()),
         )
+    }
+
+    #[test]
+    fn gutter_grows_only_when_the_line_number_needs_another_digit() {
+        assert_eq!(gutter_width(0), gutter_width(9));
+        assert_eq!(gutter_width(9), 25.);
+        assert_eq!(gutter_width(10), gutter_width(9) + CELL);
+        assert_eq!(gutter_width(999_999), 2. * PAD + 6. * CELL);
     }
 
     #[test]

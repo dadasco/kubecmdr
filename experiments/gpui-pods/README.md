@@ -153,7 +153,7 @@ Pod Overview shows the Pod, its configuration and conditions side by side when s
 
 Overview lists the first 12 labels and annotations in each group. Choose **Show more** to scroll through the rest. Long values and the last applied configuration start collapsed. **Show value** opens a scrollable block. Use Tab to focus a group or block, then the arrow keys, Page Up, Page Down, Home or End. Switching tabs or refreshing collapses expanded values. Small JSON objects and arrays are indented without rewriting number or string tokens. Large, deeply nested and malformed values use the original text.
 
-Logs, read-only YAML, the YAML draft and review values, and Pod and volume file previews share the shell’s dark background and 11 px monospace text with 17 px line spacing. Review highlights removed values in red and added values in green.
+Logs, read-only YAML, the YAML draft and review values, and Pod and volume file previews share the shell’s dark background and 11 px monospace text with 17 px line spacing. The panels have rounded corners. Line numbers take only the space needed for the largest number in the document, filtered results or current file page. Review highlights removed values in red and added values in green.
 
 Drag across text to select it in Logs, YAML, the YAML draft or a file preview. Press **Cmd+C** on macOS or **Ctrl+C** on Windows to copy. In read-only views, **Shift+click** extends a selection and **Escape** clears it. You can also Tab into the text and use **Cmd+A** or **Ctrl+A**. Select All includes offscreen rows, respects the current filter and stops at the end of the current file page. Line numbers and visual wrapping stay out of the clipboard. Use **Copy YAML** for the full document even when filtered.
 

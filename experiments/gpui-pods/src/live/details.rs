@@ -903,10 +903,13 @@ impl Explorer {
     }
 
     fn yaml_view(&self, s: &Snapshot, p: &Panel, width: f32, cx: &mut Context<Self>) -> Div {
+        let last = s.line(s.len().saturating_sub(1)).map_or(0, |(n, _)| n);
+        let gutter = console::gutter_width(last);
+        let text_left = gutter + console::GAP;
         let list = uniform_list(
             "yaml-lines",
             s.len(),
-            cx.processor(|this, range: std::ops::Range<usize>, w, _| {
+            cx.processor(move |this, range: std::ops::Range<usize>, w, _| {
                 let Some(panel) = this.state.panel.as_mut() else {
                     return Vec::new();
                 };
@@ -932,13 +935,13 @@ impl Explorer {
                             let hits = snap.highlights(pos);
                             let reveal = if panel.yaml_reveal == Some(pos) {
                                 panel.yaml_reveal = None;
-                                Some(&panel.yaml_horizontal)
+                                Some((&panel.yaml_horizontal, text_left))
                             } else {
                                 None
                             };
                             search::yaml_line(snap, pos, value, hits, reveal, w)
                         };
-                        console::numbered(n).child(panel.yaml_selection.row(pos, content))
+                        console::numbered(n, gutter).child(panel.yaml_selection.row(pos, content))
                     })
                     .collect()
             }),
@@ -958,19 +961,22 @@ impl Explorer {
             .child(
                 p.yaml_selection
                     .bind(
-                        console::surface()
+                        console::inspector()
                             .id("yaml-scroll")
                             .track_scroll(&p.yaml_horizontal),
                         cx,
                         |this| Some(&mut this.state.panel.as_mut()?.yaml_selection),
                         Self::selected_text,
                     )
-                    .flex_1()
                     .overflow_x_scroll()
                     .child(
                         div()
                             .h_full()
-                            .w(px(search::scroll_width(width, s.longest, 56.)))
+                            .w(px(search::scroll_width(
+                                width - 2. * console::MARGIN,
+                                s.longest,
+                                text_left,
+                            )))
                             .child(list),
                     ),
             )

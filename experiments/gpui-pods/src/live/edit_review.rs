@@ -18,6 +18,14 @@ fn value(width: Pixels, sign: &'static str, label: &'static str, text: &Option<S
         .gap(px(9.))
         .text_color(rgb(fg))
         .bg(rgb(bg))
+        .when(sign == "−", |el| {
+            el.rounded_tl(px(console::RADIUS))
+                .rounded_tr(px(console::RADIUS))
+        })
+        .when(sign == "+", |el| {
+            el.rounded_bl(px(console::RADIUS))
+                .rounded_br(px(console::RADIUS))
+        })
         .child(
             div()
                 .w(px(18.))

@@ -4,7 +4,7 @@ use gpui_pods::terminal::{Button, Mouse};
 use std::ops::Range;
 use vt100::Color;
 
-use crate::style::console::{BACK, CELL, FONT, FOREGROUND, SIZE};
+use crate::style::console::{BACK, CELL, FONT, FOREGROUND, RADIUS, SIZE};
 const ROW: f32 = 14.;
 const PALETTE: [u32; 16] = [
     0x29252f, 0xe77875, 0x88cc98, 0xeac079, 0x85afff, 0xd18cda, 0x77c8ce, 0xe7dfe1, 0x877b8a,
@@ -381,7 +381,7 @@ impl Render for Tab {
                     .min_h_0()
                     .relative()
                     .bg(rgb(BACK))
-                    .rounded(px(7.))
+                    .rounded(px(RADIUS))
                     .px(px(9.))
                     .py(px(6.))
                     .child(

@@ -3,9 +3,6 @@ use super::*;
 use crate::style::console;
 use gpui_pods::pod_logs::Tail;
 
-const MARGIN: f32 = 12.;
-const PADDING: f32 = 9.;
-
 pub(super) struct Logs {
     pub(super) selection: Selection,
     request: Option<Request>,
@@ -35,7 +32,7 @@ impl Logs {
         }
     }
     pub(super) fn resize(&mut self, width: f32) {
-        let available = width - 2. * (MARGIN + PADDING);
+        let available = width - 2. * (console::MARGIN + console::PAD);
         let columns = (available / console::CELL).max(12.) as usize;
         if self.tail.wrap(self.wrap.then_some(columns)) {
             self.selection.clear();
@@ -287,15 +284,7 @@ impl Explorer {
                     .child("Log stream interrupted. Check access and refresh."),
             )
         }
-        let console = console::surface()
-            .flex_1()
-            .mx(px(MARGIN))
-            .mt(px(6.))
-            .mb(px(10.))
-            .py(px(6.))
-            .px(px(PADDING))
-            .rounded(px(7.))
-            .overflow_hidden();
+        let console = console::inspector().px(px(console::PAD));
         if logs.tail.is_empty() {
             let msg = if !logs.search.read(cx).text.is_empty() {
                 "No matching lines."
@@ -326,7 +315,7 @@ impl Explorer {
             .size_full();
             let content = div().h_full().w_full().when(!logs.wrap, |el| {
                 el.w(px(search::scroll_width(
-                    width - 2. * (MARGIN + PADDING),
+                    width - 2. * (console::MARGIN + console::PAD),
                     logs.tail.longest(),
                     0.,
                 )))

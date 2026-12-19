@@ -841,10 +841,13 @@ impl Files {
                 }
                 pane = pane.child(nav);
             }
+            let page = self.page_range(p);
+            let last = page.clone().next_back().map_or(0, |i| p.line(i).0);
+            let gutter = console::gutter_width(last as usize);
             let rows = uniform_list(
                 "preview",
-                self.page_range(p).len(),
-                cx.processor(|this, range: std::ops::Range<usize>, w, _| {
+                page.len(),
+                cx.processor(move |this, range: std::ops::Range<usize>, w, _| {
                     let Some(preview) = this.preview.as_ref() else {
                         return Vec::new();
                     };
@@ -865,7 +868,10 @@ impl Files {
                                 .row(start..start + text.len())
                                 .map(|(range, token)| (range, yaml_token(token)));
                             let content = StyledText::new(text.to_owned()).with_highlights(marks);
-                            Some(console::numbered(n).child(this.selection.row(row, content)))
+                            Some(
+                                console::numbered(n, gutter)
+                                    .child(this.selection.row(row, content)),
+                            )
                         })
                         .collect::<Vec<_>>()
                 }),
@@ -884,7 +890,10 @@ impl Files {
                     .overflow_x_scroll()
                     .child(
                         div()
-                            .w(px(72. + p.longest as f32 * 13.))
+                            .w(px(gutter
+                                + console::GAP
+                                + console::PAD
+                                + p.longest as f32 * 13.))
                             .min_w_full()
                             .h_full()
                             .child(rows),
