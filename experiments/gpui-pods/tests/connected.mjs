@@ -15,7 +15,10 @@ const infoTest =
   process.argv.includes("--info-timers");
 const workloadTimers = process.argv.includes("--related-timers");
 const workloadTest = workloadTimers || process.argv.includes("--related");
-const routingTest = process.argv.includes("--routes");
+const parentTest = process.argv.includes("--parents");
+const routingTest = parentTest || process.argv.includes("--routes");
+let denyRoute = false;
+let gatewayClassView = false;
 const selectorTest = process.argv.includes("--selectors");
 const namespaceTest = process.argv.includes("--namespaces");
 let largeSnapshot = true;
@@ -41,7 +44,9 @@ function installSpies() {
     if (
       window.holdRelated &&
       input === "/api/v1/subscribe" &&
-      ["Pod", "ReplicaSet"].includes(JSON.parse(init.body).view?.resource)
+      ["Pod", "ReplicaSet", "HTTPRoute", "GRPCRoute"].includes(
+        JSON.parse(init.body).view?.resource,
+      )
     ) {
       window.loadingRelated = (window.loadingRelated || 0) + 1;
       return new Promise((_, reject) => {
@@ -213,6 +218,23 @@ if (routingTest) {
       version: "v1",
       plural,
       namespaced: true,
+      watchable: true,
+      section: "Network",
+    });
+}
+if (parentTest) {
+  for (const [kind, group, plural] of [
+    ["Gateway", "gateway.networking.k8s.io", "gateways"],
+    ["GatewayClass", "gateway.networking.k8s.io", "gatewayclasses"],
+    ["IngressClass", "networking.k8s.io", "ingressclasses"],
+  ])
+    kinds.push({
+      id: kind,
+      kind,
+      group,
+      version: "v1",
+      plural,
+      namespaced: kind === "Gateway",
       watchable: true,
       section: "Network",
     });
@@ -569,7 +591,8 @@ async function handleRoute(route) {
       {
         name: "example-pod",
         uid: "id-example-pod",
-        namespace: body.view.namespace || "default",
+        namespace:
+          body.view.namespace || (gatewayClassView ? "remote" : "default"),
         timestamp: new Date().toISOString(),
         containers: [{ name: "app", cpu: 1.12345, memory: 1.12345 }],
       },
@@ -622,6 +645,7 @@ async function handleRoute(route) {
     const { generation, resource, namespace } = body.view;
     views.push(body);
     if (
+      (parentTest && denyRoute && resource === "GRPCRoute") ||
       (routingTest && denyService && resource === "Service") ||
       (((namespaceTest && resource === "Namespace") ||
         (workloadTest && resource === "ReplicaSet")) &&
@@ -710,6 +734,20 @@ async function handleRoute(route) {
           };
         else if (k.kind === "PodDisruptionBudget")
           o.spec.selector = { matchLabels: { app: "portal" } };
+      }
+      if (parentTest) {
+        if (["HTTPRoute", "GRPCRoute"].includes(k.kind)) {
+          o.metadata.namespace = "apps";
+          o.spec.parentRefs = [
+            { name: "example-gateway", namespace: "default" },
+          ];
+        }
+        if (k.kind === "Gateway")
+          o.spec.gatewayClassName = "example-gatewayclass";
+        if (k.kind === "Ingress")
+          o.spec.ingressClassName = "example-ingressclass";
+        if (gatewayClassView && (k.kind === "Pod" || k.kind === "Service"))
+          o.metadata.namespace = "remote";
       }
       if (k.kind === "ReplicaSet" || k.kind === "Pod") {
         const parent = k.kind === "Pod" ? "ReplicaSet" : "Deployment";
@@ -840,7 +878,7 @@ async function handleRoute(route) {
         ];
     const frames = [
       ...snapshot,
-      ...(routingTest && resource === "HTTPRoute"
+      ...(routingTest && !parentTest && resource === "HTTPRoute"
         ? [
             [
               { name: "example-service" },
@@ -874,7 +912,10 @@ async function handleRoute(route) {
       {
         type: "status",
         message:
-          workloadTest && resource === "Deployment"
+          (workloadTest && resource === "Deployment") ||
+          (parentTest &&
+            !gatewayClassView &&
+            ["HTTPRoute", "GRPCRoute"].includes(resource))
             ? "Watching"
             : "Watch unavailable. Use manual refresh.",
       },
@@ -979,6 +1020,103 @@ async function waitForAllocation() {
     await pause(150);
   }
   throw new Error("Missing CPU and memory request and limit markers");
+}
+async function parentInteractions() {
+  await page.evaluate(() => {
+    const next = window.gpuiNext,
+      cancel = window.gpuiCancel;
+    const active = new Set();
+    window.frozenRoutes = 0;
+    window.gpuiNext = async (id, paging) => {
+      if (active.has(id)) return new Promise(() => {});
+      const data = await next(id, paging);
+      if (data && paging && JSON.parse(data)[1].payload.message === "Watching")
+        active.add(id);
+      return data;
+    };
+    window.gpuiCancel = (id) => {
+      if (active.delete(id)) window.frozenRoutes++;
+      cancel(id);
+    };
+  });
+  await page.setViewportSize({ width: 1720, height: 800 });
+  for (const [y, kind, required] of [
+    [322, "Gateway", ["HTTPRoute", "GRPCRoute"]],
+    [294, "GatewayClass", ["HTTPRoute", "GRPCRoute", "Gateway"]],
+    [406, "IngressClass", ["Ingress"]],
+  ]) {
+    gatewayClassView = kind === "GatewayClass";
+    const before = views.length;
+    await click(53, y);
+    await waitForAllocation();
+    await shot("parents-" + kind);
+    if (kind === "Gateway")
+      assert.equal(
+        await page.evaluate(() => window.frozenRoutes),
+        2,
+        "A denied Pod watch should freeze both live route inputs",
+      );
+    const active = views.slice(before);
+    assert.equal(active[0].view.resource, kind);
+    assert.deepEqual(
+      active
+        .slice(1)
+        .map((r) => r.view.resource)
+        .sort(),
+      [...required, "Service", "Pod"].sort(),
+    );
+    for (const { view } of active) {
+      assert.equal(view.generation, active[0].view.generation);
+      const expected =
+        kind !== "Gateway"
+          ? null
+          : view.resource === "Gateway"
+            ? "default"
+            : ["Pod", "Service"].includes(view.resource)
+              ? "remote"
+              : null;
+      assert.equal(view.namespace, expected, view.resource);
+    }
+    assert.deepEqual(
+      usageRequests.at(-1),
+      active.find((r) => r.view.resource === "Pod").view,
+    );
+  }
+  await click(585, 64);
+  await page.keyboard.type("z");
+  const empty = views.length;
+  await click(1658, 64);
+  await pause(500);
+  assert.deepEqual(
+    views.slice(empty).map((r) => r.view.resource),
+    ["IngressClass"],
+    "No supporting reads for empty search results",
+  );
+  await click(585, 64);
+  await page.keyboard.press("Backspace");
+  await waitForAllocation();
+  denyRoute = true;
+  const before = views.length;
+  await click(53, 322);
+  await shot("parents-denied");
+  assert(!(await allocationBars()));
+  assert(
+    !views
+      .slice(before)
+      .some((r) => ["Pod", "Service"].includes(r.view.resource)),
+    "Do not compute a partial Gateway total",
+  );
+  denyRoute = false;
+  await page.evaluate(() => (window.holdRelated = true));
+  await click(1658, 64);
+  await page.waitForFunction(() => window.loadingRelated === 2, undefined, {
+    timeout: 5000,
+  });
+  await click(50, 183);
+  await page.waitForFunction(() => window.cancelledRelated === 2, undefined, {
+    timeout: 5000,
+  });
+  assert.deepEqual(errors, []);
 }
 async function routingInteractions() {
   await page.setViewportSize({ width: 1720, height: 800 });
@@ -1595,6 +1733,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (parentTest) return parentInteractions();
   if (routingTest) return routingInteractions();
   if (selectorTest) return selectorInteractions();
   if (workloadTest) return workloadInteractions();

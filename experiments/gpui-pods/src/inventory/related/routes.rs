@@ -10,6 +10,9 @@ pub enum Route {
     Ingress,
     Http,
     Grpc,
+    Gateway,
+    GatewayClass,
+    IngressClass,
 }
 
 fn items(v: &Value) -> &[Value] {
@@ -41,6 +44,7 @@ impl Route {
             }
         };
         match self {
+            Self::Gateway | Self::GatewayClass | Self::IngressClass => return None,
             Self::Ingress => {
                 let mut backend = |v: &Value| {
                     add(
@@ -113,7 +117,7 @@ impl Inventory {
                 return None;
             }
             Some((
-                entry.row.namespace.as_deref()?,
+                entry.row.namespace.as_deref().unwrap_or(&entry.row.name),
                 entry.row.uid.as_str(),
                 backends,
             ))

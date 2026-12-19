@@ -40,6 +40,8 @@ The [selector index](experiments/gpui-pods/src/inventory/related/selectors.rs) c
 
 [Route usage](experiments/gpui-pods/src/inventory/related/routes.rs) groups identical sets of backend Services and counts a Pod once per group. Filtered HTTPRoute and GRPCRoute tables in a namespace selection derive their supporting scope from the visible backend references. A scope change invalidates pending reads and coalesced updates even if the primary watch generation stays the same. No matching backends means no supporting subscriptions.
 
+[Gateway and class membership](experiments/gpui-pods/src/inventory/related/parents.rs) uses compact cluster-wide route watches. All discovered inputs must be ready before starting the Service and Pod watches. Current rejections apply to the exact Gateway, section and port. Route changes that leave backend membership unchanged skip Pod aggregation. Empty results cancel the supporting watches. A denied watch freezes both layers for manual refresh.
+
 [Cluster Info](experiments/gpui-pods/src/live/info.rs) drops the resource watch and keeps one summary per node. The [aggregator](experiments/gpui-pods/src/cluster_info.rs) parses timestamps when readings arrive and updates totals when samples expire. The [trend model](experiments/gpui-pods/src/trends.rs) keeps at most 240 live checks per active view. Missing readings leave gaps. Google history uses a separate one-hour window of minute buckets. Both sources share [chart interaction](experiments/gpui-pods/src/live/graphs.rs). Chart selections open the exact discovered resource across all namespaces. The inventory stores the shared workload status on each row so watch changes update filter membership.
 
 ## Sessions and trust

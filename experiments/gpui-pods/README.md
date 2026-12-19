@@ -57,6 +57,8 @@ Ingress, HTTPRoute and GRPCRoute tables also need Service list and watch access.
 
 These views need permission to list and watch Pods in the selected scope and read their metrics. Deployment and CronJob views also use ReplicaSets and Jobs respectively. If a supporting list is denied, the main table remains available without usage. If a supporting watch is denied, the warning indicates that membership and readings need manual refresh. Incomplete readings and samples older than two minutes leave a dash.
 
+Gateway rows need cluster-wide read access to the discovered HTTPRoute and GRPCRoute resources. GatewayClass also uses Gateways. IngressClass uses Ingresses and falls back to the legacy class annotation when the class field is absent. A current rejection for the selected Gateway section and port excludes that attachment. Shared Pods count once per Gateway or class. If any required list fails, the table stays available without a partial total. Filtering away every row stops these supporting watches.
+
 Open Metrics for a selected Pod to see millicores and memory working set per container. This tab refreshes every 30 seconds. Both the Metrics tab and Cluster Info keep up to 240 checks from the last hour while open. Missing or partial readings leave gaps. Point at a chart or focus it and use the arrow keys, Home and End to inspect readings. Escape clears the chart cursor.
 
 On Google connections, Cluster Info and Pod Metrics request an hour of Cloud Monitoring history in one-minute intervals. Cluster charts show ready nodes, CPU cores and GiB of memory. Choose Live to cancel history reads and display local readings. Missing history falls back to live data. The per-container table always uses the Metrics API. If access is denied, use Refresh after resolving permissions.
@@ -64,6 +66,8 @@ On Google connections, Cluster Info and Pod Metrics request an hour of Cloud Mon
 Use React for editing YAML, operations, routing and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
 
 ### Verify connected behavior
+
+Run `node tests/connected.mjs --parents` for Gateways and classes with 10,000 synthetic Pods. This covers manual snapshots, denied access to one route kind, empty search results and cancellation while loading.
 
 Run `node tests/connected.mjs --routes` to check cross-namespace backend changes, incomplete readings, search and cancellation. The Rust suite includes 1,000 Ingress rows pointing to the same Service and 10,000 synthetic Pods.
 
@@ -153,6 +157,7 @@ The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From
     GPUI_ENGINE="$engine" node tests/connected.mjs
     GPUI_ENGINE="$engine" node tests/connected.mjs --selectors
     GPUI_ENGINE="$engine" node tests/connected.mjs --routes
+    GPUI_ENGINE="$engine" node tests/connected.mjs --parents
   done
 )
 ```

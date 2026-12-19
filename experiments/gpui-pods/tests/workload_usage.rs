@@ -17,15 +17,17 @@ fn kind(kind: &str) -> Kind {
         group: match kind {
             "Deployment" | "ReplicaSet" | "DaemonSet" | "StatefulSet" => "apps",
             "Job" | "CronJob" => "batch",
-            "NetworkPolicy" | "Ingress" => "networking.k8s.io",
-            "HTTPRoute" | "GRPCRoute" => "gateway.networking.k8s.io",
+            "NetworkPolicy" | "Ingress" | "IngressClass" => "networking.k8s.io",
+            "HTTPRoute" | "GRPCRoute" | "Gateway" | "GatewayClass" => "gateway.networking.k8s.io",
             "PodDisruptionBudget" => "policy",
             _ => "",
         }
         .into(),
         version: "v1".into(),
         kind: kind.into(),
-        plural: if kind == "Ingress" {
+        plural: if kind.ends_with("Class") {
+            kind.to_ascii_lowercase() + "es"
+        } else if kind == "Ingress" {
             "ingresses".into()
         } else if kind == "NetworkPolicy" {
             "networkpolicies".into()
@@ -33,7 +35,7 @@ fn kind(kind: &str) -> Kind {
             kind.to_ascii_lowercase() + "s"
         },
         section: "Workloads".into(),
-        namespaced: kind != "Namespace",
+        namespaced: kind != "Namespace" && !kind.ends_with("Class"),
     }
 }
 fn object(k: &str, ns: &str, name: &str, owner: &str) -> Value {

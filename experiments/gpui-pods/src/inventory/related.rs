@@ -1,5 +1,6 @@
 //! Compact secondary watches. Keep only the identity, running containers
 //! and membership needed by the active view. Never retain entire Pod specs.
+pub mod parents;
 mod references;
 mod routes;
 pub use routes::Route;
@@ -41,6 +42,9 @@ fn group(name: &str) -> &'static str {
 }
 
 pub fn target(k: &Kind) -> Option<Target> {
+    if let Some(route) = parents::parent_kind(k) {
+        return Some(Target::Route(route));
+    }
     if k.namespaces() {
         return Some(Target::Namespace);
     }
@@ -136,6 +140,7 @@ pub enum Projection {
     Table,
     Members(Target),
     Owners(Target),
+    Links(Route),
 }
 
 fn controller(object: &Value, expected: &str) -> Option<Box<str>> {
@@ -167,6 +172,7 @@ enum Membership {
     Namespace,
     Labels(selectors::Labels),
     Service(selectors::Selector),
+    Link(Box<parents::Link>),
     References(Box<[Box<str>]>),
 }
 #[derive(PartialEq)]
@@ -179,6 +185,13 @@ impl Record {
     fn project(mode: Projection, o: &Value) -> Option<Self> {
         let uid = o["metadata"]["uid"].as_str()?.into();
         let t = match mode {
+            Projection::Links(route) => {
+                return Some(Self {
+                    uid,
+                    membership: Membership::Link(Box::new(parents::Link::project(route, o)?)),
+                    pod: None,
+                });
+            }
             Projection::Owners(Target::Route(_)) => {
                 return Some(Self {
                     uid,
@@ -457,6 +470,7 @@ impl Inventory {
                 key,
                 s.compile(&object["spec"]),
             ),
+            Target::Route(Route::IngressClass | Route::GatewayClass | Route::Gateway) => false,
             Target::Route(r) => replace(&mut self.bindings.routes, key, r.backends(object)),
             _ => false,
         };
@@ -474,7 +488,7 @@ impl Inventory {
     }
     pub(super) fn unbind(&mut self, key: &str) {
         self.bindings.selectors.remove(key);
-        if self.bindings.routes.remove(key).is_some() {
+        if self.bindings.routes.remove(key).is_some() || self.needs_routes() {
             self.bindings.revision += 1;
         }
     }
@@ -606,7 +620,7 @@ impl Inventory {
                     }
                 }
                 Membership::Owner(owner) => add(owner),
-                Membership::Service(_) => continue,
+                Membership::Service(_) | Membership::Link(_) => continue,
                 Membership::Namespace => add(""),
                 Membership::Labels(labels) => selectors.visit(ns, labels, add),
                 Membership::References(names) => {

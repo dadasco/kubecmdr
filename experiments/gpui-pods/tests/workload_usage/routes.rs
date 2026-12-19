@@ -182,3 +182,6 @@ fn scoped_gateway_route_search_follows_only_visible_backend_namespaces() {
     inv.filter("");
     assert_eq!(inv.support_scope().unwrap(), ["blue", "green"]);
 }
+
+#[path = "parents.rs"]
+mod parents;

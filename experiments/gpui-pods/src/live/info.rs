@@ -126,6 +126,7 @@ impl Explorer {
         self.state.usage.clear();
         self.state.related = None;
         self.state.failed_support = None;
+        self.state.network = None;
         self.state.watch = Watch::new(self.state.generation);
         self.inv = Inventory::new(self.state.generation);
         self.state.info.as_mut().unwrap().pending = true;
