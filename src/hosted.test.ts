@@ -11,6 +11,7 @@ import {
 import { App } from "./App";
 import { test, vi, expect, afterEach } from "vitest";
 import { createHost, webHost } from "./web";
+import { createHost as createTransport } from "./webTransport";
 vi.mock("./wasm", () => ({ loadModel: async () => vi.fn() }));
 afterEach(() => {
   cleanup();
@@ -61,6 +62,22 @@ test("hosted tabs clear displayed data and stop requests on sibling logout", asy
   expect(close.mock.calls).toEqual([[true]]);
   await expect(host.call({ type: "sources" })).rejects.toThrow("Session ended");
 });
+test("only the GPUI transport requests the fixed hosted return page", async () => {
+  history.replaceState(null, "", "/assets/gpui.html?next=ignored");
+  const fetch = vi.fn(async (path: string) => {
+    if (path === "/api/v1/mode") return Response.json("hosted");
+    if (path === "/api/v1/session") return new Response(null, { status: 401 });
+    return Response.json({ url: "https://accounts.google.com/o/oauth2/v2/auth" });
+  });
+  vi.stubGlobal("fetch", fetch);
+  for (const [client, path] of [[undefined, "/oauth/start"], ["gpui", "/oauth/start?ui=gpui"]] as const) {
+    const host = await createTransport(client);
+    await host.call({ type: "signInStart" });
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe(path);
+  }
+  history.replaceState(null, "", "/");
+});
+
 test("signed-out hosted bootstrap exposes only delegated Google sign-in", async () => {
   const fetch = vi.fn(async (path: string) => {
     if (path.endsWith("mode")) return Response.json("hosted");

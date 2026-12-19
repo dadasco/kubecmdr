@@ -32,7 +32,7 @@ Open the private, single-use link printed in the terminal. The local server uses
 
 If the renderer fails to load, the browser releases its tab and displays a startup error. Fix the build and open a fresh link. Use `node tests/connected.mjs --startup-failure` in this directory to simulate a failed initialization.
 
-On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in returns to React at the root. Reopen the preview path after signing in. The browser shares session and transport code with React. GPUI links the model directly, so the browser loads a single WebAssembly module. The GPUI bundle can be built before the React client. Never publish private launch links, captures of real workloads or credentials.
+On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in started in GPUI returns to the GPUI explorer. The standard client continues to return to the root. The browser shares session and transport code with React. GPUI links the model directly, so the browser loads a single WebAssembly module. The GPUI bundle can be built before the React client. Never publish private launch links, captures of real workloads or credentials.
 
 ### About kubecmdr
 

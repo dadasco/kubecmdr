@@ -21,7 +21,7 @@ async function start() {
     __GPUI_VOLUME_BROWSER__ && location.search === "?volume"
       ? await receiveVolume()
       : undefined;
-  const transport = child ? undefined : await createHost();
+  const transport = child ? undefined : await createHost("gpui");
   const host = child?.host ?? transport!;
   if (!child && !host.session) {
     const signIn = document.createElement("button");

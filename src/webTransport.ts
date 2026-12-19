@@ -106,7 +106,7 @@ export async function webHost(session?: WebSession): Promise<BrowserHost> {
   return host;
 }
 
-export async function createHost(): Promise<BrowserHost> {
+export async function createHost(client?: "gpui"): Promise<BrowserHost> {
   // Pasting a fresh link into a previously opened tab only changes the hash.
   window.addEventListener("hashchange", () => {
     if (/^#[a-f0-9]{64}$/.test(location.hash)) location.reload();
@@ -119,7 +119,7 @@ export async function createHost(): Promise<BrowserHost> {
     redirect: "error",
   } as const;
   const mode = await (await fetch("/api/v1/mode", options)).json();
-  if (mode === "hosted") return hostedHost();
+  if (mode === "hosted") return hostedHost(client);
   if (mode !== "localWeb" || !/^[a-f0-9]{64}$/.test(link)) {
     throw new Error("Open a fresh terminal link.");
   }
@@ -335,7 +335,7 @@ const sameOriginPost = {
 } as const;
 
 // Before the full-page redirect there is no engine owner or usable session.
-async function signedOutHost(): Promise<BrowserHost> {
+async function signedOutHost(client?: "gpui"): Promise<BrowserHost> {
   let pending: string | undefined;
   return {
     subscribe() {
@@ -354,7 +354,8 @@ async function signedOutHost(): Promise<BrowserHost> {
         case "sources":
           return { type: "sources", accounts: [], sources: [] };
         case "signInStart": {
-          const response = await fetch("/oauth/start", sameOriginPost);
+          const path = client === "gpui" ? "/oauth/start?ui=gpui" : "/oauth/start";
+          const response = await fetch(path, sameOriginPost);
           if (!response.ok)
             throw new Error(
               "Could not start Google Sign-In. Reload this page.",
@@ -381,9 +382,9 @@ async function signedOutHost(): Promise<BrowserHost> {
   };
 }
 
-async function hostedHost(): Promise<BrowserHost> {
+async function hostedHost(client?: "gpui"): Promise<BrowserHost> {
   const response = await fetch("/api/v1/session", sameOriginPost);
-  if (response.status === 401) return signedOutHost();
+  if (response.status === 401) return signedOutHost(client);
   if (!response.ok) throw new Error("Could not open hosted session.");
   const { tab, csrf, remaining } = await response.json();
   const headers = { "x-kubecmdr-tab": tab, "x-kubecmdr-csrf": csrf };
