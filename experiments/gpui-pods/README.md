@@ -45,6 +45,8 @@ Pass `--timers` to `node tests/connected.mjs` to include two additional minutes 
 
 To time the Rust inventory update separately, run `cargo test --locked --release --features live --test usage -- --ignored --nocapture` in this directory. The test applies three synthetic batches of 10,000 Pods sorted by CPU, first in one namespace and then across 50 namespaces. The second repeats the first and the third changes the values. The reported times exclude network, decoding and rendering.
 
+Run `node tests/log-tail.mjs` here to compare the Rust log buffer on the native target and in Node WebAssembly. Each result is the median of five runs including the initial 1 MiB input, optional filter setup, appends and fetching the last wrapped row after each append. With 512 filtered 256-byte appends on an Apple Silicon Mac, elapsed time fell from 28.6 to 1.5 ms on native Rust and from 173.1 to 2.4 ms in Node compared with commit `77d8a59`. These measurements exclude networking and rendering. A filter still rescans a changed line, which can be expensive for one continuously growing line.
+
 From this directory, after building web and installing the Chrome test dependency below, run the following checks. The native tests need loopback sockets. The Chrome test intercepts requests with synthetic local and hosted replies.
 
 ```sh
