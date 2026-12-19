@@ -90,8 +90,7 @@ async fn resolve(host: Host, command: Value) -> Result<Destination, ()> {
 
 impl Explorer {
     pub fn new(_args: &str, w: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus = cx.focus_handle();
-        w.focus(&focus, cx);
+        let focus = Self::root_focus(w, cx);
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
         let picker = cx.new(|cx| Field::new("Search", false, cx));
@@ -158,6 +157,7 @@ impl Explorer {
             },
             inv: Inventory::new(0),
             scroll: UniformListScrollHandle::new(),
+            table_horizontal: ScrollHandle::new(),
             focus,
             tick: 0,
             layout: Layout::load(),

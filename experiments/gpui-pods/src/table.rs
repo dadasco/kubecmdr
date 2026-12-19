@@ -1,8 +1,10 @@
 use crate::{style::*, workspace::Explorer};
 use gpui::{prelude::*, *};
 use gpui_pods::inventory::{Column, Entry};
-fn widths(total: f32) -> [f32; 10] {
+fn widths(total: f32, containers: usize) -> [f32; 10] {
     let mut w = [110., 99., 97., 135., 78., 88., 100., 78., 133., 62.];
+    // 17 px per icon, 3 px gaps, two possible role breaks and 20 px cell padding.
+    w[2] = 97f32.max(20. * containers as f32 + 27.);
     let extra = (total - w.iter().sum::<f32>()).max(0.) / 10.;
     for v in &mut w {
         *v += extra
@@ -50,40 +52,96 @@ fn age(seconds: u64) -> String {
         _ => format!("{}d", seconds / 86400),
     }
 }
-fn indicators(e: &Entry) -> Div {
+fn indicators(
+    e: &Entry,
+    scroll: &ScrollHandle,
+    window: &mut Window,
+    cx: &mut Context<Explorer>,
+) -> Div {
     let mut out = line().gap(px(3.));
-    if let Some(pod) = &e.row.pod {
-        for (i, c) in pod.containers.iter().enumerate() {
-            let (glyph, fg, bg) = match c.state.as_str() {
-                "ready" => ("Check", 0x086441, 0xd3f4e3),
-                "failed" => ("X", 0xb31b32, 0xffdde1),
-                "waiting" => ("Clock", 0x8a4c02, 0xffedc3),
-                "completed" => ("CheckCheck", 0x614387, 0xf1eafb),
-                _ => ("Circle", MUTED, LINE),
-            };
-            let tip = format!(
-                "{} ({}) · {} · {} · {} restarts",
-                c.name,
-                c.role,
-                c.state,
-                c.reason.as_deref().unwrap_or("Running"),
-                c.restarts.unwrap_or(0)
-            );
-            out = out.child(
-                line()
-                    .id(i)
-                    .role(accesskit::Role::Image)
-                    .aria_label(tip.clone())
-                    .flex_shrink_0()
-                    .size(px(17.))
-                    .bg(rgb(bg))
-                    .rounded(px(4.))
-                    .justify_center()
-                    .text_color(rgb(fg))
-                    .child(icon(glyph).text_color(rgb(fg)).size(px(13.)))
-                    .tooltip(move |_, cx| cx.new(|_| Tip(tip.clone())).into()),
-            );
+    let Some(pod) = e.row.pod.as_ref().filter(|p| !p.containers.is_empty()) else {
+        return out.child("—");
+    };
+    for (i, c) in pod.containers.iter().enumerate() {
+        let (glyph, fg, bg) = match c.state.as_str() {
+            "ready" => ("Check", 0x086441, 0xd3f4e3),
+            "failed" => ("X", 0xb31b32, 0xffdde1),
+            "waiting" => ("Clock", 0x8a4c02, 0xffedc3),
+            "unready" => ("Circle", 0x8a4c02, 0xffedc3),
+            "completed" => ("CheckCheck", 0x614387, 0xf1eafb),
+            _ => ("CircleHelp", INK, LINE),
+        };
+        let group = i > 0 && pod.containers[i - 1].role != c.role;
+        let tip = SharedString::from(gpui_pods::pod_containers::indicator_label(c));
+        // Keep focus local to the visible Pod and container across watch updates
+        // and usage sorts, without a handle per container in the inventory.
+        let key = SharedString::from(format!("indicator:{}:{}:{}", e.row.uid, c.role, c.name));
+        let focus = window.with_global_id(key.into(), |id, window| {
+            window.with_element_state(id, |prev: Option<FocusHandle>, _| {
+                let handle = prev.unwrap_or_else(|| cx.focus_handle().tab_index(0).tab_stop(true));
+                (handle.clone(), handle)
+            })
+        });
+        let focused = focus.is_focused(window);
+        if focused {
+            // Reveal on keyboard entry only, so subsequent wheel gestures stay in control.
+            let scroll = scroll.clone();
+            out = out.on_children_prepainted(move |bounds, w, _| {
+                let Some(icon) = bounds.get(i) else { return };
+                // UniformList also renders its measurement row without painting
+                // it. Record focus entry only once we know the actual bounds.
+                let entered = w.with_global_id(("reveal-indicator", i).into(), |id, w| {
+                    w.with_element_state(id, |prev: Option<()>, _| (prev.is_none(), ()))
+                });
+                if !entered {
+                    return;
+                }
+                let viewport = scroll.bounds();
+                let left = viewport.left() + px(8.) - icon.left();
+                let right = viewport.right() - px(8.) - icon.right();
+                if left > px(0.) || right < px(0.) {
+                    let mut offset = scroll.offset();
+                    offset.x += if left > px(0.) { left } else { right };
+                    scroll.set_offset(offset);
+                    w.request_animation_frame();
+                }
+            });
         }
+        let mut indicator = line()
+            // Refresh the hover card when a watch changes this label.
+            // The row already scopes this ID by UID.
+            .id(tip.clone())
+            .role(accesskit::Role::Image)
+            .aria_label(tip.clone())
+            .track_focus(&focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, w, cx| {
+                if event.keystroke.key == "escape" {
+                    w.focus(&this.focus, cx);
+                    cx.stop_propagation();
+                    cx.notify()
+                }
+            }))
+            .relative()
+            .when(group, |el| el.ml(px(5.)))
+            .flex_shrink_0()
+            .size(px(17.))
+            .bg(rgb(bg))
+            .rounded(px(4.))
+            .justify_center()
+            .focus_visible(|s| s.border_2().border_color(rgb(ACCENT)))
+            .text_color(rgb(fg))
+            .child(icon(glyph).text_color(rgb(fg)).size(px(13.)));
+        if focused {
+            indicator = indicator.child(deferred(
+                anchored()
+                    .offset(point(px(0.), px(22.)))
+                    .snap_to_window_with_margin(px(6.))
+                    .child(tip_label(tip)),
+            ));
+        } else {
+            indicator = indicator.tooltip(move |_, cx| cx.new(|_| Tip(tip.to_string())).into());
+        }
+        out = out.child(indicator);
     }
     out
 }
@@ -91,7 +149,7 @@ impl Explorer {
     pub fn table(&self, width: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let columns = self.inv.columns();
         let w = if self.inv.kind.as_ref().is_none_or(|k| k.pods()) {
-            widths(width).to_vec()
+            widths(width, self.inv.max_containers).to_vec()
         } else {
             let mut widths: Vec<f32> = columns
                 .iter()
@@ -151,7 +209,7 @@ impl Explorer {
         let list = uniform_list(
             "pods",
             self.inv.visible.len(),
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+            cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
                 #[cfg(not(feature = "live"))]
                 {
                     this.first = range.start;
@@ -215,27 +273,15 @@ impl Explorer {
                                 Column::Namespace => {
                                     base.child(r.namespace.clone().unwrap_or_default())
                                 }
-                                Column::Containers => base.child(indicators(e)),
+                                Column::Containers => {
+                                    base.child(indicators(e, &this.table_horizontal, window, cx))
+                                }
                                 Column::Status if !e.value(*key).is_empty() => {
                                     base.child(badge(e.value(*key)))
                                 }
                                 Column::Restarts => base.child(r.restarts.unwrap_or(0).to_string()),
                                 Column::Cpu => base.child(usage(e.cpu, max[0], "m")),
                                 Column::Memory => base.child(usage(e.memory, max[1], " Mi")),
-                                Column::Ports => base.child(
-                                    div()
-                                        .min_w_0()
-                                        .overflow_hidden()
-                                        .text_ellipsis()
-                                        .child(e.ports.clone()),
-                                ),
-                                Column::Owner => base.child(
-                                    div()
-                                        .min_w_0()
-                                        .overflow_hidden()
-                                        .text_ellipsis()
-                                        .child(e.owner.clone()),
-                                ),
                                 #[cfg(feature = "live")]
                                 Column::Age => {
                                     base.child(e.age_at(now).map(age).unwrap_or_else(|| "—".into()))
@@ -274,6 +320,7 @@ impl Explorer {
         column()
             .flex_1()
             .id("table-scroll")
+            .track_scroll(&self.table_horizontal)
             .overflow_x_scroll()
             .child(
                 column()

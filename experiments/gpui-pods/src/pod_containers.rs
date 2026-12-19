@@ -2,6 +2,30 @@
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
+/// Render only for visible indicators. Keep the compact inventory free of label strings.
+pub fn indicator_label(item: &kubecmdr_model::ContainerIndicator) -> String {
+    use std::fmt::Write;
+    let state = match item.state.as_str() {
+        "ready" => "Ready",
+        "unready" => "Running, not ready",
+        "waiting" => "Waiting",
+        "failed" => "Failed",
+        "completed" => "Completed",
+        _ => "Unknown",
+    };
+    let mut label = format!("{} ({}) · {state}", item.name, item.role);
+    if let Some(reason) = item.reason.as_deref().filter(|s| !s.is_empty()) {
+        label.push_str(" · ");
+        label.push_str(reason);
+    }
+    match item.restarts {
+        None => label.push_str(" · Restarts unknown"),
+        Some(1) => label.push_str(" · 1 restart"),
+        Some(n) => write!(label, " · {n} restarts").unwrap(),
+    }
+    label
+}
+
 pub struct Container<'a> {
     pub name: &'a str,
     pub role: &'static str,

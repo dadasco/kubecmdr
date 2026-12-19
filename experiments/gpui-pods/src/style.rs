@@ -63,12 +63,22 @@ pub fn badge(status: &str) -> Div {
 pub struct Tip(pub String);
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        line()
-            .bg(rgb(CHROME))
-            .text_color(rgb(LIGHT))
-            .p_2()
-            .rounded_md()
-            .text_size(px(12.))
-            .child(self.0.clone())
+        tip_label(self.0.clone())
     }
+}
+pub fn tip_label(text: impl Into<SharedString>) -> Stateful<Div> {
+    div()
+        .id("tip")
+        .role(accesskit::Role::Tooltip)
+        // Hover cards are rendered outside the explorer's font scope.
+        .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
+        .max_w(px(390.))
+        .whitespace_normal()
+        .bg(rgb(CHROME))
+        .text_color(rgb(WHITE))
+        .px(px(9.))
+        .py(px(6.))
+        .rounded(px(5.))
+        .text_size(px(12.))
+        .child(text.into())
 }

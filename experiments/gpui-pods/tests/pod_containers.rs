@@ -64,3 +64,33 @@ fn environment_references_never_resolve_and_literal_values_require_a_click() {
     assert_eq!(variable(&literal, false), Variable::Hidden);
     assert_eq!(variable(&literal, true), Variable::Shown("demo"));
 }
+
+#[test]
+fn indicator_labels_distinguish_unknowns_from_zero_and_use_only_real_reasons() {
+    use gpui_pods::pod_containers::indicator_label;
+    let mut item = kubecmdr_model::ContainerIndicator {
+        name: "app".into(),
+        role: "app".into(),
+        state: "unknown".into(),
+        reason: None,
+        restarts: None,
+        running: false,
+    };
+    assert_eq!(
+        indicator_label(&item),
+        "app (app) · Unknown · Restarts unknown"
+    );
+    item.state = "unready".into();
+    item.restarts = Some(0);
+    assert_eq!(
+        indicator_label(&item),
+        "app (app) · Running, not ready · 0 restarts"
+    );
+    item.state = "failed".into();
+    item.restarts = Some(1);
+    item.reason = Some("CrashLoopBackOff".into());
+    assert_eq!(
+        indicator_label(&item),
+        "app (app) · Failed · CrashLoopBackOff · 1 restart"
+    );
+}

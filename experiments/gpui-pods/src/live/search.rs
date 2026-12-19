@@ -34,7 +34,7 @@ fn reveal_runs(
     if x + offset.x < px(0.) || right + offset.x > width {
         offset.x = -x.min((right - width).max(px(0.)));
         scroll.set_offset(offset);
-        w.refresh();
+        w.request_animation_frame();
     }
 }
 fn grouped(hits: Vec<Mark>) -> Vec<Mark> {

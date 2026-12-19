@@ -143,6 +143,8 @@ impl Entry {
                 .and_then(|c| c.cells.get(i))
                 .map(|c| c.value.as_str())
                 .unwrap_or("—"),
+            Ports if self.ports.is_empty() => "—",
+            Owner if self.owner.is_empty() => "—",
             Ports => &self.ports,
             Owner => &self.owner,
             _ => "—",
@@ -169,8 +171,17 @@ fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
             .cmp(&b.created.map(std::cmp::Reverse))
             .then_with(|| x.age_seconds.cmp(&y.age_seconds)),
 
-        Column::Ports => a.ports.cmp(&b.ports),
-        Column::Owner => a.owner.cmp(&b.owner),
+        Column::Ports | Column::Owner => {
+            let (left, right) = if key == Column::Ports {
+                (&a.ports, &b.ports)
+            } else {
+                (&a.owner, &b.owner)
+            };
+            if left.is_empty() != right.is_empty() {
+                return left.is_empty().cmp(&right.is_empty());
+            }
+            left.cmp(right)
+        }
         Column::Cpu | Column::Memory => {
             let (p, q) = if key == Column::Cpu {
                 (a.cpu, b.cpu)
@@ -206,6 +217,9 @@ pub struct Inventory {
     pub column: Column,
     pub descending: bool,
     pub maxima: [f64; 2],
+    // Let a wider Pod expand the column immediately. Reclaim space on
+    // relist or filter, without rescanning the inventory on every update.
+    pub max_containers: usize,
     next_expiry: i64,
     epoch: u32,
 }
@@ -227,6 +241,7 @@ impl Inventory {
             column: Column::Name,
             descending: false,
             maxima: [0.; 2],
+            max_containers: 0,
             next_expiry: i64::MAX,
             epoch: 0,
         }
@@ -339,12 +354,18 @@ impl Inventory {
     pub fn rebuild(&mut self) {
         let mut visible = std::mem::take(&mut self.visible);
         visible.clear();
-        visible.extend(
-            self.slots
-                .iter()
-                .enumerate()
-                .filter_map(|(i, e)| e.as_ref().filter(|e| self.matches(e)).map(|_| i)),
-        );
+        let mut max_containers = 0;
+        for (i, slot) in self.slots.iter().enumerate() {
+            if let Some(e) = slot
+                && self.matches(e)
+            {
+                visible.push(i);
+                if let Some(p) = &e.row.pod {
+                    max_containers = max_containers.max(p.containers.len());
+                }
+            }
+        }
+        self.max_containers = max_containers;
         self.visible = visible;
         self.sort_visible();
     }
@@ -410,6 +431,10 @@ impl Inventory {
             e.row.namespace.as_deref().unwrap_or_default(),
             e.row.name
         );
+        let visible = incremental && self.matches(&e);
+        if visible && let Some(p) = &e.row.pod {
+            self.max_containers = self.max_containers.max(p.containers.len());
+        }
         let mut rescale = false;
         let id = if let Some(&id) = self.keys.get(&key) {
             if incremental {
@@ -424,7 +449,7 @@ impl Inventory {
                 // A watch update often changes neither visibility nor sort position.
                 // Keep the index and its usage scales intact for those rows.
                 if (old.cpu, old.memory) == (e.cpu, e.memory)
-                    && self.matches(old) == self.matches(&e)
+                    && self.matches(old) == visible
                     && compare(old, &e, self.column, self.descending).is_eq()
                 {
                     *self.slots[id].as_deref_mut().unwrap() = e;
@@ -441,7 +466,7 @@ impl Inventory {
             self.keys.insert(key, id);
             id
         };
-        if incremental && self.matches(&e) {
+        if visible {
             let pos = self.visible.partition_point(|&j| {
                 compare(self.entry(j), &e, self.column, self.descending).is_lt()
             });

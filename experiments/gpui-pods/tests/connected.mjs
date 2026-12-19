@@ -442,6 +442,30 @@ await page.route("**/*", async (route) => {
           metadata: { ...objects[0].metadata, uid: name, name },
         });
       }
+      if (!benchmark) {
+        objects[1].spec = {
+          containers: [{ name: "api" }],
+          initContainers: [{ name: "bootstrap" }],
+          ephemeralContainers: [{ name: "debug" }],
+        };
+        objects[1].status = {
+          phase: "Running",
+          containerStatuses: [
+            {
+              name: "api",
+              ready: false,
+              state: { running: {} },
+              restartCount: 1,
+            },
+          ],
+          initContainerStatuses: [
+            {
+              name: "bootstrap",
+              state: { terminated: { exitCode: 0, reason: "Completed" } },
+            },
+          ],
+        };
+      }
     }
     const frames = [
       {
@@ -539,7 +563,61 @@ async function interactions() {
   assert.deepEqual(usageRequests, [
     views.find((r) => r.view.resource === "Pod").view,
   ]);
-  await click(306, 151);
+  const indicators = async () => {
+    await pause(230);
+    return page.screenshot({
+      clip: { x: 330, y: 129, width: 500, height: 138 },
+    });
+  };
+  const tip = [0x29252f];
+  const plain = await indicators();
+  assert(await hasColors(plain, [0xffedc3, 0xf1eafb, 0xe6ded9]));
+  assert(!(await hasColors(plain, tip)));
+  await page.mouse.move(447, 142);
+  await shot("indicator-hover");
+  assert(await hasColors(await indicators(), tip));
+  await click(1160, 115); // Age is the last sortable column.
+  await page.keyboard.press("Tab");
+  const first = await indicators();
+  assert(await hasColors(first, tip));
+  assert(await page.evaluate(() => document.hasFocus()));
+  await page.keyboard.press("Tab");
+  const next = await indicators();
+  assert(await hasColors(next, tip));
+  assert(!first.equals(next));
+  await shot("indicator-keyboard");
+  await page.keyboard.press("Shift+Tab");
+  assert(first.equals(await indicators()));
+  await page.keyboard.press("Escape");
+  assert(!(await hasColors(await indicators(), tip)));
+  assert.equal(reads.length, 0);
+  await click(253, 115);
+  // Put the Containers column outside the viewport. Tab from Age must
+  // reveal it without waiting for the next one-second usage tick.
+  await page.setViewportSize({ width: 650, height: 800 });
+  await pause(450);
+  await page.mouse.move(507, 207);
+  await page.mouse.wheel(1100, 0);
+  await pause(290);
+  await click(609, 115);
+  await page.keyboard.press("Tab");
+  await pause(230);
+  const focusedIcon = await page.screenshot({
+    clip: { x: 0, y: 132, width: 650, height: 21 },
+  });
+  assert(
+    await hasColors(focusedIcon, [0xd3f4e3, 0xac400f]),
+    "Tab should reveal focused container",
+  );
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  // Unmount the focused row and check the explorer can still handle keys.
+  await page.mouse.move(825, 213);
+  await page.mouse.wheel(0, 1250);
+  await pause(430);
+  assert(!(await hasColors(await indicators(), tip)));
+  await page.keyboard.press("ArrowDown");
+  await pause(400);
   await shot("details");
   assert.equal(reads.length, 1);
   assert.deepEqual(reads[0].object, {

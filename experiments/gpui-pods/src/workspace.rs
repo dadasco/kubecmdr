@@ -19,6 +19,7 @@ pub struct Explorer {
     state: connected::Live,
     pub inv: Inventory,
     pub scroll: UniformListScrollHandle,
+    pub table_horizontal: ScrollHandle,
     pub focus: FocusHandle,
     pub tick: u64,
     #[cfg(not(feature = "live"))]
@@ -92,6 +93,18 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
     ("Layers", "DISCOVERED", &["CustomResourceDefinitions"]),
 ];
 impl Explorer {
+    fn root_focus(w: &mut Window, cx: &mut Context<Self>) -> FocusHandle {
+        let focus = cx.focus_handle();
+        w.focus(&focus, cx);
+        // Scrolling or a watch event can unmount a focused virtual row.
+        cx.on_focus_lost(w, |this, w, cx| {
+            let target = w.focus_lost_restore_target(cx);
+            w.focus(target.as_ref().unwrap_or(&this.focus), cx);
+        })
+        .detach();
+        focus
+    }
+
     #[cfg(not(feature = "live"))]
     pub fn new(args: &str, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let param = |name: &str| {
@@ -118,8 +131,7 @@ impl Explorer {
             trial.start = web_time::Instant::now();
             inv.apply(feed.sequence, snapshot);
         }
-        let focus = cx.focus_handle();
-        w.focus(&focus, cx);
+        let focus = Self::root_focus(w, cx);
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
         let picker = cx.new(|cx| Field::new("Search", false, cx));
@@ -188,6 +200,7 @@ impl Explorer {
             inv,
             trial,
             scroll: UniformListScrollHandle::new(),
+            table_horizontal: ScrollHandle::new(),
             focus,
             tick: 0,
             first: 0,
@@ -277,7 +290,14 @@ impl Explorer {
                 w.focus(&self.focus, cx)
             }
             "tab" => {
-                if event.keystroke.modifiers.shift {
+                let modifiers = event.keystroke.modifiers;
+                if modifiers.control || modifiers.platform || modifiers.alt {
+                    return;
+                }
+                // The web platform checks propagation to prevent the browser
+                // moving focus a second time after GPUI handles Tab.
+                cx.stop_propagation();
+                if modifiers.shift {
                     w.focus_prev(cx)
                 } else {
                     w.focus_next(cx)

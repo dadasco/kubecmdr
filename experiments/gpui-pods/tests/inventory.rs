@@ -203,3 +203,59 @@ fn last_benchmark_change_is_visible() {
     inv.apply(feed.sequence, change);
     assert_eq!(inv.entry(inv.visible[181]).row.status, "ContainerCreating");
 }
+
+#[test]
+fn pod_columns_keep_missing_values_last_and_display_unknowns() {
+    use serde_json::json;
+    let mut inv = Inventory::new(4);
+    let mut missing = pod(0, 0);
+    missing["spec"] = json!({"containers":[{"name":"web"}]});
+    missing["metadata"]["ownerReferences"] = json!([]);
+    missing["status"] = json!({});
+    let mut known = pod(1, 0);
+    known["spec"] = json!({"containers":[{"name":"api","ports":[{"containerPort":80}]}]});
+    known["metadata"]["ownerReferences"] =
+        json!([{"controller":true,"kind":"ReplicaSet","name":"rs"}]);
+    inv.apply(
+        1,
+        Change::Snapshot {
+            generation: 4,
+            resource_version: "1".into(),
+            objects: vec![missing, known],
+        },
+    );
+    let row = inv.entry(0);
+    assert_eq!(row.value(Column::Ports), "—");
+    assert_eq!(row.value(Column::Owner), "—");
+    // The shared model sums all known restarts on a Pod. Individual counts remain optional.
+    assert_eq!(row.row.restarts, Some(0));
+    assert_eq!(row.row.pod.as_ref().unwrap().containers[0].restarts, None);
+    for key in [Column::Ports, Column::Owner] {
+        for _ in 0..2 {
+            inv.sort(key);
+            assert_eq!(inv.visible, [1, 0]);
+        }
+    }
+}
+
+#[test]
+fn indicator_column_grows_on_watch_and_resets_on_relist() {
+    let mut inv = Inventory::new(4);
+    inv.apply(1, snapshot(1));
+    let initial = inv.max_containers;
+    let mut object = pod(0, 0);
+    object["spec"]["containers"] = (0..8)
+        .map(|id| serde_json::json!({"name":format!("c{id}")}))
+        .collect();
+    inv.apply(
+        2,
+        Change::Upsert {
+            generation: 4,
+            resource_version: "2".into(),
+            object,
+        },
+    );
+    assert!(inv.max_containers >= 8);
+    inv.apply(3, snapshot(1));
+    assert_eq!(inv.max_containers, initial);
+}
