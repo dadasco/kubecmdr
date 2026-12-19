@@ -1,27 +1,29 @@
 // Same Rust code and workload on the native target and in Node's WebAssembly runtime.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import assert from "node:assert/strict";
-const out = resolve(process.env.CARGO_TARGET_DIR ?? "target", "log-bench");
-mkdirSync(out, { recursive: true });
-const rustc = process.env.RUSTC ?? "rustc";
-const args = ["--edition", "2024", "-O", "tests/bench/log_tail.rs"];
+const out = resolve(process.env.CARGO_TARGET_DIR ?? "target");
+const args = [
+  "build",
+  "--locked",
+  "--example",
+  "log_tail",
+  "--release",
+  "--target-dir",
+  out,
+];
+const wasmTarget = "wasm32-unknown-unknown";
+execFileSync("cargo", args, { stdio: "inherit" });
+execFileSync("cargo", [...args, "--target", wasmTarget], { stdio: "inherit" });
 const native = join(
   out,
-  process.platform === "win32" ? "log-tail.exe" : "log-tail",
+  "release",
+  "examples",
+  process.platform === "win32" ? "log_tail.exe" : "log_tail",
 );
-const wasm = join(out, "log-tail.wasm");
-execFileSync(rustc, [...args, "-o", native]);
-execFileSync(rustc, [
-  ...args,
-  "--target",
-  "wasm32-unknown-unknown",
-  "--crate-type=cdylib",
-  "-o",
-  wasm,
-]);
+const wasm = join(out, wasmTarget, "release", "examples", "log_tail.wasm");
 const { instance } = await WebAssembly.instantiate(readFileSync(wasm));
 const summary = [];
 for (const [which, [name, steps, expected]] of [
@@ -30,6 +32,7 @@ for (const [which, [name, steps, expected]] of [
   ["Unicode 8 KiB", 512, 3277],
   ["Short lines", 256, 2000],
   ["Filtered 256 B", 512, 11648],
+  ["Dense Find 256 B", 8, 13108],
 ].entries()) {
   const desktop = [],
     web = [];

@@ -3,6 +3,8 @@ use std::collections::VecDeque;
 #[path = "pod_logs/line.rs"]
 mod line;
 use line::Line;
+#[path = "pod_logs/search.rs"]
+mod search;
 
 const LINE_LIMIT: usize = 2000;
 const BYTE_LIMIT: usize = 1024 * 1024;
@@ -14,7 +16,8 @@ pub struct Tail {
     lines: VecDeque<Line>,
     bytes: usize,
     first: usize,
-    query: String,
+    received: u64,
+    search: search::Search,
     wrap_at: Option<usize>,
     // Each matching line contributes one exclusive end, regardless of wrap count.
     ends: VecDeque<(usize, usize)>,
@@ -26,9 +29,9 @@ impl Tail {
     }
     pub fn longest(&self) -> usize {
         self.wrap_at.unwrap_or_else(|| {
-            self.lines
+            self.ends
                 .iter()
-                .map(|l| l.raw().len())
+                .map(|(i, _)| self.lines[i - self.first].raw().len())
                 .max()
                 .unwrap_or_default()
                 .min(MAX_COLUMNS)
@@ -47,6 +50,10 @@ impl Tail {
             .collect()
     }
     pub fn row(&self, pos: usize) -> Option<&str> {
+        let (i, span) = self.row_span(pos)?;
+        Some(&self.lines[i].visible()[span])
+    }
+    fn row_span(&self, pos: usize) -> Option<(usize, std::ops::Range<usize>)> {
         if pos >= self.len() {
             return None;
         }
@@ -57,18 +64,8 @@ impl Tail {
         } else {
             self.ends[i - 1].1
         };
-        let line = &self.lines[self.ends[i].0 - self.first];
-        Some(line.row(absolute - start, self.columns()))
-    }
-    pub fn filter(&mut self, query: &str) {
-        let query = query.to_lowercase();
-        if self.query != query {
-            self.query = query;
-            for line in &mut self.lines {
-                line.matched = None;
-            }
-            self.reindex(self.first)
-        }
+        let id = self.ends[i].0 - self.first;
+        Some((id, self.lines[id].span(absolute - start, self.columns())))
     }
     pub fn wrap(&mut self, columns: Option<usize>) -> bool {
         let columns = columns.map(|n| n.clamp(1, MAX_COLUMNS));
@@ -79,10 +76,24 @@ impl Tail {
         self.reindex(self.first);
         true
     }
-    pub fn append(&mut self, chunk: &str) {
+    /// Return whether the viewport should follow this update. A Find stays in context.
+    pub fn append(&mut self, chunk: &str) -> bool {
         if chunk.is_empty() {
-            return;
+            return false;
         }
+        let anchor = self.anchor();
+        self.received += chunk.len() as u64;
+        // A single oversized packet replaces the entire previous window.
+        let chunk = if chunk.len() >= BYTE_LIMIT {
+            self.lines.clear();
+            self.ends.clear();
+            self.first = 0;
+            self.first_row = 0;
+            self.bytes = 0;
+            &chunk[chunk.ceil_char_boundary(chunk.len() - BYTE_LIMIT)..]
+        } else {
+            chunk
+        };
         let mut changed = self.first + self.lines.len();
         if self.lines.back().is_some_and(|l| !l.raw().ends_with('\n')) {
             changed -= 1
@@ -91,7 +102,7 @@ impl Tail {
             if let Some(line) = self.lines.back_mut()
                 && !line.raw().ends_with('\n')
             {
-                line.append(part);
+                line.extend(part, &self.search);
             } else {
                 let mut next = if self.lines.len() == LINE_LIMIT {
                     let expired = self.lines.pop_front().unwrap();
@@ -105,21 +116,26 @@ impl Tail {
                 self.lines.push_back(next)
             }
             self.bytes += part.len();
-            while self.bytes > BYTE_LIMIT {
-                let excess = self.bytes.saturating_sub(BYTE_LIMIT);
-                let front = self.lines.front_mut().unwrap();
-                if excess < front.raw().len() {
-                    self.bytes -= front.trim(excess);
-                    if !front.raw().is_empty() {
-                        changed = self.first;
-                        break;
-                    }
+        }
+        // A packet with many short lines should trim the prefix and rebase its
+        // match offsets only once. The line count is bounded throughout.
+        while self.bytes > BYTE_LIMIT {
+            let excess = self.bytes.saturating_sub(BYTE_LIMIT);
+            let front = self.lines.front_mut().unwrap();
+            if excess < front.raw().len() {
+                self.bytes -= front.trim(excess, &self.search);
+                if !front.raw().is_empty() {
+                    changed = self.first;
+                    break;
                 }
-                self.bytes -= self.lines.pop_front().unwrap().raw().len();
-                self.first += 1;
             }
+            self.bytes -= self.lines.pop_front().unwrap().raw().len();
+            self.first += 1;
         }
         self.reindex(changed.max(self.first));
+        self.search.filter
+            || self.search.query.is_empty()
+            || (self.anchor().is_some() && self.anchor() != anchor)
     }
     fn reindex(&mut self, mut changed: usize) {
         while self.ends.front().is_some_and(|r| r.0 < self.first) {
@@ -139,19 +155,20 @@ impl Tail {
         let columns = self.columns();
         for id in changed..self.first + self.lines.len() {
             let line = &mut self.lines[id - self.first];
-            if !self.query.is_empty() {
-                // Trimming a prefix or changing width can move all later rows.
-                // Recheck the filter only on lines whose text actually changed.
-                let matches = line
-                    .matched
-                    .unwrap_or_else(|| line.visible().to_lowercase().contains(&self.query));
-                line.matched = Some(matches);
-                if !matches {
-                    continue;
-                }
+            if let Some(pattern) = &self.search.pattern
+                && line.hits.is_none()
+            {
+                line.hits = Some(Box::new(search::Hits::new(pattern, line.visible())));
+            }
+            if self.search.filter
+                && !self.search.query.is_empty()
+                && line.hits.as_ref().is_none_or(|h| h.count == 0)
+            {
+                continue;
             }
             end += line.row_count(columns);
             self.ends.push_back((id, end));
         }
+        self.reconcile();
     }
 }

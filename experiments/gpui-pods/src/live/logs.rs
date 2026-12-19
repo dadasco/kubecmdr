@@ -1,6 +1,8 @@
 //! An inspector owns exactly one log subscription. Changing tabs drops the stream.
 use super::*;
 use gpui_pods::pod_logs::Tail;
+#[path = "log_search.rs"]
+mod log_search;
 
 pub(super) struct Logs {
     request: Option<Request>,
@@ -12,10 +14,19 @@ pub(super) struct Logs {
     menu: bool,
     tail: Tail,
     search: Entity<Field>,
+    filter: bool,
+    sensitive: bool,
+    horizontal: ScrollHandle,
+    reveal: bool,
     scroll: UniformListScrollHandle,
 }
 impl Logs {
-    fn show_tail(&self) {
+    fn show_tail(&mut self) {
+        if let Some(pos) = self.tail.active_row() {
+            self.scroll.scroll_to_item(pos, ScrollStrategy::Nearest);
+            self.reveal = true;
+            return;
+        }
         if let Some(last) = self.tail.len().checked_sub(1) {
             self.scroll.scroll_to_item(last, ScrollStrategy::Nearest);
         }
@@ -54,13 +65,12 @@ impl Explorer {
         else {
             return;
         };
-        let search = cx.new(|cx| Field::new("Filter logs", false, cx));
+        let search = cx.new(|cx| Field::new("Search logs", false, cx));
         cx.observe(&search, |this, field, cx| {
             if let Some(logs) = this.logs_mut()
                 && logs.search == field
             {
-                logs.tail.filter(&field.read(cx).text);
-                logs.show_tail();
+                logs.search_changed(cx);
                 cx.notify()
             }
         })
@@ -70,11 +80,15 @@ impl Explorer {
             container,
             previous,
             following: false,
-            wrap: true,
+            wrap: !self.layout.unwrapped_logs,
             menu: false,
             failed: false,
             tail: Tail::default(),
             search,
+            filter: false,
+            sensitive: false,
+            horizontal: ScrollHandle::new(),
+            reveal: false,
             scroll: UniformListScrollHandle::new(),
         });
         self.stream_logs(false, cx);
@@ -99,7 +113,7 @@ impl Explorer {
         };
         logs.request = None;
         logs.tail = Tail::default();
-        logs.tail.filter(&logs.search.read(cx).text);
+        logs.search_changed(cx);
         logs.menu = false;
         logs.following = follow;
         logs.failed = false;
@@ -126,8 +140,9 @@ impl Explorer {
                                     let Some(logs) = this.active_logs(&expected, generation) else {
                                         return false;
                                     };
-                                    logs.tail.append(&chunk);
-                                    logs.show_tail();
+                                    if logs.tail.append(&chunk) {
+                                        logs.show_tail();
+                                    }
                                     cx.notify();
                                     true
                                 })
@@ -171,7 +186,7 @@ impl Explorer {
         if let Some(logs) = self.logs_mut()
             && logs.previous != previous
         {
-            logs.search.update(cx, |field, cx| field.clear(cx));
+            logs.reset_search(cx);
             logs.previous = previous;
             self.stream_logs(false, cx)
         }
@@ -234,8 +249,10 @@ impl Explorer {
                 toggle("Wrap lines", logs.wrap).on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(logs) = this.logs_mut() {
                         logs.wrap = !logs.wrap;
+                        logs.horizontal.set_offset(point(px(0.), px(0.)));
                         logs.resize(width);
-                        logs.show_tail();
+                        this.layout.unwrapped_logs = !logs.wrap;
+                        this.save();
                         cx.notify()
                     }
                 })),
@@ -247,24 +264,11 @@ impl Explorer {
                     .whitespace_nowrap()
                     .child("Starts with the last 200 lines"),
             );
-        let mut body = column().relative().flex_1().child(tools).child(
-            line()
-                .px_3()
-                .pb_1()
-                .child(div().flex_1().max_w(px(360.)).child(logs.search.clone()))
-                .child(
-                    button("Copy matching log lines", "Copy")
-                        .child("Copy lines")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(logs) = this.logs_mut() {
-                                let text = logs.tail.text();
-                                if !text.is_empty() {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(text))
-                                }
-                            }
-                        })),
-                ),
-        );
+        let mut body = column()
+            .relative()
+            .flex_1()
+            .child(tools)
+            .child(self.log_search(logs, cx));
         if logs.failed {
             body = body.child(
                 line()
@@ -286,14 +290,11 @@ impl Explorer {
             let list = uniform_list(
                 "log-lines",
                 logs.tail.len(),
-                cx.processor(|this, range: std::ops::Range<usize>, _, _| {
-                    let logs = this.state.panel.as_ref().and_then(|p| p.logs.as_ref());
-                    range
-                        .map(|pos| {
-                            let value = logs.and_then(|l| l.tail.row(pos)).unwrap_or_default();
-                            div().h(px(20.)).whitespace_nowrap().child(value.to_owned())
-                        })
-                        .collect()
+                cx.processor(|this, range: std::ops::Range<usize>, w, _| {
+                    let Some(logs) = this.logs_mut() else {
+                        return Vec::new();
+                    };
+                    range.map(|pos| logs.render_line(pos, w)).collect()
                 }),
             )
             .track_scroll(&logs.scroll)
@@ -306,6 +307,7 @@ impl Explorer {
             body = body.child(
                 column()
                     .id("log-scroll")
+                    .track_scroll(&logs.horizontal)
                     .overflow_x_scroll()
                     .flex_1()
                     .child(div().pl_3().h_full().w(px(content_width)).child(list)),
@@ -343,7 +345,7 @@ impl Explorer {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if let Some(logs) = this.logs_mut() {
                                 logs.container = name.clone();
-                                logs.search.update(cx, |field, cx| field.clear(cx));
+                                logs.reset_search(cx);
                                 this.stream_logs(false, cx)
                             }
                         })),

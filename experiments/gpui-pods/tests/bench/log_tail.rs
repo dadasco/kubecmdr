@@ -1,4 +1,4 @@
-//! Compile separately from GPUI to measure only the bounded tail and last-row lookup.
+//! Run separately from GPUI to measure only the bounded tail and last-row lookup.
 #[allow(dead_code)]
 #[path = "../../src/pod_logs.rs"]
 mod pod_logs;
@@ -13,6 +13,7 @@ pub extern "C" fn measure(which: usize, steps: usize) -> usize {
         ("🌱", 2048),
         ("ab\n", 1000),
         ("b", 255),
+        ("a", 256),
     ]
     .get(which)
     .copied() else {
@@ -28,6 +29,9 @@ pub extern "C" fn measure(which: usize, steps: usize) -> usize {
         chunk.push('\n');
     } else {
         tail.append(&pattern.repeat(1048576 / pattern.len()));
+    }
+    if which == 5 {
+        tail.search("a", false, false);
     }
     for _ in 0..steps {
         tail.append(black_box(&chunk));
@@ -48,3 +52,6 @@ fn main() {
     let rows = measure(case, steps);
     println!("{} {}", rows, start.elapsed().as_secs_f64() * 1000.);
 }
+
+#[cfg(target_family = "wasm")]
+fn main() {}

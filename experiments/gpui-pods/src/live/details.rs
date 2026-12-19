@@ -233,6 +233,15 @@ impl Explorer {
         }
         cx.notify()
     }
+    pub(in crate::workspace) fn panel_height(&self) -> f32 {
+        let height = self.layout.details(self.height);
+        if self.state.panel.as_ref().is_some_and(|p| p.logs.is_some()) {
+            // Leave room for wrapping controls and at least a few rows when resizing.
+            height.max((self.height - 160.).min(264.))
+        } else {
+            height
+        }
+    }
     pub(super) fn live_details(&mut self, slot: usize, width: f32, cx: &mut Context<Self>) -> Div {
         if let Some(logs) = self.state.panel.as_mut().and_then(|p| p.logs.as_mut()) {
             logs.resize(width)
@@ -335,8 +344,7 @@ impl Explorer {
             .bg(rgb(WHITE))
             .when(self.state.expanded, |el| el.flex_1())
             .when(!self.state.expanded, |el| {
-                el.h(px(self.layout.details(self.height)))
-                    .child(self.divider(true, cx))
+                el.h(px(self.panel_height())).child(self.divider(true, cx))
             })
             .child(heading)
             .when_some(

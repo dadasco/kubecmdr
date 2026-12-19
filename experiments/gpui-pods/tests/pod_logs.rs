@@ -119,9 +119,9 @@ fn filters_keep_correct_offsets_across_line_limit_and_rewrapping() {
     tail.filter("match");
     for i in 0..6100 {
         if i % 2 == 0 {
-            tail.append(&format!("match-{i}\n"))
+            tail.append(&format!("match-{i}\n"));
         } else {
-            tail.append("other\n")
+            tail.append("other\n");
         }
     }
     assert_eq!(tail.row(0), Some("matc"));
@@ -150,4 +150,139 @@ fn filter_reacts_to_utf8_prefix_eviction_and_reuse() {
     assert_eq!(tail.len(), 2000);
     tail.append("new\n");
     assert_eq!(tail.len(), 1999);
+}
+
+#[test]
+fn find_shows_context_and_navigates_non_overlapping_literal_hits() {
+    let mut t = Tail::default();
+    t.append("before\nA.*a.* after\nend");
+    t.search("a.*", false, false);
+    assert_eq!(t.text(), "before\nA.*a.* after\nend");
+    assert_eq!(t.status(), "1 of 2");
+    assert_eq!(t.active_row(), Some(1));
+    assert_eq!(t.highlights(1), vec![(0..3, true), (3..6, false)]);
+    t.advance(true);
+    assert_eq!(t.status(), "2 of 2");
+    assert_eq!(t.highlights(1), vec![(0..3, false), (3..6, true)]);
+    t.advance(false);
+    assert_eq!(t.status(), "1 of 2");
+    t.search("a.*", true, false);
+    assert_eq!(t.status(), "1 of 1");
+    assert_eq!(t.highlights(1), vec![(3..6, true)]);
+    t.search("a.*", false, true);
+    assert_eq!(t.status(), "1 matching line");
+    assert_eq!(t.active_row(), None);
+    assert_eq!(t.text(), "A.*a.* after\n");
+    assert_eq!(t.highlights(0), vec![(0..3, false), (3..6, false)]);
+    t.search("no", true, true);
+    assert_eq!(t.status(), "No matches");
+    assert!(t.text().is_empty());
+    t.search("", false, false);
+    assert_eq!(t.status(), "");
+    assert_eq!(t.len(), 3);
+}
+#[test]
+fn highlight_across_wraps_uses_original_utf8_offsets_and_partial_chunks() {
+    let mut t = Tail::default();
+    t.wrap(Some(3));
+    t.append("🌱ΨK");
+    t.search("ψk🌱", false, false);
+    assert_eq!(t.status(), "No matches");
+    t.append("🌱!\nΨk🌱");
+    assert_eq!(t.status(), "1 of 2");
+    assert_eq!(t.highlights(0), vec![(4..9, true)]);
+    assert_eq!(t.highlights(1), vec![(0..4, true)]);
+    assert_eq!(t.highlights(2), vec![(0..7, false)]);
+    t.advance(false);
+    assert_eq!(t.active_row(), Some(2));
+    t.wrap(None);
+    assert_eq!(t.active_row(), Some(1));
+}
+#[test]
+fn active_match_survives_identical_lines_sliding_and_partial_eviction() {
+    let mut t = Tail::default();
+    t.append(&"x\n".repeat(2000));
+    t.search("x", false, false);
+    t.advance(false);
+    t.append("x\n");
+    assert_eq!(t.status(), "1 of 2000");
+    t.advance(false);
+    t.append("x\nx\n");
+    assert_eq!(t.status(), "1 of 2000");
+    let mut t = Tail::default();
+    t.append("abxx");
+    t.append(&" ".repeat(1048572));
+    t.search("x", false, false);
+    t.advance(false);
+    t.append("   ");
+    assert_eq!(t.status(), "1 of 1");
+    assert_eq!(t.highlights(0), vec![(0..1, true)]);
+    t.append(" ");
+    assert_eq!(t.status(), "No matches");
+    assert_eq!(t.active_row(), None);
+}
+#[test]
+fn dense_search_navigates_across_blocks_and_line_boundaries() {
+    let mut t = Tail::default();
+    t.append(&"A".repeat(12001));
+    t.append("\nAa");
+    t.wrap(Some(128));
+    t.search("aa", false, false);
+    assert_eq!(t.status(), "1 of 6001");
+    t.advance(true);
+    assert_eq!(t.active_row(), Some(94));
+    t.advance(true);
+    assert_eq!(t.active_row(), Some(93));
+    assert_eq!(t.highlights(93).last(), Some(&(94..96, true)));
+    assert_eq!(t.highlights(0).len(), 64);
+}
+#[test]
+fn follow_preserves_context_in_find_and_filter_limits_horizontal_scroll() {
+    let mut t = Tail::default();
+    t.search("hit", false, false);
+    assert!(!t.append(&"x".repeat(4000)));
+    assert!(t.append("\nhit\n"));
+    assert!(!t.append("hit\n"));
+    assert_eq!(t.longest(), 4001);
+    t.filter("hit");
+    assert_eq!(t.longest(), 4);
+    assert!(t.append("hit\n"));
+    t.search(&"x".repeat(4097), false, true);
+    assert_eq!(t.status(), "Search too long");
+    assert_eq!(t.text(), "");
+}
+#[test]
+fn rechecks_boundaries_when_appending_and_trimming_multi_byte_hits() {
+    let mut t = Tail::default();
+    t.append(&"b".repeat(1048576 - 13));
+    t.append("K🌱k🌱k");
+    t.search("k🌱", false, false);
+    assert_eq!(t.status(), "1 of 2");
+    t.append("🌱");
+    assert_eq!(t.status(), "1 of 3");
+    t.append(&"b".repeat(1048576 - 14));
+    assert_eq!(t.status(), "1 of 2");
+    assert_eq!(t.highlights(0), vec![(4..9, true), (9..14, false)]);
+    let mut t = Tail::default();
+    t.append("aaaaa");
+    t.append(&" ".repeat(1048576 - 5));
+    t.search("aa", false, false);
+    t.append(" ");
+    assert_eq!(t.highlights(0), vec![(0..2, true), (2..4, false)]);
+    t.append("  ");
+    assert_eq!(t.highlights(0), vec![(0..2, true)]);
+}
+
+#[test]
+fn batched_lines_trim_once_and_retain_the_correct_number_of_hits() {
+    let mut t = Tail::default();
+    t.append(&"a".repeat(1048576));
+    t.search("a", false, false);
+    t.advance(true);
+    t.append(&"\n".repeat(1000));
+    assert_eq!(t.status(), "1047576 of 1047576");
+    assert_eq!(t.active_row(), Some(255));
+    t.append(&"🌱a".repeat(300000));
+    assert_eq!(t.status(), "1 of 209716");
+    assert!(t.text().starts_with("a🌱"));
 }

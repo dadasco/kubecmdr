@@ -4,6 +4,7 @@ pub struct Layout {
     pub width: Option<f32>,
     pub overlay: Option<f32>,
     pub height: Option<f32>,
+    pub unwrapped_logs: bool,
 }
 #[cfg(target_family = "wasm")]
 const STORAGE_KEY: &str = if cfg!(feature = "live") {
@@ -43,6 +44,7 @@ impl Layout {
             width: take(),
             overlay: take(),
             height: take(),
+            unwrapped_logs: fields.next() == Some("1"),
         }
     }
     #[cfg(not(target_family = "wasm"))]
@@ -71,14 +73,18 @@ impl Layout {
         let text = Self::path().and_then(|path| std::fs::read_to_string(path).ok());
         Self::decode(text.as_deref().unwrap_or(""))
     }
-    pub fn save(&self) {
-        let text = format!(
-            "{},{},{},{}",
+    pub fn encode(&self) -> String {
+        format!(
+            "{},{},{},{},{}",
             self.closed as u8,
             self.width.unwrap_or_default(),
             self.overlay.unwrap_or_default(),
-            self.height.unwrap_or_default()
-        );
+            self.height.unwrap_or_default(),
+            self.unwrapped_logs as u8
+        )
+    }
+    pub fn save(&self) {
+        let text = self.encode();
         #[cfg(target_family = "wasm")]
         if let Some(store) = Self::storage() {
             let _ = store.set_item(STORAGE_KEY, &text);

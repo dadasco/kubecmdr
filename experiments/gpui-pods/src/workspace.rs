@@ -260,6 +260,11 @@ impl Explorer {
         cx.notify()
     }
     fn key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(feature = "live")]
+        if self.menu.is_none() && !self.overlay && self.search_shortcut(event, w, cx) {
+            cx.stop_propagation();
+            return;
+        }
         match event.keystroke.key.as_str() {
             "escape" => {
                 if self.menu.take().is_none() {
@@ -779,7 +784,14 @@ impl Explorer {
     }
     pub fn divider(&self, details: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let size = if details {
-            self.layout.details(self.height - 44.)
+            #[cfg(feature = "live")]
+            {
+                self.panel_height()
+            }
+            #[cfg(not(feature = "live"))]
+            {
+                self.layout.details(self.height - 44.)
+            }
         } else {
             self.layout.sidebar(self.width)
         };

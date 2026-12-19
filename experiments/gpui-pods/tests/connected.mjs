@@ -550,14 +550,64 @@ try {
       follow: false,
     },
   ]);
-  await click(322, 585);
+  const logText = async () => {
+    await pause(220);
+    return page.screenshot({
+      clip: { x: 230, y: 602, width: 350, height: 116 },
+    });
+  };
+  const cleanLogs = await logText();
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("a");
+  const firstHit = await logText();
+  assert(!firstHit.equals(cleanLogs));
+  await page.keyboard.press("Enter");
+  const secondHit = await logText();
+  assert(!secondHit.equals(firstHit));
+  await page.keyboard.press("Shift+Enter");
+  assert(firstHit.equals(await logText()));
+  await click(823, 585);
+  assert(secondHit.equals(await logText()));
+  await click(788, 585);
+  assert(firstHit.equals(await logText()));
+  await shot("log-find");
+  await page.keyboard.press("Control+f");
+  await page.keyboard.press("Escape");
+  assert(cleanLogs.equals(await logText()));
   await page.keyboard.type("PART");
+  await click(920, 585);
+  assert.deepEqual(await page.evaluate(() => window.copied), [
+    "one🌱\npartial\nlast\n",
+  ]);
+  await page.evaluate(() => {
+    window.copied = [];
+  });
+  await click(667, 585);
+  const filteredLogs = await logText();
+  assert(!filteredLogs.equals(cleanLogs));
   await shot("log-search");
-  await click(611, 585);
+  await click(714, 585);
+  assert(!filteredLogs.equals(await logText()));
+  await click(904, 585);
+  assert.deepEqual(await page.evaluate(() => window.copied), []);
+  await click(714, 585);
+  assert(filteredLogs.equals(await logText()));
+  await click(910, 585);
   assert.deepEqual(await page.evaluate(() => window.copied), ["partial\n"]);
   await page.evaluate(() => {
     window.copied = [];
   });
+  await page.setViewportSize({ width: 400, height: 800 });
+  await shot("log-narrow");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(400);
+  await click(610, 550);
+  assert.equal(
+    await page.evaluate(
+      () => localStorage.getItem("kubecmdr-gpui-layout")?.split(",")[4],
+    ),
+    "1",
+  );
   await click(420, 550);
   assert.equal(logRequests.at(-1).previous, true);
   await click(532, 550);
@@ -569,7 +619,7 @@ try {
   assert.equal(logRequests.at(-1).previous, true);
   await click(344, 550);
   assert.equal(logRequests.at(-1).previous, false);
-  await click(611, 585);
+  await click(877, 585);
   assert.deepEqual(await page.evaluate(() => window.copied), [
     "one🌱\npartial\nlast\n",
   ]);

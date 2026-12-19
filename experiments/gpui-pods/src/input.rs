@@ -34,6 +34,15 @@ impl Field {
         self.clear(cx);
         self.replace(None, s);
     }
+    #[cfg(feature = "live")]
+    pub fn focus_search(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        w.focus(&self.focus, cx);
+        self.anchor = 0;
+        self.head = self.text.len();
+        self.marked = None;
+        w.notify_text_selection_changed(&self.focus);
+        cx.notify();
+    }
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.text.clear();
         self.anchor = 0;
