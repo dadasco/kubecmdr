@@ -187,3 +187,63 @@ fn oversized_paste_preserves_document_and_history() {
     assert_eq!(b.undo(&mut text, false), Some(4));
     assert_eq!(text, "x: 1");
 }
+
+#[test]
+fn review_labels_decode_pointers_without_losing_field_boundaries() {
+    use gpui_pods::yaml_edit::field_label;
+    for (pointer, label) in [
+        ("", "Resource"),
+        (
+            "/spec/template/spec/containers/0/image",
+            "spec.template.spec.containers[0].image",
+        ),
+        (
+            "/metadata/labels/app.kubernetes.io~1name",
+            r#"metadata.labels["app.kubernetes.io/name"]"#,
+        ),
+        (
+            "/a~01b/00/$name/with-hyphen",
+            r#"["a~1b"]["00"].$name.with-hyphen"#,
+        ),
+        ("/a\"b/~0key//9", r#"["a\"b"]["~key"][""][9]"#),
+        ("/1st/☀/line\nbreak", r#"["1st"]["☀"]["line\nbreak"]"#),
+    ] {
+        assert_eq!(field_label(pointer), label);
+    }
+}
+
+#[test]
+fn review_groups_are_stable_and_keep_original_host_indices() {
+    for flags in [
+        vec![true, false, false, true, false],
+        vec![true],
+        vec![false],
+    ] {
+        let mut session = draft();
+        session.request(Review, "x: 2", 0);
+        let rows: Vec<_> = flags.iter().enumerate().map(|(i, server)| {
+            json!({"path":format!("/field{i}"),"before":"1","after":"2","current":"3","server":server})
+        }).collect();
+        session.finish(
+            Ok(json!({"type":"yamlConflict","conflictSet":"set","rows":rows})),
+            1,
+        );
+        let preview = session.preview.as_ref().unwrap();
+        let mut expected: Vec<_> = (0..flags.len()).collect();
+        expected.sort_by_key(|i| flags[*i]);
+        assert_eq!(preview.user_count(), flags.iter().filter(|s| !**s).count());
+        for (position, original) in expected.iter().copied().enumerate() {
+            let (index, row) = preview.display_row(position).unwrap();
+            assert_eq!(index, original);
+            assert_eq!(row.path, format!("/field{original}"));
+        }
+        assert!(preview.display_row(flags.len()).is_none());
+        let index = preview.display_row(0).unwrap().0;
+        let command = session.request(Accept(index), "x: 2", 3);
+        if flags[index] {
+            assert!(command.is_none());
+        } else {
+            assert_eq!(command.unwrap()["index"], index);
+        }
+    }
+}

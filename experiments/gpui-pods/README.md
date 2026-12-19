@@ -162,13 +162,16 @@ GPUI_YAML_EDITS=1 bash experiments/gpui-pods/build-live.sh
 
 Open a resource and choose **YAML → Edit YAML**. The host must allow editing. The engine rechecks the object and excludes Secrets. Confirm the cluster, namespace and name in the heading. Use Ctrl+F or Cmd+F to find text, Enter to move to the next match, Tab to insert two spaces and Ctrl+Z or Cmd+Z to undo. The editor rejects input that would increase the draft beyond 1 MiB.
 
-**Review changes** requests a Kubernetes dry run when needed. Inspect each field before choosing **Apply**. Use **Back to editor** to revise the draft. For a live conflict, **Use current value** keeps that field from Kubernetes. Revise any fields changed by the server preview. A changed or expired review needs fresh confirmation. If the result is uncertain, check the resource before trying again. Copy a draft before closing a stale editor. Authentication loss can end the session without saving.
+**Review changes** requests a Kubernetes dry run when needed. Confirm the resource and cluster again. Each field shows its old and new values. The review groups **Additional server changes** below your edits. Use the arrow keys, Page Up, Page Down, Home or End to read a long review. Tab to a field and use Left and Right to read wide values. Inspect each field before choosing **Apply**. Use **Back to editor** to revise the draft.
 
-For isolated verification, run the following in `experiments/gpui-pods` after the enabled build. The desktop adapter test uses a temporary profile and a loopback Kubernetes fixture. The browser tests intercept host requests.
+If a field conflicts, compare **Original**, **Current** and **Draft**. Choose **Use current value** to keep the live value in your draft. Under **Edits changed by Kubernetes**, compare your draft with the Kubernetes preview and revise those edits in the editor. Apply stays disabled until you have a review without conflicts. A changed or expired review needs fresh confirmation. If the result is uncertain, check the resource before trying again. Copy a draft before closing a stale editor. Authentication loss can end the session without saving.
+
+For isolated verification, run the following in `experiments/gpui-pods` after the enabled build. The desktop adapter test uses a temporary profile and a loopback Kubernetes fixture. The browser tests intercept host requests. With the standard build, run `node tests/connected.mjs --yaml-disabled` to check that host permission alone cannot enable editing.
 
 ```sh
 cargo test --locked --release --features yaml-edits
 node tests/connected.mjs --yaml-edit
+node tests/connected.mjs --yaml-long
 node tests/connected.mjs --yaml-denied
 node tests/connected.mjs --yaml-stall
 ```

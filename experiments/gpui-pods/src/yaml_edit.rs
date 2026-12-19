@@ -23,9 +23,58 @@ pub struct Diff {
 }
 pub struct Preview {
     pub rows: Vec<Diff>,
+    order: Vec<usize>,
+    user_count: usize,
     pub conflict: bool,
     id: String,
     until: u64,
+}
+
+impl Preview {
+    pub fn user_count(&self) -> usize {
+        self.user_count
+    }
+
+    /// The host resolves conflicts by the original index, even for interleaved rows.
+    pub fn display_row(&self, position: usize) -> Option<(usize, &Diff)> {
+        let index = *self.order.get(position)?;
+        Some((index, self.rows.get(index)?))
+    }
+}
+
+/// Render JSON pointers the same way as the React review. Decode each segment
+/// separately so a slash inside an annotation name never becomes a path separator.
+pub fn field_label(pointer: &str) -> String {
+    if pointer.is_empty() {
+        return "Resource".into();
+    }
+    let mut label = String::new();
+    for raw in pointer.strip_prefix('/').unwrap_or(pointer).split('/') {
+        let field = raw.replace("~1", "/").replace("~0", "~");
+        let mut chars = field.chars();
+        if chars
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || matches!(c, '_' | '$'))
+            && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '$' | '-'))
+        {
+            if !label.is_empty() {
+                label.push('.');
+            }
+            label.push_str(&field);
+        } else {
+            label.push('[');
+            if !field.is_empty()
+                && (!field.starts_with('0') || field == "0")
+                && field.bytes().all(|b| b.is_ascii_digit())
+            {
+                label.push_str(&field);
+            } else {
+                label.push_str(&serde_json::to_string(&field).unwrap());
+            }
+            label.push(']');
+        }
+    }
+    label
 }
 
 pub enum Effect {
@@ -172,18 +221,24 @@ impl Session {
                 if rows.is_empty() {
                     return None;
                 }
+                let mut order = Vec::with_capacity(rows.len());
+                order.extend((0..rows.len()).filter(|&i| !rows[i].server));
+                let user_count = order.len();
+                order.extend((0..rows.len()).filter(|&i| rows[i].server));
                 self.preview = Some(Preview {
+                    order,
+                    user_count,
                     rows,
                     conflict,
                     id,
                     until: now.saturating_add(300_000),
                 });
                 self.notice = if conflict {
-                    "Resolve conflicts or revise your draft."
+                    "Resolve conflicts or return to the editor."
                 } else if action == Some(Apply) {
                     "The preview changed. Check it before applying again."
                 } else {
-                    "Check every change before applying."
+                    ""
                 };
                 return Some(Effect::Stay);
             }
@@ -212,7 +267,9 @@ impl Session {
         }
         self.baseline = baseline;
         self.edit = Some(edit);
-        self.clear(if action.is_some() {
+        self.clear(if action.is_some() && yaml == self.baseline {
+            "Current value retained. No draft changes remain."
+        } else if action.is_some() {
             "Current value retained. Review the remaining changes."
         } else {
             ""

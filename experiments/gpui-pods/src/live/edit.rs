@@ -6,12 +6,19 @@ use web_time::Instant;
 #[path = "edit_view.rs"]
 mod view;
 
+// Keep a page of measurements on each side so paging through an
+// unvisited section never seeks across zero-height, unmeasured rows.
+const REVIEW_OVERDRAW: f32 = 768.;
+
 pub(crate) struct Editor {
     target: Inspection,
     started: Instant,
     token: Rc<()>,
-    title: String,
-    location: String,
+    name: String,
+    kind: String,
+    namespace: Option<String>,
+    cluster: String,
+    changes: ListState,
     session: Session,
     draft: Option<Entity<Field>>,
     search: Entity<Field>,
@@ -136,16 +143,6 @@ impl Explorer {
         let mut cmd = target.command(Read::Details);
         cmd["type"] = json!("beginYaml");
         let object = &cmd["object"];
-        let title = format!(
-            "{}  ·  {}",
-            object["name"].as_str().unwrap_or_default(),
-            self.inv.kind.as_ref().unwrap().kind
-        );
-        let scope = object["namespace"].as_str().map_or_else(
-            || "Cluster-wide".to_owned(),
-            |ns| format!("Namespace  {ns}"),
-        );
-        let location = format!("Cluster  {}    ·    {scope}", self.write_cluster());
         self.menu = None;
         self.drag = None;
         w.focus(&self.focus, cx);
@@ -154,8 +151,11 @@ impl Explorer {
             target,
             started: Instant::now(),
             token: Rc::new(()),
-            title,
-            location,
+            name: object["name"].as_str().unwrap_or_default().into(),
+            kind: self.inv.kind.as_ref().unwrap().kind.clone(),
+            namespace: object["namespace"].as_str().map(str::to_owned),
+            cluster: self.write_cluster(),
+            changes: ListState::new(0, ListAlignment::Top, px(REVIEW_OVERDRAW)),
             session: Session::default(),
             draft: None,
             search: cx.new(|cx| Field::new("Find in draft", false, cx)),
@@ -277,6 +277,11 @@ impl Explorer {
                     "Cannot verify the result. Check the current resource before editing again.";
             }
             Effect::Stay => {}
+        }
+        // A rechecked preview is a new decision. Start at its heading again.
+        if let Some(preview) = &e.session.preview {
+            e.changes.reset(preview.rows.len() + 1);
+            e.changes.scroll_to(Default::default());
         }
         e.focus_draft = e.session.preview.is_none() && !e.discard;
         e.sync(cx);

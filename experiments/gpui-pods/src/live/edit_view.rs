@@ -15,103 +15,53 @@ fn action(
         _ => label.into(),
     };
     control(id, label)
+        .h(px(32.))
+        .px_3()
         .child(label)
         .when(matches!(action, Apply | Review), |el| {
-            el.bg(rgb(TINT)).text_color(rgb(ACCENT))
+            el.bg(rgb(ACCENT))
+                .border_color(rgb(ACCENT))
+                .text_color(rgb(WHITE))
+                .hover(|el| el.bg(rgb(0x883109)))
+                .focus_visible(|el| el.border_color(rgb(CHROME)))
         })
         .when(!enabled, inactive)
         .when(enabled, |el| {
             el.on_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
+                // A virtual row may still own focus after the user scrolls past
+                // its button. Reveal it first and require a fresh activation.
+                if let (Accept(_), ClickEvent::Keyboard(key)) = (action, event) {
+                    let Some(editor) = this.state.editor.as_ref() else {
+                        return;
+                    };
+                    let viewport = editor.changes.viewport_bounds();
+                    let delta = if key.bounds.bottom() > viewport.bottom() {
+                        key.bounds.bottom() - viewport.bottom() + px(8.)
+                    } else if key.bounds.top() < viewport.top() {
+                        key.bounds.top() - viewport.top() - px(8.)
+                    } else {
+                        px(0.)
+                    };
+                    if delta != px(0.) {
+                        editor.changes.scroll_by(delta);
+                        cx.notify();
+                        return;
+                    }
+                }
                 if event.click_count() <= 1 {
                     this.edit_action(action, w, cx)
                 }
             }))
         })
 }
-fn value(label: &'static str, text: &Option<String>, bg: u32) -> Div {
-    column()
-        .flex_shrink_0()
-        .p_2()
-        .bg(rgb(bg))
-        .child(div().text_color(rgb(MUTED)).child(label))
-        .child(text.clone().unwrap_or_else(|| "Absent".into()))
-}
+#[path = "edit_review.rs"]
+mod review;
 
 impl Editor {
-    fn review(&self, cx: &mut Context<Explorer>) -> Stateful<Div> {
-        let p = self.session.preview.as_ref().unwrap();
-        let conflict = p.conflict;
-        let heading = if conflict {
-            "These edits need attention".to_owned()
-        } else {
-            format!(
-                "Review changes  ·  {} {}",
-                p.rows.len(),
-                if p.rows.len() == 1 { "field" } else { "fields" }
-            )
-        };
-        column()
-            .id("edit-review")
-            .flex_1()
-            .overflow_y_scroll()
-            .p_3()
-            .gap_3()
-            .child(div().flex_shrink_0().text_size(px(16.)).child(heading))
-            .children(p.rows.iter().enumerate().map(|(i, row)| {
-                column()
-                    .flex_shrink_0()
-                    .border_1()
-                    .border_color(rgb(LINE))
-                    .rounded_md()
-                    .when(row.server && !conflict, |el| {
-                        el.child(
-                            div()
-                                .p_2()
-                                .bg(rgb(TINT))
-                                .text_color(rgb(ACCENT))
-                                .child("Additional server change"),
-                        )
-                    })
-                    .child(div().p_2().bg(rgb(BG)).child(row.path.clone()))
-                    .child(value(
-                        if conflict {
-                            "− Original"
-                        } else {
-                            "− Before"
-                        },
-                        &row.before,
-                        0xffefeb,
-                    ))
-                    .when(conflict, |el| {
-                        el.child(value(
-                            if row.server {
-                                "Kubernetes preview"
-                            } else {
-                                "Current"
-                            },
-                            &row.current,
-                            0xfff6df,
-                        ))
-                    })
-                    .child(value(
-                        if conflict { "+ Draft" } else { "+ After" },
-                        &row.after,
-                        0xeaf7ee,
-                    ))
-                    .when(conflict && !row.server, |el| {
-                        el.child(line().p_2().child(action(
-                            "Use current value",
-                            Accept(i),
-                            self.session.pending.is_none(),
-                            cx,
-                        )))
-                    })
-            }))
-    }
     fn status(&self, cx: &App) -> &'static str {
         match self.session.pending {
             Some(Apply) => "Applying changes…",
-            Some(Review) => "Reviewing changes…",
+            Some(Review) => "Checking changes with Kubernetes…",
             Some(_) => "Updating draft…",
             None if self.draft.as_ref().is_some_and(|f| f.read(cx).oversized()) => {
                 "Edit skipped. The draft must fit within 1 MiB."
@@ -153,42 +103,50 @@ impl Editor {
     }
     fn footer(&self, cx: &mut Context<Explorer>) -> Div {
         let ready = self.session.pending.is_none();
-        let mut footer = line()
+        let footer = line()
             .flex_wrap()
             .justify_end()
-            .p_3()
+            .px_3()
+            .py(px(11.))
+            .gap(px(9.))
+            .bg(rgb(BG))
             .border_t_1()
             .border_color(rgb(LINE))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(180.))
-                    .text_color(rgb(MUTED))
-                    .child(self.status(cx)),
-            );
-        if !self.session.applying() {
-            footer = footer.child(
-                button("Cancel").on_click(cx.listener(|this, _, w, cx| this.dismiss_editor(w, cx))),
+            .child(div().flex_1().min_w(px(260.)).text_color(rgb(MUTED)).child(
+                if let Some(p) = &self.session.preview
+                    && self.session.notice.is_empty()
+                    && ready
+                {
+                    let n = p.rows.len();
+                    format!("{n} field change{}", if n == 1 { "" } else { "s" })
+                } else {
+                    self.status(cx).to_owned()
+                },
+            ));
+        let mut buttons = line().gap(px(9.)).ml(Length::Auto);
+        if self.session.preview.is_none() {
+            buttons = buttons.child(
+                button("Cancel")
+                    .h(px(32.))
+                    .px_3()
+                    .on_click(cx.listener(|this, _, w, cx| this.dismiss_editor(w, cx))),
             )
         }
         if let Some(p) = &self.session.preview {
-            // Place Back at the previous Review position so a repeated click cannot apply.
-            footer = footer
-                .when(!p.conflict, |el| {
-                    el.child(action("Apply", Apply, ready, cx))
-                })
+            buttons = buttons
                 .child(action("Back to editor", Back, ready, cx))
+                .child(action("Apply", Apply, ready && !p.conflict, cx))
         } else if let Some(f) = &self.draft
             && !self.session.locked
         {
-            footer = footer.child(action(
+            buttons = buttons.child(action(
                 "Review changes",
                 Review,
                 !f.read(cx).oversized() && self.session.can_review(&f.read(cx).text),
                 cx,
             ))
         }
-        footer
+        footer.child(buttons)
     }
 }
 
@@ -235,8 +193,22 @@ impl Explorer {
             "enter" if e.search.read(cx).focus.is_focused(w) && !e.discard => {
                 self.search_draft(m.shift, cx)
             }
+            key if e.session.preview.is_some() && !e.discard => match key {
+                "home" => e.changes.scroll_to(Default::default()),
+                "end" => e.changes.scroll_to_end(),
+                "up" => e.changes.scroll_by(px(-36.)),
+                "down" => e.changes.scroll_by(px(36.)),
+                "pageup" | "pagedown" => {
+                    let step =
+                        (e.changes.viewport_bounds().size.height * 0.9).min(px(REVIEW_OVERDRAW));
+                    e.changes
+                        .scroll_by(if key == "pageup" { -step } else { step })
+                }
+                _ => return,
+            },
             _ => return,
         }
+        cx.notify();
         cx.stop_propagation()
     }
     pub(in crate::workspace) fn edit_area(
@@ -247,7 +219,12 @@ impl Explorer {
         let e = self.state.editor.as_mut().unwrap();
         let root = column()
             .size_full()
-            .p(px(if self.width < 700. { 4. } else { 24. }))
+            .px(px(if self.width < 700. { 4. } else { 21. }))
+            .py(px(if self.height < 600. || self.width < 700. {
+                6.
+            } else {
+                37.
+            }))
             .bg(rgb(CHROME))
             .text_color(rgb(INK))
             .text_size(px(13.))
@@ -263,8 +240,8 @@ impl Explorer {
                     .p_4()
                     .gap_3()
                     .child(div().text_size(px(17.)).child("Discard your changes?"))
-                    .child(e.title.clone())
-                    .child(e.location.clone())
+                    .child(format!("{}  ·  {}", e.name, e.kind))
+                    .child(format!("Cluster  {}    ·    {}", e.cluster, e.scope()))
                     .child(
                         line()
                             .flex_wrap()
@@ -295,52 +272,103 @@ impl Explorer {
             w.focus(&f.read(cx).focus.clone(), cx)
         }
         let review = e.session.preview.is_some();
+        let narrow = self.width < 700.;
         let header = line()
+            .id("yaml-target")
+            .max_h(relative(0.25))
+            .overflow_y_scroll()
             .flex_wrap()
-            .p_3()
-            .bg(rgb(BG))
+            .gap(px(if narrow { 4. } else { 10. }))
+            .mb(px(if narrow { 10. } else { 16. }))
             .justify_between()
-            .child(div().text_size(px(17.)).child(e.title.clone()))
-            .child(div().text_color(rgb(MUTED)).child(e.location.clone()));
-        let steps = line()
+            .text_color(rgb(MUTED))
+            .child(
+                line()
+                    .min_w_0()
+                    .max_w_full()
+                    .flex_wrap()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .text_size(px(if narrow { 19. } else { 22. }))
+                            .line_height(px(27.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(INK))
+                            .child(e.name.clone()),
+                    )
+                    .child(e.kind.clone()),
+            )
+            .child(
+                line()
+                    .max_w_full()
+                    .flex_wrap()
+                    .child(icon("Server"))
+                    .child("Cluster")
+                    .child(
+                        div()
+                            .min_w_0()
+                            .text_color(rgb(INK))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(e.cluster.clone()),
+                    )
+                    .child(
+                        div()
+                            .when(!narrow, |el| {
+                                el.ml_1().pl_2().border_l_1().border_color(rgb(LINE))
+                            })
+                            .child(e.scope()),
+                    ),
+            );
+        let mut steps = line()
             .flex_wrap()
-            .p_2()
-            .border_t_1()
+            .gap(px(if narrow { 12. } else { 22. }))
+            .px(px(if narrow { 10. } else { 18. }))
+            .border_b_1()
             .border_color(rgb(LINE))
-            .child(
-                div()
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .when(!review, |el| el.bg(rgb(TINT)).text_color(rgb(ACCENT)))
-                    .child("Edit YAML"),
-            )
-            .child(
-                div()
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .when(review, |el| el.bg(rgb(TINT)).text_color(rgb(ACCENT)))
-                    .child("Review changes"),
-            )
-            .when(e.draft.is_some(), |el| {
-                el.child(
-                    div()
-                        .ml(Length::Auto)
-                        .text_color(rgb(MUTED))
-                        .child(if e.dirty(cx) {
-                            "Unsaved changes"
-                        } else {
-                            "No changes"
-                        }),
-                )
-            });
+            .when(narrow, |el| el.text_size(px(12.)));
+        for (label, symbol, current) in [
+            ("Edit YAML", "Pencil", !review),
+            ("Review changes", "ListPlus", review),
+        ] {
+            let ink = if current { ACCENT } else { MUTED };
+            steps = steps.child(
+                line()
+                    .py(px(if narrow { 8. } else { 13. }))
+                    .text_color(rgb(ink))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .border_b_2()
+                    .border_color(rgb(if current { ACCENT } else { WHITE }))
+                    .when(!narrow, |el| el.child(icon(symbol).text_color(rgb(ink))))
+                    .child(label),
+            );
+        }
+        if e.draft.is_some() {
+            let dirty = e.dirty(cx);
+            steps = steps.child(
+                line()
+                    .ml(Length::Auto)
+                    .text_size(px(if narrow { 11. } else { 12. }))
+                    .text_color(rgb(if dirty { 0x865116 } else { 0x067451 }))
+                    .child(div().size(px(7.)).rounded_full().bg(rgb(if dirty {
+                        0xdf901f
+                    } else {
+                        0x067451
+                    })))
+                    .child(if dirty {
+                        "Unsaved changes"
+                    } else {
+                        "No changes"
+                    }),
+            );
+        }
         let mut content = column()
-            .size_full()
+            .flex_1()
             .bg(rgb(WHITE))
             .rounded_lg()
+            .border_1()
+            .border_color(rgb(BORDER))
             .overflow_hidden()
-            .child(header)
             .child(steps);
         if review {
             content = content.child(e.review(cx))
@@ -351,6 +379,31 @@ impl Explorer {
         } else {
             content = content.child(div().flex_1())
         }
-        root.child(content.child(e.footer(cx)))
+        root.items_center().justify_center().child(
+            column()
+                .size_full()
+                .max_w(px(1190.))
+                .rounded_xl()
+                .bg(rgb(BG))
+                .border_1()
+                .border_color(rgb(BORDER))
+                .px(px(if narrow { 8. } else { 20. }))
+                .pt(px(if narrow { 10. } else { 21. }))
+                .pb(px(11.))
+                .child(header)
+                .child(content.child(e.footer(cx)))
+                .child(
+                    div()
+                        .mt_2()
+                        .text_size(px(12.))
+                        .text_center()
+                        .text_color(rgb(MUTED))
+                        .child(if e.draft.is_some() && !review {
+                            "Tab indents two spaces · Shift+Tab leaves the editor"
+                        } else {
+                            "\u{a0}"
+                        }),
+                ),
+        )
     }
 }

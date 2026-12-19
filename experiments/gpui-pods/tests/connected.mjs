@@ -30,8 +30,11 @@ let enabled = false,
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
 const stallApply = process.argv.includes("--yaml-stall");
-const yamlEdit = stallApply || process.argv.includes("--yaml-edit");
-const yamlDenied = process.argv.includes("--yaml-denied");
+const longReview = process.argv.includes("--yaml-long");
+const yamlEdit =
+  longReview || stallApply || process.argv.includes("--yaml-edit");
+const yamlDisabled = process.argv.includes("--yaml-disabled");
+const yamlDenied = yamlDisabled || process.argv.includes("--yaml-denied");
 const edits = [];
 const baseline = "kind: Pod\nmetadata:\n  name: example-pod\n";
 let decision = "preview";
@@ -727,8 +730,27 @@ async function handleRoute(route) {
           edit: "edit-1",
         });
       case "reviewYaml":
-        if (decision === "conflict")
+        if (decision === "conflict") {
+          rows.unshift({
+            path: "/metadata/annotations/example.test~1owner",
+            before: null,
+            current: "generated",
+            after: "draft",
+            server: true,
+          });
+          if (longReview) {
+            rows[1].before = "start " + "wide ".repeat(120) + "finish";
+            rows[1].after = "many lines\n".repeat(26);
+            for (let n = 0; n < 200; n++) {
+              rows.push({
+                ...rows[0],
+                path: "/spec/fields/" + n,
+                after: "generated " + n,
+              });
+            }
+          }
           return reply({ type: "yamlConflict", rows, conflictSet: "c-1" });
+        }
         return reply({ type: "yamlReview", rows, review: "r-" + edits.length });
       case "acceptYamlCurrent":
         return reply({
@@ -1253,7 +1275,7 @@ async function handleRoute(route) {
       },
       capabilities: {
         type: "capabilities",
-        yamlEdits: yamlEdit,
+        yamlEdits: yamlEdit || yamlDisabled,
         portForwarding: forwardTest || accessDisabled,
         mode: hosted ? "hosted" : "localWeb",
         providers: hosted ? ["google"] : ["kubeconfig", "adc", "google"],
@@ -5774,8 +5796,15 @@ async function yamlInteractions() {
     await pause(250);
   }
   await shot("editor-changed");
-  await click(1105, 750);
+  // A fast second click at the primary button must not submit the new review.
+  await page.mouse.click(1105, 697);
+  await pause(160);
+  await page.mouse.click(1105, 697);
   await shot("editor-preview");
+  assert(
+    await hasColors(await capture(page), [0xfff0ef, 0xe5f8ee]),
+    "before and after colors",
+  );
   assert.deepEqual(edits[1], {
     type: "reviewYaml",
     edit: "edit-1",
@@ -5789,7 +5818,7 @@ async function yamlInteractions() {
   assert(await guarded());
   assert.equal(edits.length, 2);
   if (stallApply) {
-    await click(1026, 750);
+    await click(1105, 697);
     await page.keyboard.press("Escape");
     await pause(31000);
     await shot("editor-unknown");
@@ -5805,17 +5834,74 @@ async function yamlInteractions() {
     assert.deepEqual(errors, []);
     return;
   }
-  await click(1110, 750);
+  await click(1010, 697);
   assert.equal(edits.at(-1)?.type, "backToYaml");
   decision = "conflict";
-  await click(1105, 750);
+  await click(1090, 697);
   await shot("editor-conflict");
-  await click(105, 376);
+  const review = () =>
+    capture(page, { clip: { x: 45, y: 155, width: 1100, height: 505 } });
+  const first = await review();
+  assert(
+    await hasColors(first, [0xfff8ed, 0xf3efed, 0xfff0ef, 0xe5f8ee]),
+    "conflict guidance and three values",
+  );
+  await click(1105, 697);
+  assert.equal(edits.length, 4, "conflicts disable Apply");
+  await page.keyboard.press("End");
+  await shot("editor-conflict-server");
+  assert(!first.equals(await review()), "End reveals Kubernetes changes");
+  await page.keyboard.press("Home");
+  await pause(400);
+  assert(first.equals(await review()), "Home restores the review heading");
+  if (longReview) {
+    await page.keyboard.press("Tab");
+    await pause(250);
+    const start = await review();
+    await page.keyboard.press("ArrowRight");
+    await shot("editor-wide");
+    assert(!start.equals(await review()), "inspect a long value horizontally");
+    await page.keyboard.press("ArrowLeft");
+    await pause(250);
+    assert(start.equals(await review()), "return to the start of the field");
+    await page.keyboard.press("Tab");
+    await shot("editor-focused");
+    assert(
+      !(await hasColors(await review(), [0xfff8ed])),
+      "Tab brings the clipped conflict action into view",
+    );
+    await page.keyboard.press("Home");
+    await pause(300);
+    await page.keyboard.press("Enter");
+    await pause(300);
+    assert.equal(
+      edits.length,
+      4,
+      "cannot resolve a conflict with its button offscreen",
+    );
+    await page.keyboard.press("End");
+    await pause(350);
+    const end = await review();
+    await page.keyboard.press("PageUp");
+    await shot("editor-page-up");
+    assert(!end.equals(await review()), "move back from the last field");
+    assert(
+      !(await hasColors(await review(), [0xfff8ed])),
+      "Page Up does not jump to the beginning",
+    );
+    await page.keyboard.press("Escape");
+    await pause(350);
+    await click(682, 439);
+    assert.equal(edits.at(-1)?.type, "cancelYaml");
+    assert.deepEqual(errors, []);
+    return;
+  }
+  await click(220, 565);
   assert.deepEqual(edits.at(-1), {
     type: "acceptYamlCurrent",
     edit: "edit-1",
     conflictSet: "c-1",
-    index: 0,
+    index: 1,
   });
   await page.keyboard.press("Escape");
   await shot("editor-discard");
@@ -5823,18 +5909,26 @@ async function yamlInteractions() {
   await page.keyboard.press("Escape");
   await pause(350);
   decision = "changed";
-  await click(1105, 750);
+  await click(1090, 697);
   assert.deepEqual(edits.at(-1), {
     type: "reviewYaml",
     edit: "edit-2",
     yaml: baseline + "  labels: {}",
   });
-  await click(1026, 750);
+  await click(1105, 697);
   assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-6" });
   await shot("editor-repreview");
   assert.equal(edits.length, 7);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("editor-narrow-review");
+  assert(
+    await hasColors(await capture(page), [0xfff0ef, 0xe5f8ee]),
+    "narrow review",
+  );
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(550);
   decision = "finish";
-  await click(1026, 750);
+  await click(1105, 697);
   await shot("editor-success");
   assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-new" });
   assert.equal(edits.length, 8);
