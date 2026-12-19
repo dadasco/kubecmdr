@@ -258,7 +258,7 @@ mod desktop {
         app.on_action(move |_: &Quit, cx| {
             cx.defer(move |cx| {
                 let _ = owner.update(cx, |this, w, cx| {
-                    if this.can_close(w, cx) {
+                    if this.can_quit(w, cx) {
                         cx.quit()
                     } else {
                         w.activate_window()

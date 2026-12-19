@@ -89,8 +89,17 @@ pub enum Effect {
     Finished(Value),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Exit {
+    Editor,
+    Window,
+    Quit,
+}
+
 #[derive(Default)]
 pub struct Session {
+    exit: Option<Exit>,
+    keep_on_no_change: bool,
     edit: Option<String>,
     pub baseline: std::sync::Arc<str>,
     submitted: String,
@@ -102,6 +111,25 @@ pub struct Session {
 }
 
 impl Session {
+    /// Return true only if the caller may leave immediately. A second close
+    /// request cannot change what an already visible confirmation will do.
+    pub fn request_exit(&mut self, target: Exit, dirty: bool) -> bool {
+        if self.applying() || self.confirming() {
+            return false;
+        }
+        if dirty {
+            self.exit = Some(target);
+            // Keep editing can precede the reply from this review.
+            self.keep_on_no_change = self.pending == Some(Review);
+        }
+        !dirty
+    }
+    pub fn confirming(&self) -> bool {
+        self.exit.is_some()
+    }
+    pub fn take_exit(&mut self) -> Option<Exit> {
+        self.exit.take()
+    }
     pub fn ready(&self) -> bool {
         self.edit.is_some()
     }
@@ -109,7 +137,8 @@ impl Session {
         matches!(self.pending, Some(Apply | ApplyLocal))
     }
     pub fn dirty(&self, text: &str) -> bool {
-        self.ready() && text != self.baseline.as_ref()
+        // A completed host edit can still have a protected, copyable draft.
+        (self.ready() || self.locked) && text != self.baseline.as_ref()
     }
     pub fn can_review(&self, text: &str) -> bool {
         self.dirty(text)
@@ -141,7 +170,7 @@ impl Session {
         false
     }
     pub fn request(&mut self, action: Action, text: &str, now: u64) -> Option<Value> {
-        if self.locked || self.pending.is_some() || self.expire(now) {
+        if self.locked || self.confirming() || self.pending.is_some() || self.expire(now) {
             return None;
         }
         if self.preview.is_some() && self.submitted != text {
@@ -176,6 +205,7 @@ impl Session {
             }
             _ => return None,
         };
+        self.keep_on_no_change = false;
         self.pending = Some(action);
         self.notice = "";
         Some(command)
@@ -272,6 +302,16 @@ impl Session {
                     && v["object"].is_object()
                     && v["yaml"].is_string() =>
             {
+                if action == Some(Review) && self.keep_on_no_change && v["written"] == false {
+                    // A no-change review releases the host edit. Don't dismiss
+                    // the user's pending choice or lose a comment-only draft.
+                    self.edit = None;
+                    self.locked = true;
+                    self.clear(
+                        "No changes needed. Copy your draft or reopen the editor to make changes.",
+                    );
+                    return Some(Effect::Stay);
+                }
                 self.clear("");
                 return Some(Effect::Finished(v));
             }

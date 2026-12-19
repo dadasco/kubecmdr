@@ -164,6 +164,10 @@ Open a resource and choose **YAML → Edit YAML**. The host must allow editing. 
 
 Press **Ctrl+F** or **Cmd+F** to search the current draft. Matches update as you type. Use **Aa** to match case, **Enter** or **Shift+Enter** to move between matches and **Escape** in the search field to clear the query. Searching keeps the editor selection and undo history intact. Large or densely formatted drafts use plain text with search highlights. The query limit is 4,096 UTF-8 bytes.
 
+With unsaved changes, **Cancel** or **Escape** from the draft opens **Discard your changes?** over the editor. **Keep editing** has focus. Press **Escape** to keep the draft, or use **Tab** to reach **Discard changes**. After you leave the editor, focus returns to **Edit YAML** when available.
+
+On desktop, confirming a window close or the app’s **Quit** command completes that request. Apply must finish before either can proceed. System termination, including **Quit** from the macOS Dock, can bypass the prompt. In a browser, leaving the page uses the browser’s own warning. If you open the prompt during a review that finds no changes, keeping the draft lets you copy it. Reopen the editor to make changes.
+
 If **Review changes** finds a YAML error, read the message above the footer status. When the parser identifies a line and column, the editor marks the line number in red and places the cursor at the error. Correct the draft and choose **Review changes** again. Editing clears the error marker.
 
 **Review changes** requests a Kubernetes dry run when needed. Confirm the resource and cluster again. Each field shows its old and new values. The review groups **Additional server changes** below your edits. Use the arrow keys, Page Up, Page Down, Home or End to read a long review. Tab to a field and use Left and Right to read wide values. Inspect each field before choosing **Apply**. Use **Back to editor** to revise the draft.
@@ -178,6 +182,7 @@ For isolated verification, run the following in `experiments/gpui-pods` after th
 cargo test --locked --release --features yaml-edits
 node tests/connected.mjs --yaml-edit
 node tests/connected.mjs --yaml-invalid
+node tests/connected.mjs --yaml-discard
 node tests/connected.mjs --yaml-find
 node tests/connected.mjs --yaml-find-long
 node tests/connected.mjs --yaml-long

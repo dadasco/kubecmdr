@@ -57,6 +57,8 @@ pub(super) struct Panel {
     time: Option<String>,
     metadata: Option<metadata::Metadata>,
     edit_result: Option<&'static str>,
+    edit_trigger: FocusHandle,
+    restore_edit_focus: bool,
     yaml_scroll: UniformListScrollHandle,
     yaml_sensitive: bool,
     yaml_filter: bool,
@@ -290,6 +292,8 @@ impl Explorer {
             time: None,
             metadata: None,
             edit_result: None,
+            edit_trigger: cx.focus_handle().tab_index(0).tab_stop(true),
+            restore_edit_focus: false,
             yaml_scroll: UniformListScrollHandle::new(),
             yaml_sensitive: false,
             yaml_filter: false,
@@ -438,6 +442,18 @@ impl Explorer {
     ) -> Div {
         if self.inv.secret_summary().is_some() {
             return self.secret_details(slot, width, w, cx);
+        }
+        // Apply refreshes the watch. Wait for the button to return, but
+        // never reclaim focus if the user moved on during that refresh.
+        if let Some(p) = self.state.panel.as_mut()
+            && p.restore_edit_focus
+        {
+            if !self.focus.is_focused(w) || p.tab != "YAML" {
+                p.restore_edit_focus = false;
+            } else if self.state.watch.health != Health::Loading {
+                p.restore_edit_focus = false;
+                self.focus_edit_trigger(w, cx);
+            }
         }
         if let Some(p) = self.state.panel.as_mut() {
             if let Some(logs) = &mut p.logs {
@@ -798,6 +814,7 @@ impl Explorer {
             .when(self.can_edit_yaml(), |el| {
                 el.child(
                     control("edit-yaml", "Edit YAML")
+                        .track_focus(&p.edit_trigger)
                         .child("Edit YAML")
                         .on_click(cx.listener(|this, _, w, cx| this.open_editor(w, cx))),
                 )

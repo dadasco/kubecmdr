@@ -30,12 +30,14 @@ let enabled = false,
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
 const stallApply = process.argv.includes("--yaml-stall");
+const discardDraft = process.argv.includes("--yaml-discard");
 const invalidDraft = process.argv.includes("--yaml-invalid");
 const tallDraft = process.argv.includes("--yaml-find-long");
 const draftFind = tallDraft || process.argv.includes("--yaml-find");
 const localReview = process.argv.includes("--yaml-local");
 const longReview = process.argv.includes("--yaml-long");
 const yamlEdit =
+  discardDraft ||
   invalidDraft ||
   draftFind ||
   localReview ||
@@ -58,6 +60,7 @@ const baseline =
       ? "# " + "ab".repeat(24000) + "needle\n" + "# filler\n".repeat(85)
       : "");
 let decision = "preview";
+let finishNoChange;
 const anchorTest = process.argv.includes("--anchor");
 const calendarTest = process.argv.includes("--calendar");
 let manyJobs = false;
@@ -750,6 +753,25 @@ async function handleRoute(route) {
           edit: "edit-1",
         });
       case "reviewYaml":
+        if (discardDraft && body.yaml.endsWith("# note")) {
+          await new Promise((resolve) => {
+            finishNoChange = resolve;
+          });
+          return reply({
+            type: "yamlResult",
+            written: false,
+            adjusted: false,
+            object: {
+              kind: "Pod",
+              metadata: {
+                name: "example-pod",
+                uid: "id-example-pod",
+                namespace: "default",
+              },
+            },
+            yaml: baseline,
+          });
+        }
         if (invalidDraft && body.yaml.includes("    app: demo"))
           return route.fulfill({
             status: 403,
@@ -5913,6 +5935,82 @@ async function draftInteractions() {
   assert.deepEqual(errors, []);
 }
 
+async function discardInteractions() {
+  const key = async (value) => {
+    await page.keyboard.press(value);
+    await pause(240);
+  };
+  const guarded = () =>
+    page.evaluate(
+      () =>
+        !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
+    );
+  const commands = () => edits.map((e) => e.type);
+  await key("Escape");
+  await shot("editor-discard");
+  assert(await guarded());
+  // The dialog must intercept clicks on Review and trap focus in both directions.
+  await click(1090, 697);
+  await key("Tab");
+  await key("Tab");
+  await key("Enter");
+  await page.keyboard.type(" # kept");
+  await key("Escape");
+  await key("Shift+Tab");
+  await key("Escape");
+  await page.keyboard.type(" twice");
+  assert.deepEqual(commands(), ["beginYaml"]);
+  await click(1090, 697);
+  assert.equal(edits[1]?.yaml, baseline + "  labels: {app: demo} # kept twice");
+  await key("Escape");
+  await shot("editor-review-discard");
+  await click(1105, 697);
+  assert.deepEqual(commands(), ["beginYaml", "reviewYaml"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("editor-narrow-discard");
+  await key("Shift+Tab");
+  await key("Enter");
+  assert.deepEqual(commands(), ["beginYaml", "reviewYaml", "cancelYaml"]);
+  assert(!(await guarded()));
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(500);
+  // Discard and clean cancellation both return to the Edit YAML trigger.
+  await key("Enter");
+  assert.equal(edits.at(-1)?.type, "beginYaml");
+  await key("Escape");
+  assert.equal(edits.at(-1)?.type, "cancelYaml");
+  await key("Enter");
+  assert.equal(edits.at(-1)?.type, "beginYaml");
+  assert.equal(edits.length, 6);
+
+  // The host releases a comment-only edit when review finds no changes.
+  // Keep the draft whether the user responds before or after the reply.
+  for (const keepFirst of [false, true]) {
+    if (keepFirst) await key("Enter");
+    await key("Control+End");
+    await page.keyboard.type("# note");
+    finishNoChange = undefined;
+    await click(1090, 697);
+    await key("Escape");
+    if (keepFirst) await key("Enter");
+    finishNoChange();
+    await pause(500);
+    assert(await guarded());
+    if (!keepFirst) await key("Escape");
+    assert(await guarded(), "keep the draft available to copy");
+    await key("Escape");
+    await key("Tab");
+    await key("Enter");
+    assert(!(await guarded()));
+    assert.equal(
+      edits.length,
+      keepFirst ? 9 : 7,
+      "the host has already released this edit",
+    );
+  }
+  assert.deepEqual(errors, []);
+}
+
 async function yamlInteractions() {
   await click(261, 142);
   await click(832, 515);
@@ -5992,6 +6090,7 @@ async function yamlInteractions() {
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Tab");
   await page.keyboard.type("labels: {app: demo}");
+  if (discardDraft) return discardInteractions();
   if (draftFind) {
     await draftInteractions();
     return;
@@ -6233,7 +6332,13 @@ async function yamlInteractions() {
     1,
     "Reuse the confirmed object without another GET",
   );
-  await click(1145, 552);
+  await page.keyboard.press("Enter");
+  await pause(450);
+  assert.equal(
+    edits.at(-1)?.type,
+    "beginYaml",
+    "return to Edit YAML after Apply",
+  );
   await page.keyboard.type("#");
   await page.keyboard.press("Escape");
   await pause(300);

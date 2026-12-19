@@ -507,3 +507,59 @@ fn validation_identifies_only_known_protected_metadata() {
         "invalid_yaml"
     );
 }
+
+#[test]
+fn discard_confirms_only_the_original_exit_and_never_interrupts_apply() {
+    use gpui_pods::yaml_edit::Exit;
+    for target in [Exit::Editor, Exit::Window, Exit::Quit] {
+        let mut s = draft();
+        assert!(s.request_exit(target, false));
+        assert!(!s.confirming());
+        assert!(!s.request_exit(target, true));
+        assert!(s.confirming());
+        assert!(!s.request_exit(Exit::Quit, true));
+        assert!(s.request(Review, "x: 2", 0).is_none());
+        assert_eq!(s.take_exit(), Some(target));
+        assert_eq!(s.take_exit(), None);
+
+        s.request(Review, "x: 2", 0).unwrap();
+        assert!(!s.request_exit(target, true));
+        s.finish(Ok(preview("a")), 1);
+        assert!(s.request(Apply, "x: 2", 2).is_none());
+        assert_eq!(s.take_exit(), Some(target));
+        s.request(Apply, "x: 2", 3).unwrap();
+        assert!(!s.request_exit(target, true));
+        assert!(!s.request_exit(target, false));
+        assert!(!s.confirming());
+    }
+}
+
+#[test]
+fn no_change_review_preserves_a_pending_or_already_kept_draft() {
+    use gpui_pods::yaml_edit::Exit;
+    let text = "x: 1 # keep this note";
+    let result = json!({"type":"yamlResult", "written":false, "adjusted":false, "object":{"x":1}, "yaml":"x: 1"});
+    for keep_first in [true, false] {
+        let mut s = draft();
+        s.request(Review, text, 0).unwrap();
+        assert!(!s.request_exit(Exit::Window, s.dirty(text)));
+        if keep_first {
+            assert_eq!(s.take_exit(), Some(Exit::Window));
+        }
+        assert!(matches!(s.finish(Ok(result.clone()), 1), Effect::Stay));
+        assert!(s.dirty(text) && s.locked);
+        assert!(s.notice.contains("No changes needed"));
+        assert!(s.cancel().is_none());
+        assert_eq!(s.take_exit(), (!keep_first).then_some(Exit::Window));
+        assert!(s.request(Review, text, 2).is_none());
+        assert!(!s.request_exit(Exit::Editor, s.dirty(text)));
+    }
+    // A previous prompt must not affect a subsequent ordinary review.
+    let mut s = draft();
+    s.request(Review, text, 0).unwrap();
+    assert!(!s.request_exit(Exit::Editor, true));
+    s.take_exit();
+    s.finish(Err("invalid_yaml".into()), 1);
+    s.request(Review, text, 2).unwrap();
+    assert!(matches!(s.finish(Ok(result), 3), Effect::Finished(_)));
+}

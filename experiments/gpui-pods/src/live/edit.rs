@@ -1,6 +1,6 @@
 //! One transient, host-owned edit, bound to the exact selected object and watch.
 use super::*;
-use gpui_pods::yaml_edit::{Action, Effect, Session};
+use gpui_pods::yaml_edit::{Action, Effect, Exit, Session};
 use web_time::Instant;
 
 #[path = "edit_view.rs"]
@@ -24,7 +24,10 @@ pub(crate) struct Editor {
     draft: Option<Entity<Field>>,
     search: Entity<Field>,
     focus_draft: bool,
-    discard: bool,
+    discard_number: usize,
+    keep_focus: FocusHandle,
+    discard_focus: FocusHandle,
+    return_focus: Option<FocusHandle>,
     sensitive: bool,
 }
 
@@ -50,7 +53,7 @@ impl Editor {
         Host::protect_draft(self.dirty(cx) || self.session.applying());
         if let Some(f) = &self.draft {
             let locked = self.session.locked
-                || self.discard
+                || self.session.confirming()
                 || self.session.preview.is_some()
                 || self.session.pending.is_some();
             f.update(cx, |field, cx| {
@@ -80,30 +83,62 @@ impl Explorer {
     pub(in crate::workspace::connected) fn protect_window(w: &Window, cx: &mut Context<Self>) {
         let weak = cx.weak_entity();
         w.on_window_should_close(cx, move |w, cx| {
-            weak.update(cx, |this, cx| this.can_close(w, cx))
+            weak.update(cx, |this, cx| this.request_exit(Exit::Window, w, cx))
                 .unwrap_or(true)
         })
     }
-    pub(crate) fn can_close(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn can_quit(&mut self, w: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.request_exit(Exit::Quit, w, cx)
+    }
+    fn dismiss_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.request_exit(Exit::Editor, w, cx);
+    }
+    fn request_exit(&mut self, target: Exit, w: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.action_sending() {
             return false;
         }
-        self.dismiss_editor(w, cx);
-        self.state.editor.is_none()
+        let Some(e) = self.state.editor.as_mut() else {
+            return true;
+        };
+        let already_open = e.session.confirming();
+        if e.session.request_exit(target, e.dirty(cx)) {
+            self.drop_editor(cx);
+            self.focus_edit_trigger(w, cx);
+            return true;
+        }
+        if !already_open && e.session.confirming() {
+            e.discard_number += 1;
+            e.return_focus = w.focused(cx);
+            w.focus(&e.keep_focus, cx);
+            e.sync(cx);
+        }
+        false
     }
-    fn dismiss_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn focus_edit_trigger(&self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(panel) = &self.state.panel
+            && self.can_edit_yaml()
+        {
+            w.focus(&panel.edit_trigger, cx);
+        } else {
+            w.focus(&self.focus, cx);
+        }
+    }
+    fn discard_changes(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let Some(e) = self.state.editor.as_mut() else {
             return;
         };
         if e.session.applying() {
             return;
         }
-        w.focus(&self.focus, cx);
-        if e.dirty(cx) {
-            e.discard = true;
-            e.sync(cx)
-        } else {
-            self.drop_editor(cx);
+        let Some(target) = e.session.take_exit() else {
+            return;
+        };
+        self.drop_editor(cx);
+        match target {
+            Exit::Editor => self.focus_edit_trigger(w, cx),
+            Exit::Window => w.remove_window(),
+            Exit::Quit => cx.quit(),
         }
     }
     pub(in crate::workspace::connected) fn drop_editor(&mut self, cx: &mut Context<Self>) {
@@ -185,7 +220,10 @@ impl Explorer {
             draft: None,
             search,
             focus_draft: false,
-            discard: false,
+            discard_number: 0,
+            keep_focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            discard_focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            return_focus: None,
             sensitive: false,
         }));
         self.send_edit(cmd, cx)
@@ -195,7 +233,7 @@ impl Explorer {
         let Some(e) = self.state.editor.as_mut() else {
             return;
         };
-        if e.discard {
+        if e.session.confirming() {
             return;
         }
         let Some(field) = &e.draft else { return };
@@ -294,6 +332,7 @@ impl Explorer {
                         self.inv.kind.as_ref().is_some_and(Kind::pods),
                     );
                     p.edit_result = Some(msg);
+                    p.restore_edit_focus = true;
                     self.refresh(cx);
                     return true;
                 }
@@ -314,7 +353,7 @@ impl Explorer {
             e.changes.reset(preview.rows.len() + 1);
             e.changes.scroll_to(Default::default());
         }
-        e.focus_draft = e.session.preview.is_none() && !e.discard;
+        e.focus_draft = e.session.preview.is_none() && !e.session.confirming();
         e.sync(cx);
         retained
     }

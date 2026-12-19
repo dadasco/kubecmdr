@@ -241,11 +241,108 @@ impl Editor {
     }
 }
 
+impl Editor {
+    fn discard_dialog(&self, cx: &mut Context<Explorer>) -> Div {
+        // A held pointer press belongs to one confirmation, even if the user
+        // dismisses and reopens the prompt before releasing the mouse.
+        let number = self.discard_number;
+        let action = |label: &'static str, focus: &FocusHandle| {
+            control((label, number), label)
+                .child(label)
+                .text_size(px(13.))
+                .track_focus(focus)
+                .h(px(32.))
+                .px(px(12.))
+                .font_weight(FontWeight::MEDIUM)
+                .focus(|el| el.border_2().px(px(11.)).border_color(rgb(0xbf4b11)))
+        };
+        let token = self.token.clone();
+        let buttons = line()
+            .flex_wrap()
+            .justify_end()
+            .gap(px(9.))
+            .child(
+                action("Keep editing", &self.keep_focus)
+                    .on_click(cx.listener(|this, _, w, cx| this.keep_editing(w, cx))),
+            )
+            .child(
+                action("Discard changes", &self.discard_focus)
+                    .text_color(rgb(0xa72935))
+                    .on_click(cx.listener(move |this, event: &ClickEvent, w, cx| {
+                        if event.click_count() <= 1
+                            && this.state.editor.as_ref().is_some_and(|e| {
+                                Rc::ptr_eq(&e.token, &token) && e.discard_number == number
+                            })
+                        {
+                            this.discard_changes(w, cx);
+                        }
+                    })),
+            );
+        column()
+            .absolute()
+            .inset_0()
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .bg(rgba(0x30232a38))
+            .items_center()
+            .justify_center()
+            .p(px(13.))
+            .child(
+                column()
+                    .id("yaml-discard")
+                    .role(accesskit::Role::Dialog)
+                    .aria_label("Discard your changes?")
+                    .aria_description("The draft will be lost.")
+                    .w_full()
+                    .max_w(px(390.))
+                    .max_h_full()
+                    .overflow_y_scroll()
+                    .bg(rgb(WHITE))
+                    .shadow(vec![
+                        BoxShadow::new(px(0.), px(22.), rgba(0x30232a33).into())
+                            .blur_radius(px(80.)),
+                    ])
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .rounded(px(12.))
+                    .p(px(24.))
+                    .text_size(px(14.))
+                    .line_height(px(20.))
+                    .child(
+                        div()
+                            .mt(px(16.))
+                            .text_size(px(16.))
+                            .line_height(px(23.))
+                            .when(cfg!(target_family = "wasm"), |el| {
+                                el.font_family("Connections Sans")
+                            })
+                            .text_color(rgb(MUTED))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("DISCARD YOUR CHANGES?"),
+                    )
+                    .child(
+                        div()
+                            .mt(px(8.))
+                            .mb(px(20.))
+                            .text_color(rgb(MUTED))
+                            .child("The draft will be lost."),
+                    )
+                    .child(buttons),
+            )
+    }
+}
+
 impl Explorer {
-    fn keep_editing(&mut self, cx: &mut Context<Self>) {
-        if let Some(e) = self.state.editor.as_mut() {
-            e.discard = false;
-            e.focus_draft = e.session.preview.is_none();
+    fn keep_editing(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(e) = self.state.editor.as_mut()
+            && e.session.take_exit().is_some()
+        {
+            if let Some(focus) = e.return_focus.take().filter(|f| f.is_rendered(w)) {
+                w.focus(&focus, cx);
+            } else {
+                w.focus(&self.focus, cx);
+                e.focus_draft = e.session.preview.is_none();
+            }
             e.sync(cx)
         }
     }
@@ -254,8 +351,23 @@ impl Explorer {
             return;
         };
         let m = event.keystroke.modifiers;
+        if e.session.confirming() {
+            match event.keystroke.key.as_str() {
+                "escape" => self.keep_editing(w, cx),
+                "tab" => {
+                    let next = if e.keep_focus.is_focused(w) {
+                        &e.discard_focus
+                    } else {
+                        &e.keep_focus
+                    };
+                    w.focus(next, cx);
+                }
+                _ => return,
+            }
+            cx.stop_propagation();
+            return;
+        }
         match event.keystroke.key.as_str() {
-            "escape" if e.discard => self.keep_editing(cx),
             "escape" if e.search.read(cx).focus.is_focused(w) => {
                 e.search.update(cx, |field, cx| field.clear(cx))
             }
@@ -271,15 +383,12 @@ impl Explorer {
                 && !m.shift
                 && !m.alt
                 && e.draft.is_some()
-                && e.session.preview.is_none()
-                && !e.discard =>
+                && e.session.preview.is_none() =>
             {
                 e.search.update(cx, |f, cx| f.focus_search(w, cx))
             }
-            "enter" if e.search.read(cx).focus.is_focused(w) && !e.discard => {
-                e.find(Some(m.shift), cx)
-            }
-            key if e.session.preview.is_some() && !e.discard => match key {
+            "enter" if e.search.read(cx).focus.is_focused(w) => e.find(Some(m.shift), cx),
+            key if e.session.preview.is_some() => match key {
                 "home" => e.changes.scroll_to(Default::default()),
                 "end" => e.changes.scroll_to_end(),
                 "up" => e.changes.scroll_by(px(-36.)),
@@ -304,6 +413,7 @@ impl Explorer {
     ) -> Div {
         let e = self.state.editor.as_mut().unwrap();
         let root = column()
+            .relative()
             .size_full()
             .px(px(if self.width < 700. { 4. } else { 21. }))
             .py(px(if self.height < 600. || self.width < 700. {
@@ -318,41 +428,8 @@ impl Explorer {
             .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::edit_key));
-        if e.discard {
-            return root.items_center().justify_center().child(
-                column()
-                    .bg(rgb(WHITE))
-                    .rounded_lg()
-                    .p_4()
-                    .gap_3()
-                    .child(div().text_size(px(17.)).child("Discard your changes?"))
-                    .child(format!("{}  ·  {}", e.name, e.kind))
-                    .child(format!("Cluster  {}    ·    {}", e.cluster, e.scope()))
-                    .child(
-                        line()
-                            .flex_wrap()
-                            .justify_end()
-                            .child(
-                                button("Keep editing")
-                                    .on_click(cx.listener(|this, _, _, cx| this.keep_editing(cx))),
-                            )
-                            .child(button("Discard changes").text_color(rgb(ACCENT)).on_click(
-                                cx.listener(|this, event: &ClickEvent, _, cx| {
-                                    if event.click_count() <= 1
-                                        && this
-                                            .state
-                                            .editor
-                                            .as_ref()
-                                            .is_some_and(|e| e.discard && !e.session.applying())
-                                    {
-                                        this.drop_editor(cx)
-                                    }
-                                }),
-                            )),
-                    ),
-            );
-        }
-        if std::mem::take(&mut e.focus_draft)
+        if !e.session.confirming()
+            && std::mem::take(&mut e.focus_draft)
             && let Some(f) = &e.draft
         {
             w.focus(&f.read(cx).focus.clone(), cx)
@@ -465,7 +542,7 @@ impl Explorer {
         } else {
             content = content.child(div().flex_1())
         }
-        root.items_center().justify_center().child(
+        let editor = root.items_center().justify_center().child(
             column()
                 .size_full()
                 .max_w(px(1190.))
@@ -490,6 +567,7 @@ impl Explorer {
                             "\u{a0}"
                         }),
                 ),
-        )
+        );
+        editor.when(e.session.confirming(), |el| el.child(e.discard_dialog(cx)))
     }
 }
