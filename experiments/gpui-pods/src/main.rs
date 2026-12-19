@@ -1,4 +1,5 @@
 #![cfg_attr(target_family = "wasm", no_main)]
+mod bench;
 mod input;
 mod panel;
 mod style;

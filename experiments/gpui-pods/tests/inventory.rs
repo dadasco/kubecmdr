@@ -110,3 +110,61 @@ fn identity_through_filter() {
     assert_eq!(inv.visible.len(), 1);
     assert_eq!(inv.selected(), None);
 }
+
+#[test]
+fn relist_keeps_only_the_selected_uid() {
+    let mut inv = Inventory::new(4);
+    inv.apply(1, snapshot(10));
+    inv.select(inv.visible[9]);
+    inv.filter("000007");
+    let mut change = snapshot(20);
+    if let Change::Snapshot { generation, .. } = &mut change {
+        *generation = 5
+    }
+    assert!(inv.relist(5, change));
+    assert_eq!(inv.selected(), None);
+    inv.filter("");
+    assert_eq!(inv.entry(inv.selected().unwrap()).row.uid, "fixture-9");
+    assert!(!inv.apply(100, delete(9)));
+    assert!(!inv.relist(4, snapshot(10)));
+}
+
+#[test]
+fn churn_preserves_sort_and_filter_membership() {
+    let mut inv = Inventory::new(4);
+    inv.apply(1, snapshot(10000));
+    let start = std::time::Instant::now();
+    let mut worst = 0;
+    for j in 2..=121 {
+        let tick = std::time::Instant::now();
+        let i = j * 7919 % 10000;
+        let frame = match j % 10 {
+            1 => delete(i),
+            2 => update((j - 1) * 7919 % 10000, j),
+            3 => {
+                inv.pending = !inv.pending;
+                inv.rebuild();
+                update(i, j)
+            }
+            4 => {
+                inv.sort(COLUMNS[(j / 10) % 10].0);
+                update(i, j)
+            }
+            5 => {
+                inv.resample(j as u32);
+                update(i, j)
+            }
+            6 if j == 66 => snapshot(10000),
+            _ => update(i, j),
+        };
+        assert!(inv.apply(j as u64, frame));
+        worst = worst.max(tick.elapsed().as_micros());
+        let ids = inv.visible.clone();
+        inv.rebuild();
+        assert_eq!(inv.visible, ids);
+    }
+    println!(
+        "120 churn frames plus full rebuild checks in {:?}, slowest change {worst} μs",
+        start.elapsed()
+    );
+}

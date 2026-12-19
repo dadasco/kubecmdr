@@ -101,6 +101,7 @@ try {
   await wait((s) => !s.stale);
   await page.mouse.click(1163, 66);
   await wait((s) => s.scenario === "live");
+  assert.equal(state.uid, "fixture-0");
   await page.mouse.click(265, 124);
   await wait((s) => s.uid === "fixture-0");
   await page.mouse.click(265, 22);
@@ -123,9 +124,38 @@ try {
         s.scenario === (name === "denied" ? "denied" : "live"),
     );
   }
+  await scenario("namespace-denied");
+  await page.mouse.click(378, 62);
+  await page.waitForTimeout(100);
+  await page.keyboard.type("team-07");
+  await snap("namespace");
+  await page.keyboard.press("Enter");
+  await snap("nsresult");
+  await wait((s) => s.rows === 1);
+  await page.keyboard.type("team-08");
+  await page.keyboard.press("Enter");
+  await wait((s) => s.rows === 2);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(150);
+  await page.mouse.click(258, 124);
+  await wait((s) => s.uid === "fixture-7");
   await scenario("replacement");
   await page.mouse.click(260, 124);
   await wait((s) => s.scenario === "live" && !s.uid && !s.tab);
+  state = null;
+  await page.goto(url + "?test&count=100000");
+  await wait((s) => s?.rows === 100000);
+  await page.waitForTimeout(500);
+  await page.mouse.click(545, 64);
+  await page.keyboard.type("099999");
+  await wait((s) => s?.rows === 1);
+  await page.mouse.click(260, 123);
+  await wait((s) => s.uid === "fixture-99999" && s.tab === "Overview");
+  await snap("large");
+  await page.keyboard.press("Escape");
+  await wait((s) => !s.uid);
+  await page.keyboard.press("ArrowDown");
+  await wait((s) => s.uid === "fixture-99999");
   assert.deepEqual(errors, []);
   console.log("PASS", state);
 } finally {

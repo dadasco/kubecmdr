@@ -26,7 +26,8 @@ pub struct Explorer {
     pub search: Entity<Field>,
     nav: Entity<Field>,
     picker: Entity<Field>,
-    feed: Feed,
+    pub feed: Feed,
+    pub trial: crate::bench::Trial,
     logo: Arc<Image>,
     menu: Option<Menu>,
     overlay: bool,
@@ -99,10 +100,14 @@ impl Explorer {
             sequence: 0,
             generation: 1,
         };
+        let benchmark =
+            args.split('&').any(|s| s == "bench") && feed.count >= 1000 && scenario == "live";
+        let mut trial = crate::bench::Trial::new(feed.count);
         let mut inv = Inventory::new(feed.generation);
         inv.pending = scenario == "pending";
         if !matches!(scenario.as_str(), "expired" | "error") {
             let snapshot = feed.snapshot();
+            trial.start = web_time::Instant::now();
             inv.apply(feed.sequence, snapshot);
         }
         let focus = cx.focus_handle();
@@ -123,60 +128,69 @@ impl Explorer {
         for field in [&nav, &picker, &find] {
             cx.observe(field, |_, _, cx| cx.notify()).detach()
         }
-        cx.spawn(async move |weak, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(100))
-                    .await;
-                if weak
-                    .update(cx, |this, cx| {
-                        this.tick += 1;
-                        if this.scenario == "replacement" && this.inv.selected().is_some() {
-                            let id = this.inv.selected().unwrap();
-                            let mut object = this.inv.entry(id).raw.clone();
-                            object["metadata"]["uid"] = "replacement".into();
-                            this.feed.sequence += 1;
-                            this.inv.apply(
-                                this.feed.sequence,
-                                kubecmdr_model::Change::Upsert {
-                                    object,
-                                    generation: this.feed.generation,
-                                    resource_version: "new".into(),
-                                },
-                            );
-                            this.close();
-                            this.scenario = "live".into();
-                            cx.notify();
-                        } else if matches!(
-                            this.scenario.as_str(),
-                            "live" | "pending" | "partial" | "metrics-denied"
-                        ) {
-                            if let Some(change) = this.feed.next_change() {
-                                this.inv.apply(this.feed.sequence, change);
+        if benchmark {
+            cx.on_next_frame(w, |this, w, cx| this.replay(0, w, cx));
+        } else {
+            cx.spawn(async move |weak, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(100))
+                        .await;
+                    if weak
+                        .update(cx, |this, cx| {
+                            this.tick += 1;
+                            if this.scenario == "replacement" && this.inv.selected().is_some() {
+                                let id = this.inv.selected().unwrap();
+                                let mut object = this.inv.entry(id).raw.clone();
+                                object["metadata"]["uid"] = "replacement".into();
+                                this.feed.sequence += 1;
+                                this.inv.apply(
+                                    this.feed.sequence,
+                                    kubecmdr_model::Change::Upsert {
+                                        object,
+                                        generation: this.feed.generation,
+                                        resource_version: "new".into(),
+                                    },
+                                );
+                                this.close();
+                                this.scenario = "live".into();
+                                cx.notify();
+                            } else if matches!(
+                                this.scenario.as_str(),
+                                "live"
+                                    | "pending"
+                                    | "partial"
+                                    | "metrics-denied"
+                                    | "namespace-denied"
+                            ) {
+                                if let Some(change) = this.feed.next_change() {
+                                    this.inv.apply(this.feed.sequence, change);
+                                    cx.notify()
+                                }
+                            }
+                            if this.tick % 150 == 0 {
+                                this.inv.resample((this.tick / 150) as u32)
+                            }
+                            if this.tick % 10 == 0 {
                                 cx.notify()
                             }
-                        }
-                        if this.tick % 150 == 0 {
-                            this.inv.resample((this.tick / 150) as u32)
-                        }
-                        if this.tick % 10 == 0 {
-                            cx.notify()
-                        }
-                    })
-                    .is_err()
-                {
-                    break;
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
                 }
-            }
-        })
-        .detach();
+            })
+            .detach();
+        }
         Self {
             inv,
+            trial,
             scroll: UniformListScrollHandle::new(),
             focus,
             tick: 0,
             first: 0,
-            layout: if test {
+            layout: if test || benchmark {
                 Layout::default()
             } else {
                 Layout::load()
@@ -217,16 +231,11 @@ impl Explorer {
     fn refresh(&mut self) {
         self.feed.generation += 1;
         self.feed.sequence = 0;
-        let mut next = Inventory::new(self.feed.generation);
-        next.column = self.inv.column;
-        next.descending = self.inv.descending;
-        next.pending = self.inv.pending;
-        next.query = self.inv.query.clone();
-        next.scope = self.inv.scope.clone();
         let snapshot = self.feed.snapshot();
-        next.apply(self.feed.sequence, snapshot);
-        self.panel = None;
-        self.inv = next;
+        self.inv.relist(self.feed.generation, snapshot);
+        if !self.inv.has_selection() {
+            self.panel = None;
+        }
         self.top();
         if self.scenario != "denied" {
             self.scenario = "live".into()
@@ -266,9 +275,15 @@ impl Explorer {
                     w.focus_next(cx)
                 }
             }
-            "enter" if self.menu == Some(Menu::Namespace) => {
+            "enter"
+                if self.menu == Some(Menu::Namespace)
+                    && self.picker.read(cx).focus.is_focused(w) =>
+            {
+                cx.stop_propagation();
                 let text = self.picker.read(cx).text.trim().to_ascii_lowercase();
-                if let Some(ns) = (0..50).map(namespace).find(|ns| ns.contains(&text)) {
+                if !text.is_empty()
+                    && let Some(ns) = self.namespaces(&text).into_iter().next()
+                {
                     self.choose_ns(ns, cx)
                 }
             }
@@ -295,6 +310,23 @@ impl Explorer {
             _ => return,
         }
         cx.notify()
+    }
+    fn namespaces(&self, q: &str) -> Vec<String> {
+        let mut names: Vec<_> = (0..50)
+            .filter(|_| self.scenario != "namespace-denied")
+            .map(namespace)
+            .filter(|s| s.contains(q))
+            .collect();
+        if names.is_empty()
+            && !q.is_empty()
+            && q.len() <= 63
+            && q.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
+            && !q.starts_with('-')
+            && !q.ends_with('-')
+        {
+            names.push(q.to_owned())
+        }
+        names
     }
     fn choose_ns(&mut self, name: String, cx: &mut Context<Self>) {
         let mut scopes = self.inv.scope.clone();
@@ -586,6 +618,7 @@ impl Explorer {
                         .when(flag == self.gke, |el| el.child(icon("Check")))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.menu = None;
+                            this.close();
                             this.gke = flag;
                             this.scenario = "live".into();
                             this.inv.scope.clear();
@@ -608,16 +641,15 @@ impl Explorer {
                 )
             }
         } else {
-            let mut names: Vec<_> = (0..50).map(namespace).filter(|s| s.contains(&q)).collect();
-            if names.is_empty()
-                && !q.is_empty()
-                && q.len() <= 63
-                && q.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-                && !q.starts_with('-')
-                && !q.ends_with('-')
-            {
-                names.push(q)
+            if self.scenario == "namespace-denied" {
+                options = options.child(
+                    div()
+                        .px_2()
+                        .text_color(rgb(MUTED))
+                        .child("Discovery denied. Enter a namespace."),
+                );
             }
+            let mut names = self.namespaces(&q);
             names.insert(0, String::new());
             for name in names {
                 let label = if name.is_empty() {

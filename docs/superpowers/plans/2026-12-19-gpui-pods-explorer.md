@@ -70,8 +70,10 @@
 
 **Interfaces:** Consume Task 1 fixture snapshots and Task 2 builds. Emit per-case timing and memory records for GPUI and React without modifying production code.
 
-- [ ] Implement a failing acceptance check for missing measurements, including `assert.equal(result.updates, 120)`, `assert.ok(result.firstMs < 250)`, `assert.ok(result.searchMs < 100 && result.clearMs < 100)` and `assert.ok(result.streamMs <= 12500)` at 10k.
-- [ ] Run `node tests/benchmark.mjs` before recording evidence and confirm missing data is reported.
+- [x] Implement a failing acceptance check for missing measurements, including `assert.equal(result.updates, 120)`, `assert.ok(result.firstMs < 250)`, `assert.ok(result.searchMs < 100 && result.clearMs < 100)` and `assert.ok(result.streamMs <= 12500)` at 10k.
+- [x] Run `node tests/benchmark.mjs` before recording evidence and confirm missing data is reported.
 - [ ] Replay identical inputs, clock and 100 ms schedule on both UIs. Compare 1k, 10k, 50k and 100k release runs, three 10k trials, a separate churn run, CPU, peak and steady memory including helpers, cold load, transfer, scroll and backlog. Stop after 90 seconds per case or 5 GiB renderer RSS.
 - [ ] Verify desktop and browser screenshots at the spec sizes, input methods, keyboard, accessibility and degraded states. Record gaps by platform, including Windows, macOS, Safari, Chrome and Firefox. Run the existing React builds and tests. Require existing checks and matched behavior before reporting parity.
-- [ ] Check changed Markdown from the repository root with `node scripts/docs.mjs` and the changed paths. Sign the evidence commit. Leave live integration and any cutover for separate approval.
+- [x] Check changed Markdown from the repository root with `node scripts/docs.mjs` and the changed paths. Sign the evidence commit. Leave live integration and any cutover for separate approval.
+
+The [evidence log](../../../experiments/gpui-pods/tests/parity.md) records completed runs and open platform, accessibility and profiling checks.

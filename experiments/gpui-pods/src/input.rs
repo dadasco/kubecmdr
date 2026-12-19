@@ -25,6 +25,10 @@ impl Field {
             geometry: None,
         }
     }
+    pub fn set(&mut self, s: &str, cx: &mut Context<Self>) {
+        self.clear(cx);
+        self.replace(None, s);
+    }
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.text.clear();
         self.anchor = 0;

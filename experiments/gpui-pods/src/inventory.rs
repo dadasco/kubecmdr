@@ -105,7 +105,7 @@ pub struct Inventory {
     slots: Vec<Option<Entry>>,
     free: Vec<usize>,
     keys: HashMap<String, usize>,
-    selection: Option<String>,
+    selection: Option<(String, usize)>,
     pub visible: Vec<usize>,
     pub query: String,
     pub scope: Vec<String>,
@@ -139,17 +139,28 @@ impl Inventory {
         self.slots[id].as_ref().unwrap()
     }
     pub fn select(&mut self, id: usize) {
-        self.selection = Some(self.entry(id).row.uid.clone())
+        self.selection = Some((self.entry(id).row.uid.clone(), id))
     }
     pub fn deselect(&mut self) {
         self.selection = None
     }
+    pub fn has_selection(&self) -> bool {
+        self.selection.is_some()
+    }
     pub fn selected(&self) -> Option<usize> {
-        let uid = self.selection.as_ref()?;
-        self.visible
-            .iter()
-            .copied()
-            .find(|&id| &self.entry(id).row.uid == uid)
+        let (uid, id) = self.selection.as_ref()?;
+        let entry = self.slots.get(*id)?.as_ref()?;
+        (&entry.row.uid == uid && self.matches(entry)).then_some(*id)
+    }
+    pub fn relist(&mut self, generation: u64, snapshot: Change) -> bool {
+        if generation <= self.generation
+            || !matches!(&snapshot, Change::Snapshot{generation:g,..} if *g==generation)
+        {
+            return false;
+        }
+        self.generation = generation;
+        self.last = 0;
+        self.apply(1, snapshot)
     }
     pub fn filter(&mut self, query: &str) {
         self.query = query.trim().to_ascii_lowercase();
@@ -210,7 +221,11 @@ impl Inventory {
     fn unlink(&mut self, id: usize, replacement: Option<&str>) -> bool {
         let old = self.entry(id);
         let changed = replacement != Some(&old.row.uid);
-        let selected = changed && self.selection.as_ref() == Some(&old.row.uid);
+        let selected = changed
+            && self
+                .selection
+                .as_ref()
+                .is_some_and(|(uid, _)| uid == &old.row.uid);
         let position = self
             .visible
             .binary_search_by(|&j| compare(self.entry(j), old, self.column, self.descending))
@@ -284,10 +299,12 @@ impl Inventory {
                 }
                 self.loaded = true;
                 self.rebuild();
-                if let Some(uid) = &self.selection
-                    && !self.slots.iter().flatten().any(|e| &e.row.uid == uid)
-                {
-                    self.deselect()
+                if let Some((uid, _)) = self.selection.take() {
+                    self.selection = self
+                        .slots
+                        .iter()
+                        .position(|v| v.as_ref().is_some_and(|e| e.row.uid == uid))
+                        .map(|id| (uid, id));
                 }
             }
             Change::Upsert {

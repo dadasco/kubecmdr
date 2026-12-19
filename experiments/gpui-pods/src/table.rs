@@ -129,6 +129,7 @@ impl Explorer {
             self.inv.visible.len(),
             cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
                 this.first = range.start;
+                this.trial.rendered = range.len();
                 let selected = this.inv.selected();
                 let max = this.inv.maxima;
                 range

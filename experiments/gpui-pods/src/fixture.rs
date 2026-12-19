@@ -9,18 +9,56 @@ pub fn namespace(i: usize) -> String {
 pub fn pod(i: usize, revision: usize) -> Value {
     let pending = (i + revision) % 13 == 2;
     let failing = (i + revision) % 19 == 5 && !pending;
-    let containers:Vec<_>=(0..1+i%3).map(|k|json!({"name":(["api","proxy","collector"][k]),"image":format!("example.invalid/{}:v1",["api","proxy","collector"][k]),"ports":[{"containerPort":([8080,9090,4317][k])}]})).collect();
-    let statuses:Vec<_>=containers.iter().enumerate().map(|(k,c)|{
- let ready=!(pending||failing&&k==0);
- let state=if ready{json!({"running":{}})}else{json!({"waiting":{"reason":if pending{"ContainerCreating"}else{"CrashLoopBackOff"}}})};
- json!({"name":c["name"],"ready":ready,"state":state,"restartCount":if k==0{(i+revision)%5}else{0}})
- }).collect();
-    json!({"apiVersion":"v1","kind":"Pod","metadata":{"uid":format!("fixture-{i}"),"name":format!("api-{i:06}"),"namespace":namespace(i),"resourceVersion":revision.to_string(),
- "creationTimestamp":format!("2026-12-{:02}T{:02}:{:02}:00Z",19-i%18,10-i%10,i%60),
- "labels":{"app":"api","tier":"backend","zone":format!("zone-{}",i%3)},
- "ownerReferences":[{"controller":true,"kind":"ReplicaSet","name":format!("api-{:03}",i%125)}]},
- "spec":{"nodeName":format!("worker-{:02}",i%32),"containers":containers,"serviceAccountName":"default","restartPolicy":"Always","dnsPolicy":"ClusterFirst","volumes":[{"name":"scratch","emptyDir":{}}]},
- "status":{"phase":if pending{"Pending"}else{"Running"},"podIP":format!("192.0.2.{}",i%254+1),"containerStatuses":statuses}})
+    let names = ["api", "proxy", "collector"];
+    let containers: Vec<_> = (0..1 + i % 3)
+        .map(|k| {
+            json!({
+                "name": names[k],
+                "image": format!("example.invalid/{}:v1", names[k]),
+                "ports": [{"containerPort": ([8080,9090,4317][k])}]
+            })
+        })
+        .collect();
+    let statuses: Vec<_> = containers
+        .iter()
+        .enumerate()
+        .map(|(k, c)| {
+            let ready = !(pending || failing && k == 0);
+            let state = if ready {
+                json!({"running": {}})
+            } else {
+                let reason = if pending {
+                    "ContainerCreating"
+                } else {
+                    "CrashLoopBackOff"
+                };
+                json!({"waiting": {"reason": reason}})
+            };
+            json!({
+                "name": c["name"], "ready": ready, "state": state,
+                "restartCount": if k==0 { (i + revision) % 5 } else { 0 }
+            })
+        })
+        .collect();
+    json!({
+        "apiVersion": "v1", "kind": "Pod",
+        "metadata": {
+            "uid": format!("fixture-{i}"), "name": format!("api-{i:06}"),
+            "namespace": namespace(i), "resourceVersion": revision.to_string(),
+            "creationTimestamp": format!("2026-12-{:02}T{:02}:{:02}:00Z", 19-i%18, 10-i%10, i%60),
+            "labels": {"app":"api", "tier":"backend", "zone": format!("zone-{}",i%3)},
+            "ownerReferences": [{"controller":true,"kind":"ReplicaSet","name":format!("api-{:03}",i%125)}]
+        },
+        "spec": {
+            "nodeName": format!("worker-{:02}",i%32), "containers": containers,
+            "serviceAccountName":"default", "restartPolicy":"Always", "dnsPolicy":"ClusterFirst",
+            "volumes":[{"name":"scratch","emptyDir":{}}]
+        },
+        "status": {
+            "phase": if pending {"Pending"} else {"Running"},
+            "podIP": format!("192.0.2.{}",i%254+1), "containerStatuses": statuses
+        }
+    })
 }
 
 pub struct Feed {
