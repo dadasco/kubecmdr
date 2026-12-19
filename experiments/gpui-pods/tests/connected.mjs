@@ -12,6 +12,7 @@ const calls = [],
 const benchmark = process.argv.includes("--paging");
 let largeSnapshot = true;
 const reads = [],
+  nodeRequests = [],
   historyRequests = [],
   metricsRequests = [],
   logRequests = [],
@@ -55,6 +56,26 @@ await page.addInitScript(() => {
           "abort",
           () => {
             window.cancelledMetrics = true;
+            reject(new DOMException("cancelled", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }
+    if (
+      (window.holdNodes || window.stallAllocations) &&
+      input === "/api/v1/subscribe" &&
+      (window.holdNodes
+        ? ["clusterInfo", "workloads"]
+        : ["workloads"]
+      ).includes(JSON.parse(init.body).type)
+    ) {
+      window.loadingNodes = (window.loadingNodes || 0) + 1;
+      return new Promise((_, reject) => {
+        init.signal.addEventListener(
+          "abort",
+          () => {
+            window.cancelledNodes = (window.cancelledNodes || 0) + 1;
             reject(new DOMException("cancelled", "AbortError"));
           },
           { once: true },
@@ -306,6 +327,56 @@ await page.route("**/*", async (route) => {
     }[body.type];
     if (value) return reply(value);
   }
+  if (
+    path === "/api/v1/subscribe" &&
+    ["clusterInfo", "workloads"].includes(body.type)
+  ) {
+    nodeRequests.push(body);
+    const allocation = {
+      requested: 1.75,
+      limit: 5,
+      invalidLimit: false,
+      missingLimits: 1,
+    };
+    const payload =
+      body.type === "clusterInfo"
+        ? {
+            type: "clusterInfo",
+            nodes: [
+              {
+                name: "example-node",
+                ready: true,
+                allocatableCpu: 4,
+                allocatableMemory: 8,
+                cpu: 1.25,
+                memory: 2.5,
+                timestamp: new Date().toISOString(),
+              },
+            ],
+            nodesError: null,
+            metricsError: null,
+          }
+        : {
+            type: "workloads",
+            charts: [],
+            allocations: {
+              "example-node": {
+                cpu: allocation,
+                memory: { ...allocation, limit: 1.75, missingLimits: 0 },
+              },
+            },
+          };
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        JSON.stringify({
+          sequence: 1,
+          generation: body.view.generation,
+          subscription: body.type,
+          payload,
+        }) + "\n",
+    });
+  }
   if (path === "/api/v1/subscribe" && body.type === "podHistory") {
     historyRequests.push(body);
     const end = Math.floor(Date.now() / 60000) * 60000;
@@ -434,6 +505,17 @@ await page.route("**/*", async (route) => {
             }
           : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
     }));
+    if (k.kind === "Node") {
+      objects[0].spec = { unschedulable: true };
+      objects[0].status = {
+        addresses: [{ type: "InternalIP", address: "192.0.2.10" }],
+        nodeInfo: { kubeletVersion: "v1.32.0" },
+        conditions: [
+          { type: "Ready", status: "True" },
+          { type: "DiskPressure", status: "True" },
+        ],
+      };
+    }
     if (k.kind === "Widget") {
       objects[0].status = {
         phase: "Running",
@@ -951,6 +1033,90 @@ async function interactions() {
     const view = views.at(-1).view;
     assert.equal(view.resource, kind);
     assert.equal(view.namespace, kind === "Node" ? null : "default");
+    if (kind === "Node") {
+      assert.deepEqual(nodeRequests.map((r) => r.type).sort(), [
+        "clusterInfo",
+        "workloads",
+      ]);
+      for (const request of nodeRequests)
+        assert.deepEqual(request.view, {
+          connection: "c",
+          generation: view.generation,
+        });
+      await page.setViewportSize({ width: 1640, height: 800 });
+      await shot("nodes");
+      const row = await page.screenshot({
+        clip: { x: 240, y: 132, width: 1380, height: 23 },
+      });
+      assert(
+        await hasColors(
+          row,
+          [0xdef6eb, 0xfff1ce, 0x169879, 0x69469b, 0xdf8200],
+        ),
+        "node status, usage and allocation markers",
+      );
+      await page.mouse.move(1195, 142);
+      await pause(700);
+      await shot("node-usage");
+      const popup = await page.screenshot({
+        clip: { x: 780, y: 156, width: 820, height: 120 },
+      });
+      assert(await hasColors(popup, tip), "allocation tooltip");
+      await page.setViewportSize({ width: 1200, height: 800 });
+      await pause(350);
+      if (process.argv.includes("--node-timers")) {
+        await page.setViewportSize({ width: 1640, height: 800 });
+        await page.evaluate(() => {
+          window.stallAllocations = true;
+        });
+        await page.waitForFunction(() => window.loadingNodes === 1, undefined, {
+          timeout: 35000,
+        });
+        await page.waitForFunction(
+          () => window.cancelledNodes === 1 && window.loadingNodes === 2,
+          undefined,
+          { timeout: 35000 },
+        );
+        await pause(500);
+        const timedOut = await page.screenshot({
+          clip: { x: 240, y: 132, width: 1380, height: 23 },
+        });
+        assert(
+          await hasColors(timedOut, [0x169879]),
+          "fresh usage stays visible",
+        );
+        assert(
+          !(await hasColors(timedOut, [0x69469b])),
+          "timed out requests must disappear",
+        );
+        assert(
+          !(await hasColors(timedOut, [0xdf8200])),
+          "timed out limits must disappear",
+        );
+        await page.evaluate(() => {
+          window.stallAllocations = false;
+        });
+        await page.setViewportSize({ width: 1200, height: 800 });
+        await pause(400);
+        console.log(
+          "Node allocation timeout and independent usage polling verified",
+        );
+      }
+      await page.evaluate(() => {
+        window.holdNodes = true;
+      });
+      await click(1145, 65);
+      assert.equal(
+        await page.evaluate(() => window.loadingNodes),
+        process.argv.includes("--node-timers") ? 4 : 2,
+      );
+    }
+    if (kind === "Secret") {
+      assert.equal(
+        await page.evaluate(() => window.cancelledNodes),
+        process.argv.includes("--node-timers") ? 4 : 2,
+      );
+    }
     if (kind === "Widget") {
       const row = await page.screenshot({
         clip: { x: 240, y: 132, width: 950, height: 23 },

@@ -114,6 +114,8 @@ impl Host {
             Subscription::View { .. }
                 | Subscription::Namespaces { .. }
                 | Subscription::PodLogs { .. }
+                | Subscription::ClusterInfo { .. }
+                | Subscription::Workloads { .. }
                 | Subscription::PodUsage { .. }
                 | Subscription::PodMetrics { .. }
                 | Subscription::PodHistory { .. }
@@ -168,6 +170,18 @@ impl Host {
                     kubecmdr_core::Payload::Change { change } => Payload::Change { change },
                     kubecmdr_core::Payload::Status { message } => Payload::Status { message },
                     kubecmdr_core::Payload::Log { chunk } => Payload::Log { chunk },
+                    kubecmdr_core::Payload::ClusterInfo {
+                        nodes,
+                        nodes_error,
+                        metrics_error,
+                    } => Payload::ClusterInfo {
+                        nodes,
+                        nodes_error,
+                        metrics_error,
+                    },
+                    kubecmdr_core::Payload::Workloads { allocations, .. } => {
+                        Payload::Workloads { allocations }
+                    }
                     kubecmdr_core::Payload::PodUsage { samples } => Payload::PodUsage { samples },
                     kubecmdr_core::Payload::PodMetrics {
                         timestamp,
@@ -285,10 +299,14 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         };
         let body = match r.path.split('?').next()? {
             "/api/v1" => json!({"resources":[
+              {"name":"nodes","namespaced":false,"kind":"Node","verbs":["list","watch"]},
               {"name":"pods","namespaced":true,"kind":"Pod","verbs":["list","watch"]}
             ]}),
             "/apis" => json!({"groups":[{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}}]}),
-            "/apis/metrics.k8s.io/v1beta1"=>json!({"resources":[{"name":"pods","kind":"PodMetrics","namespaced":true,"verbs":["list","get"]}]}),
+            "/apis/metrics.k8s.io/v1beta1"=>json!({"resources":[{"name":"nodes","kind":"NodeMetrics","namespaced":false,"verbs":["list"]},{"name":"pods","kind":"PodMetrics","namespaced":true,"verbs":["list","get"]}]}),
+            "/api/v1/nodes"=>json!({"items":[{"metadata":{"name":"worker"},"status":{"allocatable":{"cpu":"4","memory":"8Gi"}}}]}),
+            "/apis/metrics.k8s.io/v1beta1/nodes"=>json!({"items":[{"metadata":{"name":"worker"},"timestamp":"2026-01-01T00:00:10Z","usage":{"cpu":"125m","memory":"1Gi"}}]}),
+            "/api/v1/pods"=>json!({"items":[{"metadata":{"name":"example","namespace":"default","uid":"example"},"spec":{"nodeName":"worker","containers":[{"name":"main","resources":{"requests":{"cpu":"500m"}}}]}}]}),
             "/apis/metrics.k8s.io/v1beta1/namespaces/default/pods" =>json!({"items":[{"metadata":{"namespace":"default","name":"api","uid":"sample"},"timestamp":"2026-01-01T00:00:10Z","containers":[{"name":"app","usage":{"cpu":"25m","memory":"64Mi"}}]}]}),
             "/apis/metrics.k8s.io/v1beta1/namespaces/default/pods/api"=>json!({"metadata":{"name":"api","namespace":"default","uid":"sample"},"timestamp":"2026-01-01T00:00:10Z","containers":[{"name":"app","usage":{"cpu":"25m","memory":"64Mi"}}]}),
             "/api/v1/namespaces/default/pods/api" => {
@@ -336,6 +354,29 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         let kind =
             resources::discover(serde_json::from_value(reply["kinds"].take()).unwrap()).remove(0);
         assert!(kind.pods());
+        for command in ["clusterInfo", "workloads"] {
+            let mut stream = host
+                .stream(json!({"type":command,"view":{"connection":id,"generation":1}}))
+                .unwrap();
+            let packet = tokio::time::timeout(std::time::Duration::from_secs(5), stream.next())
+                .await
+                .unwrap()
+                .unwrap();
+            match packet.payload {
+                Payload::ClusterInfo {
+                    nodes,
+                    nodes_error: None,
+                    metrics_error: None,
+                } if command == "clusterInfo" => {
+                    assert_eq!(nodes[0].cpu, Some(0.125));
+                    assert_eq!(nodes[0].allocatable_memory, Some(8.));
+                }
+                Payload::Workloads {
+                    allocations: Some(data),
+                } if command == "workloads" => assert_eq!(data["worker"].cpu.requested, Some(0.5)),
+                _ => panic!("expected a Node table summary for {command}"),
+            }
+        }
         let scope = vec!["default".to_owned()];
         let mut feed = host
             .view(

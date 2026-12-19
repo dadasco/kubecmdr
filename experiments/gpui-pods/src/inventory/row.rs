@@ -1,6 +1,6 @@
 //! Keep the model's projected values, but drop fields the virtual table never uses.
 //! The selected inspector has its own object for detailed port and container information.
-use kubecmdr_model::{Configuration, ContainerIndicator, NodeFields};
+use kubecmdr_model::{Configuration, ContainerIndicator};
 
 pub struct Row {
     pub uid: String,
@@ -15,7 +15,7 @@ pub struct Row {
     pub list_status: Option<Box<ListStatus>>,
     pub restarts: Option<u64>,
     pub pod: Option<Pod>,
-    pub node: Option<Box<NodeFields>>,
+    pub node: Option<Box<super::nodes::Node>>,
     pub service: Option<Box<Addresses>>,
     pub configuration: Option<Box<Configuration>>,
 }
@@ -41,6 +41,9 @@ impl From<kubecmdr_model::Row> for Row {
             created_at: row.created_at,
             age_seconds: row.age_seconds,
             ready: row.ready,
+            node: row.node.map(|fields| {
+                Box::new(super::nodes::Node::new(fields, row.status == "Terminating"))
+            }),
             status: row.status,
             list_status: row.list_status.map(|s| {
                 Box::new(ListStatus {
@@ -52,7 +55,6 @@ impl From<kubecmdr_model::Row> for Row {
             pod: row.pod.map(|p| Pod {
                 containers: p.containers.into_boxed_slice(),
             }),
-            node: row.node.map(Box::new),
             service: row.service.map(|s| {
                 Box::new(Addresses {
                     cluster_ip: s.cluster_ip,

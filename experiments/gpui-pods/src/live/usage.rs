@@ -9,19 +9,92 @@ pub(super) fn now() -> i64 {
         .as_millis() as i64
 }
 
-async fn batch(host: &Host, request: &Value, generation: u64) -> Option<Vec<PodUsageSample>> {
+async fn first(host: &Host, request: &Value, generation: u64) -> Option<Payload> {
     let mut stream = host.stream(request.clone()).ok()?;
     let frame = stream.next().await?;
     if frame.generation != generation || frame.sequence != 1 {
         return None;
     }
-    match frame.payload {
+    Some(frame.payload)
+}
+
+async fn batch(host: &Host, request: &Value, generation: u64) -> Option<Vec<PodUsageSample>> {
+    match first(host, request, generation).await? {
         Payload::PodUsage { samples } => Some(samples),
         _ => None,
     }
 }
 
 impl Explorer {
+    pub(super) fn poll_nodes(&mut self, cx: &mut Context<Self>) {
+        let (Some(host), Some(id)) = (&self.state.host, &self.state.connection) else {
+            return;
+        };
+        let generation = self.state.generation;
+        // A slow workload summary must not hold up the capacity and usage
+        // display. Drop unfinished reads at the next tick or on navigation.
+        for command in ["clusterInfo", "workloads"] {
+            let host = host.clone();
+            let request = json!({"type":command,"view":{"connection":id,"generation":generation}});
+            self.state.usage.push(cx.spawn(async move |weak, cx| {
+                loop {
+                    let Ok(poll) = weak.read_with(cx, |this, _| this.inv.node_poll(generation))
+                    else {
+                        return;
+                    };
+                    let start = web_time::Instant::now();
+                    let payload = {
+                        let mut read = std::pin::pin!(first(&host, &request, generation));
+                        let mut timeout =
+                            std::pin::pin!(cx.background_executor().timer(Duration::from_secs(30)));
+                        std::future::poll_fn(|ctx| {
+                            if timeout.as_mut().poll(ctx).is_ready() {
+                                std::task::Poll::Ready(None)
+                            } else {
+                                read.as_mut().poll(ctx)
+                            }
+                        })
+                        .await
+                    };
+                    if !weak
+                        .update(cx, |this, cx| {
+                            let accepted = match payload {
+                                Some(Payload::ClusterInfo {
+                                    nodes,
+                                    nodes_error: None,
+                                    metrics_error,
+                                }) if command == "clusterInfo" => this.inv.node_metrics(
+                                    poll,
+                                    nodes,
+                                    metrics_error.is_none(),
+                                    now(),
+                                ),
+                                Some(Payload::Workloads { allocations })
+                                    if command == "workloads" =>
+                                {
+                                    this.inv.node_allocations(poll, allocations)
+                                }
+                                _ if command == "clusterInfo" => {
+                                    this.inv.node_metrics(poll, vec![], false, now())
+                                }
+                                _ => this.inv.node_allocations(poll, None),
+                            };
+                            if accepted {
+                                cx.notify();
+                            }
+                            accepted
+                        })
+                        .unwrap_or(false)
+                    {
+                        return;
+                    }
+                    let delay = Duration::from_secs(30).saturating_sub(start.elapsed());
+                    cx.background_executor().timer(delay).await;
+                }
+            }));
+        }
+    }
+
     pub(super) fn poll_usage(&mut self, cx: &mut Context<Self>) {
         let (Some(kind), Some(host), Some(id)) =
             (&self.inv.kind, &self.state.host, &self.state.connection)

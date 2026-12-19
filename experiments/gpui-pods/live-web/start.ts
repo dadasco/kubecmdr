@@ -99,6 +99,8 @@ async function start() {
           "namespaces",
           "podLogs",
           "podUsage",
+          "clusterInfo",
+          "workloads",
           "podMetrics",
           "podHistory",
         ].includes(request.type)

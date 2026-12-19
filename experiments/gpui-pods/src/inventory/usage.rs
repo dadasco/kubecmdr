@@ -102,7 +102,7 @@ pub struct Batch {
 }
 
 impl Inventory {
-    fn rescale_usage(&mut self) {
+    pub(super) fn rescale_usage(&mut self) {
         if matches!(self.column, Column::Cpu | Column::Memory) {
             self.sort_visible()
         } else {

@@ -354,7 +354,7 @@ fn terminating_node_keeps_its_warning_even_if_ready() {
     node["status"] = json!({"conditions":[{"type":"Ready","status":"True"}]});
     i.apply(1, snapshot(vec![node]));
     let row = i.entry(i.visible[0]);
-    assert_eq!(row.row.node.as_ref().unwrap().readiness, "Ready");
+    assert_eq!(row.row.node.as_ref().unwrap().fields.readiness, "Ready");
     assert_eq!(row.list_status().label, "Terminating");
     assert_eq!(row.list_status().tone(), gpui_pods::status::Tone::Warning);
 }

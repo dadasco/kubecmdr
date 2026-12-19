@@ -1,5 +1,6 @@
 mod incoming;
 pub use incoming::Incoming;
+pub mod nodes;
 mod row;
 pub mod usage;
 use crate::{fixture::NOW, resources::Kind};
@@ -26,6 +27,7 @@ pub enum Column {
     Address,
     Version,
     Schedule,
+    Conditions,
     Claim,
     ClaimNamespace,
     Ready,
@@ -123,15 +125,16 @@ impl Entry {
             Address => r
                 .node
                 .as_ref()
-                .and_then(|n| n.ip_address.as_deref())
+                .and_then(|n| n.fields.ip_address.as_deref())
                 .unwrap_or("—"),
             Version => r
                 .node
                 .as_ref()
-                .and_then(|n| n.kube_version.as_deref())
+                .and_then(|n| n.fields.kube_version.as_deref())
                 .unwrap_or("—"),
+            Conditions => r.node.as_ref().map_or("—", |n| n.conditions.as_str()),
             Schedule => match r.node.as_ref() {
-                Some(n) if n.schedulable => "Yes",
+                Some(n) if n.fields.schedulable => "Yes",
                 Some(_) => "No",
                 None => "—",
             },
@@ -179,6 +182,14 @@ fn compare(a: &Entry, b: &Entry, key: Column, desc: bool) -> Ordering {
             .cmp(&b.created.map(std::cmp::Reverse))
             .then_with(|| x.age_seconds.cmp(&y.age_seconds)),
 
+        Column::Address | Column::Version | Column::Conditions => {
+            let left = a.value(key);
+            let right = b.value(key);
+            nodes::natural(
+                if left == "—" { "" } else { left },
+                if right == "—" { "" } else { right },
+            )
+        }
         Column::Ports | Column::Owner => {
             let (left, right) = if key == Column::Ports {
                 (&a.ports, &b.ports)
@@ -292,6 +303,14 @@ impl Inventory {
         self.generation = generation;
         self.last = 0;
         self.loaded = false;
+        if self.kind.as_ref().is_some_and(Kind::nodes) {
+            for e in self.slots.iter_mut().flatten() {
+                if let Some(node) = e.row.node.as_mut() {
+                    node.capacity = None;
+                    node.allocation = None;
+                }
+            }
+        }
         if self.next_expiry != i64::MAX {
             self.expire_usage(i64::MAX)
         }
@@ -439,6 +458,9 @@ impl Inventory {
             e.row.namespace.as_deref().unwrap_or_default(),
             e.row.name
         );
+        if let Some(node) = e.row.node.as_mut() {
+            node.since = self.last.saturating_add(1);
+        }
         let visible = incremental && self.matches(&e);
         if visible && let Some(p) = &e.row.pod {
             self.max_containers = self.max_containers.max(p.containers.len());
@@ -447,6 +469,14 @@ impl Inventory {
         let id = if let Some(&id) = self.keys.get(&key) {
             if incremental {
                 let old = self.entry(id);
+                if let (Some(a), Some(b)) = (&mut e.row.node, &old.row.node)
+                    && e.row.uid == old.row.uid
+                    && e.created == old.created
+                {
+                    a.since = b.since;
+                    a.capacity = b.capacity;
+                    a.allocation = b.allocation.clone();
+                }
                 if old.sampled.is_some()
                     && e.row.uid == old.row.uid
                     && e.created == old.created

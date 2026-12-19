@@ -115,6 +115,17 @@ pub enum Payload {
     },
     PodMetrics(crate::pod_metrics::Reading),
     MetricHistory(crate::pod_metrics::CloudHistory),
+    ClusterInfo {
+        nodes: Vec<crate::inventory::nodes::NodeSummary>,
+        #[serde(rename = "nodesError")]
+        nodes_error: Option<String>,
+        #[serde(rename = "metricsError")]
+        metrics_error: Option<String>,
+    },
+    Workloads {
+        allocations:
+            Option<std::collections::BTreeMap<String, crate::inventory::nodes::NodeAllocation>>,
+    },
     PodUsage {
         samples: Vec<crate::inventory::usage::PodUsageSample>,
     },
@@ -204,6 +215,8 @@ impl Watch {
             Payload::End => self.fail(),
             Payload::SnapshotPage { .. }
             | Payload::Log { .. }
+            | Payload::ClusterInfo { .. }
+            | Payload::Workloads { .. }
             | Payload::PodUsage { .. }
             | Payload::PodMetrics(_)
             | Payload::MetricHistory(_) => {

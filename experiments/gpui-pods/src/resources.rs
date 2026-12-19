@@ -27,6 +27,9 @@ impl Kind {
     pub fn core(&self, name: &str) -> bool {
         self.group.is_empty() && self.version == "v1" && self.kind == name
     }
+    pub fn nodes(&self) -> bool {
+        self.core("Node") && !self.namespaced && self.plural == "nodes"
+    }
     pub fn pods(&self) -> bool {
         self.core("Pod") && self.namespaced && self.plural == "pods"
     }
@@ -111,12 +114,14 @@ impl Kind {
                 (ExternalIp, "External IP".into()),
                 (Ports, "Ports".into()),
             ])
-        } else if self.core("Node") {
+        } else if self.nodes() {
             cols.extend([
-                (Status, "Status".into()),
-                (Address, "IP address".into()),
-                (Version, "Version".into()),
+                (Address, "IP Address".into()),
+                (Version, "Kube Version".into()),
                 (Schedule, "Schedulable".into()),
+                (Conditions, "Conditions".into()),
+                (Cpu, "CPU (cores)".into()),
+                (Memory, "Memory (GiB)".into()),
             ])
         } else if let Some(c) = first.and_then(|e| e.row.configuration.as_ref()) {
             cols.extend(

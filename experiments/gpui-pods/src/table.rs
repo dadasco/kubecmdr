@@ -1,4 +1,5 @@
 use crate::{style::*, workspace::Explorer};
+mod nodes;
 use gpui::{prelude::*, *};
 use gpui_pods::inventory::{Column, Entry};
 fn widths(total: f32, containers: usize) -> [f32; 10] {
@@ -154,6 +155,10 @@ impl Explorer {
             let mut widths: Vec<f32> = columns
                 .iter()
                 .map(|(key, title)| match key {
+                    Column::Conditions => 252.,
+                    Column::Cpu | Column::Memory => 204.,
+                    Column::Schedule => 128.,
+                    Column::Address | Column::Version => 138.,
                     Column::Name => 212.,
                     Column::Age => 72.,
                     Column::Ready => 90.,
@@ -281,6 +286,11 @@ impl Explorer {
                                 }
                                 Column::Status => base.child("—"),
                                 Column::Restarts => base.child(r.restarts.unwrap_or(0).to_string()),
+                                Column::Conditions => base.child(nodes::conditions(e)),
+                                Column::Schedule => base.child(nodes::schedule(e)),
+                                Column::Cpu | Column::Memory if r.node.is_some() => {
+                                    base.child(nodes::usage(e, *key))
+                                }
                                 Column::Cpu => base.child(usage(e.cpu, max[0], "m")),
                                 Column::Memory => base.child(usage(e.memory, max[1], " Mi")),
                                 #[cfg(feature = "live")]

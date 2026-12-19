@@ -398,7 +398,10 @@ impl Explorer {
                                     }
                             );
                             if this.state.watch.accept(packet, &mut this.inv) {
-                                if snapshot && this.state.usage.is_empty() {
+                                if snapshot && this.inv.kind.as_ref().is_some_and(Kind::nodes) {
+                                    this.state.usage.clear();
+                                    this.poll_nodes(cx);
+                                } else if snapshot && this.state.usage.is_empty() {
                                     this.poll_usage(cx)
                                 }
                                 this.sync_panel(cx);

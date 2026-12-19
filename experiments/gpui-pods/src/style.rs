@@ -45,8 +45,16 @@ pub fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stat
         .focus_visible(|el| el.border_color(rgb(ACCENT)))
 }
 pub fn badge(status: gpui_pods::status::Status<'_>) -> AnyElement {
+    colored_badge(status.label, status.tone(), status.description())
+}
+
+pub fn colored_badge(
+    text: &str,
+    tone: gpui_pods::status::Tone,
+    description: Option<String>,
+) -> AnyElement {
     use gpui_pods::status::Tone::*;
-    let (ink, bg) = match status.tone() {
+    let (ink, bg) = match tone {
         Good => (GREEN, 0xdef6eb),
         Warning => (0x854900, 0xfff1ce),
         Bad => (0xa22d1e, 0xffebe8),
@@ -70,12 +78,9 @@ pub fn badge(status: gpui_pods::status::Status<'_>) -> AnyElement {
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .text_ellipsis()
-                .child(status.label.to_owned()),
+                .child(text.to_owned()),
         );
-    if let Some(description) = status
-        .description()
-        .or_else(|| (status.label.len() > 20).then(|| status.label.to_owned()))
-    {
+    if let Some(description) = description.or_else(|| (text.len() > 20).then(|| text.to_owned())) {
         let tip = SharedString::from(description);
         label
             .id(tip.clone())

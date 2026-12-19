@@ -39,6 +39,8 @@ Open Logs to read the last 200 lines for a container. Switch between Current and
 
 Copy all lines includes the entire retained output in Find. Copy matching lines includes every filtered line, including those outside the viewport. Both preserve original line endings. Treat log output as sensitive.
 
+The Nodes table shows IP address, kubelet version, schedulability, readiness and warnings. Hover over the first warning to see all active conditions. CPU and memory show usage over allocatable cores and GiB. Purple marks requests and orange marks limits. Hover for totals, partial limits and percentages above capacity. The explorer requests cluster and workload summaries every 30 seconds while Nodes is open. The workload summary can list Pods and controllers across namespaces. A dash means a value is unavailable. Denied metrics leave known capacity visible.
+
 The Pod table polls the Metrics API every 15 seconds when available. Scope changes and refreshes cancel outstanding reads. CPU is displayed in millicores and memory in MiB. A dash means usage is unknown, including missing permissions, stale data and incomplete samples for running containers. The Pod watch continues independently.
 
 Open Metrics for a selected Pod to see millicores and memory working set per container. This tab refreshes every 30 seconds. The charts keep up to 240 checks from the last hour while open. Missing or partial readings leave gaps. Point at a chart or focus it and use the arrow keys, Home and End to inspect readings. Escape clears the chart cursor.
@@ -49,7 +51,7 @@ Use React for editing YAML, operations, dashboards and account recovery. An iden
 
 ### Verify connected behavior
 
-Pass `--timers` to `node tests/connected.mjs` to include two additional minutes of Chrome checks for real polling intervals and suppressed retries after a simulated access denial.
+Pass `--node-timers` to `node tests/connected.mjs` to verify that stalled workload reads time out while usage keeps refreshing. This adds about a minute. Pass `--timers` to `node tests/connected.mjs` to include two additional minutes of Chrome checks for real polling intervals and suppressed retries after a simulated access denial.
 
 Run `node tests/inventory-memory.mjs` to check the connected inventory with 1,000 and 10,000 synthetic Pods. Pass `50000 100000` to test larger sizes on a machine with enough free memory. The script always measures a fresh 1,000-Pod inventory first. After replacing a larger list with 1,000 Pods it checks that retained allocations are at most 10% above that baseline.
 
