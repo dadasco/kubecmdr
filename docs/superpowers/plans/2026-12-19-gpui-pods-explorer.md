@@ -34,11 +34,11 @@
 
 **Interfaces:** Consume `kubecmdr_model::{Change, Row, resource_row, workload_status}`. Produce `fixture::pod(i: usize, revision: usize) -> Value`, `Inventory::new(generation: u64) -> Self`, `apply(&mut self, sequence: u64, change: Change) -> bool`, `filter(&mut self, query: &str)`, `sort(&mut self, column: Column)`, and `visible: Vec<usize>` indexing stable slots.
 
-- [ ] Write `replacement_survives_delete` with `assert_eq!(inv.selected(), None)` after replacement and `assert_eq!(inv.visible.len(), 1)` after the old delete. In `stale_frames` assert rejection of a delta before snapshot, wrong generation and repeated sequence. In `matches_projection` compare sorted UIDs with the existing reducer after seeded mixed changes.
-- [ ] Run `cargo test --test inventory` and confirm unresolved inventory or failing assertions.
-- [ ] Implement scoped name lookup, UID selection, incremental sorted insertion and removal, relists, query and Pending filters. Generate 50 namespaces, one to three containers, labels, owner, age and ports. Include namespace, metrics and tab fixtures at the data boundary.
-- [ ] Run `cargo test --test inventory` and require matching rows and identities.
-- [ ] Sign the isolated inventory commit.
+- [x] Write `replacement_survives_delete` with `assert_eq!(inv.selected(), None)` after replacement and `assert_eq!(inv.visible.len(), 1)` after the old delete. In `stale_frames` assert rejection of a delta before snapshot, wrong generation and repeated sequence. In `matches_projection` compare sorted UIDs with the existing reducer after seeded mixed changes.
+- [x] Run `cargo test --test inventory` and confirm unresolved inventory or failing assertions.
+- [x] Implement scoped name lookup, UID selection, incremental sorted insertion and removal, relists, query and Pending filters. Generate 50 namespaces, one to three containers, labels, owner, age and ports. Include namespace, metrics and tab fixtures at the data boundary.
+- [x] Run `cargo test --test inventory` and require matching rows and identities.
+- [x] Sign the isolated inventory commit.
 
 ### Task 2: Shared explorer and interaction
 
