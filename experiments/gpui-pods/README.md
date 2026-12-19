@@ -77,7 +77,7 @@ Open a saved cluster directly or expand **Kubeconfig** to choose a context under
 
 For **Google Kubernetes Engine**, select a project or type its ID and choose **Find clusters**. Selecting a result fills in the location and cluster name. Choose DNS or IP when both are available. If project or cluster discovery fails or some locations are unreachable, enter the details yourself. Your account still needs access. While connecting, the fields are locked. If the connection fails, you can retry or edit the details. **Add cluster** keeps the current inventory open until you choose **Connect**.
 
-Press **Down** from the project field to browse suggestions. Use **Tab** to reach the cluster list, **Up** and **Down** to move, **Home** or **End** to jump and **Enter** or **Space** to select. A checkmark identifies the selected result. Hover over a shortened name to see the full text.
+Press **Down** from the project field to browse suggestions. Use **Tab** to reach the cluster list, **Up** and **Down** to move, **Home** or **End** to jump and **Enter** or **Space** to select. A checkmark identifies the selected result. If you scroll past the keyboard cursor, focus follows the nearest fully visible row. Hover over a shortened name to see the full text.
 
 Desktop and local web use separate profiles. Changes here apply to the same profile in React.
 

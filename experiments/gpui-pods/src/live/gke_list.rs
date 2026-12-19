@@ -1,6 +1,8 @@
 //! Keep keyboard focus on the list while its visible rows are recycled.
 use super::*;
 
+const ROW_HEIGHT: f32 = 55.;
+
 pub(super) struct Options {
     pub(super) focus: FocusHandle,
     cursor: usize,
@@ -19,6 +21,22 @@ impl Options {
     pub(super) fn reset(&mut self) {
         self.cursor = 0;
         self.scroll = UniformListScrollHandle::new();
+    }
+
+    // A wheel gesture can move the previous cursor outside the rendered rows.
+    // Paint, announce and activate the same fully visible option in that case.
+    fn visible_cursor(&self, count: usize) -> usize {
+        let scroll = self.scroll.0.borrow();
+        let Some(size) = scroll.last_item_size else {
+            return self.cursor;
+        };
+        let top = f32::from(-scroll.base_handle.offset().y);
+        let bottom = top + f32::from(size.item.height);
+        let first = ((top - 0.5) / ROW_HEIGHT).ceil() as usize;
+        let end = ((bottom + 0.5) / ROW_HEIGHT).floor() as usize;
+        self.cursor
+            .clamp(first, end.saturating_sub(1).max(first))
+            .min(count - 1)
     }
 
     pub(super) fn rows(
@@ -46,6 +64,7 @@ impl Options {
                     &p.results_list
                 };
                 let focused = options.focus.is_focused(w);
+                let cursor = options.visible_cursor(count);
                 range
                     .filter_map(|index| {
                         let (title, detail, symbol, selected) = if projects {
@@ -79,10 +98,10 @@ impl Options {
                         .aria_position_in_set(index + 1)
                         .aria_size_of_set(count)
                         .tab_stop(false)
-                        .h(px(54.))
+                        .h(px(ROW_HEIGHT - 1.))
                         .overflow_hidden()
                         .when(selected, |el| el.bg(rgb(TINT)))
-                        .when(focused && options.cursor == index, |el| {
+                        .when(focused && cursor == index, |el| {
                             el.aria_active_descendant()
                                 .border_l_2()
                                 .border_color(rgb(ACCENT))
@@ -96,7 +115,9 @@ impl Options {
                                 cx.notify();
                             }
                         }));
-                        Some(divider(div().h(px(55.)).overflow_hidden(), index).child(button))
+                        Some(
+                            divider(div().h(px(ROW_HEIGHT)).overflow_hidden(), index).child(button),
+                        )
                     })
                     .collect::<Vec<_>>()
             }),
@@ -113,7 +134,7 @@ impl Options {
             .aria_label(if projects { "Projects" } else { "Clusters" })
             .when(!busy, |el| el.track_focus(&self.focus))
             .mt_2()
-            .h(px(2. + count.min(4) as f32 * 55.))
+            .h(px(2. + count.min(4) as f32 * ROW_HEIGHT))
             .child(list)
     }
 }
@@ -159,7 +180,7 @@ impl Picker {
         if count == 0 {
             return false;
         }
-        let index = list.cursor;
+        let index = list.visible_cursor(count);
         list.cursor = match key {
             "home" => 0,
             "end" => count - 1,

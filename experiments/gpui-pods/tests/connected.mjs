@@ -5561,6 +5561,7 @@ async function connectGoogle() {
   await captureStep("gke-results");
   assert(calls.includes("clusters", start));
   await click(431, 263);
+  if (process.argv.includes("--gke-picker")) await page.mouse.move(22, 319);
   await captureStep("gke-details");
   assert(!calls.includes("connect", start));
   await click(739, 438);
@@ -5724,6 +5725,16 @@ async function interactions() {
     await shot("gke-long");
     await page.setViewportSize({ width: 1200, height: 800 });
     await pause(400);
+    await key("Home");
+    await key("Shift+Tab");
+    await page.mouse.move(434, 316);
+    await page.mouse.wheel(0, 100000);
+    await pause(450);
+    await page.mouse.move(22, 319);
+    await key("Tab");
+    await shot("gke-wheel-focus");
+    await key("Space");
+    await shot("gke-wheel-selected");
     assert.equal(selection, undefined);
     await click(740, 603);
     assert.deepEqual(selection, {
@@ -5731,7 +5742,7 @@ async function interactions() {
       account: "g",
       project: "project-999",
       location: "europe-central2-a",
-      cluster: "long-running-example-cluster-per-team-999",
+      cluster: "long-running-example-cluster-per-team-996",
       endpoint: "dns",
     });
     assert.deepEqual(errors, []);

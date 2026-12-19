@@ -44,7 +44,7 @@
 - Distinguished GitHub Actions retention, Cloudflare R2 deletion and provider backups from Dadasco’s retention schedule in the [privacy notice](docs/contributor-privacy.md#retention-schedule). CLA collection remains closed.
 
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
-  - Find GKE clusters by project or enter a location, cluster name and endpoint manually in GPUI. Review partial results and choose when to connect. Failed connections keep the submitted details for retry. Browse long project and cluster lists with the keyboard.
+  - Find GKE clusters by project or enter a location, cluster name and endpoint manually in GPUI. Review partial results and choose when to connect. Failed connections keep the submitted details for retry. Browse long project and cluster lists with the keyboard. After wheel scrolling, keyboard selection stays on screen.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
   - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
   - Reuse GPUI log row positions when long Unicode streams roll past the 1 MiB retention limit.
