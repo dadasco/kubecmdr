@@ -1921,7 +1921,7 @@ async function handleRoute(route) {
     const k = kinds.find((k) => k.id === resource);
     const objects = (
       k.kind === "Namespace"
-        ? namespaceTest
+        ? namespaceTest || forwardAlerts
           ? Array.from(
               { length: 10000 },
               (_, i) => "team-" + String(i).padStart(5, "0"),
@@ -7567,6 +7567,23 @@ async function forwardAlertInteractions() {
     "a stopped listener is visible outside Port Forwards",
   );
   assert(await hasAlert(111), "failures have separate alerts");
+  await page.setViewportSize({ width: 1200, height: 540 });
+  await pause(450);
+  await click(387, 151);
+  await page.mouse.move(900, 400);
+  await pause(650);
+  await page.keyboard.press("ArrowUp");
+  await shot("port-alert-picker");
+  assert(
+    await hasColors(
+      await capture(page, { clip: { x: 345, y: 465, width: 230, height: 72 } }),
+      [0xac400f],
+    ),
+    "Last highlighted namespace stays visible below stacked alerts",
+  );
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
   const second = await capture(page, {
     clip: { x: 12, y: 91, width: 480, height: 35 },
   });

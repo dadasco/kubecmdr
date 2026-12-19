@@ -945,12 +945,9 @@ impl Explorer {
         };
         let mut panel = column()
             .id("popup")
-            .absolute()
-            .top(px(if menu == Menu::Cluster {
-                crate::HEADER_HEIGHT - 4.
-            } else {
-                37.
-            }))
+            .when(menu == Menu::Cluster, |el| {
+                el.absolute().top(px(crate::HEADER_HEIGHT - 4.))
+            })
             .left(px(left.min((self.width - 265.).max(0.))))
             .w(px(255.))
             .max_h(px((self.height - 100.).clamp(80., 415.)))
@@ -1379,7 +1376,20 @@ impl Render for Explorer {
             })
             .when_some(
                 self.menu.filter(|m| !about_open && *m != Menu::Cluster),
-                |el, m| el.child(self.popup(m, header, cx)),
+                |el, m| {
+                    // Let the picker list shrink to the space below the toolbar,
+                    // including when alerts wrap or appear while it is open.
+                    el.child(
+                        column()
+                            .absolute()
+                            .top(px(37.))
+                            .bottom(px(10.))
+                            .left_0()
+                            .right_0()
+                            .items_start()
+                            .child(self.popup(m, header, cx)),
+                    )
+                },
             );
         let root = root
             .child(workspace)

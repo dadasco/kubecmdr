@@ -42,6 +42,7 @@
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
   - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
+  - Keep GPUI resource and namespace pickers within short windows when alerts appear above the toolbar.
   - Align GPUI warning and confirmation banners so the table and dismiss button stay in place when the outcome changes.
   - Show [workload action results](experiments/gpui-pods/README.md#optional-workload-actions) above the GPUI table. Scale, restart and delete requests now close the dialog and refresh the list automatically.
   - Show [port forward failures](experiments/gpui-pods/README.md#optional-port-forwarding) above the GPUI workspace. Dismiss individual alerts without opening Port Forwards.
