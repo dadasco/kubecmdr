@@ -5,6 +5,8 @@ let page;
 const calls = [],
   views = [],
   errors = [];
+const calendarTest = process.argv.includes("--calendar");
+let manyJobs = false;
 const configTest = process.argv.includes("--configuration");
 let manyVolumes = false;
 let manyBindings = false;
@@ -290,7 +292,7 @@ if (selectorTest) {
       section,
     });
 }
-if (infoTest || workloadTest) {
+if (infoTest || workloadTest || calendarTest) {
   for (const kind of [
     "Deployment",
     "DaemonSet",
@@ -1112,6 +1114,33 @@ async function handleRoute(route) {
           ...entry,
           metadata: { ...entry.metadata, namespace: "remote" },
         });
+    }
+    if (calendarTest && k.kind === "CronJob") {
+      const base = objects[0];
+      const make = (name, spec) => ({
+        ...base,
+        metadata: { ...base.metadata, name, uid: "uid-" + name },
+        spec,
+      });
+      const list = manyJobs
+        ? Array.from({ length: 10000 }, (_, i) =>
+            make("backup-" + String(i).padStart(5, "0"), {
+              schedule: "*/5 * * * *",
+              timeZone: "UTC",
+            }),
+          )
+        : [
+            make("monitor", { schedule: "*/10 * * * *", timeZone: "UTC" }),
+            make("sync", { schedule: "@hourly", timeZone: "UTC" }),
+            make("report", {
+              schedule: "30 2 * * *",
+              timeZone: "Europe/Amsterdam",
+            }),
+            make("test", { schedule: "0 2 * * 1" }),
+            make("invalid", { schedule: "not a schedule" }),
+            make("suspended", { schedule: "* * * * *", suspend: true }),
+          ];
+      objects.splice(0, 1, ...list);
     }
     if (infoTest && !largeSnapshot && k.kind === "Pod") {
       for (const phase of ["Pending", "Failed"]) {
@@ -2232,6 +2261,107 @@ async function catalogInteractions() {
   );
   assert.deepEqual(errors, []);
 }
+async function calendarInteractions() {
+  await click(53, 266);
+  await shot("cron-list");
+  assert(views.some((v) => v.view.resource === "CronJob"));
+  await click(320, 130);
+  await shot("calendar");
+  const dates = () =>
+    capture(page, { clip: { x: 271, y: 163, width: 162, height: 22 } });
+  const grid = () =>
+    capture(page, { clip: { x: 285, y: 385, width: 895, height: 385 } });
+  const first = await dates();
+  assert(await hasColors(await capture(page), [0xfff3dc, 0xffc293]));
+  assert(await hasColors(await grid(), [0xffc293, 0xffebdb]));
+  await click(450, 175);
+  assert(!(await dates()).equals(first));
+  await click(248, 175);
+  assert((await dates()).equals(first));
+  await click(248, 175);
+  await click(514, 175);
+  assert((await dates()).equals(first));
+  await click(335, 460);
+  await shot("calendar-detail");
+  const panel = () =>
+    capture(page, { clip: { x: 930, y: 380, width: 250, height: 330 } });
+  assert(
+    await hasColors(await panel(), [0xfff3dc]),
+    "Incomplete schedule warning follows the selected hour",
+  );
+  const hour = await panel();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await shot("calendar-key");
+  assert(
+    !(await panel()).equals(hour),
+    "Arrow and Enter inspect a different hour",
+  );
+  await page.keyboard.press("Escape");
+  await pause(500);
+  assert(!(await hasColors(await panel(), [0xfff3dc])));
+  await click(655, 62);
+  await page.keyboard.type("sync");
+  await shot("calendar-filter");
+  assert(
+    !(await hasColors(await capture(page), [0xfff3dc])),
+    "Filtering removes unrelated warnings",
+  );
+  await page.keyboard.press("Meta+a");
+  await page.keyboard.press("Backspace");
+  manyJobs = true;
+  await click(1145, 64);
+  await pause(1300);
+  await shot("calendar-many");
+  assert(
+    await hasColors(await grid(), [0xd7f4e9]),
+    "Frequent jobs are excluded from the heatmap",
+  );
+  await click(340, 385);
+  await shot("calendar-many-open");
+  const jobs = () =>
+    capture(page, { clip: { x: 940, y: 499, width: 232, height: 240 } });
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await pause(450);
+  const beginning = await jobs();
+  await page.keyboard.press("End");
+  await shot("calendar-many-last");
+  assert(
+    !(await jobs()).equals(beginning),
+    "End reaches the final frequent jobs",
+  );
+  await page.keyboard.press("Home");
+  await pause(400);
+  assert(
+    (await jobs()).equals(beginning),
+    "Home restores the first frequent jobs",
+  );
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 416, height: 850 });
+  await pause(400);
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await shot("calendar-narrow");
+  assert(
+    await hasColors(
+      await capture(page, { clip: { x: 335, y: 345, width: 74, height: 198 } }),
+      [0x29252f],
+    ),
+    "Sunday scrolls into view with keyboard focus",
+  );
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  await click(250, 126);
+  await shot("calendar-return");
+  assert(
+    !(await hasColors(await grid(), [0xd7f4e9])),
+    "List restores the resource table",
+  );
+  assert.equal(reads.length, 0);
+  assert.deepEqual(errors, []);
+}
 // Count actual command submissions, not animation callbacks. The browser
 // can schedule callbacks even when no GPUI view is invalidated.
 async function idleInteractions() {
@@ -2658,6 +2788,7 @@ async function interactions() {
     "discovery should wait for the namespace picker",
   );
   if (process.argv.includes("--idle")) return idleInteractions();
+  if (calendarTest) return calendarInteractions();
   if (configTest) return configurationInteractions();
   if (podPage) return podPageInteractions();
   if (metadataTest) return metadataInteractions();

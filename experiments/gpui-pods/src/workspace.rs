@@ -318,7 +318,10 @@ impl Explorer {
             return;
         }
         #[cfg(feature = "live")]
-        if self.resource_key(event, w, cx) || self.namespace_key(event, w, cx) {
+        if self.resource_key(event, w, cx)
+            || self.namespace_key(event, w, cx)
+            || self.cron_key(event, w, cx)
+        {
             cx.stop_propagation();
             cx.notify();
             return;

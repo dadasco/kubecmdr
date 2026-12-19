@@ -19,6 +19,10 @@ live = ["dep:kubecmdr-core", "dep:kubecmdr-engine", "dep:kubecmdr-local", "dep:t
 [dependencies]
 regex = "1"
 async-channel = "2"
+# Keep the preview's week projection on the same IANA data on every target.
+iana-time-zone = "0.1"
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+jiff-tzdb = "0.1"
 serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 kubecmdr-model = { path = "../../crates/model" }

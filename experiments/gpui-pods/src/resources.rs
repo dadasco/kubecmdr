@@ -36,6 +36,12 @@ impl Kind {
     pub fn pods(&self) -> bool {
         self.core("Pod") && self.namespaced && self.plural == "pods"
     }
+    pub fn cronjobs(&self) -> bool {
+        self.group == "batch"
+            && self.kind == "CronJob"
+            && self.plural == "cronjobs"
+            && self.namespaced
+    }
     pub fn secret(&self) -> bool {
         self.core("Secret") && self.namespaced && self.plural == "secrets"
     }

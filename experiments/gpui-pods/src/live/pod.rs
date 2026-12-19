@@ -1,5 +1,4 @@
 //! Snapshot-backed Pod inspector pages, shared by desktop and the browser.
-use super::metadata::Scroll;
 use super::*;
 use gpui_pods::inspection::{
     metadata::Document,

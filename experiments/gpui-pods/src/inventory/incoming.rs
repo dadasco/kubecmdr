@@ -49,6 +49,7 @@ impl Incoming {
             return false;
         }
         next.last = sequence;
+        next.schedule_revision = current.schedule_revision + 1;
         next.column = current.column;
         next.descending = current.descending;
         next.status_filter = current.status_filter;

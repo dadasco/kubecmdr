@@ -10,6 +10,11 @@ use gpui_pods::{
 use kubecmdr_model::Change;
 use serde_json::{Value, json};
 
+#[path = "calendar.rs"]
+mod calendar;
+#[path = "scroll.rs"]
+mod scroll;
+use scroll::Scroll;
 #[path = "cloud.rs"]
 mod cloud;
 #[path = "dependencies.rs"]
@@ -34,6 +39,7 @@ mod usage;
 pub(super) struct Live {
     pub(super) info: Option<info::Dashboard>,
     pub(super) routes: Option<routes::Browse>,
+    calendar: Option<calendar::Calendar>,
     panel: Option<details::Panel>,
     find: Entity<Field>,
     host: Option<Host>,
@@ -256,6 +262,7 @@ impl Explorer {
                 cluster_identity: Default::default(),
                 info: None,
                 routes: None,
+                calendar: None,
                 panel: None,
                 find,
                 host: Host::new().ok(),
@@ -340,6 +347,7 @@ impl Explorer {
         self.state.dependencies = None;
         self.state.namespaces = None;
         self.state.identity = None;
+        self.state.calendar = None;
         self.state.info = None;
         self.state.routes = None;
         self.state.generation += 1;
@@ -464,6 +472,7 @@ impl Explorer {
             f.placeholder = "Search by name";
             f.clear(cx)
         });
+        self.state.calendar = None;
         self.state.info = None;
         self.state.routes = None;
         if self.inv.kind.as_ref().is_none_or(|old| old.id != k.id) {
@@ -474,6 +483,10 @@ impl Explorer {
         self.open_scope(self.state.scope.clone(), cx);
     }
     pub(super) fn open_scope(&mut self, scope: Vec<String>, cx: &mut Context<Self>) {
+        if self.state.calendar.is_some() && self.state.scope != scope {
+            // Drop old jobs before requesting any data in a new scope.
+            self.state.calendar = Some(calendar::Calendar::new(cx));
+        }
         self.state.scope = scope;
         if self.state.routes.is_some() {
             self.refresh_routes(cx)
@@ -729,6 +742,12 @@ impl Explorer {
         };
         if !notice.is_empty() {
             area = area.child(line().px_3().text_color(rgb(ACCENT)).child(notice))
+        }
+        if self.inv.kind.as_ref().is_some_and(Kind::cronjobs) && !self.state.expanded {
+            area = area.child(self.cron_toggle(cx));
+            if self.state.calendar.is_some() {
+                return area.child(self.cron_calendar(self.width - sidebar, w, cx));
+            }
         }
         if self.inv.selected().is_none() || !self.state.expanded {
             area = area.child(self.table(self.width - sidebar, w, cx))

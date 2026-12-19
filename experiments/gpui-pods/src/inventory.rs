@@ -1,4 +1,5 @@
 mod age;
+pub mod calendar;
 pub use age::{AgeClock, age_label};
 mod incoming;
 pub use incoming::Incoming;
@@ -233,6 +234,8 @@ pub struct Inventory {
     related: Option<Box<related::Related>>,
     sums: related::Totals,
     bindings: related::Bindings,
+    schedules: HashMap<String, calendar::Spec>,
+    schedule_revision: u64,
     pub kind: Option<Kind>,
     generation: u64,
     last: u64,
@@ -278,6 +281,8 @@ impl Inventory {
             related: None,
             sums: Default::default(),
             bindings: Default::default(),
+            schedules: Default::default(),
+            schedule_revision: 0,
             kind,
             generation,
             last: 0,
@@ -527,6 +532,13 @@ impl Inventory {
             e.raw = object;
             e.sample(self.generation, self.epoch)
         } else {
+            if self.kind.as_ref().is_some_and(Kind::cronjobs) {
+                let spec = calendar::Spec::read(&object["spec"]);
+                if self.schedules.get(&key) != Some(&spec) {
+                    self.schedules.insert(key.clone(), spec);
+                    self.schedule_revision += 1;
+                }
+            }
             self.bind(&key, &e, &object);
         }
         if let Some(node) = e.row.node.as_mut() {
@@ -542,6 +554,11 @@ impl Inventory {
         let mut rescale = false;
         let id = if let Some(&id) = self.keys.get(&key) {
             if incremental {
+                if !self.schedules.is_empty() && self.matches(self.entry(id)) != visible {
+                    // A deletion timestamp can change membership in an Info
+                    // status filter without changing the schedule.
+                    self.schedule_revision += 1;
+                }
                 let old = self.entry(id);
                 if let (Some(a), Some(b)) = (&mut e.row.node, &old.row.node)
                     && e.row.uid == old.row.uid
@@ -625,6 +642,8 @@ impl Inventory {
                 self.next_expiry = i64::MAX;
                 self.sums = Default::default();
                 self.bindings = Default::default();
+                self.schedules = Default::default();
+                self.schedule_revision += 1;
                 if let Some(related) = &mut self.related {
                     related.clear();
                 }
@@ -669,6 +688,9 @@ impl Inventory {
                 {
                     let rescale = self.unlink(id, None);
                     self.unbind(&key);
+                    if self.schedules.remove(&key).is_some() {
+                        self.schedule_revision += 1;
+                    }
                     self.keys.remove(&key);
                     self.slots[id] = None;
                     self.free.push(id);

@@ -48,6 +48,7 @@ impl Explorer {
         self.overlay = false;
         self.menu = None;
         self.state.namespaces = None;
+        self.state.calendar = None;
         self.state.info = None;
         self.search.update(cx, |field, cx| {
             field.placeholder = "Search host, path, backend…";
