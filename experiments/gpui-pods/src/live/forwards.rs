@@ -8,6 +8,7 @@ use gpui_pods::{
 #[derive(Default)]
 pub(in crate::workspace::connected) struct Manager {
     snapshot: Snapshot,
+    alert_scroll: ScrollHandle,
     dialog: Option<Dialog>,
     notice: &'static str,
     busy: bool,
@@ -15,6 +16,10 @@ pub(in crate::workspace::connected) struct Manager {
     poll: Option<Task<()>>,
     operation: Option<Task<()>>,
     dismissed: std::collections::HashSet<String>,
+}
+struct AlertFocus {
+    handle: FocusHandle,
+    revealed: Option<(usize, f32, f32)>,
 }
 enum Dialog {
     List,
@@ -298,9 +303,11 @@ impl Explorer {
 
     pub(in crate::workspace) fn forward_alerts(
         &self,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
-        let failures = &self.state.forwards.snapshot.failures;
+        let manager = &self.state.forwards;
+        let failures = &manager.snapshot.failures;
         if failures.is_empty() {
             return None;
         }
@@ -312,12 +319,33 @@ impl Explorer {
                 .max_h(px((self.height * 0.25).clamp(47., 129.)))
                 .flex_shrink_0()
                 .overflow_y_scroll()
-                .children(failures.iter().map(|f| {
+                .track_scroll(&manager.alert_scroll)
+                .children(failures.iter().enumerate().map(|(index, f)| {
+                    let id = SharedString::from(format!("forward-alert-{}", f.id));
+                    let focus = w.with_global_id(id.clone().into(), |key, w| {
+                        w.with_element_state(key, |previous: Option<AlertFocus>, w| {
+                            let mut state = previous.unwrap_or_else(|| AlertFocus {
+                                handle: cx.focus_handle().tab_index(0).tab_stop(true),
+                                revealed: None,
+                            });
+                            // Reveal once on focus, reordering or resize. Leave wheel scrolling alone.
+                            let target = state.handle.is_focused(w).then_some((
+                                index,
+                                self.width,
+                                self.height,
+                            ));
+                            if target.is_some() && state.revealed != target {
+                                manager.alert_scroll.scroll_to_item(index);
+                            }
+                            state.revealed = target;
+                            (state.handle.clone(), state)
+                        })
+                    });
                     notice_bar(
-                        SharedString::from(format!("forward-alert-{}", f.id)),
+                        id,
                         f.message.clone(),
                         true,
-                        self.dismiss_forward_button(&f.id, cx),
+                        self.dismiss_forward_button(&f.id, cx).track_focus(&focus),
                     )
                 })),
         )

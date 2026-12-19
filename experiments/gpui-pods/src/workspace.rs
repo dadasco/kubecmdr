@@ -1347,7 +1347,7 @@ impl Render for Explorer {
         #[cfg(feature = "volume-browser")]
         let root = root.children(self.volume_notices(cx));
         #[cfg(feature = "port-forwards")]
-        let root = root.children(self.forward_alerts(cx));
+        let root = root.children(self.forward_alerts(w, cx));
         // Anchor the sidebar and toolbar pickers below any connection alerts.
         let workspace = column()
             .relative()

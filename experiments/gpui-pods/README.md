@@ -273,7 +273,7 @@ Run `GPUI_PORT_FORWARDS=1 bash experiments/gpui-pods/build-live.sh` from the rep
 3. Choose **Start forwarding**. **Other processes on this computer can access the listener** on `127.0.0.1`. Forward trusted applications only.
 4. Select the active port or open **Network → Port Forwards** to copy the local address, open an active web port or stop forwarding. Browser pop-up blocking can prevent automatic opening. If the reply is lost, check the list before trying again.
 
-If a listener fails in the background, its message appears above the workspace. Select the × beside the message to dismiss it here and in Port Forwards. Other listeners keep running. Scroll the alert area if several listeners stop together.
+If a listener fails in the background, its message appears above the workspace. Select the × beside the message to dismiss it here and in Port Forwards. Other listeners keep running. Scroll the alert area if several listeners stop together. Tab and Shift+Tab bring the focused dismiss button into view.
 
 Run `node tests/connected.mjs --forward-alerts` to check a background failure, individual dismissal and refresh in a synthetic local session.
 

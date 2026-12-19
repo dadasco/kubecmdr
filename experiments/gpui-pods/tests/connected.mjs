@@ -7606,6 +7606,41 @@ async function forwardAlertInteractions() {
   await shot("port-failure-narrow");
   await click(354, 76);
   assert(!(await hasAlert(58)));
+
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  forwardFailures = Array.from({ length: 5 }, (_, i) => ({
+    id: "failure-" + i,
+    message: "Port forward stopped for Pod " + (i + 1) + ".",
+  }));
+  await click(64, 293);
+  await page.keyboard.press("Escape");
+  await pause(450);
+  assert(await hasAlert(58));
+  await click(250, 22);
+  await page.keyboard.press("Escape");
+  await page.mouse.move(900, 400);
+  const visibleFocus = async () =>
+    hasColors(
+      await capture(page, { clip: { x: 1140, y: 45, width: 48, height: 128 } }),
+      [0xffbc7a],
+    );
+  const tab = async (key) => {
+    await page.keyboard.press(key);
+    await pause(200);
+  };
+  for (let i = 0; i < 8 && !(await visibleFocus()); i++) await tab("Tab");
+  assert(await visibleFocus(), "Focus reaches the first dismiss button");
+  for (const key of ["Tab", "Shift+Tab"]) {
+    for (let i = 0; i < 4; i++) {
+      await tab(key);
+      assert(
+        await visibleFocus(),
+        key + " reveals the focused alert " + (i + 1),
+      );
+    }
+    await shot(key === "Tab" ? "port-alert-last" : "port-alert-first");
+  }
   assert.equal(localOps.filter((c) => c.type === "startForward").length, 1);
   assert(!localOps.some((c) => c.type === "stopForward"));
   assert.deepEqual(errors, []);
