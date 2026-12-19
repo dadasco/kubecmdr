@@ -125,11 +125,12 @@ impl Tab {
     ) {
         let delta = position - self.bounds.origin;
         let (rows, cols) = self.term.screen().size();
-        let col = ((f32::from(delta.x) / CELL) as u16).min(cols - 1);
-        let row = ((f32::from(delta.y) / ROW) as u16).min(rows - 1);
+        let x = (f32::from(delta.x) as u16).min((f32::from(cols) * CELL) as u16 - 1);
+        let y = (f32::from(delta.y) as u16).min((f32::from(rows) * ROW) as u16 - 1);
+        let cell = ((f32::from(x) / CELL) as u16, (f32::from(y) / ROW) as u16);
         let overflow = self.term.overflow();
         self.term
-            .mouse(action, col, row, modifiers.control, modifiers.alt);
+            .mouse_at(action, cell, (x, y), modifiers.control, modifiers.alt);
         self.flush(cx);
         if overflow != self.term.overflow() {
             cx.notify();

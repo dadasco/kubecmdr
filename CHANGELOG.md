@@ -53,7 +53,7 @@
   - Use the browser’s local fonts for supported Chinese, Japanese and Korean characters missing from the GPUI preview fonts.
   - Wrap wide characters by their console width in GPUI Pod logs and keep the active search result in view as the window changes size.
   - Close the active GPUI volume browser with Command-W on macOS and run the same session cleanup as the native close button.
-  - Report focus changes to GPUI Pod shell programs that request them.
+  - Report focus changes and pixel mouse positions to GPUI Pod shell programs that request them.
   - Explain the [automatic edit timestamp](docs/guides/yaml-editing.md#latest-yaml-edit-time) in both server and local GPUI YAML reviews. The editor keeps the draft and explains failures caused by an invalid server date or a changed timestamp.
   - Round the corners of GPUI YAML and file previews to match Logs and size the line-number gutter to fit the displayed numbers.
   - Select and copy passages from GPUI logs, YAML and file previews on desktop and web. Select All respects filters and file pages.

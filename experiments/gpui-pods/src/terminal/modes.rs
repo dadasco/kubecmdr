@@ -1,9 +1,12 @@
 //! Track private modes that vt100 does not expose. Use the same streaming
 //! parser as the screen so escaped strings and split frames stay in sync.
 use super::{CHUNK, Terminal};
+use vt100::MouseProtocolEncoding as Encoding;
 
 #[derive(Default)]
 pub(super) struct Modes {
+    pub(super) encoding: Encoding,
+    pub(super) pixels: bool,
     focus_events: bool,
     report_focus: bool,
 }
@@ -26,9 +29,23 @@ impl vte::Perform for Modes {
             return;
         }
         for param in params {
-            if param == [1004] {
-                self.focus_events = action == 'h';
-                self.report_focus = self.focus_events;
+            match param {
+                [1004] => {
+                    self.focus_events = action == 'h';
+                    self.report_focus = self.focus_events;
+                }
+                // vt100 only knows about cell encodings. Switching away
+                // from pixel mode also resets the encoding on DECRST.
+                [1005] if action == 'l' && self.encoding != Encoding::Utf8 => {}
+                [1005 | 1006 | 1016] => {
+                    self.pixels = action == 'h' && param == [1016];
+                    self.encoding = match (action, param) {
+                        ('h', [1005]) => Encoding::Utf8,
+                        ('h', [1006 | 1016]) => Encoding::Sgr,
+                        _ => Encoding::Default,
+                    };
+                }
+                _ => {}
             }
         }
     }

@@ -176,10 +176,10 @@ impl Terminal {
                 }
                 bytes.retain(|b| self.filter.retain(*b));
                 let mode = self.screen().mouse_protocol_mode();
-                let encoding = self.screen().mouse_protocol_encoding();
+                let encoding = (self.modes.encoding, self.modes.pixels);
                 self.process_output(&bytes);
                 if mode != self.screen().mouse_protocol_mode()
-                    || encoding != self.screen().mouse_protocol_encoding()
+                    || encoding != (self.modes.encoding, self.modes.pixels)
                 {
                     self.reset_pointer();
                 }

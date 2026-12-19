@@ -287,3 +287,29 @@ fn focus_reports_are_negotiated_per_tab_and_reset_with_the_terminal() {
     t.set_focused(false);
     assert!(t.next_control().is_none());
 }
+
+#[test]
+fn pixel_mode_distinguishes_motion_inside_one_cell_and_resets() {
+    let mut t = ready();
+    t.accept(output(2, b"\x1b[?1002;1006h\x1b[?10"));
+    t.accept(output(3, b"16h\x1b[?1005l"));
+    t.mouse_at(Down(Left), (1, 0), (7, 0), false, false);
+    t.mouse_at(Move(Some(Left)), (1, 0), (8, 1), false, false);
+    t.mouse_at(Move(Some(Left)), (1, 0), (9, 1), false, false);
+    t.mouse_at(Move(Some(Left)), (1, 0), (9, 1), false, false);
+    t.mouse_at(Up(Left), (1, 0), (9, 1), false, false);
+    assert_eq!(
+        captured(&mut t),
+        b"\x1b[<0;7;0M\x1b[<32;8;1M\x1b[<32;9;1M\x1b[<0;9;1m"
+    );
+
+    t.accept(output(4, b"\x1b[?1006h\x1b[?1005l"));
+    t.mouse_at(Down(Left), (1, 0), (10, 0), false, false);
+    assert_eq!(captured(&mut t), b"\x1b[<0;2;1M");
+    t.accept(output(5, b"\x1b[?1016h"));
+    t.mouse_at(Up(Left), (1, 0), (10, 0), false, false);
+    assert!(t.next_control().is_none());
+    t.accept(output(6, b"\x1b[?1016l"));
+    t.mouse_at(Down(Left), (1, 0), (10, 0), false, false);
+    assert_eq!(captured(&mut t), b"\x1b[M\x20\x22\x21");
+}

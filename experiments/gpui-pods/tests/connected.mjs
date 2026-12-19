@@ -7929,6 +7929,18 @@ async function shellInteractions() {
     bottom.equals(await grid()),
     "the latest prompt survives local scrolling",
   );
+  const beforePixels = (await sent()).length;
+  await output("\x1b[?1002;1016h");
+  await drag();
+  const pixels = (await sent()).slice(beforePixels);
+  const press = /^\x1b\[<0;(\d+);(\d+)M/.exec(pixels);
+  assert(press, "pixel drag starts with a button press");
+  const x = Number(press[1]);
+  const y = Number(press[2]);
+  assert(x < 7 && y < 14, "press is inside the first terminal cell");
+  const end = [x + 27, y + 14].join(";");
+  assert.equal(pixels, press[0] + "\x1b[<32;" + end + "M\x1b[<0;" + end + "m");
+  await output("\x1b[?1016l\x1b[?1002l");
   const beforeFocus = (await sent()).length;
   await output("\x1b[?1004h");
   await page.keyboard.press("Shift+Tab");
