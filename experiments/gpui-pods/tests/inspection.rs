@@ -119,3 +119,22 @@ fn retry_rebinds_only_the_same_selection_and_preserves_yaml_filter() {
     inv.scope = vec!["blue".into()];
     assert!(!p.rebind(&inv, "c", 9));
 }
+
+#[test]
+fn log_stream_requires_an_existing_container_and_an_explicit_mode() {
+    let mut p = Inspection::selected(&selected(false), "c", 7).unwrap();
+    assert!(p.logs("app", false, false).is_none());
+    let mut data = reply();
+    data["object"]["spec"] = json!({"containers":[{"name":"app"}],"initContainers":[{"name":"start"}],"ephemeralContainers":[{"name":"debug"}]});
+    p.finish(Read::Details, Some(data));
+    assert_eq!(
+        p.containers().collect::<Vec<_>>(),
+        ["app", "start", "debug"]
+    );
+    assert!(p.logs("unknown", false, false).is_none());
+    assert!(p.logs("app", true, true).is_none());
+    let r = p.logs("start", false, true).unwrap();
+    assert_eq!(r["object"]["uid"], "u");
+    assert_eq!(r["previous"], true);
+    assert_eq!(r["object"]["view"]["generation"], 7);
+}

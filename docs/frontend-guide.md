@@ -8,6 +8,8 @@ Start with [setup](../CONTRIBUTING.md) and the [request trace](../ARCHITECTURE.m
 
 The [connected inspector](../experiments/gpui-pods/src/live/details.rs) fetches only the selected object. Keep events scoped to the selected UID, leave core Secrets on the summary path and use the exact host YAML. Check the [selection and refresh tests](../experiments/gpui-pods/tests/inspection.rs) when changing how a detail read is bound to the list. Exercise cancellation on close, replacement and connection changes.
 
+The [log viewer](../experiments/gpui-pods/src/live/logs.rs) owns a single Pod log stream while the tab is open. Cover the [rolling tail](../experiments/gpui-pods/tests/pod_logs.rs) with split lines, UTF-8 boundaries and filtered clipboard tests. Verify Stop, tab changes and container switches with the [browser suite](../experiments/gpui-pods/tests/connected.mjs).
+
 ## Example change
 
 To add a Configuration column, trace the discovered kind through [configuration.rs](../crates/model/src/configuration.rs), `Row.configuration.cells` and [Explorer](../src/Explorer.tsx). Preserve the distinction between absent data and zero. Keep sensitive values out of the model. Reuse [Metadata](../src/Metadata.tsx) for expandable metadata and [ResizeHandle](../src/ResizeHandle.tsx) inside the existing panel sizing context.

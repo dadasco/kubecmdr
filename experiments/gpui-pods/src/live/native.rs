@@ -98,7 +98,9 @@ impl Host {
         let sub: Subscription = serde_json::from_value(request).map_err(|_| ())?;
         if !matches!(
             sub,
-            Subscription::View { .. } | Subscription::Namespaces { .. }
+            Subscription::View { .. }
+                | Subscription::Namespaces { .. }
+                | Subscription::PodLogs { .. }
         ) {
             return Err(());
         }
@@ -112,6 +114,7 @@ impl Host {
                 let payload = match frame.payload {
                     kubecmdr_core::Payload::Change { change } => Payload::Change { change },
                     kubecmdr_core::Payload::Status { message } => Payload::Status { message },
+                    kubecmdr_core::Payload::Log { chunk } => Payload::Log { chunk },
                     kubecmdr_core::Payload::End => Payload::End,
                     _ => break,
                 };
@@ -206,8 +209,10 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
                 let mut value = pod("Running", "2");
                 value["apiVersion"] = "v1".into();
                 value["kind"] = "Pod".into();
+                value["spec"] = json!({"containers":[{"name":"app"}]});
                 value
             }
+            "/api/v1/namespaces/default/pods/api/log" => return Some((200, "hello 🌱\n".into())),
             "/api/v1/namespaces/default/events" => json!({"items":[
                 {"involvedObject":{"uid":"sample"},"reason":"Started"},
                 {"involvedObject":{"uid":"another"},"reason":"Ignored"}
@@ -267,6 +272,32 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             let reply = host.call(panel.command(read)).await.unwrap();
             panel.finish(read, Some(reply));
         }
+        let mut logs = host
+            .stream(panel.logs("app", false, true).unwrap())
+            .unwrap();
+        let mut text = String::new();
+        loop {
+            let frame = tokio::time::timeout(std::time::Duration::from_secs(5), logs.next())
+                .await
+                .unwrap()
+                .unwrap();
+            match frame.payload {
+                Payload::Log { chunk } => text.push_str(&chunk),
+                Payload::End => break,
+                _ => panic!("expected a log frame or end"),
+            }
+        }
+        assert_eq!(text, "hello 🌱\n");
+        assert!(
+            api.trace
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|r| r.path.contains("/pods/api/log?")
+                    && r.path.contains("container=app")
+                    && r.path.contains("tailLines=200")
+                    && r.path.contains("previous=true"))
+        );
         assert!(panel.details.value.unwrap().yaml().contains("Running"));
         let events = panel.events.value.unwrap();
         assert_eq!(events.len(), 1);

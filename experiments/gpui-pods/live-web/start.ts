@@ -80,7 +80,10 @@ async function start() {
     },
     gpuiSubscribe(input: string) {
       const request: Subscription = JSON.parse(input);
-      if (signal.aborted || !["view", "namespaces"].includes(request.type))
+      if (
+        signal.aborted ||
+        !["view", "namespaces", "podLogs"].includes(request.type)
+      )
         throw new Error("Unavailable");
       const controller = new AbortController();
       const frames = host

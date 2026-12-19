@@ -7,6 +7,8 @@ use gpui_pods::{
 };
 use std::rc::Rc;
 
+#[path = "logs.rs"]
+mod logs;
 struct Request {
     token: Rc<()>,
     _task: Task<()>,
@@ -14,6 +16,7 @@ struct Request {
 
 pub(super) struct Panel {
     data: Inspection,
+    logs: Option<logs::Logs>,
     tab: &'static str,
     details: Option<Request>,
     events: Option<Request>,
@@ -87,6 +90,7 @@ impl Explorer {
         if retry_events {
             self.fetch(Read::Events, cx)
         }
+        self.resume_logs(cx);
     }
     pub(super) fn sync_panel(&mut self, cx: &mut Context<Self>) {
         let Some(connection) = self.state.connection.as_deref() else {
@@ -114,6 +118,7 @@ impl Explorer {
         self.state.panel = Some(Panel {
             data,
             tab: "Overview",
+            logs: None,
             details: None,
             events: None,
             time: None,
@@ -159,6 +164,7 @@ impl Explorer {
                         .as_millis();
                     panel.time = Some(timestamp(ms as i64));
                     panel.filter(&this.state.find.read(cx).text);
+                    this.open_logs(cx);
                 }
                 cx.notify()
             });
@@ -170,17 +176,27 @@ impl Explorer {
         let Some(panel) = self.state.panel.as_mut() else {
             return;
         };
+        if panel.tab == tab {
+            return;
+        }
         panel.tab = tab;
-        if tab == "Events" && panel.data.events.value.is_none() {
+        panel.logs = None;
+        if tab == "Logs" {
+            self.open_logs(cx)
+        } else if tab == "Events" && panel.data.events.value.is_none() {
             self.fetch(Read::Events, cx)
         }
         cx.notify()
     }
-    pub(super) fn live_details(&self, slot: usize, width: f32, cx: &mut Context<Self>) -> Div {
+    pub(super) fn live_details(&mut self, slot: usize, width: f32, cx: &mut Context<Self>) -> Div {
+        if let Some(logs) = self.state.panel.as_mut().and_then(|p| p.logs.as_mut()) {
+            logs.resize(width)
+        }
         let entry = self.inv.entry(slot);
         let row = &entry.row;
         let pods = self.inv.kind.as_ref().is_some_and(Kind::pods);
         let panel = self.state.panel.as_ref();
+        let is_logs = panel.is_some_and(|p| p.logs.is_some());
         let events = panel.is_some_and(|p| p.tab == "Events");
         let read = if events { Read::Events } else { Read::Details };
         let heading = line()
@@ -215,7 +231,7 @@ impl Explorer {
             .when_some(
                 panel
                     .and_then(|p| p.time.clone())
-                    .filter(|_| width > 860. && !events),
+                    .filter(|_| width > 860. && !events && !is_logs),
                 |el, t| {
                     el.child(
                         div()
@@ -227,8 +243,21 @@ impl Explorer {
             )
             .when(panel.is_some(), |el| {
                 el.child(
-                    button("Refresh details", "RefreshCw")
-                        .on_click(cx.listener(move |this, _, _, cx| this.fetch(read, cx))),
+                    button(
+                        if is_logs {
+                            "Refresh logs"
+                        } else {
+                            "Refresh details"
+                        },
+                        "RefreshCw",
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if is_logs {
+                            this.stream_logs(false, cx)
+                        } else {
+                            this.fetch(read, cx)
+                        }
+                    })),
                 )
             })
             .child(
@@ -263,7 +292,7 @@ impl Explorer {
             .when_some(
                 panel
                     .and_then(|p| p.time.clone())
-                    .filter(|_| width <= 860. && !events),
+                    .filter(|_| width <= 860. && !events && !is_logs),
                 |el, t| {
                     el.child(
                         line()
@@ -283,6 +312,7 @@ impl Explorer {
                     "Storage",
                     "Scheduling",
                     "Events",
+                    "Logs",
                     "YAML",
                 ]
             } else {
@@ -310,6 +340,12 @@ impl Explorer {
                 );
             }
             root = root.child(strip);
+            if let Some(logs) = &p.logs {
+                return root.child(self.log_view(p, logs, width, cx));
+            }
+            if p.tab == "Logs" && p.data.details.value.is_some() {
+                return root.child(div().p_3().child("No containers found."));
+            }
             let (busy, failed, retained) = if events {
                 (
                     p.events.is_some(),

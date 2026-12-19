@@ -9,13 +9,33 @@ const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
 const calls = [],
   views = [],
   errors = [];
-const reads = [];
+const reads = [],
+  logRequests = [];
 const yaml =
   "apiVersion: v1\nkind: Pod\nmetadata:\n  name: example-pod\nspec:\n  containers:\n    - name: app\n      image: fixture.invalid/demo:1\n";
 await page.addInitScript(() => {
   window.copied = [];
+  window.following = 0;
+  window.stopped = 0;
   const originalFetch = window.fetch;
   window.fetch = (input, init) => {
+    if (
+      input === "/api/v1/subscribe" &&
+      JSON.parse(init.body).type === "podLogs" &&
+      JSON.parse(init.body).follow
+    ) {
+      window.following++;
+      return new Promise((_, reject) => {
+        init.signal.addEventListener(
+          "abort",
+          () => {
+            window.stopped++;
+            reject(new DOMException("cancelled", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }
     if (
       window.holdDetails &&
       input === "/api/v1/call" &&
@@ -145,6 +165,9 @@ await page.route("**/*", async (route) => {
                 ports: [{ containerPort: 80 }],
               },
             ],
+            initContainers: [
+              { name: "setup", image: "fixture.invalid/demo:1" },
+            ],
             nodeName: "worker",
           },
           status: {
@@ -207,6 +230,28 @@ await page.route("**/*", async (route) => {
       logout: { type: "loggedOut" },
     }[body.type];
     if (value) return reply(value);
+  }
+  if (path === "/api/v1/subscribe" && body.type === "podLogs") {
+    logRequests.push(body);
+    const frames = [
+      { type: "log", chunk: "one🌱\npar" },
+      { type: "log", chunk: "tial\nlast\n" },
+      { type: "end" },
+    ];
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body: frames
+        .map(
+          (payload, i) =>
+            JSON.stringify({
+              sequence: i + 1,
+              generation: body.object.view.generation,
+              subscription: "logs",
+              payload,
+            }) + "\n",
+        )
+        .join(""),
+    });
   }
   if (path === "/api/v1/subscribe") {
     const { generation, resource, namespace } = body.view;
@@ -294,7 +339,51 @@ try {
   await click(663, 515);
   await shot("events");
   assert.equal(reads.at(-1).type, "events");
-  await click(718, 515);
+  await click(714, 515);
+  await shot("logs");
+  assert.deepEqual(logRequests, [
+    {
+      type: "podLogs",
+      object: reads[0].object,
+      container: "app",
+      previous: false,
+      follow: false,
+    },
+  ]);
+  await click(322, 585);
+  await page.keyboard.type("PART");
+  await shot("log-search");
+  await click(611, 585);
+  assert.deepEqual(await page.evaluate(() => window.copied), ["partial\n"]);
+  await page.evaluate(() => {
+    window.copied = [];
+  });
+  await click(420, 550);
+  assert.equal(logRequests.at(-1).previous, true);
+  await click(532, 550);
+  assert.equal(await page.evaluate(() => window.following), 0);
+  await click(257, 550);
+  await shot("log-containers");
+  await click(267, 615);
+  assert.equal(logRequests.at(-1).container, "setup");
+  assert.equal(logRequests.at(-1).previous, true);
+  await click(344, 550);
+  assert.equal(logRequests.at(-1).previous, false);
+  await click(611, 585);
+  assert.deepEqual(await page.evaluate(() => window.copied), [
+    "one🌱\npartial\nlast\n",
+  ]);
+  await page.evaluate(() => {
+    window.copied = [];
+  });
+  await click(545, 550);
+  assert.equal(await page.evaluate(() => window.following), 1);
+  await click(545, 550);
+  assert.equal(await page.evaluate(() => window.stopped), 1);
+  await click(545, 550);
+  assert.equal(await page.evaluate(() => window.following), 2);
+  await click(770, 515);
+  assert.equal(await page.evaluate(() => window.stopped), 2);
   await shot("yaml");
   await click(367, 552);
   await page.keyboard.type("IMAGE");

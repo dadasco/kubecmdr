@@ -27,7 +27,9 @@ The connected explorer supports discovery, name filtering, sorting, namespace se
 
 Select a row to fetch an Overview and read-only YAML for that object. The heading reflects the current watch. The body and YAML show the same timestamped snapshot. Use the inspector refresh button to update it. Opening Events loads related events for the selected UID. Pods also have Containers, Networking, Storage and Scheduling tabs. Search in YAML filters lines and keeps the original line numbers. Copy puts the full document on the clipboard, including lines hidden by the search. Treat manifests, annotations and events as sensitive.
 
-Use React for editing YAML, metrics, logs, operations, dashboards and account recovery. The connected view leaves usage cells empty until metrics are implemented. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
+Open Logs to read the last 200 lines for a container. Switch between Current and Previous instance. Follow streams new output for the current instance until you stop or leave Logs. The view retains at most 2,000 lines and 1 MiB. Filter logs is case insensitive. Copy lines copies the matching lines with their original line endings, including matches outside the viewport. Very long lines break after 4,096 characters even with wrapping off. Treat log output as sensitive.
+
+Use React for editing YAML, metrics, operations, dashboards and account recovery. The connected view leaves usage cells empty until metrics are implemented. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
 
 ### Verify connected behavior
 

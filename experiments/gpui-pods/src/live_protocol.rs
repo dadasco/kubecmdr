@@ -96,6 +96,7 @@ pub struct Packet {
 pub enum Payload {
     Change { change: Change },
     Status { message: String },
+    Log { chunk: String },
     End,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -173,6 +174,7 @@ impl Watch {
                 }
             }
             Payload::End => self.fail(),
+            Payload::Log { .. } => return false,
         }
         self.last = p.sequence;
         true

@@ -79,6 +79,22 @@ impl Inspection {
         self.target["view"]["generation"] = generation.into();
         true
     }
+    pub fn containers(&self) -> impl Iterator<Item = &str> {
+        self.details
+            .value
+            .iter()
+            .filter(|_| self.kind.pods())
+            .filter_map(|s| s.entry.row.pod.as_ref())
+            .flat_map(|pod| pod.containers.iter().map(|c| c.name.as_str()))
+    }
+    pub fn logs(&self, container: &str, follow: bool, previous: bool) -> Option<Value> {
+        if follow && previous || !self.containers().any(|name| name == container) {
+            return None;
+        }
+        Some(
+            json!({"type":"podLogs","object":self.target,"container":container,"follow":follow,"previous":previous}),
+        )
+    }
     pub fn command(&self, read: Read) -> Value {
         let operation = match read {
             Read::Details => "details",

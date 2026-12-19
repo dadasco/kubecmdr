@@ -528,7 +528,7 @@ impl Explorer {
             .child(menu)
             .child(self.divider(false, cx))
     }
-    pub(super) fn connected_area(&self, sidebar: f32, cx: &mut Context<Self>) -> Div {
+    pub(super) fn connected_area(&mut self, sidebar: f32, cx: &mut Context<Self>) -> Div {
         let mut area = column().flex_1().h_full().bg(rgb(WHITE));
         if self.inv.kind.is_none() {
             let mut list = column()
