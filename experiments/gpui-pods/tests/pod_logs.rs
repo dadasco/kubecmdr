@@ -311,3 +311,32 @@ fn wrap_keeps_wide_characters_and_the_active_match_in_view() {
     assert_eq!(tail.active_row(), Some(0));
     assert_eq!(tail.text(), format!("{}終!\n", "界".repeat(47)));
 }
+
+#[test]
+fn streaming_evictions_keep_complete_unicode_rows_in_place() {
+    for wrap in [Some(77), None] {
+        let mut tail = Tail::default();
+        tail.wrap(wrap);
+        let mut text = "a".repeat(1024 * 1024 - 4);
+        text.push('🌱');
+        tail.append(&text);
+        let second = tail.row(1).unwrap().to_owned();
+        let original = tail.row(0).unwrap().len();
+        for _ in 0..128 {
+            tail.append("b");
+        }
+        let trimmed = if wrap.is_some() { 128 % original } else { 0 };
+        assert_eq!(tail.row(0).unwrap().len(), original - trimmed);
+        assert_eq!(tail.row(1), Some(second.as_str()));
+        tail.search("🌱b", true, false);
+        assert_eq!(tail.status(), "1 of 1");
+        assert!(tail.row(tail.active_row().unwrap()).unwrap().contains('🌱'));
+        let retained = text[128..].to_owned() + &"b".repeat(128);
+        assert_eq!(tail.text(), retained);
+        let mut displayed = String::new();
+        for i in 0..tail.len() {
+            displayed.push_str(tail.row(i).unwrap());
+        }
+        assert_eq!(displayed, retained);
+    }
+}
