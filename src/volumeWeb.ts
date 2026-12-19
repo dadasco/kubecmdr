@@ -238,7 +238,11 @@ export async function openWebVolume(
   };
 }
 
-export async function receiveVolume(): Promise<{ host: Host; ticket: string }> {
+export async function receiveVolume(): Promise<{
+  host: Host;
+  ticket: string;
+  release: () => void;
+}> {
   const parent: Window | null = window.opener;
   if (!parent || parent.closed || location.hash) throw lost();
   const life = new AbortController();
@@ -319,7 +323,7 @@ export async function receiveVolume(): Promise<{ host: Host; ticket: string }> {
         else if (data.ticket) {
           clearTimeout(timeout);
           host.volumeInfo = data.info;
-          resolve({ host, ticket: data.ticket });
+          resolve({ host, ticket: data.ticket, release: () => life.abort() });
         } else pending.get(data.id)?.(data);
       };
       port.postMessage({ ready: event.data.nonce });

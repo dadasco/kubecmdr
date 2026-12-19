@@ -272,7 +272,9 @@ function installSpies() {
   });
 }
 const volumesDisabled = process.argv.includes("--volumes-disabled");
-const volumeTest = volumesDisabled || process.argv.includes("--volumes");
+const volumeStartup = process.argv.includes("--volume-startup");
+const volumeTest =
+  volumesDisabled || volumeStartup || process.argv.includes("--volumes");
 const volumeCalls = [];
 let volumeMode = "bound";
 const kinds = [
@@ -4312,6 +4314,46 @@ async function newProfile(token) {
   await pause(500);
 }
 async function volumeInteractions() {
+  if (volumeStartup) {
+    await page
+      .context()
+      .route("**/assets/gpui-pods.js", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: 'export default function init(){throw Error("synthetic")}',
+        }),
+      );
+    const opening = page.waitForEvent("popup", { timeout: 8000 });
+    const id = await page.evaluate(() => window.gpuiReserveVolume());
+    const child = await opening;
+    await page.evaluate(
+      (id) => window.gpuiDeliverVolume(id, "synthetic-ticket", "{}"),
+      id,
+    );
+    await child
+      .getByText("Could not start the resource explorer", { exact: false })
+      .waitFor({ timeout: 5000 });
+    const cleanup = await page.evaluate(
+      (id) =>
+        Promise.race([
+          window.gpuiVolumeCleanup(id),
+          new Promise((resolve) =>
+            setTimeout(() => resolve("still active"), 2500),
+          ),
+        ]),
+      id,
+    );
+    assert.equal(await child.evaluate(() => window.gpuiVolumeBootstrap()), "");
+    assert.equal(
+      cleanup,
+      "null",
+      "release a failed volume child without waiting for window close",
+    );
+    assert.deepEqual(volumeCalls, []);
+    assert.deepEqual(errors, []);
+    await child.close();
+    return;
+  }
   const denied = (type) =>
     assert.rejects(
       page.evaluate(

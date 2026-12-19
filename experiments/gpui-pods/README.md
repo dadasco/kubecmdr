@@ -260,7 +260,7 @@ From `experiments/gpui-pods`, run `cargo test --locked --release --features port
 
 ### Optional volume browser
 
-Build with `GPUI_VOLUME_BROWSER=1 bash experiments/gpui-pods/build-live.sh`. You can also set `GPUI_PORT_FORWARDS=1` and `GPUI_POD_FILES=1`. Rebuild and restart the [preview server](#connected-preview) for browser access. Hosted sessions require [operator approval](../../docs/guides/hosted.md#volume-browser) and support bound volumes only.
+Build with `GPUI_VOLUME_BROWSER=1 bash experiments/gpui-pods/build-live.sh`. If a child renderer fails to initialize, it releases its private channel and clears the unused ticket. Run `node tests/connected.mjs --volume-startup` here to check that the parent can finish cleanup while the child still displays the startup error. You can also set `GPUI_PORT_FORWARDS=1` and `GPUI_POD_FILES=1`. Rebuild and restart the [preview server](#connected-preview) for browser access. Hosted sessions require [operator approval](../../docs/guides/hosted.md#volume-browser) and support bound volumes only.
 
 1. Open **Storage → PersistentVolumes** or **PersistentVolumeClaims**. Choose **… → Browse Files** beside a row. Opening the same binding from either list focuses its existing window.
 2. Check the cluster, namespace, claim, volume, active consumers and helper image. Review the [permissions and storage risks](../../README.md#browse-persistent-volumes). **Read-only applies to the mount.** Your account creates a temporary Job and the helper can see the entire claim. A missing PriorityClass may require separate approval for a lasting cluster-wide change.

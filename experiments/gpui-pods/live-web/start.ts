@@ -563,6 +563,10 @@ async function start() {
   function failed(error: unknown): never {
     // Suppress the normal expiry redirect to avoid a reload loop on a bad build.
     startupFailed = true;
+    if (child) {
+      child.ticket = "";
+      child.release();
+    }
     transport?.closeTab?.();
     throw error;
   }
