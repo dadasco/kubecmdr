@@ -231,11 +231,12 @@ From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/buil
 
 **A shell can change the container and access its data and credentials.** Use a disposable environment. Follow the [Pod shell prerequisites](../../README.md#pod-shells). In Pods, select a Pod, open Containers and expand a running container. Choose **Start Pod Shell**. Verify the cluster, namespace, Pod and container in the dock before typing or pasting. Local web allows two active sessions.
 
-- Tab sends completion. Shift+Tab leaves the terminal. Drag to select text. Use platform copy and paste shortcuts. Ctrl+C interrupts the running process when the shortcut is not copying a selection.
-- Drag the top edge of the dock or focus it and use the arrow keys. You can maximize or collapse the dock. A collapsed or background shell remains connected while you browse other resources.
+- Each tab shows the Pod and container. Duplicate sessions are numbered. Focus a tab and use Left, Right, Home or End to move between tabs. Enter activates the focused tab. Delete closes it.
+- Tab sends completion. Shift+Tab leaves the terminal. Drag to select text or scroll to read history. When a terminal program requests mouse input, hold Shift to keep selection and scrolling local. Use platform copy and paste shortcuts. Ctrl+C interrupts the running process when the shortcut is not copying a selection.
+- Drag the top edge of the dock or focus it and use Up and Down. Home sets the minimum height and End sets the maximum. Maximize keeps the cluster header visible. Collapse shows the session count. A collapsed or background shell remains connected while you browse other resources.
 - Close each tab when done. A connection change or loss of identity drops sessions. The client never reconnects a shell automatically. Closing the stream cannot guarantee that remote processes exit.
 
-The Rust terminal keeps 1,000 scrollback rows per tab. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement full xterm compatibility, mouse reporting or terminal search. Keep using React for the supported terminal.
+The Rust terminal keeps 2,000 scrollback rows per tab. It reports mouse buttons, movement and wheel events in terminal cells according to the mode requested by the program. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement full xterm compatibility, pixel mouse coordinates or terminal search. Keep using React for the supported terminal.
 
 From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the standard bundle. Both use a synthetic host.
 

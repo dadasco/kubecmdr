@@ -4,6 +4,9 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 
+mod mouse;
+pub use mouse::{Button, Mouse};
+
 const CHUNK: usize = 16 * 1024;
 pub const MAX_INPUT: usize = 512 * 1024;
 
@@ -74,6 +77,7 @@ pub fn clipboard_modifier(mac: bool, platform: bool, control: bool, alt: bool) -
 }
 
 pub struct Terminal {
+    pointer: mouse::Pointer,
     filter: Filter,
     parser: vt100::Parser<Reports>,
     connection: String,
@@ -90,8 +94,9 @@ pub struct Terminal {
 impl Terminal {
     pub fn new(connection: String, generation: u64) -> Self {
         Self {
+            pointer: Default::default(),
             filter: Filter::default(),
-            parser: vt100::Parser::new_with_callbacks(24, 80, 1000, Reports::default()),
+            parser: vt100::Parser::new_with_callbacks(24, 80, 2000, Reports::default()),
             connection,
             generation,
             sequence: 1,
@@ -121,6 +126,7 @@ impl Terminal {
             .screen()
             .scrollback()
             .saturating_add_signed(rows as isize);
+        self.reset_pointer();
         self.parser.screen_mut().set_scrollback(n)
     }
     pub fn resize(&mut self, cols: u16, rows: u16) {
@@ -162,7 +168,14 @@ impl Terminal {
                     return None;
                 }
                 bytes.retain(|b| self.filter.retain(*b));
+                let mode = self.screen().mouse_protocol_mode();
+                let encoding = self.screen().mouse_protocol_encoding();
                 self.parser.process(&bytes);
+                if mode != self.screen().mouse_protocol_mode()
+                    || encoding != self.screen().mouse_protocol_encoding()
+                {
+                    self.reset_pointer();
+                }
                 let report = std::mem::take(&mut self.parser.callbacks_mut().0);
                 if !report.is_empty() {
                     self.enqueue(report.as_bytes())

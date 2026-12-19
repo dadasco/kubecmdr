@@ -357,6 +357,11 @@ impl Explorer {
         if self.terminal_focused(w, cx) {
             return;
         }
+        #[cfg(feature = "pod-shells")]
+        if self.dock_maximized() {
+            self.tab_focus(event, w, cx);
+            return;
+        }
         #[cfg(feature = "live")]
         if self.menu.is_none() && !self.overlay && self.search_shortcut(event, w, cx) {
             cx.stop_propagation();
@@ -1085,28 +1090,21 @@ impl Render for Explorer {
         #[cfg(feature = "pod-shells")]
         let dock = self.render_dock(w, cx);
         #[cfg(feature = "pod-shells")]
-        let dock = match dock {
-            Some(dock) if self.dock_maximized() => {
-                self.ages = Default::default();
-                return column()
-                    .size_full()
-                    .track_focus(&self.focus)
-                    .on_key_down(cx.listener(Self::tab_focus))
-                    .text_size(px(13.))
-                    .line_height(px(18.))
-                    .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
-                    .child(dock)
-                    .into_any_element();
-            }
-            dock => dock,
-        };
+        let maximized = self.dock_maximized();
+        #[cfg(not(feature = "pod-shells"))]
+        let maximized = false;
         self.narrow = self.width <= 910.;
         if !self.narrow {
             self.overlay = false
         }
         let sidebar = self.sidebar_width();
         #[cfg(feature = "live")]
-        let area = self.connected_area(sidebar, w, cx);
+        let area = if maximized {
+            self.ages = Default::default();
+            column()
+        } else {
+            self.connected_area(sidebar, w, cx)
+        };
         // A pending connection can finish under About. Keep the Save popup
         // and its focus request pending until the top dialog is dismissed.
         #[cfg(all(feature = "live", target_family = "wasm"))]
@@ -1178,7 +1176,7 @@ impl Render for Explorer {
             .flex()
             .flex_1()
             .min_h_0()
-            .when(sidebar > 0., |el| el.child(self.nav(cx)))
+            .when(!maximized && sidebar > 0., |el| el.child(self.nav(cx)))
             .child(area);
         let root = column()
             .size_full()
@@ -1229,7 +1227,7 @@ impl Render for Explorer {
         let root = root.children(self.identity_notice(cx));
         #[cfg(feature = "volume-browser")]
         let root = root.children(self.volume_notices(cx));
-        let root = root.child(body);
+        let root = root.when(!maximized, |el| el.child(body));
         #[cfg(feature = "pod-shells")]
         let root = root.when_some(dock, |el, dock| el.child(dock));
         let root = root

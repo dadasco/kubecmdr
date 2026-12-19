@@ -12,19 +12,39 @@ pub(crate) struct Dock {
     tabs: Vec<Entity<Tab>>,
     active: usize,
     serial: usize,
+    scroll: ScrollHandle,
     collapsed: bool,
     maximized: bool,
     height: Option<f32>,
     drag: Option<f32>,
 }
 
+struct Target {
+    cluster: String,
+    namespace: String,
+    pod: String,
+    container: String,
+    number: usize,
+}
+
+impl Target {
+    fn label(&self) -> String {
+        let mut label = format!("{} / {}", self.pod, self.container);
+        if self.number > 1 {
+            label.push_str(&format!(" ({})", self.number));
+        }
+        label
+    }
+}
+
 struct Tab {
     id: usize,
     label: String,
-    location: String,
+    target: Target,
     host: Host,
     term: Terminal,
     focus: FocusHandle,
+    tab_focus: FocusHandle,
     reader: Option<Task<()>>,
     writer: Option<Task<()>>,
     bounds: Bounds<Pixels>,
@@ -37,8 +57,8 @@ impl Tab {
         host: Host,
         cmd: Value,
         id: usize,
-        label: String,
-        location: String,
+        target: Target,
+        w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let view = &cmd["object"]["view"];
@@ -85,13 +105,17 @@ impl Tab {
                 }
             }
         });
+        let focus = cx.focus_handle().tab_index(0).tab_stop(true);
+        cx.on_blur(&focus, w, |this, _, _| this.term.reset_pointer())
+            .detach();
         Self {
             id,
-            label,
-            location,
+            label: target.label(),
+            target,
             host,
             term,
-            focus: cx.focus_handle().tab_index(0).tab_stop(true),
+            focus,
+            tab_focus: cx.focus_handle().tab_index(0),
             reader: Some(reader),
             writer: None,
             bounds: Default::default(),
@@ -223,16 +247,30 @@ impl Explorer {
         }
         let name = target["name"].as_str().unwrap_or_default();
         let ns = target["namespace"].as_str().unwrap_or_default();
-        let location = format!(
-            "{}    ·    {ns}    ·    {name}    ·    {container}",
-            self.write_cluster()
-        );
+        let mut destination = Target {
+            cluster: self.write_cluster(),
+            namespace: ns.to_owned(),
+            pod: name.to_owned(),
+            container: container.to_owned(),
+            number: 1,
+        };
         let dock = &mut self.state.shells;
+        let taken = dock
+            .tabs
+            .iter()
+            .filter_map(|tab| {
+                let other = &tab.read(cx).target;
+                (other.namespace == ns && other.pod == name && other.container == container)
+                    .then_some(other.number)
+            })
+            .collect::<std::collections::HashSet<_>>();
+        while taken.contains(&destination.number) {
+            destination.number += 1;
+        }
         dock.serial += 1;
         let id = dock.serial;
-        let label = format!("{container}  #{id}");
         let command = json!({"type":"podShell","object":target,"container":container});
-        let tab = cx.new(|cx| Tab::start(host, command, id, label, location, cx));
+        let tab = cx.new(|cx| Tab::start(host, command, id, destination, w, cx));
         let mut was_open = true;
         cx.observe(&tab, move |_, tab, cx| {
             let open = tab.read(cx).term.open();
@@ -243,6 +281,7 @@ impl Explorer {
         })
         .detach();
         dock.active = dock.tabs.len();
+        dock.scroll.scroll_to_item(dock.active);
         dock.collapsed = false;
         w.focus(&tab.read(cx).focus.clone(), cx);
         dock.tabs.push(tab);
@@ -274,14 +313,39 @@ impl Explorer {
             d.active = i;
             d.collapsed = false
         }
-        // Never redirect typing to a different shell after a close.
+        d.scroll.scroll_to_item(d.active);
+        // Keep typing out of the remaining terminal until the user activates it.
         if close {
-            w.focus(&self.focus, cx)
+            w.focus(&d.tabs[d.active].read(cx).tab_focus.clone(), cx)
         } else if !d.collapsed {
             w.focus(&d.tabs[d.active].read(cx).focus.clone(), cx)
         }
         cx.notify()
     }
+    fn tab_key(&mut self, id: usize, e: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let dock = &self.state.shells;
+        let Some(i) = dock.tabs.iter().position(|tab| tab.read(cx).id == id) else {
+            return;
+        };
+        let count = dock.tabs.len();
+        let next = match e.keystroke.key.as_str() {
+            "left" => (i + count - 1) % count,
+            "right" => (i + 1) % count,
+            "home" => 0,
+            "end" => count - 1,
+            "delete" => {
+                self.shell_tab(id, true, w, cx);
+                cx.stop_propagation();
+                return;
+            }
+            _ => return,
+        };
+        dock.scroll.scroll_to_item(next);
+        w.focus(&dock.tabs[next].read(cx).tab_focus.clone(), cx);
+        cx.stop_propagation();
+        cx.notify();
+    }
+
     pub(in crate::workspace) fn drag_dock(
         &mut self,
         event: &MouseMoveEvent,
@@ -294,8 +358,11 @@ impl Explorer {
         }
         if let Some(offset) = d.drag {
             let height = f32::from(w.viewport_size().height);
-            d.height =
-                Some((offset - f32::from(event.position.y)).clamp(148., (height - 235.).max(148.)));
+            d.height = Some(
+                (offset - f32::from(event.position.y))
+                    .round()
+                    .clamp(140., max_height(height)),
+            );
             cx.notify()
         }
     }
@@ -306,46 +373,73 @@ impl Explorer {
     ) -> Option<Div> {
         let d = &mut self.state.shells;
         let tab = d.tabs.get(d.active)?.clone();
-        let max = (self.height - 235.).max(148.);
+        let max = max_height(self.height);
         let height = if d.collapsed {
-            38.
+            47.
         } else if d.maximized {
-            self.height
+            (self.height - 44.).max(0.)
         } else {
-            d.height.unwrap_or(260.).clamp(148., max)
+            d.height
+                .unwrap_or(((self.height - 44.) * 0.35).round())
+                .clamp(140., max)
         };
-        self.height = (self.height - height).max(0.);
+        if !d.maximized {
+            self.height = (self.height - height).max(0.);
+        }
         let mut tabs = line()
             .id("shell-tabs")
+            .role(accesskit::Role::TabList)
+            .aria_label("Pod shells")
+            .gap(px(4.))
+            .p(px(2.))
             .flex_1()
             .min_w_0()
-            .overflow_x_scroll();
+            .overflow_x_scroll()
+            .track_scroll(&d.scroll);
         for (i, t) in d.tabs.iter().enumerate() {
             let t = t.read(cx);
             let id = t.id;
+            let selected = i == d.active;
+            let title = format!("{} / {}", t.target.namespace, t.label);
+            let close = format!("Close {}", t.label);
+            let ink = if selected { ACCENT } else { INK };
             tabs = tabs.child(
                 line()
                     .gap_0()
+                    .max_w(px((self.width - 130.).clamp(90., 440.)))
                     .rounded_md()
-                    .when(i == d.active, |el| el.bg(rgb(RAISED)))
+                    .border_1()
+                    .border_color(rgb(if selected { 0xe4a178 } else { LINE }))
+                    .when(selected, |el| el.bg(rgb(TINT)))
                     .child(
                         control(("shell-tab", id), t.label.clone())
+                            .track_focus(&t.tab_focus.clone().tab_stop(selected))
+                            .focus_visible(|el| el.bg(rgb(PEACH)))
+                            .role(accesskit::Role::Tab)
+                            .aria_selected(selected)
                             .border_0()
                             .bg(transparent_black())
-                            .text_color(rgb(if i == d.active { PEACH } else { LIGHT }))
-                            .child(t.label.clone())
-                            .hover(|el| el.bg(rgb(RAISED)))
+                            .text_color(rgb(ink))
+                            .flex_shrink(1.)
+                            .min_w_0()
+                            .child(div().truncate().child(t.label.clone()))
+                            .tooltip(move |_, cx| cx.new(|_| Tip(title.clone())).into())
+                            .on_key_down(
+                                cx.listener(move |this, e, w, cx| this.tab_key(id, e, w, cx)),
+                            )
                             .on_click(
                                 cx.listener(move |this, _, w, cx| this.shell_tab(id, false, w, cx)),
                             ),
                     )
                     .child(
-                        control(("close-shell", id), format!("Close {}", t.label))
+                        control(("close-shell", id), close.clone())
+                            .tab_stop(selected)
                             .border_0()
+                            .px(px(5.))
+                            .focus_visible(|el| el.bg(rgb(PEACH)))
                             .bg(transparent_black())
-                            .text_color(rgb(LIGHT))
-                            .child("×")
-                            .hover(|el| el.bg(rgb(ACCENT)))
+                            .child(icon("X").text_color(rgb(ink)))
+                            .tooltip(move |_, cx| cx.new(|_| Tip(close.clone())).into())
                             .on_click(
                                 cx.listener(move |this, _, w, cx| this.shell_tab(id, true, w, cx)),
                             ),
@@ -353,60 +447,83 @@ impl Explorer {
             );
         }
         let mut bar = line()
-            .px_2()
-            .h(px(36.))
-            .child(div().text_color(rgb(PEACH)).child("Pod shells"))
+            .px_3()
+            .py(px(3.))
+            .gap(px(4.))
+            .border_b_1()
+            .border_color(rgb(LINE))
             .child(tabs);
-        for (label, expand) in [
-            (if d.maximized { "Restore" } else { "Maximize" }, true),
-            (if d.collapsed { "Expand" } else { "Collapse" }, false),
+        for (label, symbol, expand) in [
+            if d.maximized {
+                ("Restore Pod shells size", "Minimize2", true)
+            } else {
+                ("Maximize Pod shells", "Maximize2", true)
+            },
+            if d.collapsed {
+                ("Expand Pod shells", "ChevronUp", false)
+            } else {
+                ("Collapse Pod shells", "ChevronDown", false)
+            },
         ] {
+            if expand && d.collapsed {
+                continue;
+            }
             bar = bar.child(
                 control(("shell-layout", usize::from(expand)), label)
-                    .text_size(px(12.))
-                    .bg(rgb(RAISED))
-                    .text_color(rgb(LIGHT))
+                    .px(px(5.))
                     .border_0()
-                    .hover(|el| el.bg(rgb(ACCENT)))
-                    .child(label)
+                    .bg(transparent_black())
+                    .when(d.collapsed, |el| {
+                        let n = d.tabs.len();
+                        el.child(format!("{n} shell{}", if n == 1 { "" } else { "s" }))
+                    })
+                    .focus_visible(|el| el.bg(rgb(PEACH)))
+                    .child(icon(symbol).text_color(rgb(INK)))
+                    .tooltip(move |_, cx| cx.new(|_| Tip(label.into())).into())
                     .on_click(cx.listener(move |this, _, w, cx| {
                         let d = &mut this.state.shells;
                         if expand {
                             d.maximized = !d.maximized;
-                            d.collapsed = false
                         } else {
                             d.collapsed = !d.collapsed;
-                            d.maximized = false
+                            d.maximized = false;
                         }
-                        if d.collapsed {
-                            w.focus(&this.focus, cx)
-                        } else if let Some(t) = d.tabs.get(d.active) {
-                            w.focus(&t.read(cx).focus.clone(), cx)
+                        if let Some(t) = d.tabs.get(d.active) {
+                            let tab = t.read(cx);
+                            let focus = if d.collapsed {
+                                tab.tab_focus.clone()
+                            } else {
+                                tab.focus.clone()
+                            };
+                            w.focus(&focus, cx)
                         }
                         cx.notify()
                     })),
-            )
+            );
         }
         Some(
             column()
-                .bg(rgb(CHROME))
-                .text_color(rgb(LIGHT))
-                .flex_shrink_0()
-                .h(px(height))
+                .bg(rgb(BG))
+                .text_color(rgb(INK))
+                .border_t_1()
+                .border_color(rgb(BORDER))
+                .when(!d.maximized, |el| el.flex_shrink_0().h(px(height)))
                 .overflow_hidden()
-                .when(d.maximized, |el| el.w_full())
+                .when(d.maximized, |el| el.w_full().flex_1().min_h_0())
+                .when(d.maximized || d.collapsed, |el| el.pt(px(5.)))
                 .when(!d.collapsed && !d.maximized, |el| {
                     el.child(
-                        div()
+                        line()
                             .id("shell-resize")
                             .focusable()
                             .tab_index(0)
                             .aria_label("Resize Pod shells")
-                            .h(px(4.))
-                            .flex_shrink_0()
+                            .h(px(5.))
+                            .justify_center()
                             .cursor_row_resize()
-                            .bg(rgb(RAISED))
-                            .hover(|el| el.bg(rgb(PEACH)))
+                            .hover(|el| el.bg(rgb(TINT)))
+                            .focus_visible(|el| el.bg(rgb(PEACH)))
+                            .child(div().w(px(34.)).h(px(3.)).bg(rgb(BORDER)).rounded_md())
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, event: &MouseDownEvent, _, _| {
@@ -415,12 +532,14 @@ impl Explorer {
                                 }),
                             )
                             .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
-                                let delta = match e.keystroke.key.as_str() {
-                                    "up" => 16.,
-                                    "down" => -16.,
+                                let target = match e.keystroke.key.as_str() {
+                                    "up" => height + 16.,
+                                    "down" => height - 16.,
+                                    "home" => 140.,
+                                    "end" => max,
                                     _ => return,
                                 };
-                                this.state.shells.height = Some((height + delta).clamp(148., max));
+                                this.state.shells.height = Some(target.clamp(140., max));
                                 cx.stop_propagation();
                                 cx.notify()
                             })),
@@ -430,4 +549,8 @@ impl Explorer {
                 .when(!d.collapsed, |el| el.child(tab)),
         )
     }
+}
+
+fn max_height(height: f32) -> f32 {
+    (height - 44. - 380.).max(140.)
 }

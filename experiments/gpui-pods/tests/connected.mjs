@@ -6086,34 +6086,124 @@ async function shellInteractions() {
     (await inputs()).length,
     controls.filter((c) => c.type === "shellInput").length,
   );
+  const initialSize = controls.filter((c) => c.type === "shellResize").at(-1);
+  const output = async (data, tab = 0) => {
+    await page.evaluate(
+      ([data, tab]) =>
+        window.shells[tab].send({ type: "shellOutput", data: btoa(data) }),
+      [data, tab],
+    );
+    await pause(250);
+  };
+  const sent = async () =>
+    (await inputs())
+      .map((c) => atob(c.data))
+      .join("")
+      .slice(input.length);
+  const drag = async () => {
+    await page.mouse.move(24, 621);
+    await page.mouse.down();
+    await page.mouse.move(51, 635);
+    await page.mouse.up();
+    await pause(300);
+  };
+  await drag();
+  assert.equal(await sent(), "", "ordinary programs keep local selection");
+  await output("\x1b[?1002h\x1b[?1006h");
+  await drag();
+  const reported = "\x1b[<0;1;1M\x1b[<32;5;2M\x1b[<0;5;2m";
+  assert.equal(await sent(), reported, "drag reports terminal cells");
+  await page.mouse.wheel(0, 100);
+  await pause(300);
+  assert.equal(await sent(), reported + "\x1b[<65;5;2M", "wheel down");
+  await page.keyboard.down("Shift");
+  await drag();
+  await page.keyboard.up("Shift");
+  await shot("shell-selection");
+  assert(
+    await hasColors(await capture(page), [0x655076]),
+    "drag selects text when Shift is held",
+  );
+  assert.equal(
+    await sent(),
+    reported + "\x1b[<65;5;2M",
+    "Shift keeps selection local",
+  );
+  await output("\x1b[?1002l");
+  await click(24, 621);
+  assert.equal(await sent(), reported + "\x1b[<65;5;2M", "tracking disabled");
+  await output("row\r\n".repeat(90) + "live prompt $ ");
+  const grid = () =>
+    capture(page, { clip: { x: 21, y: 614, width: 300, height: 168 } });
+  const bottom = await grid();
+  const resizes = async () =>
+    (await commands()).filter((c) => c.type === "shellResize").length;
+  const beforeScroll = await resizes();
+  await page.mouse.wheel(0, -110);
+  await pause(450);
+  assert(!bottom.equals(await grid()), "scroll through terminal history");
+  await page.mouse.wheel(0, 200);
+  await pause(450);
+  assert.equal(
+    await resizes(),
+    beforeScroll,
+    "reading scrollback must not resize the remote TTY",
+  );
+  assert(
+    bottom.equals(await grid()),
+    "the latest prompt survives local scrolling",
+  );
   await click(605, 457);
   assert.equal((await launches()).length, 2);
   await page.evaluate(() => window.shells[1].ready());
   await shot("shell-second");
+  const dock = await capture(page, {
+    clip: { x: 12, y: 542, width: 1176, height: 248 },
+  });
+  assert(
+    await hasColors(dock, [0x211e27, 0xffebdb, 0xe4a178]),
+    "React terminal and selected tab colors",
+  );
   await click(605, 457);
   assert.equal((await launches()).length, 2, "browser session limit");
-  await click(188, 562);
+  await click(236, 562);
   await page.keyboard.type("y");
   await pause(300);
   assert.equal((await inputs()).at(-1).shell, "tty-2");
-  await click(105, 562);
+  const tabKey = async (key) => {
+    await page.keyboard.press(key);
+    await pause(140);
+  };
+  const focusTab = async () => {
+    for (let i = 0; i < 4; i++) await tabKey("Shift+Tab");
+  };
+  const beforeKeys = (await inputs()).length;
+  await focusTab();
+  await tabKey("ArrowLeft");
+  await shot("shell-tab-focus");
+  await tabKey("Enter");
+  assert.equal(
+    (await inputs()).length,
+    beforeKeys,
+    "tab navigation stays out of the TTY",
+  );
   await page.keyboard.type("x");
   await pause(300);
   assert.equal((await inputs()).at(-1).shell, "tty-1");
   assert.equal(atob((await inputs()).at(-1).data), "x");
-  await click(1086, 562);
+  await click(1145, 561);
   await shot("shell-max");
   const size = () =>
     commands().then((cs) =>
       cs.filter((c) => c.type === "shellResize" && c.shell === "tty-1").at(-1),
     );
   assert(
-    (await size()).rows > controls[0].rows,
+    (await size()).rows > initialSize.rows,
     "maximize resizes the active TTY",
   );
-  await click(1086, 18);
-  assert.equal((await size()).rows, controls[0].rows);
-  await click(1156, 562);
+  await click(1145, 68);
+  assert.equal((await size()).rows, initialSize.rows);
+  await click(1175, 561);
   const count = (await inputs()).length;
   await page.keyboard.type("z");
   await pause(300);
@@ -6125,20 +6215,28 @@ async function shellInteractions() {
   await shot("shell-collapsed");
   await click(1160, 781);
   await shot("shell-expanded");
+  await output(
+    "row\r\n".repeat(90) + "\x1b[48;2;43;190;199mfinal line\x1b[0m",
+    1,
+  );
   await page.evaluate(() => {
     let s = window.shells[1];
     s.send({ type: "shellExit", code: 0 });
     s.send({ type: "end" });
   });
   await pause(450);
-  await click(188, 562);
+  await click(236, 562);
   await shot("shell-exited");
+  assert(
+    await hasColors(await grid(), [0x2bbec7]),
+    "exit status leaves the final line visible",
+  );
   await page.keyboard.type("q");
   await pause(200);
   assert.equal((await inputs()).length, count);
   await click(105, 562);
   await click(630, 65);
-  await click(241, 562);
+  await click(346, 562);
   await page.keyboard.type("d");
   await pause(250);
   assert.equal(
@@ -6146,7 +6244,18 @@ async function shellInteractions() {
     count,
     "closing another tab must not focus the live shell",
   );
-  await click(150, 562);
+  await click(600, 538);
+  await tabKey("Home");
+  assert(
+    (await size()).rows < initialSize.rows,
+    "minimize dock height with Home",
+  );
+  await tabKey("End");
+  assert((await size()).rows > initialSize.rows, "grow dock height with End");
+  await shot("shell-tall");
+  await click(70, 450);
+  await focusTab();
+  await tabKey("Delete");
   const closes = () =>
     commands().then((cs) =>
       cs.filter((c) => c.type === "shellClose").map((c) => c.shell),

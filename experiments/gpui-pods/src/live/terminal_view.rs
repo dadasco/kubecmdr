@@ -1,10 +1,11 @@
 //! Fixed cell rendering and input for one terminal. The PTY owns local echo.
 use super::*;
+use gpui_pods::terminal::{Button, Mouse};
 use std::ops::Range;
 use vt100::Color;
 
 const CELL: f32 = 7.;
-const ROW: f32 = 16.;
+const ROW: f32 = 14.;
 const FONT: &str = if cfg!(target_family = "wasm") {
     "Fira Mono"
 } else if cfg!(target_os = "macos") {
@@ -14,7 +15,7 @@ const FONT: &str = if cfg!(target_family = "wasm") {
 } else {
     "monospace"
 };
-const BACK: u32 = 0x1e1b23;
+const BACK: u32 = 0x211e27;
 const PALETTE: [u32; 16] = [
     0x29252f, 0xe77875, 0x88cc98, 0xeac079, 0x85afff, 0xd18cda, 0x77c8ce, 0xe7dfe1, 0x877b8a,
     0xff9790, 0xacf2bc, 0xffdb94, 0xafcfff, 0xf3affc, 0x92eef6, 0xffffff,
@@ -125,11 +126,91 @@ impl Tab {
         self.flush(cx);
         cx.notify()
     }
+    fn report(
+        &mut self,
+        action: Mouse,
+        position: Point<Pixels>,
+        modifiers: Modifiers,
+        cx: &mut Context<Self>,
+    ) {
+        let delta = position - self.bounds.origin;
+        let (rows, cols) = self.term.screen().size();
+        let col = ((f32::from(delta.x) / CELL) as u16).min(cols - 1);
+        let row = ((f32::from(delta.y) / ROW) as u16).min(rows - 1);
+        let overflow = self.term.overflow();
+        self.term
+            .mouse(action, col, row, modifiers.control, modifiers.alt);
+        self.flush(cx);
+        if overflow != self.term.overflow() {
+            cx.notify();
+        }
+    }
+    fn down(&mut self, e: &MouseDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(button) = button(e.button) else {
+            return;
+        };
+        w.focus(&self.focus, cx);
+        if self.term.tracking_mouse() && !e.modifiers.shift {
+            self.selection = None;
+            self.report(Mouse::Down(button), e.position, e.modifiers, cx);
+        } else if e.button == MouseButton::Left {
+            let n = self.index(e.position);
+            self.selection = Some((n, n));
+        }
+        cx.notify();
+    }
+    fn release(&mut self, e: &MouseUpEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if let Some(button) = button(e.button)
+            && self.focus.is_focused(w)
+            && self.term.tracking_mouse()
+        {
+            self.report(Mouse::Up(button), e.position, e.modifiers, cx);
+        }
+    }
+    fn motion(&mut self, e: &MouseMoveEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus.is_focused(w) {
+            return;
+        }
+        if e.dragging()
+            && let Some((a, _)) = self.selection
+        {
+            self.selection = Some((a, self.index(e.position)));
+            cx.notify();
+        } else if self.term.tracking_mouse() && !e.modifiers.shift {
+            let pressed = e.pressed_button.and_then(button);
+            self.report(Mouse::Move(pressed), e.position, e.modifiers, cx);
+        }
+    }
+    fn wheel(&mut self, e: &ScrollEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let dy = f32::from(e.delta.pixel_delta(px(ROW)).y);
+        if dy == 0. {
+            return;
+        }
+        if self.term.tracking_mouse() && !e.modifiers.shift {
+            if self.focus.is_focused(w) {
+                self.report(
+                    if dy > 0. {
+                        Mouse::WheelUp
+                    } else {
+                        Mouse::WheelDown
+                    },
+                    e.position,
+                    e.modifiers,
+                    cx,
+                );
+            }
+        } else {
+            self.term.scroll((dy / ROW).round() as i32);
+            self.selection = None;
+            cx.notify();
+        }
+        cx.stop_propagation();
+    }
     fn paint(&mut self, b: Bounds<Pixels>, w: &mut Window, cx: &mut Context<Self>) {
         self.bounds = b;
         let cols = (f32::from(b.size.width) / CELL) as u16;
         let rows = (f32::from(b.size.height) / ROW) as u16;
-        if cols >= 2 && rows >= 2 {
+        if self.term.phase() == Phase::Active && cols >= 2 && rows >= 2 {
             self.term.resize(cols, rows);
             self.flush(cx);
         }
@@ -161,7 +242,7 @@ impl Tab {
                     continue;
                 }
                 let pos = b.origin + point(px(f32::from(c) * CELL), px(f32::from(r) * ROW));
-                let mut fg = color(cell.fgcolor(), LIGHT);
+                let mut fg = color(cell.fgcolor(), 0xfff4ea);
                 let mut bg = color(cell.bgcolor(), BACK);
                 if cell.inverse() {
                     std::mem::swap(&mut fg, &mut bg)
@@ -197,7 +278,7 @@ impl Tab {
                 }
                 let line =
                     w.text_system()
-                        .shape_line(content.to_owned().into(), px(12.), &[run], None);
+                        .shape_line(content.to_owned().into(), px(11.), &[run], None);
                 let _ = line.paint(pos, px(ROW), TextAlign::Left, None, w, cx);
                 if cell.underline() {
                     w.paint_quad(fill(
@@ -209,71 +290,102 @@ impl Tab {
         }
     }
 }
+fn button(button: MouseButton) -> Option<Button> {
+    match button {
+        MouseButton::Left => Some(Button::Left),
+        MouseButton::Middle => Some(Button::Middle),
+        MouseButton::Right => Some(Button::Right),
+        MouseButton::Navigate(_) => None,
+    }
+}
+
 impl Render for Tab {
-    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity();
         let status = match self.term.phase() {
-            Phase::Connecting => "Connecting…".to_string(),
+            Phase::Connecting => "Connecting to the container…".into(),
             Phase::Active if self.term.overflow() => "Input discarded · 512 KiB queue limit".into(),
             Phase::Active if self.term.screen().scrollback() != 0 => "Scrollback".into(),
-            Phase::Active => "Connected".into(),
+            Phase::Active => String::new(),
             Phase::Failed(msg) => msg.into(),
-            Phase::Exited(Some(code)) => format!("Exited · {code}"),
-            Phase::Exited(None) | Phase::Closed => "Closed".into(),
+            Phase::Exited(Some(code)) => format!("Shell exited with code {code}."),
+            Phase::Exited(None) | Phase::Closed => "Shell exited.".into(),
             Phase::Draining(_) => "Closing…".into(),
         };
-        column()
-            .flex_1()
-            .min_h_0()
-            .bg(rgb(BACK))
-            .child(
+        let target = &self.target;
+        let mut summary = div()
+            .flex()
+            .flex_wrap()
+            .gap_x(px(16.))
+            .gap_y(px(3.))
+            .text_size(px(12.))
+            .id("shell-target")
+            .max_h(relative(0.5))
+            .overflow_y_scroll();
+        for (label, value) in [
+            ("Cluster", &target.cluster),
+            ("Namespace", &target.namespace),
+            ("Pod", &target.pod),
+            ("Container", &target.container),
+        ] {
+            summary = summary.child(
                 line()
-                    .px_2()
-                    .py_1()
-                    .text_size(px(12.))
-                    .bg(rgb(RAISED))
-                    .child(div().flex_1().min_w_0().child(self.location.clone()))
-                    .child(div().text_color(rgb(PEACH)).child(status)),
-            )
+                    .flex_wrap()
+                    .gap_2()
+                    .max_w_full()
+                    .child(div().text_color(rgb(MUTED)).child(label))
+                    .child(div().min_w_0().child(value.clone())),
+            );
+        }
+        summary = summary.child(
+            line()
+                .gap_2()
+                .flex_wrap()
+                .max_w_full()
+                .child(div().text_color(rgb(MUTED)).child("Shell"))
+                .child(div().font_family(FONT).child("bash -i"))
+                .child("when available, otherwise")
+                .child(div().font_family(FONT).child("/bin/sh -i")),
+        );
+        let mut surface = div()
+            .id("shell-terminal")
+            .role(accesskit::Role::Terminal)
+            .aria_label("Pod shell")
+            .size_full()
+            .track_focus(&self.focus)
+            .font_family(FONT)
+            .text_size(px(11.))
+            .when(!self.term.tracking_mouse(), |el| el.cursor_text())
+            .overflow_hidden()
+            .on_key_down(cx.listener(Self::keyboard))
+            .on_any_mouse_down(cx.listener(Self::down))
+            .on_mouse_move(cx.listener(Self::motion))
+            .on_scroll(cx.listener(Self::wheel));
+        for b in [MouseButton::Left, MouseButton::Middle, MouseButton::Right] {
+            surface = surface
+                .on_mouse_up(b, cx.listener(Self::release))
+                .on_mouse_up_out(b, cx.listener(Self::release));
+        }
+        let transient = self.term.phase() == Phase::Active;
+        column()
+            .relative()
+            .flex_1()
+            .px_3()
+            .pt_1()
+            .pb_2()
+            .gap_1()
+            .child(summary)
             .child(
-                column().flex_1().px_2().py_1().child(
-                    div()
-                        .id("shell-terminal")
-                        .role(accesskit::Role::Terminal)
-                        .aria_label("Pod shell")
-                        .size_full()
-                        .track_focus(&self.focus)
-                        .font_family(FONT)
-                        .text_size(px(12.))
-                        .cursor_text()
-                        .overflow_hidden()
-                        .when(self.focus.is_focused(w), |el| el.border_color(rgb(PEACH)))
-                        .on_key_down(cx.listener(Self::keyboard))
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, e: &MouseDownEvent, w, cx| {
-                                w.focus(&this.focus, cx);
-                                let n = this.index(e.position);
-                                this.selection = Some((n, n));
-                                cx.notify()
-                            }),
-                        )
-                        .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
-                            if e.dragging()
-                                && let Some((a, _)) = this.selection
-                            {
-                                this.selection = Some((a, this.index(e.position)));
-                                cx.notify()
-                            }
-                        }))
-                        .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
-                            let dy = f32::from(e.delta.pixel_delta(px(ROW)).y);
-                            this.term.scroll((dy / ROW).round() as i32);
-                            this.selection = None;
-                            cx.stop_propagation();
-                            cx.notify()
-                        }))
-                        .child(
+                column()
+                    .flex_1()
+                    .min_h_0()
+                    .relative()
+                    .bg(rgb(BACK))
+                    .rounded(px(7.))
+                    .px(px(9.))
+                    .py(px(6.))
+                    .child(
+                        surface.child(
                             canvas(
                                 |_, _, _| (),
                                 move |b, _, w, cx| {
@@ -282,7 +394,28 @@ impl Render for Tab {
                             )
                             .size_full(),
                         ),
-                ),
+                    )
+                    // Keep the grid stable, including the final line after exit.
+                    .when(!status.is_empty(), |el| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .right(px(4.))
+                                .when(transient, |el| el.bottom(px(3.)))
+                                .when(!transient, |el| el.top(px(3.)))
+                                .max_w_full()
+                                .bg(rgb(RAISED))
+                                .text_color(rgb(PEACH))
+                                .when(matches!(self.term.phase(), Phase::Failed(_)), |el| {
+                                    el.text_color(rgb(0xff9790))
+                                })
+                                .text_size(px(12.))
+                                .px_2()
+                                .rounded_md()
+                                .hover(|el| el.opacity(0.15))
+                                .child(status),
+                        )
+                    }),
             )
     }
 }
