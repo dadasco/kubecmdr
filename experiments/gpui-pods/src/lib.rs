@@ -6,4 +6,5 @@ pub mod layout;
 pub mod live_protocol;
 pub mod metrics;
 pub mod pod_logs;
+pub mod pod_metrics;
 pub mod resources;

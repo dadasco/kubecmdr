@@ -9,6 +9,8 @@ use std::rc::Rc;
 
 #[path = "logs.rs"]
 mod logs;
+#[path = "metrics.rs"]
+mod metrics;
 struct Request {
     token: Rc<()>,
     _task: Task<()>,
@@ -17,6 +19,7 @@ struct Request {
 pub(super) struct Panel {
     data: Inspection,
     logs: Option<logs::Logs>,
+    metrics: Option<metrics::View>,
     tab: &'static str,
     details: Option<Request>,
     events: Option<Request>,
@@ -91,6 +94,7 @@ impl Explorer {
             self.fetch(Read::Events, cx)
         }
         self.resume_logs(cx);
+        self.poll_metrics(cx);
     }
     pub(super) fn sync_panel(&mut self, cx: &mut Context<Self>) {
         let Some(connection) = self.state.connection.as_deref() else {
@@ -119,6 +123,7 @@ impl Explorer {
             data,
             tab: "Overview",
             logs: None,
+            metrics: None,
             details: None,
             events: None,
             time: None,
@@ -181,7 +186,10 @@ impl Explorer {
         }
         panel.tab = tab;
         panel.logs = None;
-        if tab == "Logs" {
+        panel.metrics = None;
+        if tab == "Metrics" {
+            self.poll_metrics(cx)
+        } else if tab == "Logs" {
             self.open_logs(cx)
         } else if tab == "Events" && panel.data.events.value.is_none() {
             self.fetch(Read::Events, cx)
@@ -197,6 +205,7 @@ impl Explorer {
         let pods = self.inv.kind.as_ref().is_some_and(Kind::pods);
         let panel = self.state.panel.as_ref();
         let is_logs = panel.is_some_and(|p| p.logs.is_some());
+        let is_metrics = panel.is_some_and(|p| p.tab == "Metrics");
         let events = panel.is_some_and(|p| p.tab == "Events");
         let read = if events { Read::Events } else { Read::Details };
         let heading = line()
@@ -231,7 +240,7 @@ impl Explorer {
             .when_some(
                 panel
                     .and_then(|p| p.time.clone())
-                    .filter(|_| width > 860. && !events && !is_logs),
+                    .filter(|_| width > 860. && !events && !is_logs && !is_metrics),
                 |el, t| {
                     el.child(
                         div()
@@ -244,7 +253,9 @@ impl Explorer {
             .when(panel.is_some(), |el| {
                 el.child(
                     button(
-                        if is_logs {
+                        if is_metrics {
+                            "Refresh Pod metrics"
+                        } else if is_logs {
                             "Refresh logs"
                         } else {
                             "Refresh details"
@@ -252,7 +263,9 @@ impl Explorer {
                         "RefreshCw",
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if is_logs {
+                        if is_metrics {
+                            this.poll_metrics(cx)
+                        } else if is_logs {
                             this.stream_logs(false, cx)
                         } else {
                             this.fetch(read, cx)
@@ -292,7 +305,7 @@ impl Explorer {
             .when_some(
                 panel
                     .and_then(|p| p.time.clone())
-                    .filter(|_| width <= 860. && !events && !is_logs),
+                    .filter(|_| width <= 860. && !events && !is_logs && !is_metrics),
                 |el, t| {
                     el.child(
                         line()
@@ -312,6 +325,7 @@ impl Explorer {
                     "Storage",
                     "Scheduling",
                     "Events",
+                    "Metrics",
                     "Logs",
                     "YAML",
                 ]
@@ -340,6 +354,9 @@ impl Explorer {
                 );
             }
             root = root.child(strip);
+            if let Some(metrics) = &p.metrics {
+                return root.child(self.metric_view(metrics, width, cx));
+            }
             if let Some(logs) = &p.logs {
                 return root.child(self.log_view(p, logs, width, cx));
             }

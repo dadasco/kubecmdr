@@ -10,6 +10,7 @@ const calls = [],
   views = [],
   errors = [];
 const reads = [],
+  metricsRequests = [],
   logRequests = [],
   usageRequests = [];
 const yaml =
@@ -20,6 +21,23 @@ await page.addInitScript(() => {
   window.stopped = 0;
   const originalFetch = window.fetch;
   window.fetch = (input, init) => {
+    if (
+      window.holdMetrics &&
+      input === "/api/v1/subscribe" &&
+      JSON.parse(init.body).type === "podMetrics"
+    ) {
+      window.loadingMetrics = true;
+      return new Promise((_, reject) => {
+        init.signal.addEventListener(
+          "abort",
+          () => {
+            window.cancelledMetrics = true;
+            reject(new DOMException("cancelled", "AbortError"));
+          },
+          { once: true },
+        );
+      });
+    }
     if (
       window.holdUsage &&
       input === "/api/v1/subscribe" &&
@@ -249,6 +267,28 @@ await page.route("**/*", async (route) => {
     }[body.type];
     if (value) return reply(value);
   }
+  if (path === "/api/v1/subscribe" && body.type === "podMetrics") {
+    metricsRequests.push(body);
+    const count = metricsRequests.length;
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        JSON.stringify({
+          sequence: 1,
+          generation: body.object.view.generation,
+          subscription: "metrics",
+          payload: {
+            type: "podMetrics",
+            timestamp: new Date().toISOString(),
+            partial: count === 3,
+            containers: [
+              { name: "app", cpu: 0.0125 * count, memory: 0.125 / count },
+              { name: "worker", cpu: 0.035, memory: 0.0625 },
+            ],
+          },
+        }) + "\n",
+    });
+  }
   if (path === "/api/v1/subscribe" && body.type === "podUsage") {
     usageRequests.push(body.view);
     const samples = [
@@ -399,7 +439,50 @@ try {
   await click(663, 515);
   await shot("events");
   assert.equal(reads.at(-1).type, "events");
-  await click(714, 515);
+  assert.equal(metricsRequests.length, 0);
+  await click(724, 515);
+  await shot("metrics");
+  assert.deepEqual(metricsRequests, [
+    { type: "podMetrics", object: reads[0].object },
+  ]);
+  await click(1135, 556);
+  await shot("metrics-history");
+  const caption = () =>
+    page.screenshot({ clip: { x: 242, y: 669, width: 346, height: 16 } });
+  const peakCaption = await caption();
+  await page.mouse.move(273, 635, { steps: 5 });
+  await shot("metrics-hover");
+  const earlyCaption = await caption();
+  await click(268, 635);
+  await page.keyboard.press("Home");
+  await shot("metrics-first");
+  const homeCaption = await caption();
+  await page.keyboard.press("End");
+  await shot("metrics-end");
+  const endCaption = await caption();
+  assert(!earlyCaption.equals(peakCaption));
+  assert(homeCaption.equals(earlyCaption));
+  assert(!endCaption.equals(homeCaption));
+  await page.keyboard.press("ArrowLeft");
+  await shot("metrics-arrow");
+  assert((await caption()).equals(earlyCaption));
+  await page.keyboard.press("Escape");
+  await shot("metrics-reset");
+  assert((await caption()).equals(peakCaption));
+  assert.equal(metricsRequests.length, 2);
+  await click(1105, 477);
+  await shot("metrics-partial");
+  assert.equal(metricsRequests.length, 3);
+  await page.evaluate(() => {
+    window.holdMetrics = true;
+  });
+  await click(1105, 477);
+  assert(await page.evaluate(() => window.loadingMetrics));
+  await click(780, 515);
+  assert(await page.evaluate(() => window.cancelledMetrics));
+  await page.evaluate(() => {
+    window.holdMetrics = false;
+  });
   await shot("logs");
   assert.deepEqual(logRequests, [
     {
@@ -442,7 +525,7 @@ try {
   assert.equal(await page.evaluate(() => window.stopped), 1);
   await click(545, 550);
   assert.equal(await page.evaluate(() => window.following), 2);
-  await click(770, 515);
+  await click(832, 515);
   assert.equal(await page.evaluate(() => window.stopped), 2);
   await shot("yaml");
   await click(367, 552);

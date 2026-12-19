@@ -103,6 +103,7 @@ pub enum Payload {
     Log {
         chunk: String,
     },
+    PodMetrics(crate::pod_metrics::Reading),
     PodUsage {
         samples: Vec<crate::inventory::usage::PodUsageSample>,
     },
@@ -183,7 +184,9 @@ impl Watch {
                 }
             }
             Payload::End => self.fail(),
-            Payload::Log { .. } | Payload::PodUsage { .. } => return false,
+            Payload::Log { .. } | Payload::PodUsage { .. } | Payload::PodMetrics(_) => {
+                return false;
+            }
         }
         self.last = p.sequence;
         true

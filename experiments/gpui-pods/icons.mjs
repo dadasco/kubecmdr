@@ -5,7 +5,7 @@ import * as icons from "lucide-react";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 const names =
-  "Server Box Cable FileSliders Database Layers ChevronDown ChevronRight Search PanelLeftClose PanelLeftOpen RefreshCw ArrowUp ArrowDown Check X Clock CircleHelp Maximize2 Minimize2 ShieldCheck Copy CheckCheck Circle".split(
+  "Server Box Cable FileSliders Database Layers ChevronDown ChevronRight Search PanelLeftClose PanelLeftOpen RefreshCw ArrowUp ArrowDown Check X Clock CircleHelp Maximize2 Minimize2 ShieldCheck Copy CheckCheck Circle Cpu MemoryStick".split(
     " ",
   );
 const arms = names.map((name) => {

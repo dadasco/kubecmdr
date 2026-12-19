@@ -31,7 +31,9 @@ Open Logs to read the last 200 lines for a container. Switch between Current and
 
 The Pod table polls the Metrics API every 15 seconds when available. Scope changes and refreshes cancel outstanding reads. CPU is displayed in millicores and memory in MiB. A dash means usage is unknown, including missing permissions, stale data and incomplete samples for running containers. The Pod watch continues independently.
 
-Use React for editing YAML, historical metrics, operations, dashboards and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
+Open Metrics for a selected Pod to see millicores and memory working set per container. This tab refreshes every 30 seconds. The charts keep up to 240 checks from the last hour while open. Missing or partial readings leave gaps. Point at a chart or focus it and use the arrow keys, Home and End to inspect readings. Escape clears the chart cursor.
+
+Use React for editing YAML, cloud metrics history, operations, dashboards and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
 
 ### Verify connected behavior
 

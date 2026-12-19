@@ -102,6 +102,7 @@ impl Host {
                 | Subscription::Namespaces { .. }
                 | Subscription::PodLogs { .. }
                 | Subscription::PodUsage { .. }
+                | Subscription::PodMetrics { .. }
         ) {
             return Err(());
         }
@@ -117,6 +118,15 @@ impl Host {
                     kubecmdr_core::Payload::Status { message } => Payload::Status { message },
                     kubecmdr_core::Payload::Log { chunk } => Payload::Log { chunk },
                     kubecmdr_core::Payload::PodUsage { samples } => Payload::PodUsage { samples },
+                    kubecmdr_core::Payload::PodMetrics {
+                        timestamp,
+                        containers,
+                        partial,
+                    } => Payload::PodMetrics(gpui_pods::pod_metrics::Reading {
+                        timestamp,
+                        containers,
+                        partial,
+                    }),
                     kubecmdr_core::Payload::End => Payload::End,
                     _ => break,
                 };
@@ -212,6 +222,7 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             "/apis" => json!({"groups":[{"name":"metrics.k8s.io","preferredVersion":{"version":"v1beta1"}}]}),
             "/apis/metrics.k8s.io/v1beta1"=>json!({"resources":[{"name":"pods","kind":"PodMetrics","namespaced":true,"verbs":["list","get"]}]}),
             "/apis/metrics.k8s.io/v1beta1/namespaces/default/pods" =>json!({"items":[{"metadata":{"namespace":"default","name":"api","uid":"sample"},"timestamp":"2026-01-01T00:00:10Z","containers":[{"name":"app","usage":{"cpu":"25m","memory":"64Mi"}}]}]}),
+            "/apis/metrics.k8s.io/v1beta1/namespaces/default/pods/api"=>json!({"metadata":{"name":"api","namespace":"default","uid":"sample"},"timestamp":"2026-01-01T00:00:10Z","containers":[{"name":"app","usage":{"cpu":"25m","memory":"64Mi"}}]}),
             "/api/v1/namespaces/default/pods/api" => {
                 let mut value = pod("Running", "2");
                 value["apiVersion"] = "v1".into();
@@ -292,6 +303,17 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             let reply = host.call(panel.command(read)).await.unwrap();
             panel.finish(read, Some(reply));
         }
+        let mut metrics = host.stream(panel.metrics().unwrap()).unwrap();
+        let frame = tokio::time::timeout(std::time::Duration::from_secs(5), metrics.next())
+            .await
+            .unwrap()
+            .unwrap();
+        let Payload::PodMetrics(reading) = frame.payload else {
+            panic!("expected selected metrics")
+        };
+        let mut summary = gpui_pods::pod_metrics::Metrics::default();
+        summary.finish(Some(reading), 1767225610000);
+        assert_eq!(summary.latest().values, [Some(25.), Some(64.)]);
         let mut logs = host
             .stream(panel.logs("app", false, true).unwrap())
             .unwrap();

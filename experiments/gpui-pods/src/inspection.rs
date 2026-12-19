@@ -87,6 +87,11 @@ impl Inspection {
             .filter_map(|s| s.entry.row.pod.as_ref())
             .flat_map(|pod| pod.containers.iter().map(|c| c.name.as_str()))
     }
+    pub fn metrics(&self) -> Option<Value> {
+        self.kind
+            .pods()
+            .then(|| json!({"type":"podMetrics","object":self.target}))
+    }
     pub fn logs(&self, container: &str, follow: bool, previous: bool) -> Option<Value> {
         if follow && previous || !self.containers().any(|name| name == container) {
             return None;
