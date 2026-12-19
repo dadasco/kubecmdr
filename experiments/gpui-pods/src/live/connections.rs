@@ -257,7 +257,7 @@ impl Explorer {
                     cx,
                 ),
             )
-            .child(div().flex_1())
+            .child(header.titlebar_space())
             .when(page.mode != Mode::Unknown, |el| {
                 el.child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
             })

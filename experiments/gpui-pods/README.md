@@ -43,7 +43,7 @@ On a development hosted server built with the same feature and both sets of web 
 
 The standalone preview uses the same desktop icon as the main app. On macOS, look for kubecmdr in the Dock while the preview is running. On Windows, check the taskbar and window icon.
 
-The main desktop window opens at 1200 × 800 with a 740 × 540 minimum. On macOS, the logo moves left when full screen hides the window controls. Click **Exit Full Screen** at the right of the header to return to the window. Move the pointer to the top edge to reveal the native controls. Windows uses a standard title bar. The browser continues to adapt to smaller viewports.
+The main desktop window opens at 1200 × 800 with a 740 × 540 minimum. On macOS, double-click the empty part of the top bar on Connections or in the explorer to maximize the window. Double-click again to restore its previous size. In full screen, the logo moves left when the window controls disappear. Click **Exit Full Screen** at the right of the header to return to the window. Move the pointer to the top edge to reveal the native controls. Windows uses a standard title bar. The browser continues to adapt to smaller viewports.
 
 ### Combined development build
 

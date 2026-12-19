@@ -44,6 +44,29 @@ impl WindowHeader {
         }
     }
 
+    #[cfg(target_os = "macos")]
+    fn should_zoom(self, event: &ClickEvent) -> bool {
+        !self.fullscreen
+            && matches!(event, ClickEvent::Mouse(click)
+            if click.up.button == MouseButton::Left && click.up.click_count == 2)
+    }
+
+    fn titlebar_space(self) -> impl IntoElement {
+        let space = div().flex_1();
+        // Keep the zoom target separate from header buttons and the native controls.
+        #[cfg(target_os = "macos")]
+        let space = space
+            .id("titlebar-space")
+            .h_full()
+            .on_click(move |event, w, cx| {
+                if self.should_zoom(event) {
+                    w.zoom_window();
+                    cx.stop_propagation();
+                }
+            });
+        space
+    }
+
     fn exit_button(self) -> Option<Stateful<Div>> {
         self.fullscreen.then(|| {
             const LABEL: &str = "Exit Full Screen";
@@ -99,6 +122,33 @@ mod window_tests {
             normal.inset() - full.inset()
         );
         assert!(!normal.fullscreen && full.fullscreen);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_titlebar_zooms_only_on_a_windowed_primary_double_click() {
+        use gpui::{ClickEvent, MouseButton, MouseClickEvent, MouseDownEvent, MouseUpEvent};
+        let click = |button, click_count| {
+            ClickEvent::Mouse(MouseClickEvent {
+                down: MouseDownEvent {
+                    button,
+                    click_count,
+                    ..Default::default()
+                },
+                up: MouseUpEvent {
+                    button,
+                    click_count,
+                    ..Default::default()
+                },
+            })
+        };
+        let windowed = WindowHeader::new(false);
+        let double = click(MouseButton::Left, 2);
+        assert!(windowed.should_zoom(&double));
+        assert!(!WindowHeader::new(true).should_zoom(&double));
+        assert!(!windowed.should_zoom(&click(MouseButton::Left, 1)));
+        assert!(!windowed.should_zoom(&click(MouseButton::Left, 3)));
+        assert!(!windowed.should_zoom(&click(MouseButton::Right, 2)));
     }
 
     #[cfg(target_os = "macos")]

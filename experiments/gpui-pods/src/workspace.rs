@@ -633,7 +633,7 @@ impl Explorer {
                     })
                     .map(|b| self.menu_trigger(b, Menu::Cluster, cx)),
             )
-            .child(div().flex_1())
+            .child(header.titlebar_space())
             .child({
                 #[cfg(feature = "live")]
                 let status = if self.state.editable {
