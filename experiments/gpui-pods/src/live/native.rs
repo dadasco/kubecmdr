@@ -70,8 +70,8 @@ impl Host {
             std::rc::Rc::new(runtime),
         ))
     }
-    pub async fn call(&self, command: Value) -> Result<Value, ()> {
-        let request: Command = serde_json::from_value(command).map_err(|_| ())?;
+    async fn invoke(&self, command: Value) -> Result<kubecmdr_core::Reply, String> {
+        let request: Command = serde_json::from_value(command).map_err(|_| String::new())?;
         if !matches!(
             request,
             Command::Sources
@@ -85,7 +85,7 @@ impl Host {
                 | Command::Events { .. }
                 | Command::Disconnect { .. }
         ) {
-            return Err(());
+            return Err(String::new());
         }
         let session = self.0.clone();
         let worker = self
@@ -99,8 +99,14 @@ impl Host {
             }
         }
         let _cancel = Cancel(worker.abort_handle());
-        let reply = worker.await.map_err(|_| ())?.map_err(|_| ())?;
-        serde_json::to_value(reply).map_err(|_| ())
+        worker.await.map_err(|_| String::new())?.map_err(|e| e.code)
+    }
+    pub async fn call(&self, command: Value) -> Result<Value, ()> {
+        serde_json::to_value(self.invoke(command).await.map_err(|_| ())?).map_err(|_| ())
+    }
+    pub async fn details_missing(&self, command: Value) -> bool {
+        command["type"] == "details"
+            && matches!(self.invoke(command).await,Err(code) if code=="notFound")
     }
     pub fn stream(&self, request: Value) -> Result<Stream, ()> {
         self.subscribe(request, None, Projection::Table)
@@ -130,6 +136,7 @@ impl Host {
                 | Subscription::Namespaces { .. }
                 | Subscription::PodLogs { .. }
                 | Subscription::ClusterInfo { .. }
+                | Subscription::FluxGraph { .. }
                 | Subscription::Flux { .. }
                 | Subscription::Routes { .. }
                 | Subscription::Workloads { .. }
@@ -196,6 +203,9 @@ impl Host {
                         nodes,
                         nodes_error,
                         metrics_error,
+                    },
+                    kubecmdr_core::Payload::FluxGraph { snapshot } => Payload::FluxGraph {
+                        snapshot: snapshot.into(),
                     },
                     kubecmdr_core::Payload::Flux { snapshot } => Payload::Flux {
                         snapshot: snapshot.into(),
@@ -415,6 +425,16 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         }
         let pod=tree.node("sample").unwrap().inspector(1,&catalog).unwrap();
         assert_eq!(pod.entry(pod.selected().unwrap()).row.name,"api");
+        let root=tree.node("site-id").unwrap();
+        assert!(root.graph_root(&catalog));
+        let mut graph=host.stream(json!({"type":"fluxGraph","object":root.object(id,4)})).unwrap();
+        let reply=graph.next().await.unwrap();
+        assert_eq!((reply.sequence,reply.generation),(1,4));
+        let Payload::FluxGraph{snapshot}=reply.payload else{panic!("Expected Flux graph");};
+        assert!(snapshot.matches(root));
+        let projected=gpui_pods::inventory::flux::graph::Graph::new(&snapshot,&Default::default(),&catalog);
+        assert!(projected.get("sample").is_some());
+        assert!(matches!(graph.next().await.unwrap().payload,Payload::End));
         let mut routes=host.stream(json!({"type":"routes","view":{"connection":id,"generation":3},"namespaces":["default"]})).unwrap();
         let reply=routes.next().await.unwrap();
         assert_eq!((reply.sequence,reply.generation),(1,3));

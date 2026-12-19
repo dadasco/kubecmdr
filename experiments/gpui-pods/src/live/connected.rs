@@ -189,6 +189,7 @@ impl Explorer {
         cx.observe(&search, |this, field, cx| {
             let q = field.read(cx).text.trim().to_ascii_lowercase();
             if this.state.flux.is_some() {
+                this.filter_graph(q, cx);
                 return;
             }
             if this.state.routes.is_some() {
@@ -599,6 +600,9 @@ impl Explorer {
         self.sync_panel(cx)
     }
     pub(super) fn close(&mut self) {
+        if let Some(view) = &mut self.state.flux {
+            view.clear_graph_selection();
+        }
         self.state.expanded = false;
         self.state.panel = None;
         self.inv.deselect()

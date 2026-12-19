@@ -1,9 +1,14 @@
 //! Connection-scoped Flux snapshots. Dropping a pending request cancels
 //! the underlying subscription, including on collapse and navigation.
 use super::*;
-use gpui_pods::inventory::flux::{Line, Snapshot, Tree};
+use gpui_pods::{
+    inventory::flux::{Line, Tree},
+    live_protocol::FeedFailure,
+};
 use std::collections::HashMap;
 use std::rc::Rc;
+#[path = "flux/graph.rs"]
+mod graph;
 #[path = "flux/view.rs"]
 mod view;
 
@@ -13,6 +18,7 @@ struct Pending {
     _task: Task<()>,
 }
 pub(in crate::workspace) struct Browse {
+    graph: Option<graph::Session>,
     tree: Tree,
     pending: HashMap<Option<String>, Pending>,
     pub(in crate::workspace) focus: FocusHandle,
@@ -20,18 +26,40 @@ pub(in crate::workspace) struct Browse {
     scroll: UniformListScrollHandle,
     cursor: Option<String>,
 }
-async fn read(host: Host, request: Value, generation: u64) -> Option<Snapshot> {
-    let mut stream = host.stream(request).ok()?;
-    let first = stream.next().await?;
-    if first.sequence != 1 || first.generation != generation {
-        return None;
-    }
-    let Payload::Flux { snapshot } = first.payload else {
-        return None;
-    };
-    let last = stream.next().await?;
-    (last.sequence == 2 && last.generation == generation && matches!(last.payload, Payload::End))
-        .then_some(snapshot)
+async fn snapshot(
+    host: Host,
+    request: Value,
+    generation: u64,
+    deadline: Task<()>,
+) -> Result<Payload, FeedFailure> {
+    // Cluster snapshots have a 20s deadline. Also bound a live connection
+    // that never delivers its final frame.
+    let mut read = std::pin::pin!(async move {
+        let mut stream = host
+            .stream(request)
+            .map_err(|_| FeedFailure::interrupted())?;
+        let first = stream.next_result().await?;
+        if first.sequence != 1 || first.generation != generation {
+            return Err(FeedFailure::interrupted());
+        }
+        let last = stream.next_result().await?;
+        if last.sequence != 2
+            || last.generation != generation
+            || !matches!(last.payload, Payload::End)
+        {
+            return Err(FeedFailure::interrupted());
+        }
+        Ok(first.payload)
+    });
+    let mut deadline = std::pin::pin!(deadline);
+    std::future::poll_fn(|ctx| {
+        if deadline.as_mut().poll(ctx).is_ready() {
+            std::task::Poll::Ready(Err(FeedFailure::interrupted()))
+        } else {
+            read.as_mut().poll(ctx)
+        }
+    })
+    .await
 }
 
 impl Explorer {
@@ -53,6 +81,7 @@ impl Explorer {
         self.state.watch = Watch::new(generation);
         self.inv = Inventory::new(generation);
         self.state.flux = Some(Browse {
+            graph: None,
             tree: Tree::default(),
             pending: HashMap::new(),
             focus: cx.focus_handle().tab_index(0).tab_stop(true),
@@ -136,20 +165,10 @@ impl Explorer {
             let key = parent.clone();
             let host = host.clone();
             let task = cx.spawn(async move |weak, cx| {
-                // The cluster deadline is 20 seconds. Bound an otherwise
-                // live connection that never delivers its final frame.
-                let snapshot = {
-                    let mut read = std::pin::pin!(read(host, request, generation));
-                    let mut deadline =
-                        std::pin::pin!(cx.background_executor().timer(Duration::from_secs(25)));
-                    std::future::poll_fn(|ctx| {
-                        if deadline.as_mut().poll(ctx).is_ready() {
-                            std::task::Poll::Ready(None)
-                        } else {
-                            read.as_mut().poll(ctx)
-                        }
-                    })
-                    .await
+                let timer = cx.background_executor().timer(Duration::from_secs(25));
+                let snapshot = match snapshot(host, request, generation, timer).await {
+                    Ok(Payload::Flux { snapshot }) => Some(snapshot),
+                    _ => None,
                 };
                 let _ = weak.update(cx, |this, cx| {
                     let Some(view) = &mut this.state.flux else {
@@ -240,7 +259,13 @@ impl Explorer {
         let Some(view) = &mut self.state.flux else {
             return false;
         };
-        if self.state.expanded || !view.focus.is_focused(w) || self.overlay || self.menu.is_some() {
+        if self.state.expanded || self.overlay || self.menu.is_some() {
+            return false;
+        }
+        if view.graph.is_some() {
+            return self.graph_key(event, w, cx);
+        }
+        if !view.focus.is_focused(w) {
             return false;
         }
         let rows = &view.tree.lines;
@@ -267,6 +292,11 @@ impl Explorer {
             "right" if row.open => (pos + 1..rows.len())
                 .find(object)
                 .filter(|i| matches!(&rows[*i],Line::Object(e) if e.depth>row.depth)),
+            "g" => {
+                let path = row.path.clone();
+                self.open_graph(&path, w, cx);
+                return true;
+            }
             "left" | "right" | "space" | "enter" => {
                 let path = row.path.clone();
                 self.activate_flux(&path, key != "enter", w, cx);

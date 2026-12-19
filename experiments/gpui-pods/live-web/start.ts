@@ -75,7 +75,7 @@ async function start() {
       reads.set(++nextId, new AbortController());
       return nextId;
     },
-    async gpuiCall(input: string, id: number) {
+    async gpuiCall(input: string, id: number, presenceOnly: boolean) {
       const command: Command = JSON.parse(input);
       if (signal.aborted || !commands.has(command.type))
         throw new Error("Unavailable");
@@ -85,7 +85,22 @@ async function start() {
         const reply = await host.call(command, read?.signal);
         if (signal.aborted || read?.signal.aborted)
           throw new Error("Read cancelled");
-        return JSON.stringify(reply);
+        // Partial graphs need only a confirmed deletion. Avoid copying
+        // unneeded object documents and YAML into WASM for this check.
+        return presenceOnly ? "present" : JSON.stringify(reply);
+      } catch (error) {
+        if (
+          presenceOnly &&
+          command.type === "details" &&
+          !signal.aborted &&
+          !read?.signal.aborted &&
+          error &&
+          typeof error === "object" &&
+          "code" in error &&
+          error.code === "notFound"
+        )
+          return "notFound";
+        throw error;
       } finally {
         reads.delete(id);
       }
@@ -102,6 +117,7 @@ async function start() {
           "clusterInfo",
           "routes",
           "flux",
+          "fluxGraph",
           "workloads",
           "podMetrics",
           "podHistory",

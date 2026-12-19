@@ -56,6 +56,9 @@ impl Explorer {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        if self.state.flux.as_ref().is_some_and(|v| v.graph.is_some()) {
+            return self.graph_area(area, width, w, cx);
+        }
         let mut area = area.min_w_0().child(self.toolbar(cx));
         let view = self.state.flux.as_mut().unwrap();
         let tree = &view.tree;
@@ -147,7 +150,7 @@ impl Explorer {
                     .track_focus(&view.focus)
                     .role(accesskit::Role::Tree)
                     .aria_label(
-                        "Flux objects. Arrow keys navigate and expand. Enter opens details.",
+                        "Flux objects. Arrow keys navigate and expand. Enter opens details. G opens a graph.",
                     )
                     .flex_1()
                     .overflow_hidden()
@@ -285,7 +288,7 @@ impl Explorer {
                 e.node.reason.as_deref().filter(|s| *s != row.status),
                 |el, s| el.child(secondary("reason", s)),
             );
-        if compact {
+        let root = if compact {
             let mut meta = ns.to_owned();
             if let Some(r) = revision {
                 meta.push_str(" · ");
@@ -307,6 +310,17 @@ impl Explorer {
                         .when_some(revision, |el, r| el.child(secondary("revision", r))),
                 )
                 .child(health)
+        };
+        if !e.cycle && e.node.graph_root(catalog) {
+            let path = e.path.clone();
+            root.child(
+                control("show-graph", format!("Graph for {ns}/{}", row.name))
+                    .child("Graph")
+                    .text_color(rgb(ACCENT))
+                    .on_click(cx.listener(move |this, _, w, cx| this.open_graph(&path, w, cx))),
+            )
+        } else {
+            root.child(div().flex_shrink_0().w(px(if compact { 0. } else { 63. })))
         }
     }
 }

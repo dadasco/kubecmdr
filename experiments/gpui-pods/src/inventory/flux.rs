@@ -5,6 +5,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+pub mod graph;
 mod projection;
 use projection::Projection;
 
@@ -77,20 +78,23 @@ impl From<kubecmdr_core::FluxSnapshot> for Snapshot {
 }
 impl Node {
     pub fn resource<'a>(&self, kinds: &'a [Kind]) -> Option<&'a Kind> {
-        let row = &self.row;
         let k = kinds.iter().find(|k| k.id == self.resource)?;
+        self.valid_for(k).then_some(k)
+    }
+    fn valid_for(&self, k: &Kind) -> bool {
+        let row = &self.row;
         if k.group.is_empty() && (k.kind == "Secret" || k.plural == "secrets")
             || row.uid.is_empty()
             || row.uid.contains('/')
             || row.name.is_empty()
             || row.name.contains('/')
         {
-            return None;
+            return false;
         }
         match row.namespace.as_deref() {
-            Some(ns) if k.namespaced && crate::namespaces::valid(ns) => Some(k),
-            None if !k.namespaced => Some(k),
-            _ => None,
+            Some(ns) if k.namespaced && crate::namespaces::valid(ns) => true,
+            None if !k.namespaced => true,
+            _ => false,
         }
     }
     pub fn inspector(&self, generation: u64, kinds: &[Kind]) -> Option<Inventory> {

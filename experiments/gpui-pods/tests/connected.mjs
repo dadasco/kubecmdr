@@ -5,7 +5,15 @@ let page;
 const calls = [],
   views = [],
   errors = [];
+const graphTest =
+  process.argv.includes("--graph") ||
+  process.argv.includes("--graph-timers") ||
+  process.argv.includes("--graph-omission");
+let missingGraphNode = false;
+const graphRequests = [];
+let graphScenario = "ready";
 const fluxTest =
+  graphTest ||
   process.argv.includes("--flux") ||
   process.argv.includes("--flux-timers") ||
   process.argv.includes("--flux-stall");
@@ -66,7 +74,7 @@ function installSpies() {
     if (
       window.holdRelated &&
       input === "/api/v1/subscribe" &&
-      (["flux", "routes"].includes(JSON.parse(init.body).type) ||
+      (["flux", "fluxGraph", "routes"].includes(JSON.parse(init.body).type) ||
         ["Pod", "ReplicaSet", "HTTPRoute", "GRPCRoute"].includes(
           JSON.parse(init.body).view?.resource,
         ))
@@ -390,6 +398,15 @@ async function handleRoute(route) {
     if (body.type === "details" || body.type === "events") {
       const { view, name, uid, namespace } = body.object;
       reads.push(body);
+      if (missingGraphNode && body.type === "details")
+        return route.fulfill({
+          status: 404,
+          json: {
+            code: "notFound",
+            message: "Resource not found",
+            retryable: false,
+          },
+        });
       if (podPage && reads.length === 1)
         return reply({ type: "error", message: "Access denied" });
       if (body.type === "events")
@@ -802,6 +819,86 @@ async function handleRoute(route) {
     return route.fulfill({
       contentType: "application/x-ndjson",
       body: JSON.stringify(packet) + "\n",
+    });
+  }
+  if (path === "/api/v1/subscribe" && body.type === "fluxGraph") {
+    graphRequests.push(body);
+    const {
+      name,
+      view: { generation, resource },
+    } = body.object;
+    const node = (name, resource, status = "Ready") => ({
+      resource,
+      expandable: false,
+      row: { name, uid: name + "-uid", namespace: "delivery", status },
+    });
+    const item = (name, resource, scope = "applied", status) => ({
+      node: node(name, resource, status),
+      scope,
+    });
+    const edge = (from, to, relation = "owner") => ({
+      from: from + "-uid",
+      to: to + "-uid",
+      relation,
+    });
+    let snapshot = {
+      root: node(name, resource),
+      nodes: [
+        item("api", "Deployment"),
+        item("api-01", "Pod", "descendant", "Running"),
+        item("api-02", "Pod", "descendant", "Failed"),
+        item("web", "Service", "external"),
+        item("storage", "HelmRelease"),
+      ],
+      edges: [
+        edge("api", "api-01"),
+        edge("api", "api-02"),
+        edge("web", "api-02", "selects"),
+      ],
+      issues: [],
+      truncated: false,
+    };
+    if (name === "storage") {
+      snapshot.nodes = [
+        item("database", "Deployment"),
+        item("database-01", "Pod", "descendant", "Running"),
+      ];
+      snapshot.edges = [edge("database", "database-01")];
+    } else if (graphScenario === "stale") {
+      snapshot.root.row.uid = "different-uid";
+    } else if (graphScenario === "omitted") {
+      snapshot.nodes = [item("web", "Service", "external")];
+      snapshot.edges = [];
+      snapshot.truncated = true;
+    } else if (graphScenario === "partial") {
+      snapshot.nodes = snapshot.nodes.slice(0, 1);
+      snapshot.edges = [];
+      snapshot.issues = [
+        { label: "Cluster", parent: null, reason: "forbidden" },
+      ];
+    } else if (graphScenario === "large") {
+      snapshot.nodes = [item("api", "Deployment")];
+      snapshot.edges = [];
+      for (let i = 0; i < 10000; i++) {
+        const pod = "api-" + String(i).padStart(5, "0");
+        snapshot.nodes.push(item(pod, "Pod", "descendant", "Running"));
+        snapshot.edges.push(edge("api", pod));
+      }
+    }
+    const frames = [{ type: "fluxGraph", snapshot }, { type: "end" }];
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body: frames
+        .map(
+          (payload, i) =>
+            JSON.stringify({
+              generation,
+              sequence: i + 1,
+              subscription: "graph",
+              payload,
+            }) + "\n",
+        )
+        .join(""),
     });
   }
   if (path === "/api/v1/subscribe" && body.type === "flux") {
@@ -2375,6 +2472,171 @@ async function catalogInteractions() {
   assert.deepEqual(errors, []);
 }
 
+async function graphInteractions() {
+  const key = async (k) => {
+    await page.keyboard.press(k);
+    await pause(330);
+  };
+  const refresh = async () => {
+    await click(1151, 65);
+    await pause(230);
+  };
+  await click(53, 211);
+  await shot("graph-tree");
+  await click(1160, 195);
+  await shot("graph");
+  assert.equal(graphRequests.length, 1);
+  const parent = graphRequests[0].object;
+  assert.equal(parent.uid, "frontend-uid");
+  assert.equal(parent.view.resource, "Kustomization");
+  assert.equal(parent.view.namespace, "delivery");
+  assert.equal(parent.view.connection, fluxRequests[0].view.connection);
+  assert(await hasColors(await capture(page), [0xfff6ee, 0xdef6eb]));
+  const cardImage = () =>
+    capture(page, { clip: { x: 382, y: 214, width: 316, height: 166 } });
+  const before = await cardImage();
+  await click(271, 747);
+  assert(!(await cardImage()).equals(before), "zoom in");
+  await click(303, 747);
+  assert((await cardImage()).equals(before), "fit");
+  await page.mouse.move(350, 550);
+  await page.mouse.down();
+  await page.mouse.move(480, 615, { steps: 5 });
+  await page.mouse.up();
+  await pause(450);
+  assert(!(await cardImage()).equals(before), "drag graph");
+  await click(303, 747);
+  await page.mouse.move(800, 435);
+  await page.mouse.wheel(0, 200);
+  await pause(400);
+  assert(!(await cardImage()).equals(before), "wheel");
+  await click(303, 747);
+  assert((await cardImage()).equals(before), "restore viewport");
+  if (process.argv.includes("--graph-omission")) {
+    await click(501, 300);
+    assert.equal(reads[0]?.object.uid, "api-uid");
+    graphScenario = "omitted";
+    await refresh();
+    assert.equal(reads.length, 2);
+    assert.deepEqual(reads[0].object, reads[1].object);
+    await shot("graph-omission");
+    await page.evaluate(() => (window.holdDetails = true));
+    await refresh();
+    assert(await page.evaluate(() => window.pendingDetails));
+    await key("Escape");
+    assert(await page.evaluate(() => window.cancelledDetails));
+    await page.evaluate(() => (window.holdDetails = false));
+    graphScenario = "ready";
+    await refresh();
+    await click(501, 300);
+    assert.equal(reads.length, 3);
+    graphScenario = "omitted";
+    missingGraphNode = true;
+    await refresh();
+    assert.equal(reads.length, 4);
+    await shot("graph-removed");
+    missingGraphNode = false;
+    await key("Escape");
+    assert.equal(
+      fluxRequests.length,
+      2,
+      "Escape leaves graph after confirmed deletion",
+    );
+    assert.deepEqual(
+      errors.filter((e) => !e.includes("404 (Not Found)")),
+      [],
+    );
+    return;
+  }
+  if (process.argv.includes("--graph-timers")) {
+    await click(612, 564);
+    assert.equal(graphRequests[1]?.object.uid, "storage-uid");
+    await pause(31000);
+    assert.deepEqual(
+      graphRequests.map((r) => r.object.name),
+      ["frontend", "storage", "frontend", "storage"],
+    );
+    assert.equal(fluxRequests.length, 1, "tree stays paused");
+    assert.deepEqual(errors, []);
+    return;
+  }
+  await page.evaluate(() => (window.holdRelated = true));
+  await click(612, 564);
+  assert.equal(await page.evaluate(() => window.loadingRelated), 1);
+  await click(612, 564);
+  assert.equal(await page.evaluate(() => window.cancelledRelated), 1);
+  await page.evaluate(() => (window.holdRelated = false));
+  await click(612, 564);
+  await shot("graph-release");
+  assert.equal(graphRequests[1]?.object.uid, "storage-uid");
+  assert.equal(graphRequests[1]?.object.view.resource, "HelmRelease");
+  assert.equal(reads.length, 0);
+  await refresh();
+  assert.deepEqual(
+    graphRequests.map((r) => r.object.name),
+    ["frontend", "storage", "frontend", "storage"],
+  );
+  await click(310, 105);
+  await page.keyboard.type("api-02");
+  await key("Enter");
+  await shot("graph-search");
+  await click(700, 452);
+  await shot("graph-details");
+  assert.equal(reads.at(-1)?.object.uid, "api-02-uid");
+  assert.equal(reads.at(-1)?.object.view.resource, "Pod");
+  await key("Escape");
+  await click(1178, 108);
+  await click(1007, 108);
+  await shot("graph-filter");
+  await key("ArrowDown");
+  await key("Enter");
+  await key("ArrowRight");
+  await key("Enter");
+  assert.equal(reads.at(-1)?.object.uid, "api-02-uid");
+  await key("Escape");
+  graphScenario = "stale";
+  await refresh();
+  await shot("graph-stale");
+  assert(await hasColors(await capture(page), [0xfff7e6]));
+  assert.equal(
+    graphRequests.length,
+    5,
+    "mismatched graph does not trigger child refresh",
+  );
+  graphScenario = "partial";
+  await refresh();
+  await shot("graph-partial");
+  assert.equal(graphRequests.length, 6);
+  await click(1179, 155);
+  graphScenario = "large";
+  await refresh();
+  await pause(900);
+  await click(301, 744);
+  await shot("graph-large");
+  await click(312, 108);
+  await page.keyboard.type("api-09999");
+  await key("Enter");
+  await shot("graph-large-last");
+  await click(705, 452);
+  assert.equal(reads.at(-1)?.object.uid, "api-09999-uid");
+  await key("Escape");
+  await page.setViewportSize({ width: 540, height: 740 });
+  await shot("graph-narrow");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(380);
+  await page.evaluate(() => (window.holdRelated = true));
+  await refresh();
+  await page.evaluate(() => (window.holdRelated = false));
+  await click(258, 65);
+  assert.equal(await page.evaluate(() => window.cancelledRelated), 2);
+  assert.equal(fluxRequests.length, 2);
+  await key("ArrowDown");
+  await key("g");
+  assert.equal(graphRequests.at(-1)?.object.uid, "storage-uid");
+  await key("Escape");
+  assert.equal(fluxRequests.length, 3);
+  assert.deepEqual(errors, []);
+}
 async function fluxInteractions() {
   await click(53, 211);
   await shot("flux");
@@ -3031,6 +3293,7 @@ async function interactions() {
     "discovery should wait for the namespace picker",
   );
   if (process.argv.includes("--idle")) return idleInteractions();
+  if (graphTest) return graphInteractions();
   if (fluxTest) return fluxInteractions();
   if (calendarTest) return calendarInteractions();
   if (configTest) return configurationInteractions();

@@ -14,7 +14,7 @@ extern "C" {
     #[wasm_bindgen(js_name=gpuiBeginRead)]
     fn begin_read() -> u32;
     #[wasm_bindgen(catch,js_name=gpuiCall)]
-    async fn call_host(request: String, id: u32) -> Result<JsValue, JsValue>;
+    async fn call_host(request: String, id: u32, presence_only: bool) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(catch,js_name=gpuiSubscribe)]
     fn subscribe(request: String, pages: bool) -> Result<u32, JsValue>;
     #[wasm_bindgen(catch,js_name=gpuiNext)]
@@ -115,12 +115,24 @@ impl Host {
     pub async fn call(&self, command: Value) -> Result<Value, ()> {
         let read = matches!(command["type"].as_str(), Some("details" | "events"))
             .then(|| Cancel(begin_read()));
-        let data = call_host(command.to_string(), read.as_ref().map_or(0, |c| c.0))
+        let data = call_host(command.to_string(), read.as_ref().map_or(0, |c| c.0), false)
             .await
             .map_err(|_| ())?
             .as_string()
             .ok_or(())?;
         serde_json::from_str(&data).map_err(|_| ())
+    }
+    pub async fn details_missing(&self, command: Value) -> bool {
+        if command["type"] != "details" {
+            return false;
+        }
+        let cancel = Cancel(begin_read());
+        call_host(command.to_string(), cancel.0, true)
+            .await
+            .ok()
+            .and_then(|v| v.as_string())
+            .as_deref()
+            == Some("notFound")
     }
     pub fn view(&self, request: Value, kind: Kind, scope: Vec<String>) -> Result<Stream, ()> {
         self.project(request, kind, scope, Projection::Table)

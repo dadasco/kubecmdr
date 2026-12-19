@@ -29,6 +29,12 @@ Open **Cluster → FluxCD** when a supported namespaced Flux API is discovered. 
 
 Tab to the tree. Use Up and Down to move, Home and End for the first and last object, Right and Left to expand or collapse, and Enter to inspect. Refresh retries failed reads. The tree refreshes automatically every 30 seconds when no read is pending. A stale warning marks retained results. Reconnect to retry incomplete discovery. The tree stops at 64 levels of nesting, 100,000 visible entries or 12 MiB of paths and issue text. Collapse other branches to make room.
 
+Choose **Graph** on a Kustomization or HelmRelease, or press G on its tree row. Each card shows health and scope. Ownership arrows and reference arrows describe the snapshot. A selector match does not prove that traffic flows. The graph groups sibling Pods and inactive ReplicaSets. Select a stack to expand it or choose **Expand** on a HelmRelease to load its inventory. Close a selected member's inspector before collapsing its group.
+
+Search by name or namespace and filter by kind and status. Enter in the search field advances to a match, including inside collapsed groups. Shift+Enter goes back. On the canvas, arrow keys move between matches, Enter inspects and Space expands or collapses a group or release. Drag the background to pan, scroll to zoom, or select a position on the minimap. Plus and minus change zoom. Zero fits the overview down to the minimum readable scale. Use **Back** to return to the tree.
+
+Graph refresh runs every 30 seconds while the tree is paused. Partial results may omit live resources. The inspector stays bound to its original UID until removal, replacement or a complete result excludes it. The preview limits combined release inventories to 64,000 nodes, 128,000 links and 64,000 issues. It renders visible cards and up to 2,048 connections touching those cards. Large overviews sample the minimap. The layout and group boundaries differ from the React graph.
+
 Open **CronJobs** and choose **Calendar** for a local Monday-to-Sunday view of planned starts. The calendar uses the list's namespace and name filters. Choose a week and select an hour for individual starts and frequent jobs. Use arrow keys in the grid, Enter to inspect and Escape to close the hour. Tab reaches scrollable lists. The heatmap excludes regular intervals of 15 minutes or less. Suspended jobs are skipped. Actual run times can differ from the schedule.
 
 The view supports five cron fields, named months and weekdays, lists, ranges, steps and standard hourly through yearly aliases. Jobs without a time zone show a UTC assumption warning. An unsupported schedule or zone marks the counts as incomplete. Missing local hours are skipped and repeated hours show their UTC offsets.
@@ -195,6 +201,7 @@ The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From
     GPUI_ENGINE="$engine" node tests/connected.mjs --idle
     GPUI_ENGINE="$engine" node tests/connected.mjs --calendar
     GPUI_ENGINE="$engine" node tests/connected.mjs --flux
+    GPUI_ENGINE="$engine" node tests/connected.mjs --graph
   done
 )
 ```
