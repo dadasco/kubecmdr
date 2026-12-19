@@ -82,6 +82,8 @@ The [server](crates/server/src) embeds the browser build. A local launch link gr
 
 ## Follow one Secret reveal
 
+The [GPUI panel](experiments/gpui-pods/src/live/secrets.rs) uses the same engine command as React. Its [request](experiments/gpui-pods/src/live_protocol/secrets.rs) binds a listed key to the connection, view generation, scope, object UID and resource version. The panel owns one pending read and deadline. Switching keys drops the previous read. The inventory stores summaries only. The browser bridge cancels abandoned reads and notifies the panel of blur, hidden tabs and session expiry.
+
 1. [SecretDetails](src/SecretDetails.tsx) calls [request](src/transport.ts) with `revealSecret`, the selected object, resource version and key. It expects a `secretValue` reply.
 2. [Desktop](src/desktop.ts) invokes `call` through [Tauri](src-tauri/src/commands.rs). [Web](src/web.ts) posts to `/api/v1/call` through [server routes](crates/server/src/routes.rs). Both reach [Engine::call](crates/engine/src/commands.rs).
 3. [Cluster::reveal_secret](crates/cluster/src/secrets.rs) uses a fresh authorized GET and verifies kind, namespace, name, UID and version. Only the requested key returns, as UTF-8 or labeled base64. A stale selection needs a refresh.

@@ -61,7 +61,18 @@ async function start() {
     event.preventDefault();
     event.returnValue = "";
   }
+  // One observer for this canvas. Invalidate pending reads even when
+  // animation frames are suspended for a background tab.
+  let conceal = () => {};
+  const visible = () =>
+    !signal.aborted && !document.hidden && document.hasFocus();
+  window.addEventListener("blur", () => conceal());
+  window.addEventListener("pagehide", () => conceal());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) conceal();
+  });
   function expired() {
+    conceal();
     window.removeEventListener("beforeunload", guard);
     for (const id of reads.keys()) gpuiCancel(id);
     for (const id of streams.keys()) gpuiCancel(id);
@@ -171,6 +182,14 @@ async function start() {
         window.addEventListener("beforeunload", guard);
       else window.removeEventListener("beforeunload", guard);
     },
+    gpuiOnConceal(callback: () => void) {
+      conceal = callback;
+    },
+    gpuiSecretVisible: visible,
+    async gpuiCopySecret(text: string) {
+      if (!visible()) throw new Error("Unavailable");
+      await navigator.clipboard.writeText(text);
+    },
     gpuiTimestamp: formatTimestamp,
     gpuiBeginRead() {
       reads.set(++nextId, new AbortController());
@@ -178,6 +197,12 @@ async function start() {
     },
     async gpuiCall(input: string, id: number, presenceOnly: boolean) {
       const command: Command = JSON.parse(input);
+      const reveal =
+        command.type === "revealSecret" &&
+        !!id &&
+        !!connection &&
+        command.object.view.connection === connection &&
+        visible();
       const edit = __GPUI_YAML_EDITS__ && editable && yaml.has(command.type);
       const workload = workloads.has(command.type);
       const files = __GPUI_POD_FILES__ && command.type === "fileAccess";
@@ -200,6 +225,7 @@ async function start() {
       if (
         signal.aborted ||
         (!commands.has(command.type) &&
+          !reveal &&
           !edit &&
           !workload &&
           !profile &&
@@ -262,7 +288,11 @@ async function start() {
             reply.type === "capabilities" &&
             reply.yamlEdits === true;
         }
-        if (signal.aborted || read?.signal.aborted)
+        if (
+          signal.aborted ||
+          read?.signal.aborted ||
+          (reveal && (!visible() || before !== revision))
+        )
           throw new Error("Read cancelled");
         // Partial graphs need only a confirmed deletion. Avoid copying
         // unneeded object documents and YAML into WASM for this check.

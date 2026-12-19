@@ -225,6 +225,7 @@ impl Explorer {
         self.poll_metrics(cx);
     }
     pub(super) fn sync_panel(&mut self, cx: &mut Context<Self>) {
+        self.sync_secret(cx);
         self.guard_edit(cx);
         self.guard_actions(cx);
         let Some(connection) = self.state.connection.as_deref() else {
@@ -435,6 +436,9 @@ impl Explorer {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        if self.inv.secret_summary().is_some() {
+            return self.secret_details(slot, width, w, cx);
+        }
         if let Some(p) = self.state.panel.as_mut() {
             if let Some(logs) = &mut p.logs {
                 logs.resize(width)
@@ -574,66 +578,7 @@ impl Explorer {
                     )
                 },
             );
-        if let Some(summary) = self.inv.secret_summary() {
-            let count = summary.keys.len();
-            let caption = format!(
-                "{} · {count} {} · Values hidden",
-                entry.value(Column::Config(0)),
-                if count == 1 { "key" } else { "keys" }
-            );
-            let list = uniform_list(
-                SharedString::from(format!(
-                    "secret-keys:{}:{}",
-                    row.uid, summary.resource_version
-                )),
-                count,
-                cx.processor(|this, range: std::ops::Range<usize>, _, _| {
-                    let Some(summary) = this.inv.secret_summary() else {
-                        return Vec::new();
-                    };
-                    range
-                        .filter_map(|index| summary.keys.get(index).map(|key| (index, key)))
-                        .map(|(index, key)| {
-                            let name = SharedString::from(key.clone());
-                            line()
-                                .id(("secret-key", index))
-                                .role(accesskit::Role::Group)
-                                .aria_label(name.clone())
-                                .tooltip(move |_, cx| cx.new(|_| Tip(name.to_string())).into())
-                                .h(px(32.))
-                                .w_full()
-                                .px_3()
-                                .border_b_1()
-                                .border_color(rgb(LINE))
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .flex_1()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .overflow_hidden()
-                                        .whitespace_nowrap()
-                                        .text_ellipsis()
-                                        .child(key.clone()),
-                                )
-                                .child(div().text_color(rgb(MUTED)).child("••••••"))
-                        })
-                        .collect()
-                }),
-            )
-            .flex_1()
-            .min_h_0()
-            .w_full();
-            return root
-                .child(
-                    line()
-                        .h(px(32.))
-                        .px_3()
-                        .bg(rgb(BG))
-                        .text_color(rgb(MUTED))
-                        .child(caption),
-                )
-                .child(list);
-        }
+
         if let Some(p) = panel {
             let mut strip = line()
                 .px_2()

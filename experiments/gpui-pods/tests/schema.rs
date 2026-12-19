@@ -235,3 +235,55 @@ fn status_counter_matches_visible_rows_during_watch_churn() {
         );
     }
 }
+
+#[test]
+fn secret_disclosure_binds_one_listed_key_to_one_live_selection() {
+    use gpui_pods::live_protocol::secrets::{LIFETIME, Target, ValueText};
+    use std::time::Duration;
+    let mut inv = Inventory::connected(1, kind("", "Secret", "secrets", true), vec!["blue".into()]);
+    let object = |version: &str| {
+        json!({"apiVersion":"v1","kind":"Secret","type":"Opaque","keys":["example"],
+        "metadata":{"name":"fake","uid":"one","namespace":"blue","resourceVersion":version}})
+    };
+    inv.apply(1, snapshot(vec![object("v1")]));
+    assert!(Target::selected(&inv, "c", 1).is_none());
+    inv.select(inv.visible[0]);
+    let target = Target::selected(&inv, "c", 1).unwrap();
+    assert!(target.request(&inv, "c", 1, 1).is_none());
+    assert!(target.request(&inv, "other", 1, 0).is_none());
+    assert!(target.request(&inv, "c", 2, 0).is_none());
+    assert_eq!(
+        target.request(&inv, "c", 1, 0).unwrap(),
+        json!({
+            "type":"revealSecret","key":"example","resourceVersion":"v1",
+            "object":{"name":"fake","namespace":"blue","uid":"one",
+              "view":{"resource":"secrets","connection":"c","namespace":"blue","generation":1}}
+        })
+    );
+    inv.apply(
+        2,
+        Change::Upsert {
+            generation: 1,
+            resource_version: "v2".into(),
+            object: object("v2"),
+        },
+    );
+    assert!(target.request(&inv, "c", 1, 0).is_none());
+    inv.deselect();
+    assert!(!target.matches(&inv, "c", 1));
+    assert_eq!(LIFETIME, Duration::from_secs(30));
+    for (encoding, value) in [("utf8", "line one\n"), ("base64", "/w=="), ("utf8", "")] {
+        let reply = json!({"type":"secretValue","encoding":encoding,"value":value});
+        let visible = ValueText::parse(reply.clone(), Duration::from_secs(29)).unwrap();
+        assert_eq!(visible.text, value);
+        assert_eq!(visible.binary, encoding == "base64");
+        assert!(ValueText::parse(reply, LIFETIME).is_none());
+    }
+    for reply in [
+        json!({"type":"error","value":"unused","encoding":"utf8"}),
+        json!({"type":"secretValue","encoding":"utf8"}),
+        json!({"type":"secretValue","encoding":"other","value":"invalid"}),
+    ] {
+        assert!(ValueText::parse(reply, Duration::ZERO).is_none());
+    }
+}

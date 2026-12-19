@@ -62,7 +62,7 @@ The browser uses a 40 KiB Latin subset of Inter for chooser headings. The [gener
 
 ### Exploring resources
 
-The connected explorer supports discovery, name filtering, sorting, namespace selection, refresh, incremental watches and a resizable inspector. Open the namespace picker to load the list. Type to filter, use the arrows to highlight a name and press Enter to toggle it. Selected names remain available when namespace discovery is denied. Enter a name manually to use it in that case. Closing the picker cancels outstanding discovery. Generic kinds show their API group and version. Configuration headers stay visible even when the list is empty. The Status column on generic resources appears when a visible row has a status. Select a Secret to see its type and sorted key names. The preview renders only the visible keys and never requests values, a detail document or related events. The standard preview offers no editing, shells, forwarding or file operations. Secret values remain unavailable in all builds. Standard host authorization still applies. The preview is not an authorization boundary.
+The connected explorer supports discovery, name filtering, sorting, namespace selection, refresh, incremental watches and a resizable inspector. Open the namespace picker to load the list. Type to filter, use the arrows to highlight a name and press Enter to toggle it. Selected names remain available when namespace discovery is denied. Enter a name manually to use it in that case. Closing the picker cancels outstanding discovery. Generic kinds show their API group and version. Configuration headers stay visible even when the list is empty. The Status column on generic resources appears when a visible row has a status. Select a Secret to see its type and sorted key names. The preview renders only visible keys. The standard preview offers no editing, shells, forwarding or file operations. Standard host authorization still applies. The preview is not an authorization boundary.
 
 Open **Cluster → FluxCD** when a supported namespaced Flux API is discovered. The tree spans all namespaces. Counts include Flux objects once each. Expand a source, Kustomization, HelmRelease or controller to trace its children. Choose a resource name for details. Secret and undiscovered resource names have no detail action. Unlinked objects lack a reachable source or form a cycle.
 
@@ -135,6 +135,14 @@ Open Metrics for a selected Pod to see millicores and memory working set per con
 On Google connections, Cluster Info and Pod Metrics request an hour of Cloud Monitoring history in one-minute intervals. Cluster charts show ready nodes, CPU cores and GiB of memory. Choose Live to cancel history reads and display local readings. Missing history falls back to live data. The per-container table always uses the Metrics API. If access is denied, use Refresh after resolving permissions.
 
 Use React for supported YAML editing, resource operations, routing and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
+
+### Secret details
+
+Select a core Secret to see its namespace, name, type and key names. Values stay masked. Choose **Reveal** beside a key to request just that value with your current permissions. **Cancel** stops waiting for a response. **Hide** masks the value again. A new key replaces the previous one. Binary data appears as labeled base64.
+
+The 30-second limit starts when you request the value. Losing window focus, hiding the browser tab, refreshing the list or receiving a different Secret version also clears the disclosure. **Copy** puts the exact text or base64 on the system clipboard. Clipboard contents can outlive the disclosure. The Secret panel has no general details, Events or YAML requests.
+
+Run `node tests/connected.mjs --secrets` with the connected browser build to test with synthetic data and a simulated clipboard. Add `--timers` to check the full timeout.
 
 ### Optional YAML editor
 

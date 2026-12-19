@@ -14,6 +14,7 @@
 
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
+  - Reveal and copy one authorized [Secret key](experiments/gpui-pods/README.md#secret-details) in the GPUI preview. Values hide after 30 seconds or when the window loses focus.
   - Save, rename, remove and switch clusters from the [GPUI cluster menu](experiments/gpui-pods/README.md#cluster-menu). Removing a saved entry keeps the current connection open. Hosted saves last for the current tab.
   - Recover an expired OIDC session in the GPUI preview. Sign in through the browser, reload external credentials or retry saving without requesting another grant.
   - Start from a centered Connections screen with saved clusters, accounts and expandable providers. Open Kubeconfig to see the file, context and namespace before connecting.

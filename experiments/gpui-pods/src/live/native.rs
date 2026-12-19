@@ -152,6 +152,7 @@ impl Host {
                     | Command::Clusters { .. }
                     | Command::Connect { .. }
                     | Command::Kinds { .. }
+                    | Command::RevealSecret { .. }
                     | Command::Details { .. }
                     | Command::Events { .. }
                     | Command::Disconnect { .. }
@@ -442,8 +443,14 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         let body = match r.path.split('?').next()? {
             "/api/v1" => json!({"resources":[
               {"name":"nodes","namespaced":false,"kind":"Node","verbs":["list","watch"]},
+              {"name":"secrets","namespaced":true,"kind":"Secret","verbs":["list","get"]},
               {"name":"pods","namespaced":true,"kind":"Pod","verbs":["list","watch","get","patch"]}
             ]}),
+            "/api/v1/namespaces/default/secrets/synthetic" => json!({
+                "apiVersion":"v1","kind":"Secret",
+                "metadata":{"name":"synthetic","namespace":"default","uid":"example","resourceVersion":"42"},
+                "data":{"sample":"Zml4dHVyZQ==","binary":"/w=="}
+            }),
             "/apis/kustomize.toolkit.fluxcd.io/v1"=>json!({"resources":[{"name":"kustomizations","namespaced":true,"kind":"Kustomization","verbs":["list"]}]}),
             "/apis/kustomize.toolkit.fluxcd.io/v1/kustomizations"=>json!({"metadata":{"resourceVersion":"1"},"items":[{"metadata":{"uid":"site-id","name":"site","namespace":"default"}}]}),
             "/apis/kustomize.toolkit.fluxcd.io/v1/namespaces/default/kustomizations/site"=>json!({"metadata":{"uid":"site-id","name":"site","namespace":"default"},"status":{"inventory":{"entries":[{"id":"default_api__Pod"}]}}}),
@@ -540,6 +547,19 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             .await
             .unwrap();
         let mut catalog=resources::discover(serde_json::from_value(reply["kinds"].take()).unwrap());
+        {
+            let kind = catalog.iter().find(|k| k.secret()).unwrap();
+            let view = subscription(id, kind, &["default".into()], 1)["view"].take();
+            let mut request = json!({"type":"revealSecret","key":"sample","resourceVersion":"42",
+                "object":{"view":view,"name":"synthetic","namespace":"default","uid":"example"}});
+            let value = host.call(request.clone()).await.unwrap();
+            assert!(value == json!({"type":"secretValue","encoding":"utf8","value":"fixture"}));
+            request["key"] = json!("binary");
+            let value = host.call(request.clone()).await.unwrap();
+            assert!(value == json!({"type":"secretValue","encoding":"base64","value":"/w=="}));
+            request["resourceVersion"] = json!("41");
+            assert!(host.call(request).await.is_err());
+        }
         {
             use gpui_pods::workload_actions::{Action::*,Session,Stage,Access};
             let k=catalog.iter().find(|k|k.kind=="Deployment").unwrap();

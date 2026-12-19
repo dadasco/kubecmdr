@@ -377,6 +377,10 @@ const sources = {
     },
   ],
 };
+const secretTest = process.argv.includes("--secrets");
+const reveals = [];
+let revealMode = "text",
+  finishReveal;
 const clusterTest = process.argv.includes("--clusters");
 const clusterCalls = [];
 const sample = { type: "local", source: "s", context: "sample" };
@@ -646,6 +650,24 @@ async function handleRoute(route) {
   }
   if (path === "/api/v1/call") {
     calls.push(body.type);
+    if (body.type === "revealSecret") {
+      if (!secretTest) throw new Error("Unrequested disclosure");
+      reveals.push(body);
+      if (revealMode === "denied") return reply({ type: "error" });
+      if (revealMode === "wait")
+        await new Promise((resolve) => {
+          finishReveal = resolve;
+        });
+      return reply(
+        revealMode === "binary"
+          ? { type: "secretValue", encoding: "base64", value: "/w==" }
+          : {
+              type: "secretValue",
+              encoding: "utf8",
+              value: "synthetic line\nnext line\n",
+            },
+      );
+    }
     if (clusterTest) {
       clusterCalls.push(body);
       if (!hosted)
@@ -1895,6 +1917,29 @@ async function handleRoute(route) {
         ];
     const frames = [
       ...snapshot,
+      ...(secretTest &&
+      resource === "Secret" &&
+      views.filter((r) => r.view.resource === "Secret").length === 1
+        ? [
+            {
+              type: "status",
+              message: "Watch unavailable. Use manual refresh.",
+            },
+            ...["intermediate", "2", "3"].map((resourceVersion) => ({
+              type: "change",
+              change: {
+                type: "upsert",
+                generation,
+                resourceVersion,
+                object: {
+                  ...objects[0],
+                  metadata: { ...objects[0].metadata, resourceVersion },
+                  keys: ["changed-" + resourceVersion, "next"],
+                },
+              },
+            })),
+          ]
+        : []),
       ...(anchorTest && resource === "Pod"
         ? [
             {
@@ -2103,6 +2148,12 @@ async function holdPrimaryChanges(afterSnapshot = false) {
       }
       if (!data || !paging) return data;
       const frame = JSON.parse(data)[1];
+      // Deliver two consecutive rotations without a pause between them.
+      if (
+        frame.payload.change?.object?.kind === "Secret" &&
+        frame.payload.change.resourceVersion === "2"
+      )
+        return data;
       if (
         afterSnapshot
           ? frame.sequence > 1
@@ -3788,6 +3839,146 @@ async function newProfile(token) {
   assert(calls.includes(ready, start), "Missing profile response");
   await pause(500);
 }
+async function secretInteractions() {
+  await holdPrimaryChanges();
+  await click(52, 353);
+  const target = views.find((r) => r.view.resource === "Secret");
+  assert(target);
+  await click(285, 143);
+  await shot("secret-masked");
+  const area = () =>
+    capture(page, { clip: { x: 526, y: 540, width: 145, height: 35 } });
+  const masked = await area();
+  const assertMasked = async () => {
+    await pause(360);
+    assert(masked.equals(await area()), "First key must be masked");
+  };
+  assert.equal(reveals.length, 0);
+  assert.equal(reads.length, 0);
+  await click(1140, 546);
+  await shot("secret-reveal");
+  assert.deepEqual(reveals, [
+    {
+      type: "revealSecret",
+      key: "a-" + "x".repeat(200) + "-end",
+      resourceVersion: "1",
+      object: {
+        view: target.view,
+        name: "example-secret",
+        uid: "id-example-secret",
+        namespace: "default",
+      },
+    },
+  ]);
+  assert(!masked.equals(await area()));
+  await click(1160, 554);
+  assert.deepEqual(await page.evaluate(() => window.copied), [
+    "synthetic line\nnext line\n",
+  ]);
+  await click(1105, 554);
+  await assertMasked();
+
+  revealMode = "wait";
+  await click(1159, 554);
+  await shot("secret-pending");
+  assert(finishReveal);
+  await click(1159, 554);
+  finishReveal();
+  await assertMasked();
+  assert.equal(reveals.length, 2);
+
+  revealMode = "denied";
+  await click(1159, 554);
+  await shot("secret-denied");
+  assert(!masked.equals(await area()));
+  revealMode = "text";
+  await click(1159, 554);
+  assert.equal(reveals.length, 4);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await assertMasked();
+
+  await click(1159, 554);
+  revealMode = "binary";
+  await click(1159, 624);
+  await assertMasked();
+  await shot("secret-binary");
+  assert.equal(reveals.at(-1).key, "example-key-1");
+  await click(1160, 599);
+  assert.deepEqual(await page.evaluate(() => window.copied), [
+    "synthetic line\nnext line\n",
+    "/w==",
+  ]);
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+
+  revealMode = "wait";
+  finishReveal = undefined;
+  await click(1159, 554);
+  assert(finishReveal);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      value: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  finishReveal();
+  await pause(450);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await assertMasked();
+
+  revealMode = "text";
+  await click(1159, 554);
+  assert(!masked.equals(await area()));
+  await click(1160, 554);
+  await releasePrimaryChange();
+  await assertMasked();
+  const prior = reveals.length;
+  await page.keyboard.press("Enter");
+  await pause(450);
+  await shot("secret-rotation");
+  assert.equal(reveals.length, prior);
+  // Close had focus at rotation. The next click reopens a masked panel.
+  assert(!(await area()).equals(masked));
+  await click(285, 143);
+  await assertMasked();
+  revealMode = "wait";
+  finishReveal = undefined;
+  await click(1159, 554);
+  assert(finishReveal);
+  assert.equal(reveals.at(-1).resourceVersion, "2");
+  assert.equal(reveals.at(-1).key, "changed-2");
+  await click(596, 65);
+  await releasePrimaryChange();
+  finishReveal();
+  await assertMasked();
+  await page.keyboard.type("missing");
+  await pause(360);
+  assert(!(await area()).equals(masked), "rotation left focus in search");
+  await page.keyboard.press("Escape");
+  await pause(360);
+  await click(285, 143);
+  revealMode = "text";
+  await click(1159, 554);
+  assert.equal(reveals.at(-1).resourceVersion, "3");
+  await click(1145, 65);
+  await assertMasked();
+  await click(1159, 554);
+  assert(!masked.equals(await area()));
+  if (process.argv.includes("--timers")) {
+    await pause(30400);
+    await assertMasked();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("secret-narrow");
+  await page.keyboard.press("Escape");
+  await pause(480);
+  await shot("secret-closed");
+  assert.equal(reads.length, 0);
+  assert.deepEqual(errors, []);
+}
 async function clusterInteractions() {
   const commands = (type) => clusterCalls.filter((c) => c.type === type);
   const key = async (k) => {
@@ -4344,6 +4535,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (secretTest) return secretInteractions();
   if (anchorTest) {
     await page.mouse.move(370, 527);
     await page.mouse.wheel(0, 2741);

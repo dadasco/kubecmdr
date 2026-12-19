@@ -9,6 +9,12 @@ use serde_json::Value;
 use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(js_name=gpuiOnConceal)]
+    fn on_conceal(callback: JsValue);
+    #[wasm_bindgen(js_name=gpuiSecretVisible)]
+    pub fn secret_visible() -> bool;
+    #[wasm_bindgen(catch,js_name=gpuiCopySecret)]
+    pub async fn copy_secret(text: &str) -> Result<(), JsValue>;
     #[wasm_bindgen(js_name=gpuiProtectDraft)]
     fn protect(active: bool);
     #[wasm_bindgen(js_name=gpuiTimestamp)]
@@ -25,6 +31,9 @@ extern "C" {
     async fn read_page(id: u32) -> Result<JsValue, JsValue>;
     #[wasm_bindgen(js_name=gpuiCancel)]
     fn cancel(id: u32);
+}
+pub fn observe_conceal(callback: impl FnMut() + 'static) {
+    on_conceal(Closure::wrap(Box::new(callback) as Box<dyn FnMut()>).into_js_value());
 }
 pub fn timestamp(ms: i64) -> String {
     format_time(ms as f64)
@@ -115,8 +124,11 @@ impl Host {
         Ok(Self)
     }
     pub async fn call(&self, command: Value) -> Result<Value, ()> {
-        let read = matches!(command["type"].as_str(), Some("details" | "events"))
-            .then(|| Cancel(begin_read()));
+        let read = matches!(
+            command["type"].as_str(),
+            Some("details" | "events" | "revealSecret")
+        )
+        .then(|| Cancel(begin_read()));
         let data = call_host(command.to_string(), read.as_ref().map_or(0, |c| c.0), false)
             .await
             .map_err(|_| ())?

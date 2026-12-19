@@ -22,6 +22,8 @@ mod calendar;
 mod flux;
 #[path = "scroll.rs"]
 mod scroll;
+#[path = "secrets.rs"]
+mod secrets;
 use scroll::Scroll;
 #[path = "cloud.rs"]
 mod cloud;
@@ -56,6 +58,7 @@ pub(super) struct Live {
     pub(super) actions: Option<Box<details::actions::Dialog>>,
     pub(super) editor: Option<Box<details::edit::Editor>>,
     panel: Option<details::Panel>,
+    secret: Option<secrets::Panel>,
     find: Entity<Field>,
     host: Option<Host>,
     connection: Option<String>,
@@ -205,6 +208,7 @@ impl Explorer {
     pub fn new(_args: &str, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = Self::root_focus(w, cx);
         Self::protect_window(w, cx);
+        Self::observe_conceal(w, cx);
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
         let picker = cx.new(|cx| Field::new("Search", false, cx));
@@ -359,6 +363,7 @@ impl Explorer {
                 flux: None,
                 calendar: None,
                 panel: None,
+                secret: None,
                 find,
                 host: None,
                 connection: None,
@@ -841,6 +846,7 @@ impl Explorer {
             let _ = weak.update(cx, |this, cx| {
                 if this.state.generation == generation {
                     this.state.watch.fail();
+                    this.hide_secret(cx);
                     #[cfg(feature = "pod-files")]
                     this.sync_files(cx);
                     this.guard_edit(cx);
@@ -861,6 +867,7 @@ impl Explorer {
         }
         self.state.expanded = false;
         self.state.panel = None;
+        self.state.secret = None;
         self.inv.deselect()
     }
     pub(super) fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
