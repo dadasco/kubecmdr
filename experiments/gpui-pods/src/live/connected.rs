@@ -234,13 +234,14 @@ impl Explorer {
                                 this.refresh_totals(cx);
                             }
                         } else if this.inv.kind.is_some() {
-                            this.tick += 10;
                             let now = usage::now();
-                            this.inv.expire_usage(now);
+                            let expired = this.inv.expire_usage(now);
                             if this.inv.totals_expired(now) {
                                 this.refresh_totals(cx);
                             }
-                            cx.notify()
+                            if expired || this.ages.due(now.div_euclid(1000)) {
+                                cx.notify()
+                            }
                         }
                     })
                     .is_err()
@@ -288,7 +289,7 @@ impl Explorer {
             scroll: UniformListScrollHandle::new(),
             table_horizontal: ScrollHandle::new(),
             focus,
-            tick: 0,
+            ages: Default::default(),
             layout: Layout::load(),
             test: false,
             search,
@@ -518,7 +519,6 @@ impl Explorer {
             self.inv.status_filter = filter;
             self.inv
                 .filter(&self.search.read(cx).text.trim().to_ascii_lowercase());
-            self.tick = 0;
             self.top();
         }
         self.state.watch = if retained {
@@ -620,6 +620,9 @@ impl Explorer {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
+        // The list processor records the next deadline if the table renders.
+        // An expanded inspector, a dashboard or an empty list has no Age cells.
+        self.ages = Default::default();
         let mut area = column().flex_1().h_full().bg(rgb(WHITE));
         if self.state.info.is_some() {
             return area

@@ -1,3 +1,5 @@
+mod age;
+pub use age::{AgeClock, age_label};
 mod incoming;
 pub use incoming::Incoming;
 pub mod nodes;
@@ -369,7 +371,7 @@ impl Inventory {
             }
         }
         if self.next_expiry != i64::MAX {
-            self.expire_usage(i64::MAX)
+            self.expire_usage(i64::MAX);
         }
     }
     pub fn relist(&mut self, generation: u64, snapshot: Change) -> bool {

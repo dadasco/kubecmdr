@@ -8,6 +8,7 @@ const calls = [],
 const configTest = process.argv.includes("--configuration");
 let manyVolumes = false;
 let manyBindings = false;
+let youngPod = false;
 const podPage = process.argv.includes("--pod-page");
 const metadataTest = process.argv.includes("--metadata");
 const tableTest = process.argv.includes("--table");
@@ -988,7 +989,9 @@ async function handleRoute(route) {
         name,
         namespace: k.namespaced ? namespace || "default" : undefined,
         resourceVersion: "1",
-        creationTimestamp: "2026-01-01T10:00:00Z",
+        creationTimestamp: youngPod
+          ? new Date(Date.now() - 10000).toISOString()
+          : "2026-01-01T10:00:00Z",
       },
       ...(k.kind === "Secret"
         ? {
@@ -2229,6 +2232,73 @@ async function catalogInteractions() {
   );
   assert.deepEqual(errors, []);
 }
+// Count actual command submissions, not animation callbacks. The browser
+// can schedule callbacks even when no GPUI view is invalidated.
+async function idleInteractions() {
+  await page.evaluate(() => {
+    window.submissions = 0;
+    for (const [type, method] of [
+      [window.GPUQueue, "submit"],
+      [window.WebGL2RenderingContext, "clear"],
+    ]) {
+      if (!type) continue;
+      const draw = type.prototype[method];
+      type.prototype[method] = function (...args) {
+        window.submissions++;
+        return draw.apply(this, args);
+      };
+    }
+  });
+  const sample = async () => {
+    await pause(750);
+    await page.evaluate(() => {
+      window.submissions = 0;
+    });
+    await pause(3200);
+    return page.evaluate(() => window.submissions);
+  };
+  const old = await sample();
+  youngPod = true;
+  await click(1140, 65);
+  const recent = await sample();
+  await page.setViewportSize({ width: 540, height: 800 });
+  const clipped = await sample();
+  await page.mouse.move(312, 280);
+  await page.mouse.wheel(1140, 0);
+  const revealed = await sample();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  await click(265, 142);
+  await click(1140, 477);
+  await shot("idle-expanded");
+  assert.equal(reads.length, 1);
+  const expanded = await sample();
+  console.log("GPU activity over 3.2s", {
+    old,
+    recent,
+    clipped,
+    revealed,
+    expanded,
+  });
+  assert(
+    recent >= 2,
+    "A visible Pod younger than a minute still updates every second",
+  );
+  assert(
+    revealed >= 2,
+    "The Age column resumes ticking when scrolled into view",
+  );
+  assert(
+    clipped < revealed,
+    "A clipped Age column should not schedule a redraw",
+  );
+  assert(old < recent, "Unchanged ages should not force redraws");
+  assert(
+    expanded < recent,
+    "Hidden rows should not invalidate the expanded inspector",
+  );
+  assert.deepEqual(errors, []);
+}
 async function configurationInteractions() {
   await click(265, 142);
   await click(1140, 477);
@@ -2587,6 +2657,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (process.argv.includes("--idle")) return idleInteractions();
   if (configTest) return configurationInteractions();
   if (podPage) return podPageInteractions();
   if (metadataTest) return metadataInteractions();

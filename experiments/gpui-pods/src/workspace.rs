@@ -21,6 +21,9 @@ pub struct Explorer {
     pub scroll: UniformListScrollHandle,
     pub table_horizontal: ScrollHandle,
     pub focus: FocusHandle,
+    #[cfg(feature = "live")]
+    pub ages: gpui_pods::inventory::AgeClock,
+    #[cfg(not(feature = "live"))]
     pub tick: u64,
     #[cfg(not(feature = "live"))]
     pub first: usize,

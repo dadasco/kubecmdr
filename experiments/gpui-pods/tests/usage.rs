@@ -129,9 +129,10 @@ fn requires_identity_freshness_and_complete_running_set() {
     no_uid.timestamp = "2026-01-01T00:00:00.501Z".into();
     check(no_uid, Some(1.25));
     check(s(), Some(1.25));
-    i.expire_usage(NOW + 120000);
+    assert!(!i.expire_usage(NOW + 120000));
     assert_eq!(i.entry(0).cpu, Some(1.25));
-    i.expire_usage(NOW + 120001);
+    assert!(i.expire_usage(NOW + 120001));
+    assert!(!i.expire_usage(NOW + 120002));
     assert_eq!(i.entry(0).cpu, None);
 }
 

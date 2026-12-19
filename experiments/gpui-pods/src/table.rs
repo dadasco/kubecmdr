@@ -45,14 +45,6 @@ fn usage(v: Option<f64>, max: f64, suffix: &str) -> Div {
                 ),
         )
 }
-fn age(seconds: u64) -> String {
-    match seconds {
-        0..60 => format!("{seconds}s"),
-        60..3600 => format!("{}m", seconds / 60),
-        3600..86400 => format!("{}h", seconds / 3600),
-        _ => format!("{}d", seconds / 86400),
-    }
-}
 pub(crate) fn table_focus(
     key: ElementId,
     window: &mut Window,
@@ -219,6 +211,14 @@ impl Explorer {
             widths
         };
         let table_width = w.iter().sum::<f32>();
+        #[cfg(feature = "live")]
+        let age_span = columns
+            .iter()
+            .position(|(key, _)| *key == Column::Age)
+            .map(|i| {
+                let start = w[..i].iter().sum::<f32>();
+                start..start + w[i]
+            });
         let mut header = line()
             .gap_0()
             .h(px(27.))
@@ -288,6 +288,14 @@ impl Explorer {
                     .duration_since(web_time::UNIX_EPOCH)
                     .unwrap_or_default()
                     .as_secs() as i64;
+                #[cfg(feature = "live")]
+                let age_visible = {
+                    this.ages = gpui_pods::inventory::AgeClock::new(now);
+                    let left: f32 = (-this.table_horizontal.offset().x).into();
+                    age_span
+                        .as_ref()
+                        .is_some_and(|span| span.start < left + width && span.end > left)
+                };
                 let selected = this.inv.selected();
                 let max = this.inv.maxima;
                 range
@@ -369,12 +377,18 @@ impl Explorer {
                                 Column::Memory => base.child(usage(e.memory, max[1], " Mi")),
                                 #[cfg(feature = "live")]
                                 Column::Age => {
-                                    base.child(e.age_at(now).map(age).unwrap_or_else(|| "—".into()))
+                                    if age_visible {
+                                        base.child(this.ages.label(e).unwrap_or_else(|| "—".into()))
+                                    } else {
+                                        base
+                                    }
                                 }
                                 #[cfg(not(feature = "live"))]
                                 Column::Age => base.child(
                                     r.age_seconds
-                                        .map(|n| age(n + this.tick / 10))
+                                        .map(|n| {
+                                            gpui_pods::inventory::age_label(n + this.tick / 10)
+                                        })
                                         .unwrap_or_else(|| "—".into()),
                                 ),
                                 _ => value_cell(base, index, w[index], e.value(*key)),

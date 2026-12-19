@@ -25,6 +25,8 @@ On a development hosted server built with the same feature and both sets of web 
 
 The connected explorer supports discovery, name filtering, sorting, namespace selection, refresh, incremental watches and a resizable inspector. Open the namespace picker to load the list. Type to filter, use the arrows to highlight a name and press Enter to toggle it. Selected names remain available when namespace discovery is denied. Enter a name manually to use it in that case. Closing the picker cancels outstanding discovery. Generic kinds show their API group and version. Configuration headers stay visible even when the list is empty. The Status column on generic resources appears when a visible row has a status. Select a Secret to see its type and sorted key names. The preview renders only the visible keys and never requests values, a detail document or related events. The interface offers no Secret value reads, edits, shells, forwarding, files or mutations. Standard host authorization still applies. The preview is not an authorization boundary.
 
+The Age column updates in seconds, minutes, hours or days. The one-second timer checks the next visible label change and sample expiry. An expanded inspector hides the table and stops age-driven redraws. Live watches, metrics and other updates continue independently.
+
 Hover over a condition badge to see its value. A false Ready condition is red. False Degraded, Failed and Stalled conditions are green. An unknown value is gray. An empty status shows a dash.
 
 Use **Filter resources** to search the sidebar by resource name, API group or version. Discovered kinds are grouped by API group. When a group has several versions of a kind, the version stays visible while filtering. Use the up and down arrows in the filter to highlight a kind and Enter to open it. With the sidebar hidden, the resource picker offers the same filtering and keyboard controls.
@@ -182,6 +184,7 @@ The [test launcher](tests/browser-engine.mjs) defaults to installed Chrome. From
     GPUI_ENGINE="$engine" node tests/connected.mjs --metadata
     GPUI_ENGINE="$engine" node tests/connected.mjs --pod-page
     GPUI_ENGINE="$engine" node tests/connected.mjs --configuration
+    GPUI_ENGINE="$engine" node tests/connected.mjs --idle
   done
 )
 ```

@@ -208,9 +208,9 @@ impl Inventory {
         }
         true
     }
-    pub fn expire_usage(&mut self, now: i64) {
+    pub fn expire_usage(&mut self, now: i64) -> bool {
         if now <= self.next_expiry {
-            return;
+            return false;
         }
         self.next_expiry = i64::MAX;
         let mut changed = false;
@@ -227,5 +227,6 @@ impl Inventory {
         if changed {
             self.rescale_usage()
         }
+        changed
     }
 }

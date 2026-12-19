@@ -358,3 +358,41 @@ fn terminating_node_keeps_its_warning_even_if_ready() {
     assert_eq!(row.list_status().label, "Terminating");
     assert_eq!(row.list_status().tone(), gpui_pods::status::Tone::Warning);
 }
+
+#[test]
+fn age_updates_wait_for_the_first_visible_label_to_change() {
+    use gpui_pods::inventory::AgeClock;
+    let mut inv = Inventory::connected(1, kind("Node", "nodes", false), vec![]);
+    let mut missing = object("unknown", "Node");
+    missing["metadata"]["creationTimestamp"] = Value::Null;
+    let mut later = object("later", "Node");
+    later["metadata"]["creationTimestamp"] = json!("2026-01-01T00:00:40Z");
+    inv.apply(1, snapshot(vec![object("old", "Node"), later, missing]));
+    let created = 1767225600;
+    for (elapsed, label, delay) in [
+        (-40, "0s", 41),
+        (0, "0s", 1),
+        (59, "59s", 1),
+        (60, "1m", 60),
+        (175, "2m", 5),
+        (3599, "59m", 1),
+        (3600, "1h", 3600),
+        (86399, "23h", 1),
+        (86400, "1d", 86400),
+    ] {
+        let now = created + elapsed;
+        let mut clock = AgeClock::new(now);
+        assert_eq!(clock.label(inv.entry(0)).as_deref(), Some(label));
+        assert!(!clock.due(now + delay - 1), "{elapsed}");
+        assert!(clock.due(now + delay), "{elapsed}");
+        assert!(clock.due(now - 100));
+    }
+    let now = created + 120;
+    let mut clock = AgeClock::new(now);
+    assert_eq!(clock.label(inv.entry(1)).as_deref(), Some("1m"));
+    assert_eq!(clock.label(inv.entry(0)).as_deref(), Some("2m"));
+    assert!(clock.due(now + 40));
+    let mut next = AgeClock::new(now);
+    assert!(next.label(inv.entry(2)).is_none());
+    assert!(!next.due(now + 86400));
+}
