@@ -7,6 +7,8 @@ pub(super) enum Scroll {
     Block(ScrollHandle),
 }
 impl Scroll {
+    pub(super) const PAGE_STEP: f32 = 140.;
+
     pub(super) fn with_keys(
         &self,
         element: Stateful<Div>,
@@ -19,8 +21,8 @@ impl Scroll {
                 let step = match key {
                     "up" => -36.,
                     "down" => 36.,
-                    "pageup" => -140.,
-                    "pagedown" => 140.,
+                    "pageup" => -Self::PAGE_STEP,
+                    "pagedown" => Self::PAGE_STEP,
                     "home" | "end" => 0.,
                     _ => return,
                 };

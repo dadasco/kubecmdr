@@ -98,7 +98,9 @@ Hover over a shortened resource name, namespace or configuration value to read t
 
 In the Pods table, hover over a container icon or tab to it for the name, role, state, reason when available and restart count. The icons group application, init and ephemeral containers. **Escape** dismisses the focused tooltip. A missing container restart count is unknown. The Pod total sums reported restarts. Empty Ports and Controlled by cells sort last in either direction.
 
-Select a row to fetch an Overview and read-only YAML for that object. The heading reflects the current watch. The body and YAML show the same timestamped snapshot. Use the inspector refresh button to update it. Opening Events loads related events for the selected UID. Pods also have Containers, Networking, Storage and Scheduling tabs. Treat manifests, annotations and events as sensitive.
+Select a row to fetch an Overview and read-only YAML for that object. The heading reflects the current watch. The body and YAML show the same timestamped snapshot. Use the inspector refresh button to update it. Pods also have Containers, Networking, Storage and Scheduling tabs. Treat manifests, annotations and events as sensitive.
+
+Open **Events** to see events for the selected UID. Pods show the newest event first, with its time, type, source and count. Other resources keep the server order and show the time next to the reason. Focus the event list to scroll with the arrow keys, Page Up, Page Down, Home or End. If a refresh fails, the last result stays visible with a warning until you retry.
 
 Pod Overview shows the Pod, its configuration and conditions side by side when space allows. An unscheduled Pod offers **View events**. For a failing container, **Inspect** opens that container and closes the others. Both actions move keyboard focus to the destination tab. Use Tab or Shift+Tab to reach tabs outside the visible area.
 
@@ -261,6 +263,8 @@ The Rust terminal keeps 2,000 scrollback rows per tab. It reports mouse buttons,
 From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the standard bundle. Both use a synthetic host.
 
 ### Verify connected behavior
+
+Run `node tests/connected.mjs --events` to check a synthetic 2,000-event response, visible row formatting, keyboard navigation, narrow layouts, failed refreshes and replacement results.
 
 Run `node tests/connected.mjs --yaml-copy` with the connected browser build. The fixture checks clipboard feedback, the keyboard fallback, filtered content and stale replies using synthetic YAML and a simulated clipboard.
 

@@ -132,13 +132,13 @@ impl Inspection {
                 self.details.finish(next);
             }
             Read::Events => {
-                let next = result.and_then(|data| {
+                let next = result.and_then(|mut data| {
                     if data["type"] != "events" {
                         return None;
                     }
                     let mut events: Vec<_> = data["events"]
-                        .as_array()?
-                        .iter()
+                        .as_array_mut()?
+                        .drain(..)
                         .filter(|e| {
                             let reference = if e["involvedObject"].is_null() {
                                 &e["regarding"]
@@ -149,7 +149,10 @@ impl Inspection {
                         })
                         .map(Event::from)
                         .collect();
-                    events.sort_by_key(|e| std::cmp::Reverse(e.time_ms));
+                    // React keeps the API order outside the Pod inspector.
+                    if self.kind.pods() {
+                        events.sort_by_key(|e| std::cmp::Reverse(e.time_ms.unwrap_or_default()));
+                    }
                     Some(events)
                 });
                 self.events.finish(next);
@@ -166,8 +169,8 @@ pub struct Event {
     pub category: String,
     pub source: String,
 }
-impl From<&Value> for Event {
-    fn from(e: &Value) -> Self {
+impl From<Value> for Event {
+    fn from(mut e: Value) -> Self {
         let series = &e["series"];
         let time_ms = [
             &series["lastObservedTime"],
@@ -187,25 +190,33 @@ impl From<&Value> for Event {
             .iter()
             .find_map(|v| v.as_u64())
             .unwrap_or(1);
-        let source = [
-            &e["reportingController"],
-            &e["source"]["component"],
-            &e["deprecatedSource"]["component"],
-        ]
-        .iter()
-        .find_map(|v| v.as_str())
-        .unwrap_or_default();
+        let source = e["reportingController"]
+            .as_str()
+            .filter(|name| !name.is_empty())
+            .or_else(|| {
+                let key = if e["source"].is_null() {
+                    "deprecatedSource"
+                } else {
+                    "source"
+                };
+                e[key]["component"].as_str()
+            })
+            .unwrap_or_default();
         Self {
             time_ms,
             count,
             source: source.into(),
             category: e["type"].as_str().unwrap_or_default().into(),
-            reason: e["reason"].as_str().unwrap_or("Event").into(),
-            message: e["message"]
-                .as_str()
-                .or_else(|| e["note"].as_str())
-                .unwrap_or_default()
-                .into(),
+            reason: e["reason"].as_str().unwrap_or_default().into(),
+            // Move potentially long messages out of the response as it drains.
+            message: match e.get_mut(if e["message"].is_null() {
+                "note"
+            } else {
+                "message"
+            }) {
+                Some(Value::String(text)) => std::mem::take(text),
+                _ => String::new(),
+            },
         }
     }
 }

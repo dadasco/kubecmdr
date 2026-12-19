@@ -58,6 +58,7 @@ pub(super) struct Panel {
     tab: &'static str,
     details: Option<Request>,
     events: Option<Request>,
+    event_rows: ListState,
     time: Option<String>,
     metadata: Option<metadata::Metadata>,
     edit_result: Option<&'static str>,
@@ -129,6 +130,36 @@ impl Panel {
                 .scroll_to_item_strict(0, ScrollStrategy::Top);
         }
     }
+}
+
+fn event_row(event: &gpui_pods::inspection::Event, pods: bool) -> Div {
+    let when = event.time_ms.map(timestamp).unwrap_or_default();
+    let reason = div()
+        .min_w_0()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(event.reason.clone());
+    let row = column()
+        .w_full()
+        .py_1()
+        .text_size(px(13.))
+        .whitespace_normal();
+    let row = if pods {
+        let count = format!("×{}", event.count);
+        let caption = [when.as_str(), &event.category, &event.source, &count]
+            .into_iter()
+            .filter(|v| !v.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        row.child(reason).child(
+            div()
+                .text_size(px(12.))
+                .text_color(rgb(MUTED))
+                .child(caption),
+        )
+    } else {
+        row.child(line().flex_wrap().gap(px(4.)).child(reason).child(when))
+    };
+    row.child(div().text_color(rgb(MUTED)).child(event.message.clone()))
 }
 
 fn property(name: impl Into<SharedString>, value: impl Into<SharedString>) -> Div {
@@ -295,6 +326,9 @@ impl Explorer {
             metrics: None,
             details: None,
             events: None,
+            // GPUI seeks by measured height. Keep a page plus a margin on both
+            // sides so Page Up after End cannot skip across unmeasured rows.
+            event_rows: ListState::new(0, ListAlignment::Top, px(Scroll::PAGE_STEP + 48.)),
             time: None,
             metadata: None,
             edit_result: None,
@@ -353,6 +387,11 @@ impl Explorer {
                     panel.yaml_copy = CopyStatus::Idle;
                 }
                 panel.data.finish(read, result);
+                if read == Read::Events && !panel.data.events.failed {
+                    panel
+                        .event_rows
+                        .reset(panel.data.events.value.as_ref().map_or(0, Vec::len));
+                }
                 if read == Read::Details && !panel.data.details.failed {
                     panel.edit_result = None;
                     panel.update_details(
@@ -704,6 +743,13 @@ impl Explorer {
                 }
                 return root.when_some(p.files.clone(), |el, files| el.child(files));
             }
+            if events {
+                return match p.data.events.value.as_deref() {
+                    None => root,
+                    Some([]) => root.child(div().px_3().py_2().child("No related events.")),
+                    Some(_) => root.child(self.event_view(p, pods, cx)),
+                };
+            }
             if p.tab == "YAML" {
                 return if let Some(snapshot) = p.data.details.value.as_ref() {
                     root.child(self.yaml_view(snapshot, p, width, cx))
@@ -719,36 +765,6 @@ impl Explorer {
             .overflow_scroll()
             .p_3()
             .gap_1();
-        if events {
-            if let Some(items) = panel.and_then(|p| p.data.events.value.as_ref()) {
-                if items.is_empty() {
-                    content = content.child("No related events.")
-                }
-                for event in items {
-                    let when = event.time_ms.map(timestamp).unwrap_or_default();
-                    let caption = [
-                        when,
-                        event.category.clone(),
-                        event.source.clone(),
-                        format!("×{}", event.count),
-                    ]
-                    .into_iter()
-                    .filter(|v| !v.is_empty())
-                    .collect::<Vec<_>>()
-                    .join(" · ");
-                    content = content
-                        .child(section(event.reason.clone()))
-                        .child(
-                            div()
-                                .text_color(rgb(MUTED))
-                                .text_size(px(12.))
-                                .child(caption),
-                        )
-                        .child(div().flex_shrink_0().child(event.message.clone()));
-                }
-            }
-            return root.child(content);
-        }
         if let Some(p) = panel
             && let Some(page) = &p.page
         {
@@ -819,6 +835,39 @@ impl Explorer {
         }
         root.child(content)
     }
+    fn event_view(&self, panel: &Panel, pods: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let region = column()
+            .id("details-events")
+            .aria_label("Related events")
+            .flex_1()
+            .overflow_hidden()
+            .border_1()
+            .border_color(rgb(WHITE))
+            .focus_visible(|el| el.border_color(rgb(ACCENT)))
+            .px_3()
+            .py_2();
+        Scroll::List(panel.event_rows.clone())
+            .with_keys(region, cx)
+            .child(
+                list(
+                    panel.event_rows.clone(),
+                    cx.processor(move |this, i: usize, _, _| {
+                        let Some(event) = this
+                            .state
+                            .panel
+                            .as_ref()
+                            .and_then(|p| p.data.events.value.as_ref())
+                            .and_then(|items| items.get(i))
+                        else {
+                            return div().into_any_element();
+                        };
+                        event_row(event, pods).into_any_element()
+                    }),
+                )
+                .size_full(),
+            )
+    }
+
     fn yaml_view(&self, s: &Snapshot, p: &Panel, width: f32, cx: &mut Context<Self>) -> Div {
         let list = uniform_list(
             "yaml-lines",

@@ -10,12 +10,19 @@ fn pod() -> Value {
     json!({"apiVersion":"v1","kind":"Pod","metadata":{"uid":"u","name":"demo","namespace":"blue"}})
 }
 fn selected(secret: bool) -> Inventory {
-    let mut o = pod();
     if secret {
-        o["kind"] = "Secret".into();
+        selected_kind("Secret", "secrets")
+    } else {
+        selected_kind("Pod", "pods")
+    }
+}
+fn selected_kind(name: &str, plural: &str) -> Inventory {
+    let mut o = pod();
+    o["kind"] = name.into();
+    if name == "Secret" {
         o["keys"] = json!(["key"])
     }
-    let kind:Kind=serde_json::from_value(json!({"group":"","kind":o["kind"],"version":"v1","plural":if secret{"secrets"}else{"pods"},"id":"resource","namespaced":true,"section":"Workloads"})).unwrap();
+    let kind:Kind=serde_json::from_value(json!({"group":"","kind":name,"version":"v1","plural":plural,"id":"resource","namespaced":true,"section":"Workloads"})).unwrap();
     let mut inv = Inventory::connected(7, kind, vec!["blue".into(), "red".into()]);
     inv.apply(
         1,
@@ -90,6 +97,46 @@ fn events_are_uid_scoped_and_sorted_and_do_not_replace_details() {
     p.finish(Read::Events, None);
     assert!(p.events.failed && !p.details.failed);
 }
+#[test]
+fn resource_events_preserve_host_order_and_exclude_replaced_objects() {
+    let inv = selected_kind("Service", "services");
+    let mut p = Inspection::selected(&inv, "c", 7).unwrap();
+    p.finish(
+        Read::Events,
+        Some(json!({"type":"events","events":[
+            {"regarding":{"uid":"u"},"reason":"first","eventTime":"2026-01-01T04:05:06Z"},
+            {"involvedObject":{"uid":"other"},"regarding":{"uid":"u"},"reason":"replaced"},
+            {"involvedObject":{"uid":"u"},"reason":"second","eventTime":"2026-01-02T04:05:06Z"}
+        ]})),
+    );
+    let rows = p.events.value.as_ref().unwrap();
+    assert_eq!(
+        rows.iter().map(|e| e.reason.as_str()).collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+}
+
+#[test]
+fn pod_events_use_legacy_fields_and_stable_order_for_equal_times() {
+    let mut p = Inspection::selected(&selected(false), "c", 7).unwrap();
+    p.finish(Read::Events, Some(json!({"type":"events","events":[
+        {"regarding":{"uid":"u"},"reason":"first","series":{"lastObservedTime":"invalid"},
+        "reportingController":"","deprecatedSource":{"component":"scheduler"},
+        "deprecatedCount":4,"deprecatedLastTimestamp":"2026-01-01T04:05:06Z","note":"pending"},
+        {"involvedObject":{"uid":"u"},"reason":"second","eventTime":"2026-01-01T04:05:06Z",
+         "source":{"component":"legacy"},"reportingController":"kubelet","message":"ready","note":"unused"}
+    ]})));
+    let rows = p.events.value.as_ref().unwrap();
+    assert_eq!(rows[0].reason, "first");
+    assert_eq!(rows[0].source, "scheduler");
+    assert_eq!(rows[0].count, 4);
+    assert_eq!(rows[0].message, "pending");
+    assert_eq!(rows[1].source, "kubelet");
+    assert_eq!(rows[1].message, "ready");
+    assert!(rows[0].time_ms.is_some());
+    assert_eq!(rows[0].time_ms, rows[1].time_ms);
+}
+
 #[test]
 fn yaml_search_preserves_original_line_numbers_and_unicode() {
     let mut p = Inspection::selected(&selected(false), "c", 7).unwrap();

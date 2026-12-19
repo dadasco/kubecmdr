@@ -69,6 +69,10 @@ const configTest = process.argv.includes("--configuration");
 let manyVolumes = false;
 let manyBindings = false;
 let youngPod = false;
+const eventTest = process.argv.includes("--events");
+const eventStart = Date.UTC(2026, 0, 1);
+const eventCount = 2000;
+let eventMode = "many";
 const podPage = process.argv.includes("--pod-page");
 const metadataTest = process.argv.includes("--metadata");
 const tableTest = process.argv.includes("--table");
@@ -1061,6 +1065,36 @@ async function handleRoute(route) {
         });
       if (podPage && reads.length === 1)
         return reply({ type: "error", message: "Access denied" });
+      if (eventTest && body.type === "events") {
+        if (eventMode === "denied")
+          return reply({ type: "error", message: "Denied" });
+        const count =
+          eventMode === "many" ? eventCount : eventMode === "few" ? 3 : 0;
+        return reply({
+          type: "events",
+          events: [
+            ...Array.from({ length: count }, (_, i) => ({
+              regarding: { uid },
+              reason: i % 2 ? "Scheduled" : "Started",
+              note:
+                i === count - 2
+                  ? "Back-off pulling image " + "a".repeat(165)
+                  : "Started container app-" + i,
+              type: "Normal",
+              reportingController: "kubelet",
+              series: {
+                count: 2,
+                lastObservedTime: new Date(eventStart + i * 1000).toISOString(),
+              },
+            })),
+            {
+              involvedObject: { uid: "previous" },
+              reason: "Ignored",
+              lastTimestamp: new Date(eventStart - 1000).toISOString(),
+            },
+          ],
+        });
+      }
       if (body.type === "events")
         return reply({
           type: "events",
@@ -3825,6 +3859,103 @@ async function configurationInteractions() {
   }
   assert.deepEqual(errors, []);
 }
+async function eventInteractions() {
+  await click(265, 142);
+  // Observe only the fixture timestamps actually formatted by visible rows.
+  await page.evaluate(
+    ({ start, count }) => {
+      const format = window.gpuiTimestamp;
+      window.eventRows = new Set();
+      window.gpuiTimestamp = (ms) => {
+        const row = (ms - start) / 1000;
+        if (row >= -1 && row < count) window.eventRows.add(row);
+        return format(ms);
+      };
+    },
+    { start: eventStart, count: eventCount },
+  );
+  const seen = () => page.evaluate(() => Array.from(window.eventRows));
+  const reset = () => page.evaluate(() => window.eventRows.clear());
+  await click(663, 515);
+  await shot("events-pod");
+  assert.equal(reads.at(-1).type, "events");
+  const rows = await seen();
+  assert(rows.includes(eventCount - 1), "Pods start with the latest event");
+  assert(rows.length < 40, "only format visible events and nearby rows");
+  console.log(
+    "Initial Pod event rows formatted",
+    rows.length,
+    "of",
+    eventCount,
+  );
+  await click(394, 644);
+  await reset();
+  await page.keyboard.press("End");
+  await shot("events-end");
+  assert((await seen()).includes(0), "End reaches the oldest event");
+  assert(
+    !(await seen()).includes(-1),
+    "exclude earlier objects with the same name",
+  );
+  await reset();
+  await page.keyboard.press("PageUp");
+  await shot("events-up");
+  const previous = await seen();
+  assert(
+    previous.some((i) => i > 0) && Math.max(...previous) < 40,
+    "Page Up stays near the oldest events after End",
+  );
+  await reset();
+  await page.keyboard.press("PageDown");
+  await pause(350);
+  assert((await seen()).includes(0), "Page Down returns to the oldest event");
+  await reset();
+  await page.keyboard.press("Home");
+  await shot("events-home");
+  assert((await seen()).includes(eventCount - 1));
+  await page.setViewportSize({ width: 430, height: 844 });
+  await shot("events-narrow");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  assert.equal(reads.length, 2, "scrolling and reflow do not request events");
+  // A refresh keeps the old list visible until its replacement arrives.
+  // Measure only the settled result by reopening the cached tab.
+  const refresh = async (mode, name) => {
+    eventMode = mode;
+    const before = reads.length;
+    await click(1105, 477);
+    await click(265, 515);
+    await reset();
+    await click(663, 515);
+    await shot(name);
+    assert.equal(reads.length, before + 1);
+    assert.equal(reads.at(-1).type, "events");
+  };
+  await refresh("denied", "events-denied");
+  assert(
+    (await seen()).includes(eventCount - 1),
+    "failed refresh retains the last snapshot",
+  );
+  await refresh("few", "events-short");
+  assert.deepEqual((await seen()).sort(), [0, 1, 2]);
+  await refresh("empty", "events-empty");
+  assert.deepEqual(await seen(), []);
+  eventMode = "many";
+  await click(52, 434);
+  await click(265, 142);
+  await reset();
+  await click(401, 515);
+  await shot("events-resource");
+  assert.equal(reads.at(-1).type, "events");
+  assert.equal(reads.at(-1).object.view.resource, "Widget");
+  const resources = await seen();
+  assert(
+    resources.includes(0) && resources.length < 40,
+    "other resources retain host order",
+  );
+  assert.deepEqual(errors, []);
+}
+
 async function podPageInteractions() {
   await click(265, 142);
   await click(1140, 477);
@@ -5125,6 +5256,7 @@ async function interactions() {
   if (fluxTest) return fluxInteractions();
   if (calendarTest) return calendarInteractions();
   if (configTest) return configurationInteractions();
+  if (eventTest) return eventInteractions();
   if (podPage) return podPageInteractions();
   if (metadataTest) return metadataInteractions();
   if (tableTest) return tableInteractions();
