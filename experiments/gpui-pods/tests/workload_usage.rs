@@ -17,14 +17,17 @@ fn kind(kind: &str) -> Kind {
         group: match kind {
             "Deployment" | "ReplicaSet" | "DaemonSet" | "StatefulSet" => "apps",
             "Job" | "CronJob" => "batch",
-            "NetworkPolicy" => "networking.k8s.io",
+            "NetworkPolicy" | "Ingress" => "networking.k8s.io",
+            "HTTPRoute" | "GRPCRoute" => "gateway.networking.k8s.io",
             "PodDisruptionBudget" => "policy",
             _ => "",
         }
         .into(),
         version: "v1".into(),
         kind: kind.into(),
-        plural: if kind == "NetworkPolicy" {
+        plural: if kind == "Ingress" {
+            "ingresses".into()
+        } else if kind == "NetworkPolicy" {
             "networkpolicies".into()
         } else {
             kind.to_ascii_lowercase() + "s"
@@ -511,3 +514,6 @@ fn only_typed_references_count_once_per_running_pod_and_namespace() {
         assert_eq!(cpu(&inv, "shared"), None);
     }
 }
+
+#[path = "workload_usage/routes.rs"]
+mod routes;

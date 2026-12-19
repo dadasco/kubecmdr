@@ -15,29 +15,56 @@ pub(super) struct Sources {
 }
 
 impl Explorer {
-    pub(super) fn start_usage(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn sync_usage(&mut self, cx: &mut Context<Self>) {
         let Some(kind) = &self.inv.kind else {
             return;
         };
         if kind.pods() {
-            self.poll_usage(cx);
+            if self.state.usage.is_empty() {
+                self.poll_usage(cx);
+            }
             return;
         }
-        let Some(plan) = Plan::new(kind, &self.state.catalog.kinds) else {
+        let scope = self.inv.support_scope();
+        // Search and primary watch changes must not turn a rejected
+        // subscription into an automatic retry loop.
+        if self.state.failed_support.is_some() && self.state.failed_support == scope {
+            return;
+        }
+        self.state.failed_support = None;
+        if self
+            .state
+            .related
+            .as_ref()
+            .is_some_and(|r| Some(&r.pods.scope) == scope.as_ref())
+        {
+            self.refresh_totals(cx);
+            return;
+        }
+        // A route watch can change backend namespaces without changing
+        // the primary generation. Invalidate all outstanding supporting IO.
+        self.state.support_epoch += 1;
+        self.state.usage.clear();
+        self.state.related = None;
+        let kind = kind.clone();
+        self.inv.clear_totals();
+        let Some(scope) = scope else {
+            return;
+        };
+        let Some(plan) = Plan::new(&kind, &self.state.catalog.kinds) else {
             return;
         };
         let generation = self.state.generation;
-        let scope = self.inv.scope.clone();
         let members = plan.members();
         let owners = plan.owners();
         let pods = Inventory::projected(generation, plan.pods.clone(), scope.clone(), members);
         let parents = plan
             .parent
             .as_ref()
-            .map(|k| Inventory::projected(generation, k.clone(), scope, owners));
-        let mut streams = vec![self.related_watch(plan.pods, members, cx)];
+            .map(|k| Inventory::projected(generation, k.clone(), scope.clone(), owners));
+        let mut streams = vec![self.related_watch(plan.pods, scope.clone(), members, cx)];
         if let Some(parent) = plan.parent {
-            streams.push(self.related_watch(parent, owners, cx));
+            streams.push(self.related_watch(parent, scope, owners, cx));
         }
         self.state.related = Some(Sources {
             pods,
@@ -50,9 +77,15 @@ impl Explorer {
         });
     }
 
-    fn related_watch(&self, kind: Kind, mode: Projection, cx: &mut Context<Self>) -> Task<()> {
+    fn related_watch(
+        &self,
+        kind: Kind,
+        scope: Vec<String>,
+        mode: Projection,
+        cx: &mut Context<Self>,
+    ) -> Task<()> {
         let generation = self.state.generation;
-        let scope = self.inv.scope.clone();
+        let epoch = self.state.support_epoch;
         let host = self.state.host.clone().unwrap();
         let command = subscription(
             self.state.connection.as_ref().unwrap(),
@@ -68,7 +101,9 @@ impl Explorer {
                     let mut frozen = false;
                     let accepted = weak
                         .update(cx, |this, cx| {
-                            if this.state.generation != generation {
+                            if this.state.generation != generation
+                                || this.state.support_epoch != epoch
+                            {
                                 return false;
                             }
                             let Some(r) = &mut this.state.related else {
@@ -135,9 +170,10 @@ impl Explorer {
                 }
             }
             let _ = weak.update(cx, |this, cx| {
-                if this.state.generation == generation {
+                if this.state.generation == generation && this.state.support_epoch == epoch {
+                    this.state.support_epoch += 1;
                     this.state.usage.clear();
-                    this.state.related = None;
+                    this.state.failed_support = this.state.related.take().map(|r| r.pods.scope);
                     this.inv.clear_totals();
                     cx.notify();
                 }
@@ -154,12 +190,13 @@ impl Explorer {
             return;
         }
         let generation = self.state.generation;
+        let epoch = self.state.support_epoch;
         r.refresh = Some(cx.spawn(async move |weak, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(100))
                 .await;
             let _ = weak.update(cx, |this, cx| {
-                if this.state.generation != generation {
+                if this.state.generation != generation || this.state.support_epoch != epoch {
                     return;
                 }
                 let Some(r) = &mut this.state.related else {

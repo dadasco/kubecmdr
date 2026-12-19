@@ -49,6 +49,8 @@ pub(super) struct Live {
     generation: u64,
     task: Option<Task<()>>,
     usage: Vec<Task<()>>,
+    support_epoch: u64,
+    failed_support: Option<Vec<String>>,
     related: Option<related::Sources>,
     identity: Option<Task<()>>,
     busy: bool,
@@ -172,6 +174,12 @@ impl Explorer {
             let q = field.read(cx).text.trim().to_ascii_lowercase();
             if q != this.inv.query {
                 this.inv.filter(&q);
+                if this.inv.filter_changes_usage()
+                    && this.state.connection.is_some()
+                    && this.state.info.is_none()
+                {
+                    this.sync_usage(cx);
+                }
                 this.sync_panel(cx);
                 this.top();
                 cx.notify()
@@ -250,6 +258,8 @@ impl Explorer {
                 generation: 0,
                 task: None,
                 usage: vec![],
+                support_epoch: 0,
+                failed_support: None,
                 related: None,
                 identity: None,
                 busy: false,
@@ -307,6 +317,7 @@ impl Explorer {
         self.state.task = None;
         self.state.usage.clear();
         self.state.related = None;
+        self.state.failed_support = None;
         self.state.namespaces = None;
         self.state.identity = None;
         self.state.info = None;
@@ -454,6 +465,7 @@ impl Explorer {
         self.state.task = None;
         self.state.usage.clear();
         self.state.related = None;
+        self.state.failed_support = None;
         self.state.generation += 1;
         let generation = self.state.generation;
         let scope = if kind.namespaced {
@@ -502,12 +514,8 @@ impl Explorer {
                                 if snapshot && this.inv.kind.as_ref().is_some_and(Kind::nodes) {
                                     this.state.usage.clear();
                                     this.poll_nodes(cx);
-                                } else if this.state.related.is_some()
-                                    && (snapshot || revision != this.inv.binding_revision())
-                                {
-                                    this.refresh_totals(cx);
-                                } else if snapshot && this.state.usage.is_empty() {
-                                    this.start_usage(cx)
+                                } else if snapshot || revision != this.inv.binding_revision() {
+                                    this.sync_usage(cx)
                                 }
                                 this.sync_panel(cx);
                                 cx.notify()
@@ -652,6 +660,12 @@ impl Explorer {
         let notice = match self.state.watch.health {
             Health::Failed => "Unable to load resources. Check access and refresh.",
             Health::Stale => "Watch interrupted. Showing stale data. Refresh to retry.",
+            Health::Manual if self.state.failed_support.is_some() => {
+                "Watch and usage unavailable. Check access and refresh manually."
+            }
+            _ if self.state.failed_support.is_some() => {
+                "Usage unavailable. Check access and refresh to retry."
+            }
             Health::Manual if manual_usage => {
                 "Watch unavailable. Refresh manually to update the list and usage."
             }

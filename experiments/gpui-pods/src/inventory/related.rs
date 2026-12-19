@@ -1,6 +1,8 @@
 //! Compact secondary watches. Keep only the identity, running containers
 //! and membership needed by the active view. Never retain entire Pod specs.
 mod references;
+mod routes;
+pub use routes::Route;
 mod selectors;
 use super::{
     Column, Entry, HashMap, Inventory, Kind, Value,
@@ -17,6 +19,7 @@ pub enum Target {
     Namespace,
     Select(Selection),
     Reference(Reference),
+    Route(Route),
     Controller(&'static str),
 }
 impl Target {
@@ -65,6 +68,18 @@ pub fn target(k: &Kind) -> Option<Target> {
             _ => {}
         }
     }
+    match (k.group.as_str(), k.kind.as_str(), k.plural.as_str()) {
+        ("networking.k8s.io" | "extensions", "Ingress", "ingresses") => {
+            return Some(Target::Route(Route::Ingress));
+        }
+        ("gateway.networking.k8s.io", "HTTPRoute", "httproutes") => {
+            return Some(Target::Route(Route::Http));
+        }
+        ("gateway.networking.k8s.io", "GRPCRoute", "grpcroutes") => {
+            return Some(Target::Route(Route::Grpc));
+        }
+        _ => {}
+    }
     let kind = match (k.kind.as_str(), k.plural.as_str()) {
         ("Deployment", "deployments") => "Deployment",
         ("DaemonSet", "daemonsets") => "DaemonSet",
@@ -87,6 +102,12 @@ impl Plan {
         let t = target(kind)?;
         let pods = kinds.iter().find(|k| k.pods())?.clone();
         let parent = match t.intermediate() {
+            _ if matches!(t, Target::Route(_)) => Some(
+                kinds
+                    .iter()
+                    .find(|k| target(k) == Some(Target::Select(Selection::Service)))?
+                    .clone(),
+            ),
             Some(owner) => Some(
                 kinds
                     .iter()
@@ -145,6 +166,7 @@ enum Membership {
     Owner(Box<str>),
     Namespace,
     Labels(selectors::Labels),
+    Service(selectors::Selector),
     References(Box<[Box<str>]>),
 }
 #[derive(PartialEq)]
@@ -157,6 +179,13 @@ impl Record {
     fn project(mode: Projection, o: &Value) -> Option<Self> {
         let uid = o["metadata"]["uid"].as_str()?.into();
         let t = match mode {
+            Projection::Owners(Target::Route(_)) => {
+                return Some(Self {
+                    uid,
+                    membership: Membership::Service(Selection::Service.compile(&o["spec"])?),
+                    pod: None,
+                });
+            }
             Projection::Owners(Target::Controller(parent)) => {
                 return Some(Self {
                     uid,
@@ -177,7 +206,9 @@ impl Record {
             }
             _ if phase != Some("Running") => return None,
             Target::Namespace => Membership::Namespace,
-            Target::Select(_) => Membership::Labels(selectors::Labels::project(o)),
+            Target::Select(_) | Target::Route(_) => {
+                Membership::Labels(selectors::Labels::project(o))
+            }
             Target::Reference(kind) => Membership::References(kind.names(&o["spec"])?),
         };
         let names = running_container_names(o);
@@ -207,6 +238,7 @@ impl Record {
 #[derive(Default)]
 pub(super) struct Bindings {
     selectors: HashMap<String, selectors::Selector>,
+    routes: HashMap<String, routes::Backends>,
     revision: u64,
 }
 
@@ -373,11 +405,13 @@ impl Totals {
         if !groups.contains_key(id) {
             groups.insert(id.into(), Default::default());
         }
-        let readings = groups.get_mut(id).unwrap();
+        Self::accumulate(groups.get_mut(id).unwrap(), pod, now, &mut self.expires);
+    }
+    fn accumulate(readings: &mut [Reading; 2], pod: &Pod, now: i64, expires: &mut Option<i64>) {
         let values =
             if let Some((at, cpu, mem)) = pod.sample.filter(|(at, _, _)| usage::fresh(*at, now)) {
                 let expiry = at.saturating_add(120000);
-                self.expires = Some(self.expires.map_or(expiry, |t| t.min(expiry)));
+                *expires = Some(expires.map_or(expiry, |t| t.min(expiry)));
                 [cpu, mem]
             } else {
                 [None; 2]
@@ -390,13 +424,25 @@ impl Totals {
     }
 }
 
+fn replace<T: PartialEq>(map: &mut HashMap<String, T>, key: &str, next: Option<T>) -> bool {
+    if map.get(key) == next.as_ref() {
+        return false;
+    }
+    if let Some(value) = next {
+        map.insert(key.into(), value);
+    } else {
+        map.remove(key);
+    }
+    true
+}
+
 impl Inventory {
     pub fn binding_revision(&self) -> u64 {
         self.bindings.revision
     }
 
     pub(super) fn bind(&mut self, key: &str, e: &Entry, object: &Value) {
-        let Some(t @ (Target::Select(_) | Target::Reference(_))) =
+        let Some(t @ (Target::Select(_) | Target::Reference(_) | Target::Route(_))) =
             self.kind.as_ref().and_then(target)
         else {
             return;
@@ -405,17 +451,17 @@ impl Inventory {
             .keys
             .get(key)
             .is_some_and(|&id| self.entry(id).row.uid == e.row.uid);
-        let selector = match t {
-            Target::Select(s) => s.compile(&object["spec"]),
-            _ => None,
+        let changed = match t {
+            Target::Select(s) => replace(
+                &mut self.bindings.selectors,
+                key,
+                s.compile(&object["spec"]),
+            ),
+            Target::Route(r) => replace(&mut self.bindings.routes, key, r.backends(object)),
+            _ => false,
         };
-        if same && self.bindings.selectors.get(key) == selector.as_ref() {
+        if !changed && same {
             return;
-        }
-        if let Some(s) = selector {
-            self.bindings.selectors.insert(key.into(), s);
-        } else {
-            self.bindings.selectors.remove(key);
         }
         // A primary watch update can change the matches without changing
         // the UID. Clear that row before the next batched recalculation.
@@ -428,6 +474,9 @@ impl Inventory {
     }
     pub(super) fn unbind(&mut self, key: &str) {
         self.bindings.selectors.remove(key);
+        if self.bindings.routes.remove(key).is_some() {
+            self.bindings.revision += 1;
+        }
     }
 
     pub fn projected(generation: u64, kind: Kind, scope: Vec<String>, mode: Projection) -> Self {
@@ -483,14 +532,33 @@ impl Inventory {
         let Some(t) = self.kind.as_ref().and_then(target) else {
             return false;
         };
+        let Some(scope) = self.support_scope() else {
+            return false;
+        };
         let accepts =
-            |v: &Inventory| v.loaded && v.generation == self.generation && v.scope == self.scope;
+            |v: &Inventory| v.loaded && v.generation == self.generation && v.scope == scope;
         if !self.loaded
             || !accepts(pods)
             || !pods.kind.as_ref().is_some_and(Kind::pods)
             || pods.projection() != Projection::Members(t)
         {
             return false;
+        }
+        if matches!(t, Target::Route(_)) {
+            let Some(services) = parents.filter(|v| {
+                accepts(v)
+                    && v.projection() == Projection::Owners(t)
+                    && v.kind.as_ref().and_then(target) == Some(Target::Select(Selection::Service))
+            }) else {
+                return false;
+            };
+            let totals = self.route_totals(
+                pods.related.as_ref().unwrap(),
+                services.related.as_ref().unwrap(),
+                now,
+            );
+            self.set_totals(totals);
+            return true;
         }
         let mut owners = HashMap::new();
         if let Some(child) = t.intermediate() {
@@ -538,6 +606,7 @@ impl Inventory {
                     }
                 }
                 Membership::Owner(owner) => add(owner),
+                Membership::Service(_) => continue,
                 Membership::Namespace => add(""),
                 Membership::Labels(labels) => selectors.visit(ns, labels, add),
                 Membership::References(names) => {

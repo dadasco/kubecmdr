@@ -19,9 +19,12 @@ const infoTest =
   process.argv.includes("--info-timers");
 const workloadTimers = process.argv.includes("--related-timers");
 const workloadTest = workloadTimers || process.argv.includes("--related");
+const routingTest = process.argv.includes("--routes");
 const selectorTest = process.argv.includes("--selectors");
 const namespaceTest = process.argv.includes("--namespaces");
 let largeSnapshot = true;
+let omitRemote = false;
+let denyService = false;
 const reads = [],
   nodeRequests = [],
   historyRequests = [],
@@ -201,6 +204,23 @@ const kinds = [
   plural: kind.toLowerCase() + "s",
   watchable: true,
 }));
+if (routingTest) {
+  for (const [kind, group, plural] of [
+    ["Ingress", "networking.k8s.io", "ingresses"],
+    ["HTTPRoute", "gateway.networking.k8s.io", "httproutes"],
+    ["GRPCRoute", "gateway.networking.k8s.io", "grpcroutes"],
+  ])
+    kinds.push({
+      id: kind,
+      kind,
+      group,
+      version: "v1",
+      plural,
+      namespaced: true,
+      watchable: true,
+      section: "Network",
+    });
+}
 if (selectorTest) {
   for (const [kind, group, section, plural] of [
     ["NetworkPolicy", "networking.k8s.io", "Network", "networkpolicies"],
@@ -564,7 +584,7 @@ await page.route("**/*", async (route) => {
         containers: [{ name: "app", cpu: 1.12345, memory: 1.12345 }],
       },
     ];
-    if ((workloadTest || selectorTest) && !largeSnapshot) {
+    if ((workloadTest || selectorTest || routingTest) && !largeSnapshot) {
       for (let i = 1; i < 10000; i++) {
         samples.push({
           ...samples[0],
@@ -573,6 +593,8 @@ await page.route("**/*", async (route) => {
         });
       }
     }
+    if (routingTest && body.view.namespace === "remote" && omitRemote)
+      samples.pop();
     return route.fulfill({
       contentType: "application/x-ndjson",
       body:
@@ -610,9 +632,10 @@ await page.route("**/*", async (route) => {
     const { generation, resource, namespace } = body.view;
     views.push(body);
     if (
-      ((namespaceTest && resource === "Namespace") ||
+      (routingTest && denyService && resource === "Service") ||
+      (((namespaceTest && resource === "Namespace") ||
         (workloadTest && resource === "ReplicaSet")) &&
-      views.filter((r) => r.view.resource === resource).length === 2
+        views.filter((r) => r.view.resource === resource).length === 2)
     ) {
       return route.fulfill({
         contentType: "application/x-ndjson",
@@ -667,10 +690,20 @@ await page.route("**/*", async (route) => {
             }
           : { status: { phase: "Running" }, spec: { clusterIP: "192.0.2.1" } }),
     }));
-    if ((workloadTest || selectorTest) && !largeSnapshot) {
+    if ((workloadTest || selectorTest || routingTest) && !largeSnapshot) {
       const o = objects[0];
-      if (selectorTest) {
-        if (k.kind === "Pod") {
+      if (selectorTest || routingTest) {
+        if (k.kind === "Ingress") {
+          o.spec = { defaultBackend: { service: { name: "example-service" } } };
+        } else if (["HTTPRoute", "GRPCRoute"].includes(k.kind)) {
+          o.spec = {
+            rules: [
+              {
+                backendRefs: [{ name: "example-service", namespace: "remote" }],
+              },
+            ],
+          };
+        } else if (k.kind === "Pod") {
           o.metadata.labels = { app: "portal", tier: "web" };
           o.spec.containers[0].envFrom = [
             { configMapRef: { name: "example-configmap" } },
@@ -713,6 +746,18 @@ await page.route("**/*", async (route) => {
         o.spec = { replicas: 10000 };
         o.status = { availableReplicas: 10000 };
       }
+    }
+    if (
+      routingTest &&
+      body.namespaces?.includes("remote") &&
+      (k.kind === "Service" || k.kind === "Pod")
+    ) {
+      const local = objects.slice();
+      for (const entry of local)
+        objects.push({
+          ...entry,
+          metadata: { ...entry.metadata, namespace: "remote" },
+        });
     }
     if (infoTest && !largeSnapshot && k.kind === "Pod") {
       for (const phase of ["Pending", "Failed"]) {
@@ -805,6 +850,23 @@ await page.route("**/*", async (route) => {
         ];
     const frames = [
       ...snapshot,
+      ...(routingTest && resource === "HTTPRoute"
+        ? [
+            [
+              { name: "example-service" },
+              { name: "example-service", namespace: "remote" },
+            ],
+            [],
+          ].map((backendRefs, i) => ({
+            type: "change",
+            change: {
+              type: "upsert",
+              generation,
+              resourceVersion: String(i + 2),
+              object: { ...objects[0], spec: { rules: [{ backendRefs }] } },
+            },
+          }))
+        : []),
       ...(selectorTest && resource === "Service"
         ? ["other", "portal"].map((app, i) => ({
             type: "change",
@@ -880,8 +942,7 @@ const click = async (x, y) => {
   await page.mouse.click(x, y);
   await pause(420);
 };
-async function selectorInteractions() {
-  await page.setViewportSize({ width: 1720, height: 800 });
+async function holdPrimaryChanges() {
   await page.evaluate(() => {
     const next = window.gpuiNext;
     window.gpuiNext = async (id, paging) => {
@@ -892,8 +953,8 @@ async function selectorInteractions() {
         JSON.parse(data)[1].payload.change?.type === "upsert"
       ) {
         await new Promise((resolve) => {
-          window.releaseSelector = () => {
-            delete window.releaseSelector;
+          window.releasePrimary = () => {
+            delete window.releasePrimary;
             resolve();
           };
         });
@@ -901,13 +962,126 @@ async function selectorInteractions() {
       return data;
     };
   });
-  const bars = async () =>
-    hasColors(
-      await page.screenshot({
-        clip: { x: 235, y: 132, width: 1480, height: 24 },
-      }),
-      [0x69469b, 0xdf8200],
+}
+async function releasePrimaryChange() {
+  await page.waitForFunction(() => !!window.releasePrimary, undefined, {
+    timeout: 5000,
+  });
+  await page.evaluate(() => window.releasePrimary());
+  await pause(450);
+}
+const allocationBars = async () =>
+  hasColors(
+    await page.screenshot({
+      clip: { x: 235, y: 132, width: 1480, height: 24 },
+    }),
+    [0x69469b, 0xdf8200],
+  );
+async function routingInteractions() {
+  await page.setViewportSize({ width: 1720, height: 800 });
+  await holdPrimaryChanges();
+  for (const [y, kind] of [
+    [350, "Ingress"],
+    [294, "GRPCRoute"],
+    [322, "HTTPRoute"],
+  ]) {
+    const before = views.length;
+    await click(53, y);
+    await shot("routing-" + kind);
+    const primary = views[before].view;
+    assert.equal(primary.resource, kind);
+    assert.equal(primary.namespace, "default");
+    assert.deepEqual(
+      views
+        .slice(before + 1)
+        .map((r) => r.view.resource)
+        .sort(),
+      ["Pod", "Service"],
     );
+    const ns = kind === "Ingress" ? "default" : "remote";
+    for (const { view } of views.slice(before + 1)) {
+      assert.equal(view.namespace, ns);
+      assert.equal(view.generation, primary.generation);
+    }
+    assert.equal(usageRequests.at(-1).namespace, ns);
+    assert(
+      await allocationBars(),
+      kind + " usage should include requests and limits",
+    );
+  }
+  const count = views.length;
+  omitRemote = true;
+  await releasePrimaryChange();
+  await shot("routing-changed");
+  assert.deepEqual(
+    views
+      .slice(count)
+      .map((r) => r.view.resource)
+      .sort(),
+    ["Pod", "Service"],
+  );
+  for (const item of views.slice(count))
+    assert.deepEqual(item.namespaces, ["default", "remote"]);
+  assert.deepEqual(
+    usageRequests
+      .slice(-2)
+      .map((v) => v.namespace)
+      .sort(),
+    ["default", "remote"],
+  );
+  assert(
+    !(await allocationBars()),
+    "A missing remote Pod must leave the entire route blank",
+  );
+  omitRemote = false;
+  await click(585, 64);
+  await page.keyboard.type("z");
+  await pause(500);
+  assert.equal(
+    views.length,
+    count + 2,
+    "Filtering out all routes should close every supporting watch",
+  );
+  await page.keyboard.press("Backspace");
+  await shot("routing-restored");
+  for (let i = 0; i < 20 && !(await allocationBars()); i++) await pause(150);
+  assert(
+    await allocationBars(),
+    "Clearing search should restore complete multi-namespace totals",
+  );
+  assert.equal(views.length, count + 4);
+  await releasePrimaryChange();
+  assert.equal(
+    views.length,
+    count + 4,
+    "Removing every backend must not open a cluster-wide watch",
+  );
+  assert(!(await allocationBars()));
+  denyService = true;
+  await click(53, 294);
+  await pause(450);
+  assert(!(await allocationBars()));
+  const denied = views.length;
+  await click(585, 64);
+  await page.keyboard.type("e");
+  await pause(500);
+  assert.equal(
+    views.length,
+    denied,
+    "Matching the same route must not retry a denied support watch",
+  );
+  denyService = false;
+  await click(1660, 64);
+  await shot("routing-retry");
+  assert(
+    await allocationBars(),
+    "Refresh should retry a denied Service lookup",
+  );
+  assert.deepEqual(errors, []);
+}
+async function selectorInteractions() {
+  await page.setViewportSize({ width: 1720, height: 800 });
+  await holdPrimaryChanges();
   for (const [y, kind] of [
     [322, "Service"],
     [296, "NetworkPolicy"],
@@ -926,16 +1100,15 @@ async function selectorInteractions() {
     assert.equal(source.namespace, "default");
     assert.equal(source.generation, views[before].view.generation);
     assert.deepEqual(usageRequests.at(-1), source);
-    assert(await bars(), kind + " usage should include requests and limits");
+    assert(
+      await allocationBars(),
+      kind + " usage should include requests and limits",
+    );
     if (kind === "Service") {
       for (const expected of [false, true]) {
-        await page.waitForFunction(() => !!window.releaseSelector, undefined, {
-          timeout: 5000,
-        });
-        await page.evaluate(() => window.releaseSelector());
-        await pause(450);
+        await releasePrimaryChange();
         assert.equal(
-          await bars(),
+          await allocationBars(),
           expected,
           "Recompute after a Service selector change",
         );
@@ -1412,6 +1585,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (routingTest) return routingInteractions();
   if (selectorTest) return selectorInteractions();
   if (workloadTest) return workloadInteractions();
   if (cloudInfo) return cloudInteractions();

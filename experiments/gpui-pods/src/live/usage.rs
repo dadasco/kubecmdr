@@ -115,19 +115,20 @@ impl Explorer {
     }
 
     pub(super) fn poll_usage(&mut self, cx: &mut Context<Self>) {
-        let (Some(kind), Some(host), Some(id)) = (
-            self.state
-                .related
-                .as_ref()
-                .map(|r| &r.pods.kind)
-                .unwrap_or(&self.inv.kind),
-            &self.state.host,
-            &self.state.connection,
-        ) else {
+        let source = self
+            .state
+            .related
+            .as_ref()
+            .map(|r| &r.pods)
+            .unwrap_or(&self.inv);
+        let (Some(kind), Some(host), Some(id)) =
+            (&source.kind, &self.state.host, &self.state.connection)
+        else {
             return;
         };
         let generation = self.state.generation;
-        let requests = requests(id, kind, &self.inv.scope, generation);
+        let epoch = self.state.support_epoch;
+        let requests = requests(id, kind, &source.scope, generation);
         if requests.is_empty() {
             return;
         }
@@ -155,7 +156,8 @@ impl Explorer {
                 }
                 if !weak
                     .update(cx, |this, cx| {
-                        if this.state.generation != generation {
+                        if this.state.generation != generation || this.state.support_epoch != epoch
+                        {
                             return false;
                         }
                         if let Some(source) = &mut this.state.related {
@@ -201,6 +203,7 @@ impl Explorer {
                     if !weak
                         .read_with(cx, |this, _| {
                             this.state.generation == generation
+                                && this.state.support_epoch == epoch
                                 && this.state.related.as_ref().is_none_or(|r| !r.manual)
                         })
                         .unwrap_or(false)

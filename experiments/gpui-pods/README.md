@@ -53,6 +53,8 @@ Service, NetworkPolicy and PodDisruptionBudget rows count matching running Pods 
 
 ConfigMap and Secret rows count a running Pod once even when several containers or volumes reference the same name. The supporting watch reads typed references such as environment sources, image pull secrets and projected volumes. It ignores literal values. The Secret list continues to use key summaries and never requests Secret values.
 
+Ingress, HTTPRoute and GRPCRoute tables also need Service list and watch access. Usage describes Pods selected by backend Services. It does not measure routed traffic. Paths and Services sharing a Pod count it once per route. Redirect rules and zero-weight backends contribute nothing. A route in a selected namespace can name a Service in another namespace. HTTPRoute and GRPCRoute reads follow the backend namespaces of matching rows as you search. The host applies its existing namespace filtering rules.
+
 These views need permission to list and watch Pods in the selected scope and read their metrics. Deployment and CronJob views also use ReplicaSets and Jobs respectively. If a supporting list is denied, the main table remains available without usage. If a supporting watch is denied, the warning indicates that membership and readings need manual refresh. Incomplete readings and samples older than two minutes leave a dash.
 
 Open Metrics for a selected Pod to see millicores and memory working set per container. This tab refreshes every 30 seconds. Both the Metrics tab and Cluster Info keep up to 240 checks from the last hour while open. Missing or partial readings leave gaps. Point at a chart or focus it and use the arrow keys, Home and End to inspect readings. Escape clears the chart cursor.
@@ -62,6 +64,8 @@ On Google connections, Cluster Info and Pod Metrics request an hour of Cloud Mon
 Use React for editing YAML, operations, routing and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
 
 ### Verify connected behavior
+
+Run `node tests/connected.mjs --routes` to check cross-namespace backend changes, incomplete readings, search and cancellation. The Rust suite includes 1,000 Ingress rows pointing to the same Service and 10,000 synthetic Pods.
 
 Run `node tests/connected.mjs --selectors` to check Service selector changes, policy matches, ConfigMap and Secret references and usage bars across 10,000 synthetic Pods. The Rust selector tests include 1,000 Services sharing a label across 10,000 Pods.
 
