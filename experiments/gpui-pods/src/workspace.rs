@@ -88,18 +88,14 @@ impl Explorer {
         };
         let test = args.split('&').any(|s| s == "test");
         let scenario = param("scenario").unwrap_or("live").to_string();
-        let mut feed = Feed {
-            count: if scenario == "empty" {
-                0
-            } else {
-                param("count")
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(10000usize)
-                    .clamp(1, 100000)
-            },
-            sequence: 0,
-            generation: 1,
-        };
+        let mut feed = Feed::new(if scenario == "empty" {
+            0
+        } else {
+            param("count")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(10000usize)
+                .clamp(1, 100000)
+        });
         let benchmark =
             args.split('&').any(|s| s == "bench") && feed.count >= 1000 && scenario == "live";
         let mut trial = crate::bench::Trial::new(feed.count);
@@ -141,17 +137,10 @@ impl Explorer {
                             this.tick += 1;
                             if this.scenario == "replacement" && this.inv.selected().is_some() {
                                 let id = this.inv.selected().unwrap();
-                                let mut object = this.inv.entry(id).raw.clone();
-                                object["metadata"]["uid"] = "replacement".into();
-                                this.feed.sequence += 1;
-                                this.inv.apply(
-                                    this.feed.sequence,
-                                    kubecmdr_model::Change::Upsert {
-                                        object,
-                                        generation: this.feed.generation,
-                                        resource_version: "new".into(),
-                                    },
-                                );
+                                let uid = &this.inv.entry(id).row.uid;
+                                let index = uid.strip_prefix("fixture-").unwrap().parse().unwrap();
+                                let change = this.feed.replace(index);
+                                this.inv.apply(this.feed.sequence, change);
                                 this.close();
                                 this.scenario = "live".into();
                                 cx.notify();
@@ -619,6 +608,7 @@ impl Explorer {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.menu = None;
                             this.close();
+                            this.feed.switch_context();
                             this.gke = flag;
                             this.scenario = "live".into();
                             this.inv.scope.clear();

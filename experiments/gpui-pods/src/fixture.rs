@@ -65,26 +65,62 @@ pub struct Feed {
     pub generation: u64,
     pub count: usize,
     pub sequence: u64,
+    replacement: Option<usize>,
 }
 impl Feed {
+    pub fn new(count: usize) -> Self {
+        Self {
+            count,
+            generation: 1,
+            sequence: 0,
+            replacement: None,
+        }
+    }
+    pub fn switch_context(&mut self) {
+        self.replacement = None;
+    }
+    fn object(&self, i: usize, revision: usize) -> Value {
+        let mut value = pod(i, revision);
+        if self.replacement == Some(i) {
+            value["metadata"]["uid"] = format!("fixture-{i}-replacement").into()
+        }
+        value
+    }
+    pub fn replace(&mut self, i: usize) -> Change {
+        self.replacement = Some(i);
+        self.upsert(i)
+    }
+    // End the 120-frame trial with a visible Running → ContainerCreating change.
+    pub fn replay_change(&mut self) -> Change {
+        assert!(self.count >= 1000);
+        if self.sequence == 120 {
+            self.upsert(181)
+        } else {
+            self.next_change().unwrap()
+        }
+    }
+
     pub fn snapshot(&mut self) -> Change {
         self.sequence += 1;
         Change::Snapshot {
             generation: self.generation,
             resource_version: self.sequence.to_string(),
-            objects: (0..self.count).map(|i| pod(i, 0)).collect(),
+            objects: (0..self.count).map(|i| self.object(i, 0)).collect(),
         }
     }
     pub fn next_change(&mut self) -> Option<Change> {
         if self.count == 0 {
             return None;
         }
+        let i = ((self.sequence - 1) * 7919 % self.count as u64) as usize;
+        Some(self.upsert(i))
+    }
+    fn upsert(&mut self, i: usize) -> Change {
         self.sequence += 1;
-        let i = ((self.sequence - 2) * 7919 % self.count as u64) as usize;
-        Some(Change::Upsert {
+        Change::Upsert {
             generation: self.generation,
             resource_version: self.sequence.to_string(),
-            object: pod(i, self.sequence as usize - 1),
-        })
+            object: self.object(i, self.sequence as usize - 1),
+        }
     }
 }

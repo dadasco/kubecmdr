@@ -168,3 +168,38 @@ fn churn_preserves_sort_and_filter_membership() {
         start.elapsed()
     );
 }
+
+#[test]
+fn replacement_is_authoritative() {
+    use gpui_pods::fixture::Feed;
+    let mut feed = Feed::new(1);
+    feed.snapshot();
+    let Change::Upsert { object: new, .. } = feed.replace(0) else {
+        panic!()
+    };
+    assert_ne!(new["metadata"]["uid"], "fixture-0");
+    let Change::Upsert { object: next, .. } = feed.next_change().unwrap() else {
+        panic!()
+    };
+    assert_eq!(next["metadata"]["uid"], new["metadata"]["uid"]);
+    let Change::Snapshot { objects, .. } = feed.snapshot() else {
+        panic!()
+    };
+    assert_eq!(objects[0]["metadata"]["uid"], new["metadata"]["uid"]);
+}
+
+#[test]
+fn last_benchmark_change_is_visible() {
+    use gpui_pods::fixture::Feed;
+    let mut feed = Feed::new(10000);
+    let mut inv = Inventory::new(1);
+    inv.apply(1, feed.snapshot());
+    for _ in 0..119 {
+        let change = feed.replay_change();
+        inv.apply(feed.sequence, change);
+    }
+    assert_eq!(inv.entry(inv.visible[181]).row.status, "Running");
+    let change = feed.replay_change();
+    inv.apply(feed.sequence, change);
+    assert_eq!(inv.entry(inv.visible[181]).row.status, "ContainerCreating");
+}

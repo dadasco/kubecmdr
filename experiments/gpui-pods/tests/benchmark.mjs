@@ -7,7 +7,11 @@ const runs = readFileSync(process.argv[2] || "tests/measurements.jsonl", "utf8")
 for (const platform of ["macOS", "Chrome"]) {
   const cases = runs.filter(
     (r) =>
-      r.platform === platform && r.ui === "gpui" && r.n === 10000 && !r.churn,
+      r.platform === platform &&
+      r.ui === "gpui" &&
+      r.n === 10000 &&
+      !r.churn &&
+      r.visibleChange,
   );
   assert.ok(cases.length >= 3, "Missing 10k trials for " + platform);
   for (const result of cases) {

@@ -12,6 +12,7 @@ fn report(s: String) {
 }
 pub struct Trial {
     pub rendered: usize,
+    pub visible_change: bool,
     pub start: Instant,
     mark: Instant,
     last: Instant,
@@ -29,6 +30,7 @@ impl Trial {
             max_frame: 0.,
             backlog: 0,
             rendered: 0,
+            visible_change: false,
             data: json!({"n":count}),
         }
     }
@@ -81,6 +83,11 @@ impl Explorer {
                     .max(trial.last.elapsed().as_secs_f64() * 1000.);
                 trial.last = Instant::now();
                 if updates == 120 {
+                    assert!(
+                        trial.visible_change,
+                        "final change missed the rendered range"
+                    );
+                    trial.data["visibleChange"] = true.into();
                     trial.data["streamMs"] = elapsed.into();
                     trial.data["updates"] = updates.into();
                     trial.data["maxFrameMs"] = trial.max_frame.into();
@@ -92,7 +99,7 @@ impl Explorer {
                 }
                 if elapsed >= updates as f64 * 100. {
                     trial.backlog = trial.backlog.max((elapsed as u64 / 100).min(119) - updates);
-                    let change = self.feed.next_change().unwrap();
+                    let change = self.feed.replay_change();
                     assert!(self.inv.apply(self.feed.sequence, change));
                     cx.notify();
                     cx.on_next_frame(w, move |_, w, cx| {

@@ -2,9 +2,24 @@
 
 Local development runs on an M5 Pro, 19 December 2026. **No cutover or parity decision.** The current React desktop and browser builds remain the defaults.
 
-## Synthetic workload
+## Revised 10k check with an on-screen update
 
-[Raw trials](measurements.jsonl) include failures. The table shows medians of three completed 10,000-Pod trials per interface. Times are milliseconds. Memory is sampled resident MiB. The native columns omit WebKit helpers and cannot establish a desktop memory saving.
+The independent review found that the original schedule missed rows 180–205 at 10k and above. Those rows were on screen after scrolling. The runs in the next section measure offscreen update throughput at those sizes. They cannot establish how long it takes to display a changed status.
+
+The revised workload replaces the last upsert with a change to api-000181 from Running to ContainerCreating. GPUI checks the projected row in its rendered range. React checks the DOM text and the row's position in the viewport. The recorded `visibleChange` flag identifies successful revised runs. The test verifies the last rendered state and allows two animation callbacks after dispatch. It does not instrument physical display presentation.
+
+| Revised 10k trial | First list | Search | Clear | 120 updates | Peak RSS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GPUI macOS, three-run median | 96 ms | 17 ms | 21 ms | 11.925 s | 243 MiB |
+| GPUI Chrome, three-run median | 190 ms | 21 ms | 33 ms | 11.950 s | 901 MiB |
+| React macOS, single completed retry | 2,304 ms | 1,771 ms | 2,388 ms | 58.100 s | 1,242 MiB |
+| React Chrome, single run | 1,381 ms | 464 ms | 1,413 ms | 47.131 s | 4,135 MiB |
+
+Both GPUI clients passed the revised timing check. The first revised native React run timed out at 90 seconds after reporting 100 changes. Its isolated retry completed. Native memory figures omit WebKit helpers. Additional trials on an idle machine are needed. Do not compare the raw `maxFrameMs` field directly. GPUI sometimes samples every second animation callback while the React harness samples every callback.
+
+## Original workload
+
+[Raw trials](measurements.jsonl) include failures. The original table shows medians of three completed 10,000-Pod trials per interface. Times are milliseconds. Memory is sampled resident MiB. The native columns omit WebKit helpers and cannot establish a desktop memory saving.
 
 | Measurement | GPUI macOS | React macOS | GPUI Chrome | React Chrome |
 | --- | ---: | ---: | ---: | ---: |
@@ -28,7 +43,7 @@ GPUI completed 1k, 50k and 100k on both platforms. At 100k, first list took 438 
 - Release builds, 1200 × 800, fixed synthetic clock, 50 namespaces, one to three app containers, initial usage, ascending name, inspector closed. The Rust exporter supplies the real React App and model with the same initial objects and 120 upserts. Search for `000007`, clear, scroll three rows per frame for 60 frames, then schedule an upsert every 100 ms. Backlog measures overdue events at dispatch. The final time includes two animation callbacks after the last update. Neither harness measures physical display time or verifies every intermediate pixel.
 - GPUI materializes Rust values. React loads exported JSON before timing the first list. React receives initial samples while GPUI derives samples on row updates. The React fixture host uses a smaller discovery tree. These compare whole prototypes, including virtualization and data handling. They do not isolate toolkit overhead. Trials overlapped other local work. Re-run sequentially on an idle system for adoption decisions.
 - Chrome 159 was started with a fresh profile for each trial. Cold time begins at navigation or native process spawn. RSS is sampled every 300 ms with ps, summed across Chrome's reported processes, with possible shared-page double counting. Native RSS covers only the launched application. End samples approximate steady usage. Native CPU, helper attribution, retained growth after repeated switches and full input-to-paint measurements remain outstanding. A case stops at 90 seconds or when a sampled renderer exceeds 5 GiB.
-- Timings were recorded before a subsequent selection lookup optimization and namespace keyboard fix. Repeat before relying on thresholds for a merge.
+- Original timings preceded a selection lookup optimization and namespace keyboard fix. The revised 10k runs include both. Repeat before relying on thresholds for a merge.
 
 ## Reproduce
 
@@ -54,11 +69,11 @@ TAURI_CONFIG='{"build":{"frontendDist":"../../../experiments/gpui-pods/target/po
 node tests/record.mjs macOS react 10000 10000 10000 1000
 ```
 
-Save the JSON lines to a new file and pass it to `node tests/benchmark.mjs FILE`. The assertions check timing and bounded rendering only.
+Save the JSON lines to a new file and pass it to `node tests/benchmark.mjs FILE`. The assertions require three revised GPUI trials with the final change visible on each platform, check timing and bound the rendered row count. The original measurements remain in the file to preserve the comparison.
 
 ## Workflow evidence and outstanding checks
 
-- Chrome passed search, sort, scroll, selection by UID, 390 px overlay, tab switching, expand and restore, snapshot retry, replacement, cluster changes, denied watch, load error, expiry and empty data. Screenshots cover 1200 × 800, 1440 × 900, widths 910 and 911, and 390 × 844. The original React reference was captured at 1200 × 800. GPUI uses Inter Regular in the browser. Weight, spacing, navigation contents, abbreviated inspector fields and small viewport behavior still differ. The canvas exposed only a textbox to the Chrome accessibility snapshot. Screen-reader parity is blocked.
+- Chrome passed search, sort, scroll, copy and cut against a test clipboard, manual multiple namespace entry after denied discovery, selection by UID, 390 px overlay, tab switching, expand and restore, snapshot retry, replacement, cluster changes, denied watch, load error, expiry and empty data. Screenshots cover 1200 × 800, 1440 × 900, widths 910 and 911, and 390 × 844. The original React reference was captured at 1200 × 800. GPUI uses Inter Regular in the browser. Weight, spacing, navigation contents, abbreviated inspector fields and small viewport behavior still differ. The canvas exposed only a textbox to the Chrome accessibility snapshot. Screen-reader parity is blocked.
 - macOS ran the native window and benchmark. Manual desktop appearance, IME, clipboard, keyboard-only traversal, zoom, touch, high contrast and screen readers still need verification. Windows has no evidence. Playwright Firefox stopped during temporary profile creation. WebKit timed out before navigation committed. Safari itself remains untested. No non-Chrome browser support claim follows from the WASM build.
 - The prototype covers synthetic read-only navigation and inspection. Events, logs, GKE history, container details, resource discovery, watch recovery and permission states are simplified. Full tab controls, offscreen accessibility, scroll anchoring during churn and failure recovery require further work. Files, shells, forwarding, mutations and YAML editing have no operational implementation. No real cluster access or production profile is involved.
 - All other resources, hosted authentication, permissions, saved profiles, terminals, graphs, updates and packaging remain on React. Follow the [approved migration gates](../../../docs/superpowers/specs/2026-12-19-gpui-pods-explorer-design.md) before considering any change.

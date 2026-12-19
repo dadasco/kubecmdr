@@ -130,6 +130,11 @@ impl Explorer {
             cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
                 this.first = range.start;
                 this.trial.rendered = range.len();
+                if this.feed.sequence == 121 && range.contains(&181) {
+                    let row = &this.inv.entry(this.inv.visible[181]).row;
+                    this.trial.visible_change =
+                        row.uid == "fixture-181" && row.status == "ContainerCreating";
+                }
                 let selected = this.inv.selected();
                 let max = this.inv.maxima;
                 range

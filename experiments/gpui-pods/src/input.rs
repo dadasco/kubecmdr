@@ -2,6 +2,10 @@ use crate::style::*;
 use gpui::{prelude::*, *};
 use std::ops::Range;
 
+fn clipboard_selection(text: &str, range: Range<usize>) -> Option<&str> {
+    (!range.is_empty()).then(|| &text[range])
+}
+
 pub struct Field {
     pub focus: FocusHandle,
     pub text: String,
@@ -89,7 +93,11 @@ impl Field {
                 self.head = self.text.len()
             }
             "c" | "x" if cmd => {
-                cx.write_to_clipboard(ClipboardItem::new_string(self.text[range].to_string()));
+                let Some(selected) = clipboard_selection(&self.text, range) else {
+                    cx.stop_propagation();
+                    return;
+                };
+                cx.write_to_clipboard(ClipboardItem::new_string(selected.to_string()));
                 if key.key == "x" {
                     self.replace(None, "")
                 }
@@ -319,5 +327,13 @@ impl Render for Field {
                 el.child(icon("Search").text_color(rgb(MUTED)))
             })
             .child(div().overflow_hidden().flex_1().flex().child(text))
+    }
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn empty_copy_preserves_clipboard() {
+        assert!(super::clipboard_selection("api", 2..2).is_none());
+        assert_eq!(super::clipboard_selection("api", 1..3), Some("pi"));
     }
 }

@@ -8,23 +8,27 @@ use serde_json::json;
 fn main() {
     let count = std::env::args().nth(1).unwrap().parse().unwrap();
     assert!([1000, 10000, 50000, 100000].contains(&count));
-    let mut feed = Feed {
-        count,
-        sequence: 0,
-        generation: 1,
-    };
+    let mut feed = Feed::new(count);
     let Change::Snapshot { objects, .. } = feed.snapshot() else {
         unreachable!()
     };
-    let samples=objects.iter().filter_map(|obj|{
- let row=resource_row(obj,Some(NOW));
- let s=Sample::fixture(&row,1,0)?;
- let containers=s.containers.iter().map(|(name,cpu,memory)|json!({"name":name,"cpu":*cpu as f64/1000.,"memory":*memory as f64/1024.})).collect::<Vec<_>>();
- Some(json!({"uid":s.uid,"name":s.name,"namespace":s.namespace,"timestamp":NOW,"containers":containers}))
- }).collect::<Vec<_>>();
+    let samples = objects
+        .iter()
+        .filter_map(|obj| {
+            let row = resource_row(obj, Some(NOW));
+            let s = Sample::fixture(&row, 1, 0)?;
+            let containers=s.containers.iter().map(|(name,cpu,memory)|{
+            json!({"name":name,"cpu":*cpu as f64/1000.,"memory":*memory as f64/1024.})
+        }).collect::<Vec<_>>();
+            Some(json!({
+                "uid":s.uid, "name":s.name, "namespace":s.namespace,
+                "timestamp":NOW, "containers":containers
+            }))
+        })
+        .collect::<Vec<_>>();
     let changes = (0..120)
         .map(|_| {
-            let Change::Upsert { object, .. } = feed.next_change().unwrap() else {
+            let Change::Upsert { object, .. } = feed.replay_change() else {
                 unreachable!()
             };
             object

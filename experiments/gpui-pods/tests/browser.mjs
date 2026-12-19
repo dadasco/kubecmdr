@@ -10,6 +10,17 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1200, height: 800 },
   });
+  // Spy only on this test page. Never read or change the system clipboard.
+  await page.addInitScript(() => {
+    window.copied = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (text) => {
+          window.copied.push(text);
+        },
+      },
+    });
+  });
   let state;
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));
@@ -35,6 +46,13 @@ try {
   await snap("wide");
   await page.mouse.click(545, 64);
   await page.keyboard.type("000007");
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+x");
+  assert.deepEqual(await page.evaluate(() => window.copied), []);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+c");
+  assert.deepEqual(await page.evaluate(() => window.copied), ["000007"]);
+  await page.keyboard.press("End");
   await wait((s) => s?.rows === 1);
   await page.mouse.click(260, 123);
   await wait((s) => s?.uid === "fixture-7");
@@ -139,9 +157,20 @@ try {
   await page.waitForTimeout(150);
   await page.mouse.click(258, 124);
   await wait((s) => s.uid === "fixture-7");
-  await scenario("replacement");
+  state = null;
+  await page.goto(url + "?test&count=1&scenario=replacement");
+  await wait((s) => s?.scenario === "replacement");
+  await page.waitForTimeout(300);
   await page.mouse.click(260, 124);
   await wait((s) => s.scenario === "live" && !s.uid && !s.tab);
+  await page.mouse.click(260, 124);
+  await wait((s) => s.uid === "fixture-0-replacement");
+  const tick = state.tick;
+  await wait((s) => s.tick > tick + 2);
+  assert.equal(state.uid, "fixture-0-replacement");
+  await page.mouse.click(1156, 66);
+  await wait((s) => s.generation === 2);
+  assert.equal(state.uid, "fixture-0-replacement");
   state = null;
   await page.goto(url + "?test&count=100000");
   await wait((s) => s?.rows === 100000);

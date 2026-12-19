@@ -109,6 +109,16 @@ async function run() {
         await next();
         await next();
       }
+      const changed = document.querySelector("tbody tr:nth-child(182)");
+      const rect = changed.getBoundingClientRect();
+      if (
+        !changed.textContent.includes("api-000181") ||
+        !changed.textContent.includes("ContainerCreating") ||
+        rect.top < 0 ||
+        rect.bottom > innerHeight
+      )
+        throw Error("Final status change was not visible");
+      result.visibleChange = true;
       await report(
         "DONE " +
           JSON.stringify({
