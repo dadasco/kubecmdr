@@ -85,6 +85,11 @@ pub fn install(app: &mut App) {
             } else if let Some(about) = active.downcast::<About>() {
                 let _ = about.update(cx, |_, w, _| w.remove_window());
             }
+            #[cfg(feature = "volume-browser")]
+            if let Some(browser) = active.downcast::<crate::volume_window::Browser>() {
+                // Removing the browser releases its session through the normal cleanup hook.
+                let _ = browser.update(cx, |_, w, _| w.remove_window());
+            }
         });
     });
     app.on_action(|_: &Minimize, cx| with_window(cx, |w| w.minimize_window()));
