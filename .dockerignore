@@ -41,6 +41,7 @@
 !package-lock.json
 !index.html
 !vite.config.ts
+!vite.config.runtime.ts
 !tsconfig.json
 !src/**/*.ts
 !src/**/*.tsx

@@ -54,3 +54,13 @@ test("image runs with no host credentials or desktop runtime", () => {
     podSpec.containers[0].ports[0].containerPort,
   );
 });
+
+test("hosted web build includes the runtime dependency policy plugin", () => {
+  const dockerfile = readFileSync("Dockerfile", "utf8");
+  const allow = readFileSync(".dockerignore", "utf8").split(/\r?\n/);
+  assert(allow.includes("!vite.config.runtime.ts"));
+  assert.match(
+    dockerfile,
+    /^COPY index\.html .*vite\.config\.runtime\.ts .*\.\/$/m,
+  );
+});
