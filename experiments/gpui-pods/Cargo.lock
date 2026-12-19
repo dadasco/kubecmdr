@@ -1954,6 +1954,7 @@ dependencies = [
  "tokio-tungstenite",
  "unicode-width",
  "vt100",
+ "vte",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

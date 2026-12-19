@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 
+mod modes;
 mod mouse;
 pub use mouse::{Button, Mouse};
 
@@ -78,6 +79,9 @@ pub fn clipboard_modifier(mac: bool, platform: bool, control: bool, alt: bool) -
 
 pub struct Terminal {
     pointer: mouse::Pointer,
+    modes: modes::Modes,
+    mode_parser: vte::Parser,
+    focused: bool,
     filter: Filter,
     parser: vt100::Parser<Reports>,
     connection: String,
@@ -95,6 +99,9 @@ impl Terminal {
     pub fn new(connection: String, generation: u64) -> Self {
         Self {
             pointer: Default::default(),
+            modes: Default::default(),
+            mode_parser: vte::Parser::new(),
+            focused: false,
             filter: Filter::default(),
             parser: vt100::Parser::new_with_callbacks(24, 80, 2000, Reports::default()),
             connection,
@@ -170,7 +177,7 @@ impl Terminal {
                 bytes.retain(|b| self.filter.retain(*b));
                 let mode = self.screen().mouse_protocol_mode();
                 let encoding = self.screen().mouse_protocol_encoding();
-                self.parser.process(&bytes);
+                self.process_output(&bytes);
                 if mode != self.screen().mouse_protocol_mode()
                     || encoding != self.screen().mouse_protocol_encoding()
                 {

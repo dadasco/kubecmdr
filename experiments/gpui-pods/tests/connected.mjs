@@ -7916,6 +7916,17 @@ async function shellInteractions() {
     bottom.equals(await grid()),
     "the latest prompt survives local scrolling",
   );
+  const beforeFocus = (await sent()).length;
+  await output("\x1b[?1004h");
+  await page.keyboard.press("Shift+Tab");
+  await pause(250);
+  await click(24, 621);
+  assert.equal(
+    (await sent()).slice(beforeFocus),
+    "\x1b[I\x1b[O\x1b[I",
+    "focus mode reports the current state and both transitions",
+  );
+  await output("\x1b[?1004l");
   await click(605, 457);
   assert.equal((await launches()).length, 2);
   await page.evaluate(() => window.shells[1].ready());

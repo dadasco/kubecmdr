@@ -330,7 +330,7 @@ From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/buil
 - Drag the top edge of the dock or focus it and use Up and Down. Home sets the minimum height and End sets the maximum. Maximize keeps the cluster header visible. Collapse shows the session count. A collapsed or background shell remains connected while you browse other resources.
 - Close each tab when done. A connection change or loss of identity drops sessions. The client never reconnects a shell automatically. Closing the stream cannot guarantee that remote processes exit.
 
-The Rust terminal keeps 2,000 scrollback rows per tab. It reports mouse buttons, movement and wheel events in terminal cells according to the mode requested by the program. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement full xterm compatibility, pixel mouse coordinates or terminal search. Keep using React for the supported terminal.
+The Rust terminal keeps 2,000 scrollback rows per tab. Programs that request focus reporting receive the current state and changes when you enter or leave their terminal. It reports mouse buttons, movement and wheel events in terminal cells according to the mode requested by the program. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement full xterm compatibility, pixel mouse coordinates or terminal search. Keep using React for the supported terminal.
 
 From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the standard bundle. Both use a synthetic host.
 
