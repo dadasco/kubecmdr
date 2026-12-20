@@ -29,7 +29,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "fb14835265594b8a805625cffd4db712faf90328",
+    "cf1509d9dd79f6c3a9157378890d5e09fffbf78c",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -37,7 +37,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "a876169d27bf5a600b9b682811cf27801cb140fa9601857bb91f592f8e1fbadc",
+    "d60bba99951360c6317305c15095df1fc9a45792945ef26e52ee7e8e58fdd3a6",
   );
   intakeApprovals(root, preview);
   const counts = {};
@@ -52,6 +52,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
         [
           "pkg:cargo/gpui@0.3.0",
           "pkg:cargo/read-fonts@0.41.0",
+          "pkg:cargo/read-fonts@0.47.0",
           "pkg:cargo/read-fonts@0.37.0",
         ].includes(id),
       );
@@ -83,7 +84,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
-    MIT: 216,
+    MIT: 217,
     "Apache-2.0": 22,
     "BSD-3-Clause": 9,
     "BSD-2-Clause": 4,
@@ -183,10 +184,10 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "ebca84d32d1ac7bc098678092b271055a77acfbab447a401c9746471b3fa9820",
+    "0b9832436ad35df8250c51d104f624d84abd7c8bab7834ab5a453ef5b0138652",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 159);
+  assert.equal(Object.keys(credits).length, 160);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The browser review covers `read-fonts` 0.47.0 with its exact library features and test exclusions.
+
 - The browser review covers `read-fonts` 0.37.0 with its exact library features and test exclusions.
 
 - The `read-fonts` 0.41.0 check verifies the MIT library scope, the exclusion of manual examples and the Adobe and FontTools notices.

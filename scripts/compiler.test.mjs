@@ -289,6 +289,7 @@ test("the compiler trace requires a registry GPUI library and checks every unit"
 test("read-fonts library checks exclude tests, build scripts and fixture features", () => {
   for (const [id, features] of [
     ["pkg:cargo/read-fonts@0.37.0", ["libm", "std"]],
+    ["pkg:cargo/read-fonts@0.47.0", ["std"]],
     ["pkg:cargo/read-fonts@0.41.0", ["experimental_font_api", "std"]],
   ]) {
     const unit = {

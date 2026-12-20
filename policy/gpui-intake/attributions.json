@@ -1148,6 +1148,22 @@
         }
       ]
     },
+    "pkg:cargo/read-fonts@0.47.0": {
+      "attribution": "Copyright (c) 2019 Fontations Developers. FontTools portions copyright (c) 2017 Just van Rossum. Glyph data copyright 2002-2019 Adobe. Library only. Excludes tests and fixtures, including Apple TrueType Reference Manual examples and embedded font samples.",
+      "source": "LICENSE-MIT and src/tables/variations.rs, data/glyphlist.txt and data/zapfdingbats.txt",
+      "integrity": "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/fonttools/fonttools/5e6b12d12fa08abafbeb7570f47707fbedf69a45/LICENSE",
+          "sha256": "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/googlefonts/fontations/73fab6938e44c6bd9f3afe2f4eda1cd66a603eec/read-fonts/data/glyphlist.txt#L2-L33",
+          "sha256": "c85f2b0da9de3e0a96cb42594708d19f7696945bb185cfd98c262f8f2d6f3aa7"
+        }
+      ]
+    },
     "pkg:cargo/resvg@0.49.0": {
       "attribution": "The Resvg Authors. Box blur adapts fastblur by Felix Schütt. Rounding uses the arithmetic identity discussed by RHER WOLF at https://stackoverflow.com/a/42386149 (CC BY-SA 4.0). IIR blur adapts Pascal Getreuer’s Gaussian convolution under the simplified BSD license (Copyright (c) 2011–2013, Pascal Getreuer. All rights reserved). The Ferris example credits Karen Rustad Tölva, https://rustacean.net/ (CC0 1.0).",
       "source": "src/filter/box_blur.rs, src/filter/iir_blur.rs, examples/custom_href_resolver.rs, https://web.archive.org/web/20150808015907id_/http://www.getreuer.info:80/home/gaussianiir",
