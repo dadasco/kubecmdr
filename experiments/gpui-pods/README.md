@@ -59,6 +59,16 @@ Both the intake check and the full inventory read the application policy and the
 
 The second command reads the locked normal and build graphs offline for Apple Silicon, Windows x64 and browser WebAssembly with all preview features. It prints a JSON list of active package versions missing from the repository policy, checksum or feature mismatches, restricted scopes and Apple holds. For `vte` 0.15.0 each occurrence must report the reviewed `default,std` features. Enabling the separately licensed ANSI module requires another review. An entry marked `lockfile-only` in the inventory requires another review if it appears in a normal or build graph. The intake check reports such entries as restricted. Any finding sets exit status 1. See [current findings](tests/parity.md#distribution-checks). The report excludes unused lock entries and development-only edges. Release review still requires complete inventories, notices, compiler and payload scans under the [open source policy](../../docs/open-source-policy.md).
 
+### Check a native desktop build
+
+On Apple Silicon or Windows x64 with the MSVC Rust toolchain, run the [desktop check](tests/desktop-intake.mjs) from the root after populating the Cargo cache. Keep the output private.
+
+```sh
+node experiments/gpui-pods/tests/desktop-intake.mjs
+```
+
+This command builds the full desktop client offline for the explicit host target. It checks Cargo's final status, the application profile and the executable header. It compares every registry artifact with the locked graph and requires a library or proc macro for each active registry version. The JSON report includes the lock and executable hashes, compiler features and intake findings. A build script alone cannot satisfy coverage. Missing evidence stops report generation. Outstanding intake findings give exit status 1 even when compilation succeeds. This diagnostic leaves release approval and the normal build unchanged.
+
 ### Inspect preview notices
 
 From the repository root, use the populated Cargo cache and system `tar` to generate a private report for the [reviewed GPUI versions](../../policy/gpui-intake/dependencies.json).

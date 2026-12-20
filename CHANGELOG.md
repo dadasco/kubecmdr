@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon.
+
 - The GPUI inventory now records the inactive `mac-notification-sys` wrapper and flags any build that activates it for SDK review.
 
 - Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 255 exact versions, including 84 additional decisions. Five of the nine outstanding Windows entries now have verified records. The review also covers the XCB protocol sources and restricts four media packages to lockfile inventory. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.

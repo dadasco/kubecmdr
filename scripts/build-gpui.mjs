@@ -77,7 +77,7 @@ export function desktopArtifact(log) {
   return found[0];
 }
 
-function binaryArgs(features) {
+export function binaryArgs(features) {
   return [
     "build",
     "--release",
