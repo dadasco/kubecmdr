@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "181c448027cbce869facafba1d8ec2144d80e5ea",
+  "reviewedRevision": "9bde6e513c8617f54f8cef8df11ab5a14b536415",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -559,6 +559,11 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062"
+    },
+    "pkg:cargo/lyon_geom@1.0.20": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "d82dd26aa4dc0b5b70b9115de59824842bcb43cf4a28e1b1e6d0ad148c93f93e"
     },
     "pkg:cargo/lyon_path@1.0.19": {
       "license": "MIT OR Apache-2.0",

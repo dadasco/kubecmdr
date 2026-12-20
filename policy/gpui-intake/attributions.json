@@ -52,7 +52,8 @@
     "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6": "libjpeg-turbo-README-75815e3bf648.txt",
     "aaddecc7f3329b6b721e192da824237ac9d870868d9c31ae45214ff398179c9a": "libjpeg-turbo-Neon-aaddecc7f332.txt",
     "bdbfda35c5812d03c3622b3acf6b91a5177dc091d5fff823c6b74a59e5550499": "libjpeg-turbo-Huffman-bdbfda35c581.txt",
-    "3d7691564c93c70371705cf095e58b8740a37ba254ff65f2d1869b853f376784": "libjpeg-turbo-Huffman-3d7691564c93.txt"
+    "3d7691564c93c70371705cf095e58b8740a37ba254ff65f2d1869b853f376784": "libjpeg-turbo-Huffman-3d7691564c93.txt",
+    "7a4af3392db8241f161d0f5856107b853d5776d9a1160a5795dbb1327264e806": "paper-js-mit-7a4af3392db8.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -642,6 +643,30 @@
       "source": "LICENSE",
       "integrity": "0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062",
       "license": "MIT"
+    },
+    "pkg:cargo/lyon_geom@1.0.20": {
+      "attribution": "Nicolas Silva (lyon_geom). The cubic intersection port adapts Paper.js by Juerg Lehni and Jonathan Puckey. The quadratic length calculation adapts kurbo by Raph Levien, crediting the Malczak derivation and Behdad Esfahbod. The quadratic root formulas reference W. H. Press, S. A. Teukolsky, W. T. Vetterling and B. P. Flannery, Numerical Recipes in C, section 5.6, p. 184.",
+      "source": "Cargo.toml (authors), src/cubic_bezier_intersections.rs, src/quadratic_bezier.rs and src/cubic_bezier.rs",
+      "integrity": "d82dd26aa4dc0b5b70b9115de59824842bcb43cf4a28e1b1e6d0ad148c93f93e",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/nical/lyon/db98d26a1a90076a7a894262dcb51117eef643c8/LICENSE-MIT",
+          "sha256": "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/paperjs/paper.js/0deddebb2c83ea2a0c848f7c8ba5e22fa7562a4e/LICENSE.txt",
+          "sha256": "7a4af3392db8241f161d0f5856107b853d5776d9a1160a5795dbb1327264e806"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/linebender/kurbo/d0b956b47f219ba2303b4e2f2d904ea7b946e783/LICENSE-MIT",
+          "sha256": "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/linebender/kurbo/d0b956b47f219ba2303b4e2f2d904ea7b946e783/LICENSE-APACHE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
     },
     "pkg:cargo/lyon_path@1.0.19": {
       "attribution": "Copyright (c) 2013 Nicolas Silva",

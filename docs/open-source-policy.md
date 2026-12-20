@@ -107,7 +107,9 @@ The `image` 0.25.10 review at `3caf4e2` matched the JPEG transform terms and twe
 
 The `zune-jpeg` review at `181c448` confirmed the external JPEG fixtures are test references outside the archive. Keep the stb_image grant, libjpeg-turbo license and IJG README with the decoder credits and the Arm Neon and Huffman source headers.
 
-The 243 exact package versions include 204 MIT, 19 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `lyon_geom` 1.0.20 review at `9bde6e5` matched the Paper.js and kurbo ports to their cited revisions. Keep the Paper.js notice and both historical kurbo texts with the Lyon MIT grant. The Numerical Recipes citation identifies the quadratic root equations.
+
+The 244 exact package versions include 205 MIT, 19 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
