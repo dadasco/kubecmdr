@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The inactive `dwrote` 0.11.5 record is limited to MPL source inventory and remains blocked in builds.
+
 - The FreeType wrapper record now distinguishes its MIT terms from the separate engine license choice.
 
 - The GPUI inventory now preserves the gl-rs and registry terms while keeping both OpenGL packages inactive.

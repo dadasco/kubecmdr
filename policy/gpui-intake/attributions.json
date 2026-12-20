@@ -89,7 +89,8 @@
     "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0": "nom-mit-4dbda0434445.txt",
     "bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a": "angle-bsd-bf4da21bd20b.txt",
     "4218bae5cfa9b867c7143da8c40addfd116eef9e24b33e7c4ecfc72d7d04bc2c": "khronos-webgl-idl-4218bae5cfa9.txt",
-    "57e82cd23897012a9b304f9b34b6e941e3616a3bafab03d8e4d4da2728e9c0fb": "khronos-egl-registry-57e82cd23897.txt"
+    "57e82cd23897012a9b304f9b34b6e941e3616a3bafab03d8e4d4da2728e9c0fb": "khronos-egl-registry-57e82cd23897.txt",
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5": "MPL-2.0-1f256ecad192.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -403,6 +404,18 @@
       "source": "lib.rs",
       "integrity": "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/dwrote@0.11.5": {
+      "attribution": "The Servo Project Developers and Vladimir Vukicevic. MPL-2.0 inventory only. Compilation, use and source distribution remain on hold.",
+      "source": "Cargo.toml (authors) and src/bitmap_render_target.rs",
+      "integrity": "9e1b35532432acc8b19ceed096e35dfa088d3ea037fe4f3c085f1f97f33b4d02",
+      "license": "MPL-2.0",
+      "documents": [
+        {
+          "sha256": "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5",
+          "source": "/usr/share/common-licenses/MPL-2.0 in gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+        }
+      ]
     },
     "pkg:cargo/enumn@0.1.14": {
       "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>",

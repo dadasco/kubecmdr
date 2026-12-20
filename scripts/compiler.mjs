@@ -22,6 +22,7 @@ export const gpuiFeatures = [
 ];
 // Third-party declarations only. Activation requires a separate source review.
 const inventorySelections = new Map([
+  ["pkg:cargo/dwrote@0.11.5", "MPL-2.0"],
   ["pkg:cargo/freetype-sys@0.20.1", "MIT"],
   ["pkg:cargo/gl_generator@0.14.0", "Apache-2.0"],
   ["pkg:cargo/khronos_api@3.1.0", "Apache-2.0"],

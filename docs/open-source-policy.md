@@ -161,7 +161,9 @@ The gl-rs inventory review at `7223e62` confirmed Apache-2.0 for `gl_generator` 
 
 The `freetype-sys` 0.20.1 review at `17de188` confirmed the MIT wrapper and the separate engine license choices at `59b294d`. Neither engine license has been selected. Keep the wrapper and all bundled sources restricted to inventory.
 
-The 274 exact package versions include 226 MIT, 24 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+At `a1371a0` the maintainer approved `dwrote` 0.11.5 under MPL-2.0 for inventory only. All original files matched `5bbe910` and the privately staged MPL source matched the lock. This does not extend the `cbindgen` build-tool decision. Any use or distribution requires a separate source delivery review.
+
+The 275 exact package versions include 226 MIT, 24 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool and one inactive archive use MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
