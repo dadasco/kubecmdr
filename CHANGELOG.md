@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve the port, example and font conversion credits for kurbo 0.13.2.
+
 - Record the GPUI build macro and both proptest documentation notices.
 
 - Record the Windows geometry dependency lyon_geom and its upstream credits for GPUI intake.

@@ -111,7 +111,9 @@ The `lyon_geom` 1.0.20 review at `9bde6e5` matched the Paper.js and kurbo ports 
 
 The `gpui-macros` 0.3.0 review at `6f80a87` traced the property test documentation to Zed pull request 50935. Its lock pins proptest at `3dca198`. The GPUI example adapts the custom strategy syntax. Retain the distinct 2016 subcrate and 2026 repository MIT notices alongside GPUI’s Apache-2.0 terms.
 
-The 245 exact package versions include 205 MIT, 20 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `kurbo` 0.13.2 review at `030a2c9` reproduced all 165 quadrature entries and checked the curve attribution, Lyon arc and fontTools ports. Keep the Apache-2.0 text for Google’s cu2qu code in addition to the MIT choice. Retain the Vello and Skia notices for the stroke example and tests.
+
+The 246 exact package versions include 206 MIT, 20 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

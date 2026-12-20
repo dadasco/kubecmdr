@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "6f80a87c98a8b2b1f5fa7ec1b89c96d1bcdcf2ed",
+  "reviewedRevision": "030a2c9320eccb365799b94d535143340f41b81c",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -534,6 +534,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
+    },
+    "pkg:cargo/kurbo@0.13.2": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed"
     },
     "pkg:cargo/lebe@0.5.3": {
       "license": "BSD-3-Clause",

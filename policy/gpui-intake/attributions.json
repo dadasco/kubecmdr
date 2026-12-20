@@ -55,7 +55,10 @@
     "3d7691564c93c70371705cf095e58b8740a37ba254ff65f2d1869b853f376784": "libjpeg-turbo-Huffman-3d7691564c93.txt",
     "7a4af3392db8241f161d0f5856107b853d5776d9a1160a5795dbb1327264e806": "paper-js-mit-7a4af3392db8.txt",
     "d8e0806926ce9f0a5030c382ecc0ffdf6de6fbea5c69a458435fd443fa7a5b92": "proptest-macro-mit-d8e0806926ce.txt",
-    "e32fbd428b915bc6bf2ed6a59c2ca56b25c0cdd7e05ec941127259e62485e3da": "proptest-mit-e32fbd428b91.txt"
+    "e32fbd428b915bc6bf2ed6a59c2ca56b25c0cdd7e05ec941127259e62485e3da": "proptest-mit-e32fbd428b91.txt",
+    "adf157330f722fe7cfd5964a2a6974eff851b718228c6735724a11706e6f4dec": "vello-mit-adf157330f72.txt",
+    "536189e9b8d0a7af4fd00a54682f56d41d0dbfc6b6fa55267810a4de6166cb58": "vello-388-mit-536189e9b8d0.txt",
+    "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd": "skia-bsd-5f787c1dee3c.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -635,6 +638,34 @@
         {
           "source": "https://raw.githubusercontent.com/dtolnay/ghost/152216d137cd15c7da7504dfc73ffb8d53e01a56/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    "pkg:cargo/kurbo@0.13.2": {
+      "attribution": "The Kurbo Authors and Raph Levien. The SVG arc adapts Lyon by Nicolas Silva. Quadratic length credits the Malczak derivation with permission and Behdad Esfahbod. Legendre-Gauss tables credit Mike Kamermans (Pomax). The moments and contour tests adapt fontTools by Just van Rossum and contributors. The Rust cu2qu port modifies Python code, Copyright 2015 Google Inc. All Rights Reserved. Apache-2.0 applies to that code. Stroke tests and examples adapt Vello (Copyright 2022 the Vello Authors) and Skia trickycubicstrokes (Copyright 2018 Google Inc.).",
+      "source": "src/{svg,quadbez,common,moments,bezpath,cubicbez,stroke}.rs, examples/stroke.rs and the cited fontTools, Vello and Skia sources",
+      "integrity": "d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed",
+      "license": "Apache-2.0 OR MIT",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/nical/lyon/db98d26a1a90076a7a894262dcb51117eef643c8/LICENSE-MIT",
+          "sha256": "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/fonttools/fonttools/bf265ce49e0cae6f032420a4c80c31d8e16285b8/LICENSE",
+          "sha256": "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/linebender/vello/237b71a3e096c648a704bae0c2608747e66e6f30/LICENSE-MIT",
+          "sha256": "adf157330f722fe7cfd5964a2a6974eff851b718228c6735724a11706e6f4dec"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/linebender/vello/a295371953524b30db4b7661f51f029002d21316/LICENSE-MIT",
+          "sha256": "536189e9b8d0a7af4fd00a54682f56d41d0dbfc6b6fa55267810a4de6166cb58"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/google/skia/0d4d11451c4f4e184305cbdbd67f6b3edfa4b0e3/LICENSE",
+          "sha256": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd"
         }
       ]
     },
