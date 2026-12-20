@@ -5,6 +5,7 @@ import test from "node:test";
 import { parse } from "smol-toml";
 import { macosDistributionHolds, scopes } from "./restrictions.mjs";
 import {
+  reviewGraph,
   intakeChoice,
   intakeApprovals,
 } from "../experiments/gpui-pods/tests/intake.mjs";
@@ -29,7 +30,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "cf1509d9dd79f6c3a9157378890d5e09fffbf78c",
+    "3cc7af4cd186c18ffe5aafde5ecd504c65449a47",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -37,7 +38,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "d60bba99951360c6317305c15095df1fc9a45792945ef26e52ee7e8e58fdd3a6",
+    "7c156be2ffe8aa611071a96dcef1e25d876305eab5a78a44c376672546dd5ddd",
   );
   intakeApprovals(root, preview);
   const counts = {};
@@ -47,6 +48,10 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     assert.ok(!scopes.has(id) && !macosDistributionHolds.includes(id), id);
     declarations.add(entry.license);
     assert.equal(entry.integrity, locked.get(id), id);
+    if (entry.scope === "gpui-inventory") {
+      counts[entry.selected] = (counts[entry.selected] ?? 0) + 1;
+      continue;
+    }
     if (entry.scope === "gpui-library") {
       assert.ok(
         [
@@ -84,7 +89,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
-    MIT: 217,
+    MIT: 218,
     "Apache-2.0": 22,
     "BSD-3-Clause": 9,
     "BSD-2-Clause": 4,
@@ -104,6 +109,33 @@ test("library intake cannot become an unrestricted record or change archive", ()
       { ...entry, scope: "npm-dev" },
       { ...entry, integrity: "f".repeat(64) },
       { ...entry, selected: "BSD-2-Clause" },
+    ])
+      assert.throws(
+        () =>
+          intakeApprovals(root, { ...preview, approvals: { [id]: record } }),
+        /Invalid GPUI/,
+      );
+  }
+});
+
+test("inventory decisions cannot be promoted by removing or changing their scope", () => {
+  for (const [id, entry] of Object.entries(preview.approvals)) {
+    if (entry.scope !== "gpui-inventory") continue;
+    const { scope, ...unscoped } = entry;
+    const [name, version] = id.slice(10).split("@");
+    const source = "registry+https://github.com/rust-lang/crates.io-index";
+    const crates = [
+      { name: "gpui-pods", version: "0.1.0" },
+      { name, version, source, checksum: entry.integrity },
+    ];
+    const graph = "gpui-pods v0.1.0\n" + name + " v" + version;
+    assert.deepEqual(reviewGraph(crates, graph, preview.approvals).restricted, [
+      id,
+    ]);
+    for (const record of [
+      unscoped,
+      { ...entry, scope: "gpui-library" },
+      { ...entry, selected: "invalid" },
     ])
       assert.throws(
         () =>
@@ -184,17 +216,17 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "0b9832436ad35df8250c51d104f624d84abd7c8bab7834ab5a453ef5b0138652",
+    "65e04683cc7895e4587ed9db8b25eb7142e9dfbb015c2ee6fe050b80b578971f",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 160);
+  assert.equal(Object.keys(credits).length, 161);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];
     assert.equal(row.integrity, approval.integrity, id);
     assert.equal(row.license, approval.license, id);
     for (const doc of row.documents ?? []) documents.add(doc.sha256);
-    if (approval.scope === "gpui-library") {
+    if (approval.scope) {
       assert.match(
         findings([{ id, ...row }], [], preview, preview.reviewedOn).join(" "),
         /mismatched package approval/,

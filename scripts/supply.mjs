@@ -304,7 +304,10 @@ function inventoryFindings(
         (scopes.has(id)
           ? !restrictedScope(row, approval)
           : approval.scope !== undefined &&
-            !(previewNotices && approval.scope === "gpui-library") &&
+            !(
+              previewNotices &&
+              ["gpui-library", "gpui-inventory"].includes(approval.scope)
+            ) &&
             !(
               approval.scope === "npm-dev" &&
               id.startsWith("pkg:npm/") &&

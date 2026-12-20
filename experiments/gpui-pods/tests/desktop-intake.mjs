@@ -5,7 +5,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { binaryArgs, desktopArtifact } from "../../../scripts/build-gpui.mjs";
-import { gpuiFeatures, checkLibraryUnit } from "../../../scripts/compiler.mjs";
+import {
+  gpuiFeatures,
+  checkLibraryUnit,
+  checkInventoryEdges,
+} from "../../../scripts/compiler.mjs";
 import {
   activePackages,
   cargoGraph,
@@ -144,6 +148,7 @@ if (import.meta.main) {
   const lock = readFileSync(new URL("Cargo.lock", cwd));
   const packages = parse(lock.toString()).package;
   const graph = cargoGraph(target);
+  checkInventoryEdges(graph);
   const log = execFileSync(
     "cargo",
     [

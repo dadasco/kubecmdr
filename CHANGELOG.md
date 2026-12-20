@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop and browser builds now reject inventory-only packages before compilation. The `nom` 8.0.0 MIT record leaves the adapted parser example on hold.
+
 - The browser review covers `read-fonts` 0.47.0 with its exact library features and test exclusions.
 
 - The browser review covers `read-fonts` 0.37.0 with its exact library features and test exclusions.

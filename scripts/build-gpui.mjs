@@ -1,4 +1,8 @@
-import { captureWasm, checkLibraryBuild } from "./compiler.mjs";
+import {
+  captureWasm,
+  checkLibraryBuild,
+  checkInventoryEdges,
+} from "./compiler.mjs";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -89,7 +93,31 @@ export function binaryArgs(features) {
   ];
 }
 
+function preflight(features, env, target) {
+  const args = [
+    "tree",
+    "--locked",
+    "--features",
+    features,
+    "--edges",
+    "normal,build",
+    "--prefix",
+    "none",
+    "--format",
+    "{p}",
+  ];
+  if (target) args.push("--target", target);
+  checkInventoryEdges(
+    execFileSync("cargo", args, {
+      cwd: resolve(import.meta.dirname, "../experiments/gpui-pods"),
+      encoding: "utf8",
+      env,
+    }),
+  );
+}
+
 export function buildDesktop(features, env) {
+  preflight(features, env);
   const log = execFileSync(
     "cargo",
     [...binaryArgs(features), "--message-format=json-render-diagnostics"],
@@ -124,6 +152,7 @@ function build({ target, features }) {
   if (target === "desktop") return;
 
   const wasm = "wasm32-unknown-unknown";
+  preflight(features, process.env, wasm);
   const { packages, target_directory } = JSON.parse(
     read("cargo", [
       "metadata",

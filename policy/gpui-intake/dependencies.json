@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "cf1509d9dd79f6c3a9157378890d5e09fffbf78c",
+  "reviewedRevision": "3cc7af4cd186c18ffe5aafde5ecd504c65449a47",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -667,6 +667,12 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "418abd1b6d34fbf6cae440dc874771b0525a604428704c76e48b29a5e67b8003"
+    },
+    "pkg:cargo/nom@8.0.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "scope": "gpui-inventory",
+      "integrity": "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405"
     },
     "pkg:cargo/noop_proc_macro@0.3.0": {
       "license": "MIT",

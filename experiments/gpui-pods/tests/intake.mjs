@@ -4,7 +4,11 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { libraryRule } from "../../../scripts/compiler.mjs";
+import {
+  libraryRule,
+  inventorySelection,
+  isPreviewInventoryOnly,
+} from "../../../scripts/compiler.mjs";
 import { parse } from "smol-toml";
 import { reviewedFloatOrd, reviewedSvgFmt } from "../../../scripts/supply.mjs";
 import {
@@ -62,26 +66,10 @@ export function activePackages(packages, graph) {
   return active;
 }
 
-// These GPUI decisions cover inventory only. An active build or runtime
-// edge needs a separate review of the patent terms before use.
-const aomInventoryOnly = new Set([
-  "pkg:cargo/av1-grain@0.2.5",
-  "pkg:cargo/av-scenechange@0.14.1",
-  "pkg:cargo/rav1e@0.8.1",
-  "pkg:cargo/v_frame@0.3.9",
-]);
-
-export function isAomInventoryOnly(id) {
-  return aomInventoryOnly.has(id);
-}
-
-// The notification wrapper imports SDK headers at build time. Its
-// third-party source review covers the inactive archive only.
-export function isPreviewInventoryOnly(id) {
-  return (
-    isAomInventoryOnly(id) || id === "pkg:cargo/mac-notification-sys@0.6.16"
-  );
-}
+export {
+  isAomInventoryOnly,
+  isPreviewInventoryOnly,
+} from "../../../scripts/compiler.mjs";
 
 export function reviewGraph(packages, graph, approvals) {
   const active = activePackages(packages, graph);
@@ -180,6 +168,17 @@ const archiveGrants = new Map([
 
 function validTerms(id, entry, allowed) {
   const { license, selected, treatment, obligations, noticeSHA256 } = entry;
+  const inventory = inventorySelection(id);
+  if (inventory || entry.scope === "gpui-inventory") {
+    return (
+      !!inventory &&
+      entry.scope === "gpui-inventory" &&
+      selected === inventory &&
+      Object.keys(entry).length === 4 &&
+      allowed.includes(license) &&
+      license.split(" OR ").includes(selected)
+    );
+  }
   const rule = libraryRule(id);
   if (rule || entry.scope === "gpui-library")
     return (

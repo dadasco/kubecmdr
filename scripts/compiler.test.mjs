@@ -16,6 +16,7 @@ import {
   verifyEmbeddedWasm,
   checkLibraryUnit,
   checkLibraryBuild,
+  checkInventoryEdges,
 } from "./compiler.mjs";
 import { scopes, targets } from "./restrictions.mjs";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -309,4 +310,18 @@ test("read-fonts library checks exclude tests, build scripts and fixture feature
         /library scope/,
       );
   }
+});
+
+test("the pre-build check refuses normal, repeated and build-only inventory packages", () => {
+  const root = "gpui-pods v0.1.0 (/private/project)\n";
+  checkInventoryEdges(root + "nom v7.0.0");
+  for (const entry of [
+    "nom v8.0.0",
+    "nom v8.0.0 (*)",
+    "nom v8.0.0 (proc-macro)",
+    "rav1e v0.8.1",
+    "mac-notification-sys v0.6.16",
+  ])
+    assert.throws(() => checkInventoryEdges(root + entry), /Inventory-only/);
+  assert.throws(() => checkInventoryEdges(""), /graph/);
 });

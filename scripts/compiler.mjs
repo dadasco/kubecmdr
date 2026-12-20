@@ -20,6 +20,48 @@ export const gpuiFeatures = [
   "workload-actions",
   "yaml-edits",
 ];
+// Third-party declarations only. Activation requires a separate source review.
+const inventorySelections = new Map([["pkg:cargo/nom@8.0.0", "MIT"]]);
+export function inventorySelection(id) {
+  return inventorySelections.get(id);
+}
+
+// These GPUI decisions cover inventory only. An active build or runtime
+// edge needs a separate review of the patent terms before use.
+const aomInventoryOnly = new Set([
+  "pkg:cargo/av1-grain@0.2.5",
+  "pkg:cargo/av-scenechange@0.14.1",
+  "pkg:cargo/rav1e@0.8.1",
+  "pkg:cargo/v_frame@0.3.9",
+]);
+
+export function isAomInventoryOnly(id) {
+  return aomInventoryOnly.has(id);
+}
+
+// The notification wrapper imports SDK headers at build time. Its
+// third-party source review covers the inactive archive only.
+export function isPreviewInventoryOnly(id) {
+  return (
+    !!inventorySelection(id) ||
+    isAomInventoryOnly(id) ||
+    id === "pkg:cargo/mac-notification-sys@0.6.16"
+  );
+}
+
+export function checkInventoryEdges(graph) {
+  const lines = graph.trim().split(/\r?\n/);
+  if (!lines[0].startsWith("gpui-pods v"))
+    throw Error("Unexpected GPUI build graph");
+  for (const line of lines) {
+    const [name, version] = line.split(" ", 2);
+    if (!version?.startsWith("v")) throw Error("Invalid GPUI build graph");
+    const id = "pkg:cargo/" + name + "@" + encodeURIComponent(version.slice(1));
+    if (isPreviewInventoryOnly(id))
+      throw Error("Inventory-only dependency in build graph: " + id);
+  }
+}
+
 // Exact preview scopes. A package upgrade or feature change needs a new review.
 const libraryRules = new Map([
   [
@@ -89,6 +131,8 @@ export function checkLibraryBuild(log) {
     if (message.reason !== "compiler-artifact") continue;
     const [source, key] = message.package_id.split("#");
     const id = "pkg:cargo/" + key;
+    if (isPreviewInventoryOnly(id))
+      throw Error("Inventory-only compiler artifact: " + id);
     if (!libraryRule(id)) continue;
     if (source !== "registry+https://github.com/rust-lang/crates.io-index")
       throw Error("Unexpected source for " + id);

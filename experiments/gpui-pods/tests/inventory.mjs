@@ -35,8 +35,9 @@ function status(id, checksum, license, approvals) {
       libraryRule(id).integrity === checksum
       ? "library-only"
       : "mismatch";
+  if (isPreviewInventoryOnly(id) && !scopes.has(id)) return "lockfile-only";
   if ((scopes.get(id) ?? null) !== (record.scope ?? null)) return "mismatch";
-  if (isPreviewInventoryOnly(id)) return "lockfile-only";
+
   return scopes.get(id) ?? "matching-record";
 }
 

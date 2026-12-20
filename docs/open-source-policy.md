@@ -147,7 +147,9 @@ The browser uses `read-fonts` 0.37.0 under the MIT library scope reviewed at `fb
 
 The `read-fonts` 0.47.0 browser review at `cf1509d` confirmed the MIT library with only `std` enabled. The Adobe glyph list and Zapf Dingbats data carry identical notices. Preserve that text and the FontTools notice. Test fixtures and distribution remain excluded.
 
-The 263 exact package versions include 217 MIT, 22 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `nom` 8.0.0 review at `3cc7af4` confirmed Geoffroy Couprie’s MIT license for the package record only. The floating-point example credits Valentin Lorentz’s GPL-3.0-or-later parser. The preview keeps this version under `gpui-inventory` and blocks its activation. Resolve the adapted example before any use.
+
+The 264 exact package versions include 218 MIT, 22 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
