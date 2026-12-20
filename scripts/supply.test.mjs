@@ -309,9 +309,17 @@ test("a generic copyright reference or a NOTICE alone cannot satisfy license rev
 test("trusted notice catalog verifies contents and covers locked npm variants", () => {
   const catalog = JSON.parse(readFileSync("policy/attributions.json", "utf8"));
   const evidence = loadAttributions();
-  for (const row of inventoryFromLocks(evidence).filter((r) =>
+  const npm = inventoryFromLocks(evidence).filter((r) =>
     r.id.startsWith("pkg:npm/"),
-  )) {
+  );
+  const current = new Set(npm.map((row) => row.id));
+  assert.deepEqual(
+    Object.keys(evidence).filter(
+      (id) => id.startsWith("pkg:npm/") && !current.has(id),
+    ),
+    [],
+  );
+  for (const row of npm) {
     supplement(row, evidence[row.id]);
     assert.ok(!row.coverage && row.notice && row.attribution, row.id);
   }

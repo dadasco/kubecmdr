@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Removed obsolete npm credits and notices from the active catalog. The catalog check flags entries left behind when packages are removed.
+
 - The dependency check now verifies the GPUI browser fonts, their original notices and the renamed Inter subset against the recorded source and file hashes.
 
 - The [hosted image](docs/guides/hosted.md#test-the-standalone-gpui-image) now embeds the full GPUI browser client. The root Dockerfile verifies the new compiler trace, the GPUI lock and the embedded module. The old model-only WebAssembly crate and separate preview Dockerfile have been removed.
