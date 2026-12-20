@@ -27,6 +27,8 @@ The check then launches a separate Rust test build of the hosted router behind a
 
 ### Test the standalone GPUI image
 
+Both local and hosted servers embed the GPUI client at `/`, `/index.html` and `/assets/gpui.html`. Build the web client before compiling the server. Paged snapshots are always available. The old `gpui-ui` and `gpui-only` feature flags remain compatible.
+
 The [preview Dockerfile](../../experiments/gpui-pods/Dockerfile) builds the full GPUI browser client and runs the same hosted server with `gpui-only`. Use BuildKit from the repository root. For the separate authenticated stream test, first [prepare the browser toolchain](../../experiments/gpui-pods/README.md#connected-preview).
 
 ```sh

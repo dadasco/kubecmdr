@@ -133,14 +133,7 @@ async fn oauth_returns_only_to_an_embedded_client() {
     let app = server().router();
     for (start, expected) in [
         ("/oauth/start", "/"),
-        (
-            "/oauth/start?ui=gpui",
-            if cfg!(feature = "gpui-ui") {
-                "/assets/gpui.html"
-            } else {
-                "/"
-            },
-        ),
+        ("/oauth/start?ui=gpui", "/assets/gpui.html"),
         ("/oauth/start?ui=gpui&next=other", "/"),
         ("/oauth/start?ui=other", "/"),
     ] {
