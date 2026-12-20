@@ -317,11 +317,25 @@ export function previewNotices({ packages, policy, catalog, archive }) {
     .join("\n\n");
 }
 
+function appleNotice(digests, id, lines) {
+  const notice = lines.join("\n");
+  if (digests) {
+    if (digests.has(id)) throw Error("Duplicate Apple notice " + id);
+    digests.set(
+      id,
+      createHash("sha256").update(notice.trimEnd()).digest("hex"),
+    );
+  }
+  return notice;
+}
+
 // Held declarations have no selected license and never enter the approvals map.
-export function sdkHoldNotices({ packages, catalog, archive }) {
+export function sdkHoldNotices({ packages, catalog, archive, digests }) {
   const credits = loadAttributions(catalog);
   const pending = new Set(Object.keys(credits));
-  const rows = ["SDK holds. No clearance for use or distribution."];
+  const rows = [
+    "SDK holds. Internal development decisions are separate. No distribution clearance.",
+  ];
   for (const pkg of packages) {
     const id = registryId(pkg);
     const credit = credits[id];
@@ -345,7 +359,7 @@ export function sdkHoldNotices({ packages, catalog, archive }) {
     if (!row.notice?.trim() || !row.attribution?.trim() || row.coverage)
       throw Error("Incomplete held evidence for " + id);
     rows.push(
-      [
+      appleNotice(digests, id, [
         id,
         row.license,
         credit.hold,
@@ -357,7 +371,7 @@ export function sdkHoldNotices({ packages, catalog, archive }) {
         }),
         row.notice,
         ...row.extra,
-      ].join("\n"),
+      ]),
     );
   }
   if (pending.size) throw Error("Missing SDK holds " + [...pending].join(", "));
@@ -366,7 +380,7 @@ export function sdkHoldNotices({ packages, catalog, archive }) {
 
 // The root policy pins the combined notice and attribution as well as the
 // archive. Reconstruct them from the GPUI lock without trusting Cargo's source tree.
-export function sharedAppleNotices({ packages, archive }) {
+export function sharedAppleNotices({ packages, archive, digests }) {
   const credits = loadAttributions();
   const holds = readPolicy("apple-hold.json");
   const approvals = readPolicy("dependencies.json").approvals;
@@ -415,14 +429,14 @@ export function sharedAppleNotices({ packages, archive }) {
     )
       throw Error("Shared Apple notice mismatch " + id);
     rows.push(
-      [
+      appleNotice(digests, id, [
         id,
         row.license,
         scopes.get(id) ?? "held",
         row.attribution,
         row.notice,
         ...row.extra,
-      ].join("\n"),
+      ]),
     );
   }
   return rows.join("\n\n");
@@ -441,14 +455,16 @@ export function noticeInputs(packages) {
 }
 
 export function appleNotices(input) {
-  return (
-    sharedAppleNotices(input) +
+  const digests = new Map();
+  const report =
+    sharedAppleNotices({ ...input, digests }) +
     "\n\n" +
     sdkHoldNotices({
       ...input,
       catalog: readPolicy("gpui-intake/sdk-holds.json"),
-    })
-  );
+      digests,
+    });
+  return { report, digests };
 }
 
 if (import.meta.main) {
@@ -462,7 +478,7 @@ if (import.meta.main) {
       catalog: readPolicy("gpui-intake/attributions.json"),
     }) +
     "\n\n" +
-    appleNotices(input);
+    appleNotices(input).report;
   mkdirSync("target", { recursive: true });
   const output = "target/gpui-preview-notices.txt";
   const stage = mkdtempSync("target/gpui-report-");

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import {
   checkMacGraph,
+  checkMacNotices,
   checkMacUnits,
   internalMacReport,
 } from "../../../scripts/gpui-macos.mjs";
@@ -163,7 +164,7 @@ if (import.meta.main) {
   const intake = reviewGraph(packages, graph, intakeApprovals());
   if (internalOnly) {
     checkMacGraph(target, graph, activePackages(packages, graph));
-    appleNotices(noticeInputs(packages));
+    checkMacNotices(appleNotices(noticeInputs(packages)).digests);
   }
   const log = execFileSync(
     "cargo",

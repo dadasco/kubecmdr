@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The internal check rejects any missing or changed notice block for the 23 reviewed Apple Silicon dependencies.
+
 - The internal GPUI windowing review retains Chromium, Ghostty, display-link and keyboard layout generator credits.
 
 - The internal Apple renderer review includes its build script and preserves the Chromium threading and Slug shader notices.

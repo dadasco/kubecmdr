@@ -48,6 +48,16 @@ export function checkMacGraph(target, graph, active) {
     throw Error("Missing macOS dependencies " + [...pending].join(", "));
 }
 
+export function checkMacNotices(digests) {
+  for (const [id, pin] of records)
+    if (
+      !digests.has(id) ||
+      !/^[a-f0-9]{64}$/.test(pin.noticeSHA256) ||
+      digests.get(id) !== pin.noticeSHA256
+    )
+      throw Error("Unverified internal macOS notice " + id);
+}
+
 export function checkMacUnits(target, units) {
   requireTarget(target);
   const pending = new Map(records.map(([id, p]) => [id, new Set(p.units)]));

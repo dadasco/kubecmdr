@@ -6,6 +6,7 @@ import { parse } from "smol-toml";
 import { findings } from "./supply.mjs";
 import {
   checkMacGraph,
+  checkMacNotices,
   checkMacUnits,
   internalMacReport,
 } from "./gpui-macos.mjs";
@@ -40,7 +41,7 @@ test("internal Apple Silicon records cannot grant distribution or change applica
   const base = json("dependencies");
   assert.equal(
     createHash("sha256").update(JSON.stringify(policy)).digest("hex"),
-    "71e937c18db1a33898b5ffd364f49bfdef4515a08acd6c45e66554e0b6ca49ee",
+    "1f4a62a5eaa2bf8722ff01798d84c44f47cac025b4d423194ec62d2933fc8935",
   );
   assert.equal(pins.length, 23);
   for (const [id, p] of pins) {
@@ -123,4 +124,20 @@ test("internal checks retain all release holds and flag uncovered versions", () 
     () => internalMacReport({ held, restricted: [] }),
     /underlying macOS/,
   );
+});
+
+test("internal checks require all the reviewed notices and credits", () => {
+  const digests = new Map(pins.map(([id, p]) => [id, p.noticeSHA256]));
+  checkMacNotices(digests);
+  for (const id of [
+    "pkg:cargo/objc2-core-text@0.3.2",
+    "pkg:cargo/gpui_platform_macos@0.3.0",
+    "pkg:cargo/block2@0.6.2",
+  ]) {
+    const altered = new Map(digests);
+    altered.set(id, "0".repeat(64));
+    assert.throws(() => checkMacNotices(altered), /macOS notice/);
+    altered.delete(id);
+    assert.throws(() => checkMacNotices(altered), /macOS notice/);
+  }
 });
