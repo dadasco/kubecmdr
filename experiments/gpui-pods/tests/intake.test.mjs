@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { reviewGraph } from "./intake.mjs";
+import { intakeApprovals, reviewGraph } from "./intake.mjs";
 
 const source = "registry+https://github.com/rust-lang/crates.io-index";
 const pkg = (name, version = "1.0.0") => ({
@@ -65,4 +65,48 @@ test("GPUI intake rejects an unrelated or incomplete graph and ambiguous package
     [[root, { ...dep, source: "git+example" }], line + "sample v1.0.0"],
   ])
     assert.throws(() => reviewGraph(packages, graph, {}));
+});
+
+test("preview intake adds exact versions without granting other versions or changed archives", () => {
+  const approvals = intakeApprovals();
+  const vt = approvals["pkg:cargo/vt100@0.16.2"];
+  assert.equal(vt.selected, "MIT");
+  const original = { ...pkg("vt100", "0.16.2"), checksum: vt.integrity };
+  const next = pkg("vt100", "0.16.3");
+  const graph = line + "vt100 v0.16.2\nvt100 v0.16.3";
+  const result = reviewGraph([root, original, next], graph, approvals);
+  assert.deepEqual(result.missing, ["pkg:cargo/vt100@0.16.3"]);
+  assert.deepEqual(result.mismatch, []);
+  const changed = { ...original, checksum: "0".repeat(64) };
+  assert.deepEqual(
+    reviewGraph([root, changed, next], graph, approvals).mismatch,
+    ["pkg:cargo/vt100@0.16.2"],
+  );
+});
+
+test("preview records cannot replace main, grant restricted use or invent alternatives", () => {
+  const base = {
+    allowed: ["MIT", "MIT OR Apache-2.0"],
+    approvals: { "pkg:cargo/existing@1": reviewed },
+  };
+  const entry = { ...reviewed, license: "MIT OR Apache-2.0", selected: "MIT" };
+  for (const [id, record] of [
+    ["pkg:cargo/existing@1", entry],
+    ["pkg:cargo/objc2@0.6.5", entry],
+    ["pkg:cargo/objc2-core-text@0.3.2", entry],
+    ["pkg:npm/unrelated@1", entry],
+    ["pkg:cargo/new@1", { ...entry, scope: "npm-dev" }],
+    ["pkg:cargo/new@1", { ...entry, selected: "Apache-2.0" }],
+    ["pkg:cargo/new@1", { ...entry, license: "MIT/Apache-2.0" }],
+  ]) {
+    assert.throws(
+      () =>
+        intakeApprovals(base, {
+          allowed: base.allowed,
+          approvals: { [id]: record },
+        }),
+      /Invalid GPUI intake/,
+    );
+  }
+  assert.deepEqual(Object.keys(base.approvals), ["pkg:cargo/existing@1"]);
 });

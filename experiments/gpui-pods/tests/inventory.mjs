@@ -10,6 +10,7 @@ import {
   activePackages,
   cargoGraph,
   cargoOptions,
+  intakeApprovals,
   cwd,
   registryId,
   targets,
@@ -86,9 +87,7 @@ if (import.meta.main) {
   const packages = parse(
     readFileSync(new URL("Cargo.lock", cwd), "utf8"),
   ).package;
-  const { approvals } = JSON.parse(
-    readFileSync(new URL("../../policy/dependencies.json", cwd)),
-  );
+  const approvals = intakeApprovals();
   const options = cargoOptions();
   const metadata = JSON.parse(
     execFileSync(

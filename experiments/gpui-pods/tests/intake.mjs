@@ -80,6 +80,45 @@ export function reviewGraph(packages, graph, approvals) {
 }
 
 export const cwd = new URL("../", import.meta.url);
+const policy = (path) =>
+  JSON.parse(readFileSync(new URL("../../policy/" + path, cwd)));
+
+// This overlay is local to the preview diagnostics. Never expand a main
+// record, an inventory-only scope or a distribution hold through it.
+export function intakeApprovals(
+  base = policy("dependencies.json"),
+  preview = policy("gpui-intake/dependencies.json"),
+) {
+  const approvals = { ...base.approvals };
+  for (const [id, entry] of Object.entries(preview.approvals)) {
+    const { license, selected, integrity } = entry;
+    const choices = license.split(" OR ");
+    if (
+      !id.startsWith("pkg:cargo/") ||
+      Object.hasOwn(approvals, id) ||
+      scopes.has(id) ||
+      macosDistributionHolds.includes(id) ||
+      !base.allowed.includes(license) ||
+      !preview.allowed.includes(license) ||
+      !/^[0-9a-f]{64}$/.test(integrity) ||
+      Object.keys(entry).length !== 3 ||
+      !choices.includes(selected) ||
+      selected !== (choices.includes("MIT") ? "MIT" : license) ||
+      ![
+        "MIT",
+        "Apache-2.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "Unicode-3.0",
+        "Zlib",
+      ].includes(selected)
+    )
+      throw Error("Invalid GPUI intake record " + id);
+    approvals[id] = entry;
+  }
+  return approvals;
+}
+
 // Resolve relative overrides before switching Cargo to the preview directory.
 export function cargoOptions(env = process.env) {
   const home = resolve(env.CARGO_HOME || resolve(homedir(), ".cargo"));
@@ -116,9 +155,7 @@ if (import.meta.main) {
   const packages = parse(
     readFileSync(new URL("Cargo.lock", cwd), "utf8"),
   ).package;
-  const { approvals } = JSON.parse(
-    readFileSync(new URL("../../policy/dependencies.json", cwd)),
-  );
+  const approvals = intakeApprovals();
   const reports = {};
   for (const target of targets) {
     const output = cargoGraph(target);
