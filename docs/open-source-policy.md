@@ -79,7 +79,9 @@ The review at `7916c9d` confirmed the credits for `inventory`, `pin-project-inte
 
 The review at `8193a93` checked the explicit MIT alternatives in `unicode-properties` and `unicode-vo`, including the Unicode 16 version and every mapped vertical orientation against revision 17. Both HarfRust versions retain the Unicode data notice and HarfBuzz 13.0.0 credits. The 0.5.2 MIT text comes from its source revision and matches the 0.12.0 archive.
 
-The 225 exact package versions include 190 MIT, 17 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `vte` 0.15.0 decision at `66c1f96` covers the default and standard library features seen on all three targets. Keep the Alacritty credit and Apache text for `src/ansi.rs`. The graph check flags any other feature set for review.
+
+The 226 exact package versions include 191 MIT, 17 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

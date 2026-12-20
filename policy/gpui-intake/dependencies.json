@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "8193a9342e7771abe7b708f193e4547e90953745",
+  "reviewedRevision": "66c1f9613a8985fac0ed9ae817c0a21cbcf99d8d",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -964,6 +964,11 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "054ff75fb8fa83e609e685106df4faeffdf3a735d3c74ebce97ec557d5d36fd9"
+    },
+    "pkg:cargo/vte@0.15.0": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "a5924018406ce0063cd67f8e008104968b74b563ee1b85dde3ed1f7cb87d3dbd"
     },
     "pkg:cargo/waker-fn@1.2.0": {
       "license": "Apache-2.0 OR MIT",

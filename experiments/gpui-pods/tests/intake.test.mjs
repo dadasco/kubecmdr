@@ -33,6 +33,24 @@ test("GPUI intake checks build units, deduplicates Cargo repeats and omits local
   });
 });
 
+test("vte intake covers only the reviewed parser features in every build unit", () => {
+  const crates = [root, pkg("vte", "0.15.0")];
+  const id = "pkg:cargo/vte@0.15.0";
+  const approvals = { [id]: reviewed };
+  const graph = line + "vte v0.15.0 features=default,std\n";
+  assert.deepEqual(reviewGraph(crates, graph, approvals).mismatch, []);
+  for (const extra of [
+    " features=ansi,default,std (*)",
+    "",
+    " features=other",
+  ]) {
+    assert.deepEqual(
+      reviewGraph(crates, graph + "vte v0.15.0" + extra, approvals).mismatch,
+      [id],
+    );
+  }
+});
+
 test("restricted and held packages remain flagged even with matching checksums", () => {
   const crates = [
     root,

@@ -62,6 +62,15 @@ export function activePackages(packages, graph) {
 
 export function reviewGraph(packages, graph, approvals) {
   const active = activePackages(packages, graph);
+  // The ANSI module has separate Apache terms. Check every occurrence before
+  // relying on the package-level MIT decision, including repeated build units.
+  const unreviewedVte = graph
+    .split(/\r?\n/)
+    .some(
+      (line) =>
+        /^vte v0\.15\.0(?: |$)/.test(line) &&
+        !/^vte v0\.15\.0 features=default,std(?: \(\*\))?$/.test(line),
+    );
   const result = {
     registryPackages: active.size,
     missing: [],
@@ -73,7 +82,10 @@ export function reviewGraph(packages, graph, approvals) {
     if (macosDistributionHolds.includes(id)) result.held.push(id);
     else if (scopes.has(id)) result.restricted.push(id);
     else if (!approvals[id]) result.missing.push(id);
-    else if (approvals[id].integrity !== active.get(id))
+    else if (
+      approvals[id].integrity !== active.get(id) ||
+      (id === "pkg:cargo/vte@0.15.0" && unreviewedVte)
+    )
       result.mismatch.push(id);
   }
   return result;
@@ -220,7 +232,7 @@ export function cargoGraph(target, edges = "normal,build") {
       "--prefix",
       "none",
       "--format",
-      "{p}",
+      "{p} features={f}",
     ],
     cargoOptions(),
   );

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the terminal parser features on each GPUI target and retain the separate Alacritty credit.
+
 - Retain the Unicode and HarfBuzz notices for four GPUI text dependencies.
 
 - Retained five additional GPUI source credits, including the ISC text for ego-tree and the 0BSD text for hexf.

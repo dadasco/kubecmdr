@@ -955,6 +955,12 @@
       "integrity": "d09b73ee83641d390ad7ffd9000f347b16eb128e437675b6ff277ea5c7fcf22c",
       "license": "Apache-2.0 OR MIT"
     },
+    "pkg:cargo/vte@0.15.0": {
+      "attribution": "Copyright (c) 2016 Joe Wilm\nsrc/ansi.rs originates in alacritty_terminal (Alacritty project, Apache-2.0).",
+      "source": "LICENSE-MIT, src/ansi.rs",
+      "integrity": "a5924018406ce0063cd67f8e008104968b74b563ee1b85dde3ed1f7cb87d3dbd",
+      "license": "Apache-2.0 OR MIT"
+    },
     "pkg:cargo/waker-fn@1.2.0": {
       "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>",
       "source": "Cargo.toml (authors)",
