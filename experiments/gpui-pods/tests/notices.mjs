@@ -249,6 +249,22 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
       );
     const row = component(id, dir, pkg, () => manifest);
     row.extra = extraNotices(id, dir);
+    for (const [path, lines] of Object.entries(credit?.sourceCredits ?? {})) {
+      if (
+        !/^src\/[\w-]+\.(?:rs|metal)$/.test(path) ||
+        !Array.isArray(lines) ||
+        !lines.length
+      )
+        throw Error("Invalid source credit for " + id);
+      const source = readFileSync(join(dir, path), "utf8")
+        .split(/\r?\n/)
+        .map((line) => line.trim());
+      if (
+        lines.some((line) => !line.startsWith("// ") || !source.includes(line))
+      )
+        throw Error("Source credit mismatch for " + id);
+      row.extra.push([path, ...lines].join("\n"));
+    }
     return row;
   } finally {
     rmSync(temp, { recursive: true, force: true });

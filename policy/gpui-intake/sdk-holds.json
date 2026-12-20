@@ -5,9 +5,70 @@
     "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d": "Zlib.txt-bfb1112d49db.txt",
     "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff": "Apache-2.0.txt-074e6e32c86a.txt",
     "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72": "MIT.txt-ac5e4894af57.txt",
-    "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070": "objc2-project-MIT-f6a2e783669a.txt"
+    "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070": "objc2-project-MIT-f6a2e783669a.txt",
+    "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502": "AccessKit-AUTHORS-3bab8c36f6a8.txt",
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a": "AccessKit-LICENSE-APACHE-62c7a1e35f56.txt",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3": "rust-MIT-23f18e03dc49.txt",
+    "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308": "AccessKit-LICENSE.chromium-845022e0c1db.txt"
   },
   "packages": {
+    "pkg:cargo/accesskit_macos@0.26.3": {
+      "integrity": "ce02dc63b43f0c9296af9ac946312a2dc8814427d7a64d2d600971dac55b6076",
+      "license": "MIT OR Apache-2.0",
+      "revision": "c88605b96d04431f9c3c792464a0f2f253480e94",
+      "path": "platforms/macos",
+      "attribution": "Package authors: The AccessKit contributors",
+      "source": "Cargo.toml (authors)",
+      "hold": "Apple SDK and Chromium-derived accessibility code remain under review.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/AUTHORS",
+          "sha256": "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE.chromium",
+          "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+        }
+      ],
+      "sourceCredits": {
+        "src/adapter.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/context.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/event.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/filters.rs": [
+          "// Copyright 2023 The AccessKit Authors. All rights reserved."
+        ],
+        "src/lib.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/node.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved.",
+          "// Copyright 2018 The Chromium Authors. All rights reserved."
+        ],
+        "src/patch.rs": [
+          "// Copyright 2023 The AccessKit Authors. All rights reserved."
+        ],
+        "src/subclass.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/util.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ]
+      }
+    },
     "pkg:cargo/block2@0.5.1": {
       "integrity": "2c132eebf10f5cad5289222520a4a058514204aed6d791f1cf4fe8088b82d15f",
       "license": "MIT",
@@ -22,6 +83,39 @@
           "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
         }
       ]
+    },
+    "pkg:cargo/gpui_platform_apple@0.3.0": {
+      "integrity": "40c66e5c761edd470af0006b280667165bc660767e4baf1f426eed6315ee7c52",
+      "license": "Apache-2.0",
+      "revision": "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9",
+      "path": "crates/gpui_platform_apple",
+      "attribution": "Upstream project: https://github.com/zed-industries/gpui",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK and Slug shader and Chromium references remain under review.",
+      "sourceCredits": {
+        "src/shaders.metal": [
+          "// Copyright (c) 2017 Eric Lengyel.",
+          "// Licensed under the MIT license."
+        ]
+      }
+    },
+    "pkg:cargo/gpui_platform_macos@0.3.0": {
+      "integrity": "c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd",
+      "license": "Apache-2.0",
+      "revision": "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9",
+      "path": "crates/gpui_platform_macos",
+      "attribution": "Upstream project: https://github.com/zed-industries/gpui",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK and Ghostty adaptation and Chromium references remain under review."
+    },
+    "pkg:cargo/mach2@0.6.0": {
+      "integrity": "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b",
+      "license": "BSD-2-Clause OR MIT OR Apache-2.0",
+      "revision": "74fabb1965ef580abfcbf5aa75368c5930caebb8",
+      "path": "",
+      "attribution": "Upstream project: https://github.com/JohnTitor/mach2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Mach bindings and underlying Apple source rights remain under review."
     },
     "pkg:cargo/objc-sys@0.3.5": {
       "integrity": "cdb91bdd390c7ce1a8607f35f3ca7151b65afc0ff5ff3b34fa350f7d7c7e4310",

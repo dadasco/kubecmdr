@@ -83,6 +83,8 @@ function fixture(t, { license = "MIT", root = true } = {}) {
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const name = "example-1.2.3+test";
   const dir = join(temp, name);
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src", "adapter.rs"), "// Archived credit");
   mkdirSync(join(dir, "nested"), { recursive: true });
   writeFileSync(
     join(dir, "Cargo.toml"),
@@ -244,7 +246,17 @@ test("held notices require matching provenance and never select terms", (t) => {
     hold: "SDK review",
     source: "Cargo.toml (authors)",
   });
+  entry.sourceCredits = { "src/adapter.rs": ["// Archived credit"] };
   const report = sdkHoldNotices(input);
+  assert.match(report, /Archived credit/);
+  for (const path of ["../outside.rs", "src/adapter.rs"]) {
+    const catalog = structuredClone(input.catalog);
+    catalog.packages[id].sourceCredits = { [path]: ["// Unknown credit"] };
+    assert.throws(
+      () => sdkHoldNotices({ ...input, catalog }),
+      /Invalid source credit|Source credit mismatch/,
+    );
+  }
   assert.match(report, /SDK review/);
   assert.match(report, /Example license/);
   for (const change of [
