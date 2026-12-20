@@ -11,7 +11,12 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { verifyCompiler, verifyEmbeddedWasm } from "./compiler.mjs";
+import {
+  verifyCompiler,
+  verifyEmbeddedWasm,
+  checkLibraryUnit,
+  checkLibraryBuild,
+} from "./compiler.mjs";
 import { scopes, targets } from "./restrictions.mjs";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const lock = hash(readFileSync("Cargo.lock"));
@@ -226,5 +231,57 @@ test("the hosted module requires the full GPUI feature set and its own lock", ()
   assert.throws(
     () => check({ features, units: [{ ...root, features }, ...rest] }),
     /features/,
+  );
+});
+
+test("GPUI library scope excludes tests, examples and unreviewed features", () => {
+  const id = "pkg:cargo/gpui@0.3.0";
+  const unit = {
+    profile: { test: false },
+    target: { kind: ["lib"] },
+    features: ["default", "font-kit", "wayland", "windows-manifest", "x11"],
+  };
+  checkLibraryUnit(id, unit);
+  checkLibraryUnit(id, { ...unit, target: { kind: ["custom-build"] } });
+  for (const patch of [
+    { profile: { test: true } },
+    { target: { kind: ["example"] } },
+    { target: { kind: ["bin"] } },
+    { features: [...unit.features, "test-support"] },
+    { features: [] },
+  ])
+    assert.throws(
+      () => checkLibraryUnit(id, { ...unit, ...patch }),
+      /library scope/,
+    );
+});
+
+test("the compiler trace requires a registry GPUI library and checks every unit", () => {
+  const gpui = {
+    reason: "compiler-artifact",
+    package_id:
+      "registry+https://github.com/rust-lang/crates.io-index#gpui@0.3.0",
+    profile: { test: false },
+    target: { kind: ["lib"] },
+    features: ["default", "font-kit", "wayland", "windows-manifest", "x11"],
+  };
+  const check = (...messages) =>
+    checkLibraryBuild(messages.map((m) => JSON.stringify(m)).join("\n"));
+  check(gpui);
+  assert.throws(
+    () => check({ ...gpui, target: { kind: ["custom-build"] } }),
+    /Missing reviewed/,
+  );
+  assert.throws(
+    () => check(gpui, { ...gpui, profile: { test: true } }),
+    /library scope/,
+  );
+  assert.throws(
+    () =>
+      check(gpui, {
+        ...gpui,
+        package_id: "path+file:///private/gpui#gpui@0.3.0",
+      }),
+    /Unexpected source/,
   );
 });

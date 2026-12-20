@@ -22,7 +22,7 @@ const unit = {
   package_id: source + "#gpui@0.3.0",
   target: { kind: ["lib"], name: "gpui" },
   profile: { test: false, opt_level: "2" },
-  features: ["default"],
+  features: ["default", "font-kit", "wayland", "windows-manifest", "x11"],
 };
 const root = {
   ...unit,

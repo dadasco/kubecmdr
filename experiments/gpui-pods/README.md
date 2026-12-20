@@ -59,6 +59,8 @@ Both the intake check and the full inventory read the application policy and the
 
 The second command reads the locked normal and build graphs offline for Apple Silicon, Windows x64 and browser WebAssembly with all preview features. It prints a JSON list of active package versions missing from the repository policy, checksum or feature mismatches, restricted scopes and Apple holds. For `vte` 0.15.0 each occurrence must report the reviewed `default,std` features. Enabling the separately licensed ANSI module requires another review. An entry marked `lockfile-only` in the inventory requires another review if it appears in a normal or build graph. The intake check reports such entries as restricted. Any finding sets exit status 1. See [current findings](tests/parity.md#distribution-checks). The report excludes unused lock entries and development-only edges. Release review still requires complete inventories, notices, compiler and payload scans under the [open source policy](../../docs/open-source-policy.md).
 
+A `libraryOnly` entry covers only the exact registry source and feature set in the [compiler rules](../../scripts/compiler.mjs). The inventory labels it `library-only`. The desktop and web build commands check all matching Cargo artifacts. A library may use its required build script only when explicitly listed. Examples, test units and changed features fail the check. These entries remain ineligible for distribution. The graph result alone cannot verify compiler output.
+
 ### Check a native desktop build
 
 On Apple Silicon or Windows x64 with the MSVC Rust toolchain, run the [desktop check](tests/desktop-intake.mjs) from the root after populating the Cargo cache. Keep the output private.

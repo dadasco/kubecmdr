@@ -551,6 +551,18 @@
         }
       ]
     },
+    "pkg:cargo/gpui@0.3.0": {
+      "attribution": "GPUI by Zed Industries and contributors. src/platform.rs adapts Microsoft Terminal code. Copyright (c) Microsoft Corporation. Library builds only. Examples and test fixtures, including black-cat-typing.gif, are excluded.",
+      "source": "Cargo.toml (repository), src/platform.rs and LICENSE-APACHE",
+      "integrity": "92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c",
+      "license": "Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/microsoft/terminal/1283c0f5b99a2961673249fa77c6b986efb5086c/LICENSE",
+          "sha256": "ad0cf28f3381ca9bb0bf101d127402d44c17bfa0991e1a00bff7ae6679e9dada"
+        }
+      ]
+    },
     "pkg:cargo/gpui_platform_linux@0.3.0": {
       "attribution": "Zed Industries, Inc. The X11 clipboard adapts Arboard (Copyright 2022 The Arboard contributors). The refresh calculation and Motif hints adapt winit 0.29.11 (Apache-2.0). Cursor names and X11 edge mapping reference Chromium (Copyright 2014 The Chromium Authors). The 400 millisecond and 5 pixel double-click defaults reference GTK.",
       "source": "src/linux/platform.rs and src/linux/x11/{client,clipboard,window}.rs",

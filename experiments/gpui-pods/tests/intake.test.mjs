@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { libraryRule } from "../../../scripts/compiler.mjs";
 import { intakeApprovals, reviewGraph } from "./intake.mjs";
 
 const source = "registry+https://github.com/rust-lang/crates.io-index";
@@ -31,6 +32,32 @@ test("GPUI intake checks build units, deduplicates Cargo repeats and omits local
     restricted: [],
     held: [],
   });
+});
+
+test("library intake checks every occurrence and keeps the limited scope visible", () => {
+  const approvals = intakeApprovals();
+  for (const [id, record] of Object.entries(approvals)) {
+    if (record.scope !== "gpui-library") continue;
+    const [name, version] = id.slice(10).split("@");
+    const crates = [
+      root,
+      { ...pkg(name, version), checksum: record.integrity },
+    ];
+    const start = name + " v" + version;
+    const graph = line + start + " features=" + libraryRule(id).features + "\n";
+    assert.deepEqual(reviewGraph(crates, graph, approvals).libraryOnly, [id]);
+    for (const extra of [
+      "",
+      " features=test-support (*)",
+      " features=scaler_test",
+      " (proc-macro)",
+    ]) {
+      assert.deepEqual(
+        reviewGraph(crates, graph + start + extra, approvals).restricted,
+        [id],
+      );
+    }
+  }
 });
 
 test("vte intake covers only the reviewed parser features in every build unit", () => {

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { binaryArgs, desktopArtifact } from "../../../scripts/build-gpui.mjs";
-import { gpuiFeatures } from "../../../scripts/compiler.mjs";
+import { gpuiFeatures, checkLibraryUnit } from "../../../scripts/compiler.mjs";
 import {
   activePackages,
   cargoGraph,
@@ -72,6 +72,7 @@ export function compareUnits(packages, graph, messages) {
       throw Error("Unexpected desktop compiler unit");
     const id = expected.get(package_id);
     if (id && kind !== "bin") {
+      checkLibraryUnit(id, msg);
       units.push({ id, kind, features });
       if (kind !== "custom-build") seen.add(id);
       continue;

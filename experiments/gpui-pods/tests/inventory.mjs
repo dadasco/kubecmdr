@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { stageMplSources } from "../../../scripts/supply.mjs";
+import { libraryRule } from "../../../scripts/compiler.mjs";
 import { parse } from "smol-toml";
 import { scopes } from "../../../scripts/restrictions.mjs";
 import {
@@ -29,6 +30,11 @@ function status(id, checksum, license, approvals) {
   if (!license || record.license !== license || record.integrity !== checksum)
     return "mismatch";
   if (holds[id]) return "held";
+  if (libraryRule(id))
+    return record.scope === "gpui-library" &&
+      libraryRule(id).integrity === checksum
+      ? "library-only"
+      : "mismatch";
   if ((scopes.get(id) ?? null) !== (record.scope ?? null)) return "mismatch";
   if (isPreviewInventoryOnly(id)) return "lockfile-only";
   return scopes.get(id) ?? "matching-record";

@@ -1,4 +1,4 @@
-import { captureWasm } from "./compiler.mjs";
+import { captureWasm, checkLibraryBuild } from "./compiler.mjs";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -101,6 +101,7 @@ export function buildDesktop(features, env) {
       maxBuffer: 128 * 1024 * 1024,
     },
   );
+  checkLibraryBuild(log);
   return desktopArtifact(log);
 }
 
@@ -142,9 +143,12 @@ function build({ target, features }) {
     POD_FONT: join(fonts, "Inter-Regular.ttf"),
     POD_MONO_FONT: join(fonts, "FiraMono-Medium.ttf"),
   };
-  const log = evidence
-    ? read("cargo", [...args, "--message-format=json-render-diagnostics"], env)
-    : run("cargo", args, env);
+  const log = read(
+    "cargo",
+    [...args, "--message-format=json-render-diagnostics"],
+    env,
+  );
+  checkLibraryBuild(log);
   run(process.execPath, [
     "../../node_modules/typescript/bin/tsc",
     "--noEmit",

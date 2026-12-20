@@ -224,12 +224,36 @@ function validSelection(row, approval) {
   );
 }
 
+// Source notice generation can describe restricted GPUI libraries.
+// Distribution checks always reject these scope-limited decisions.
+export function previewNoticeFindings(inventory, policy, today) {
+  return inventoryFindings(inventory, [], policy, today, undefined, true);
+}
+
 export function findings(
   inventory,
   advisories,
   policy,
   today,
   verifiedTargets,
+) {
+  return inventoryFindings(
+    inventory,
+    advisories,
+    policy,
+    today,
+    verifiedTargets,
+    false,
+  );
+}
+
+function inventoryFindings(
+  inventory,
+  advisories,
+  policy,
+  today,
+  verifiedTargets,
+  previewNotices,
 ) {
   const errors = [];
   for (const row of consolidate(inventory))
@@ -280,6 +304,7 @@ export function findings(
         (scopes.has(id)
           ? !restrictedScope(row, approval)
           : approval.scope !== undefined &&
+            !(previewNotices && approval.scope === "gpui-library") &&
             !(
               approval.scope === "npm-dev" &&
               id.startsWith("pkg:npm/") &&

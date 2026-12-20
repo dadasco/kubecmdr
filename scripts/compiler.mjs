@@ -20,6 +20,55 @@ export const gpuiFeatures = [
   "workload-actions",
   "yaml-edits",
 ];
+// Exact preview scopes. A package upgrade or feature change needs a new review.
+const libraryRules = new Map([
+  [
+    "pkg:cargo/gpui@0.3.0",
+    {
+      integrity:
+        "92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c",
+      license: "Apache-2.0",
+      selected: "Apache-2.0",
+      features: "default,font-kit,wayland,windows-manifest,x11",
+      buildScript: true,
+    },
+  ],
+]);
+export function libraryRule(id) {
+  return libraryRules.get(id);
+}
+
+export function checkLibraryUnit(id, message) {
+  const rule = libraryRule(id);
+  if (!rule) return;
+  const [kind] = message.target.kind;
+  if (
+    message.profile?.test !== false ||
+    message.target.kind.length !== 1 ||
+    !(kind === "lib" || (kind === "custom-build" && rule.buildScript)) ||
+    !Array.isArray(message.features) ||
+    message.features.join(",") !== rule.features
+  )
+    throw Error("Outside approved library scope for " + id);
+}
+
+export function checkLibraryBuild(log) {
+  const libraries = new Set();
+  for (const line of log.trim().split(/\r?\n/)) {
+    const message = JSON.parse(line);
+    if (message.reason !== "compiler-artifact") continue;
+    const [source, key] = message.package_id.split("#");
+    const id = "pkg:cargo/" + key;
+    if (!libraryRule(id)) continue;
+    if (source !== "registry+https://github.com/rust-lang/crates.io-index")
+      throw Error("Unexpected source for " + id);
+    checkLibraryUnit(id, message);
+    if (message.target.kind[0] === "lib") libraries.add(id);
+  }
+  if (!libraries.has("pkg:cargo/gpui@0.3.0"))
+    throw Error("Missing reviewed GPUI library");
+}
+
 const lockfile = (kind) =>
   kind === "wasm" ? "experiments/gpui-pods/Cargo.lock" : "Cargo.lock";
 const appName = (kind) => (kind === "wasm" ? "gpui-pods" : "kubecmdr-" + kind);

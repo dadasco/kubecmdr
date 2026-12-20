@@ -16,7 +16,7 @@ import { join, relative, sep } from "node:path";
 import { parse } from "smol-toml";
 import {
   component,
-  findings,
+  previewNoticeFindings,
   loadAttributions,
   supplement,
 } from "../../../scripts/supply.mjs";
@@ -137,6 +137,26 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
       readFileSync(join(dir, "Cargo.toml"), "utf8"),
     ).package;
     checkProjectCredit(id, dir, manifest, credit);
+    if (id === "pkg:cargo/gpui@0.3.0") {
+      // The pinned archive refers to the unverified animation only from two examples.
+      const refs = readdirSync(dir, { recursive: true })
+        .filter(
+          (n) =>
+            n.endsWith(".rs") &&
+            readFileSync(join(dir, n), "utf8").includes("black-cat-typing.gif"),
+        )
+        .map((n) => n.split(sep).join("/"))
+        .sort();
+      if (
+        refs.join(",") !== "examples/gif_viewer.rs,examples/opacity.rs" ||
+        !credit?.documents?.some(
+          (d) =>
+            d.sha256 ===
+            "ad0cf28f3381ca9bb0bf101d127402d44c17bfa0991e1a00bff7ae6679e9dada",
+        )
+      )
+        throw Error("Unverified GPUI exclusions or missing Terminal notice");
+    }
     if (approval.choiceSource === "repository-root/LICENSE") {
       const vcs = JSON.parse(readFileSync(join(dir, ".cargo_vcs_info.json")));
       const revision = "93f414cd572b5c2781df93dbdc068ed13443d05a";
@@ -205,9 +225,8 @@ export function previewNotices({ packages, policy, catalog, archive }) {
   }
   if (pending.size)
     throw Error("Missing preview entries " + [...pending].join(", "));
-  const errors = findings(
+  const errors = previewNoticeFindings(
     rows,
-    [],
     policy,
     new Date().toISOString().slice(0, 10),
   );

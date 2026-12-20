@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
+import { libraryRule } from "../../../scripts/compiler.mjs";
 import { parse } from "smol-toml";
 import { reviewedFloatOrd, reviewedSvgFmt } from "../../../scripts/supply.mjs";
 import {
@@ -110,6 +111,20 @@ export function reviewGraph(packages, graph, approvals) {
     )
       result.mismatch.push(id);
     else if (isPreviewInventoryOnly(id)) result.restricted.push(id);
+    else if (libraryRule(id)) {
+      const prefix = id.slice(10).replace("@", " v");
+      const expected = prefix + " features=" + libraryRule(id).features;
+      const outside = graph
+        .split(/\r?\n/)
+        .some(
+          (line) =>
+            (line === prefix || line.startsWith(prefix + " ")) &&
+            line !== expected &&
+            line !== expected + " (*)",
+        );
+      if (outside) result.restricted.push(id);
+      else (result.libraryOnly ??= []).push(id);
+    }
   }
   return result;
 }
@@ -165,6 +180,16 @@ const archiveGrants = new Map([
 
 function validTerms(id, entry, allowed) {
   const { license, selected, treatment, obligations, noticeSHA256 } = entry;
+  const rule = libraryRule(id);
+  if (rule || entry.scope === "gpui-library")
+    return (
+      !!rule &&
+      entry.scope === "gpui-library" &&
+      entry.integrity === rule.integrity &&
+      license === rule.license &&
+      selected === rule.selected &&
+      Object.keys(entry).length === 4
+    );
   if (license === "MIT / Apache-2.0") return reviewedFloatOrd(id, entry);
   if (id === "pkg:cargo/svg_fmt@0.4.5") return reviewedSvgFmt(id, entry);
   if (archiveGrants.has(id)) {
@@ -276,11 +301,17 @@ if (import.meta.main) {
     const output = cargoGraph(target);
     const report = reviewGraph(packages, output, approvals);
     reports[target] = report;
-    const { registryPackages, ...issues } = report;
+    const { registryPackages, libraryOnly = [], ...issues } = report;
     const counts = Object.entries(issues).map(
       ([name, list]) => name + "=" + list.length,
     );
-    console.error(target, registryPackages, "registry packages", ...counts);
+    console.error(
+      target,
+      registryPackages,
+      "registry packages",
+      ...counts,
+      "library-only=" + libraryOnly.length,
+    );
     if (Object.values(issues).some((list) => list.length)) process.exitCode = 1;
   }
   console.log(JSON.stringify(reports, null, 2));
