@@ -67,7 +67,9 @@ The review at `cd418cd` confirmed `cosmic-text` font sources and notices in the 
 
 The review at `1e3036f` selected MIT for `macro_rules_attribute` and its proc macro, BSD-3-Clause for `moxcms` and `pxfm`, and Apache-2.0 for `self_cell` and `imgref`. These six choices apply only to the versions in the preview policy. Preserve the full declarations and all archived license files.
 
-The 199 exact package versions include 171 MIT, 14 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The review at `d892d03` retained both MIT and Apache-2.0 for `console_error_panic_hook`, `qoi`, `quick-error` and `rangemap`. Both license hashes are mandatory for each package. Preserve the separate [QOI reference implementation credit](../policy/notices/qoi-reference-MIT-bda7f252e405.txt) from the four bundled C files.
+
+The 203 exact package versions include 171 MIT, 14 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

@@ -109,6 +109,36 @@ test("additional declarations are limited to reviewed GPUI versions and alternat
   assert.throws(() => check("pkg:cargo/other@1.3.0", entry), /Invalid GPUI/);
 });
 
+test("retaining both grants requires the exact package, both text hashes and no selection", () => {
+  const id = "pkg:cargo/qoi@0.4.1";
+  const base = { allowed: ["MIT/Apache-2.0"], approvals: {} };
+  const noticeSHA256 = {
+    "LICENSE-APACHE": "a".repeat(64),
+    "LICENSE-MIT": "b".repeat(64),
+  };
+  const both = {
+    ...reviewed,
+    license: base.allowed[0],
+    treatment: "retain-both",
+    obligations: ["Apache-2.0", "MIT"],
+    noticeSHA256,
+  };
+  const check = (patch, key = id) =>
+    intakeApprovals(base, {
+      allowed: base.allowed,
+      approvals: { [key]: { ...both, ...patch } },
+    });
+  assert.equal(check({})[id].treatment, "retain-both");
+  for (const patch of [
+    { selected: "MIT" },
+    { obligations: ["MIT"] },
+    { noticeSHA256: { "LICENSE-MIT": noticeSHA256["LICENSE-MIT"] } },
+    { noticeSHA256: { ...noticeSHA256, "LICENSE-MIT": "wrong" } },
+  ])
+    assert.throws(() => check(patch), /Invalid GPUI/);
+  assert.throws(() => check({}, "pkg:cargo/qoi@0.4.2"), /Invalid GPUI/);
+});
+
 test("preview records cannot replace main, grant restricted use or invent alternatives", () => {
   const base = {
     allowed: ["MIT", "MIT OR Apache-2.0"],

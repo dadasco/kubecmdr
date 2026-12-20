@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pinned both license texts for four GPUI dependencies and retained the QOI reference implementation credit.
+
 - Recorded six version-specific GPUI license choices for the macro, color, image and storage dependencies. The main release allowlist is unchanged.
 
 - Added notice checks and credits for the GPUI fonts, image conversion libraries and the SIMD module in `sha1_smol`.

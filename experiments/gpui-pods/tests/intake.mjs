@@ -107,6 +107,46 @@ export function intakeChoice(id, license, allowed) {
   return license.split(" OR ").includes("MIT") ? "MIT" : license;
 }
 
+const retainBoth = new Map([
+  ["pkg:cargo/console_error_panic_hook@0.1.7", "Apache-2.0/MIT"],
+  ["pkg:cargo/qoi@0.4.1", "MIT/Apache-2.0"],
+  ["pkg:cargo/quick-error@2.0.1", "MIT/Apache-2.0"],
+  ["pkg:cargo/rangemap@1.9.0", "MIT/Apache-2.0"],
+]);
+
+function validTerms(id, entry, allowed) {
+  const { license, selected, treatment, obligations, noticeSHA256 } = entry;
+  if (retainBoth.has(id)) {
+    return (
+      allowed.includes(license) &&
+      retainBoth.get(id) === license &&
+      Object.keys(entry).length === 5 &&
+      treatment === "retain-both" &&
+      Array.isArray(obligations) &&
+      obligations.length === 2 &&
+      obligations[0] === "Apache-2.0" &&
+      obligations[1] === "MIT" &&
+      Object.keys(noticeSHA256 ?? {}).length === 2 &&
+      ["LICENSE-APACHE", "LICENSE-MIT"].every((name) =>
+        /^[a-f0-9]{64}$/.test(noticeSHA256[name]),
+      )
+    );
+  }
+  return (
+    Object.keys(entry).length === 3 &&
+    license.split(" OR ").includes(selected) &&
+    selected === intakeChoice(id, license, allowed) &&
+    [
+      "MIT",
+      "Apache-2.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "Unicode-3.0",
+      "Zlib",
+    ].includes(selected)
+  );
+}
+
 // This overlay is local to the preview diagnostics. Never expand a main
 // record, an inventory-only scope or a distribution hold through it.
 export function intakeApprovals(
@@ -115,8 +155,7 @@ export function intakeApprovals(
 ) {
   const approvals = { ...base.approvals };
   for (const [id, entry] of Object.entries(preview.approvals)) {
-    const { license, selected, integrity } = entry;
-    const choices = license.split(" OR ");
+    const { license, integrity } = entry;
     if (
       !id.startsWith("pkg:cargo/") ||
       Object.hasOwn(approvals, id) ||
@@ -124,17 +163,7 @@ export function intakeApprovals(
       macosDistributionHolds.includes(id) ||
       !preview.allowed.includes(license) ||
       !/^[0-9a-f]{64}$/.test(integrity) ||
-      Object.keys(entry).length !== 3 ||
-      !choices.includes(selected) ||
-      selected !== intakeChoice(id, license, base.allowed) ||
-      ![
-        "MIT",
-        "Apache-2.0",
-        "BSD-2-Clause",
-        "BSD-3-Clause",
-        "Unicode-3.0",
-        "Zlib",
-      ].includes(selected)
+      !validTerms(id, entry, base.allowed)
     )
       throw Error("Invalid GPUI intake record " + id);
     approvals[id] = entry;

@@ -13,7 +13,8 @@
     "e293d1dddc9785200b1f58a4f5293543cf8566d9e0b8a3c02fad955035b19f42": "libwebp-COPYING-e293d1dddc97.txt",
     "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c": "libwebp-PATENTS-cc3273e0694e.txt",
     "c034b607ee9fea51e663e8bea25dbb19d2b2243388b59f1b1d22a99dbddb3f92": "color_quant-NeuQuant-c034b607ee9f.txt",
-    "52232c2cee3bb7d8cabe47ef367f1bf8bb607c22bdfca0219d6156cb7f446e9d": "sha1_smol-simd-MIT-52232c2cee3b.txt"
+    "52232c2cee3bb7d8cabe47ef367f1bf8bb607c22bdfca0219d6156cb7f446e9d": "sha1_smol-simd-MIT-52232c2cee3b.txt",
+    "bda7f252e40545542a742aaf774bd661645463868dd8ffad6cbfbc16f5d095e7": "qoi-reference-MIT-bda7f252e405.txt"
   },
   "packages": {
     "pkg:cargo/aes@0.9.4": {
@@ -115,6 +116,12 @@
           "sha256": "c034b607ee9fea51e663e8bea25dbb19d2b2243388b59f1b1d22a99dbddb3f92"
         }
       ]
+    },
+    "pkg:cargo/console_error_panic_hook@0.1.7": {
+      "attribution": "Package authors: Nick Fitzgerald <fitzgen@gmail.com>",
+      "source": "Cargo.toml (authors)",
+      "integrity": "a06aeb73f470f66dcdbf7223caeebb85984942f22f1adb2a088cf9668146bbbc",
+      "license": "Apache-2.0/MIT"
     },
     "pkg:cargo/core-graphics@0.24.0": {
       "attribution": "Copyright 2013 The Servo Project Developers\nCopyright 2015 The Servo Project Developers\nCopyright 2017 The Servo Project Developers\nCopyright 2016 The Servo Project Developers\nCopyright 2018 The Servo Project Developers",
@@ -401,6 +408,30 @@
       "source": "Cargo.toml (authors)",
       "integrity": "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f",
       "license": "BSD-3-Clause OR Apache-2.0"
+    },
+    "pkg:cargo/qoi@0.4.1": {
+      "attribution": "Copyright(c) 2021 Dominic Szablewski",
+      "source": "ext/qoi/qoi.h, ext/qoi/qoibench.c, ext/qoi/qoiconv.c, ext/qoi/qoifuzz.c",
+      "integrity": "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001",
+      "license": "MIT/Apache-2.0",
+      "documents": [
+        {
+          "source": "ext/qoi/qoi.h, ext/qoi/qoibench.c, ext/qoi/qoiconv.c, ext/qoi/qoifuzz.c",
+          "sha256": "bda7f252e40545542a742aaf774bd661645463868dd8ffad6cbfbc16f5d095e7"
+        }
+      ]
+    },
+    "pkg:cargo/quick-error@2.0.1": {
+      "attribution": "Package authors: Paul Colomiets <paul@colomiets.name>, Colin Kiegel <kiegel@gmx.de>",
+      "source": "Cargo.toml (authors)",
+      "integrity": "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3",
+      "license": "MIT/Apache-2.0"
+    },
+    "pkg:cargo/rangemap@1.9.0": {
+      "attribution": "Package authors: Jeff Parsons <jeff@parsons.io>",
+      "source": "Cargo.toml (authors)",
+      "integrity": "f2d43a8c8c74056248124068fde0df374d1ddf9039e747d190f01c36faeaab08",
+      "license": "MIT/Apache-2.0"
     },
     "pkg:cargo/ravif@0.13.0": {
       "attribution": "Copyright (c) 2020, Kornel",

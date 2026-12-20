@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parse } from "smol-toml";
 import { macosDistributionHolds, scopes } from "./restrictions.mjs";
-import { intakeChoice } from "../experiments/gpui-pods/tests/intake.mjs";
+import {
+  intakeChoice,
+  intakeApprovals,
+} from "../experiments/gpui-pods/tests/intake.mjs";
 import { findings, loadAttributions } from "./supply.mjs";
 
 const json = (path) => JSON.parse(readFileSync(path));
@@ -26,7 +29,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "1e3036fb61b56053e8e1bed38d22d748747d9813",
+    "d892d0347eac346b2b9f1faa49a8f396764b0875",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -34,13 +37,20 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "8ea35e0ed181a8afb10b65163e26c9250ae2b03ba84fb763681d8abb3f6de027",
+    "02c6999c0e73f987b306f79979e09f032a274af5a10c0c5221ca1e5f589ced55",
   );
+  intakeApprovals(root, preview);
   const counts = {};
   const declarations = new Set();
   for (const [id, entry] of Object.entries(preview.approvals)) {
     assert.equal(root.approvals[id], undefined, id);
     assert.ok(!scopes.has(id) && !macosDistributionHolds.includes(id), id);
+    declarations.add(entry.license);
+    assert.equal(entry.integrity, locked.get(id), id);
+    if (entry.treatment === "retain-both") {
+      counts.both = (counts.both ?? 0) + 1;
+      continue;
+    }
     const alternatives = entry.license.split(" OR ");
     const selected = intakeChoice(id, entry.license, root.allowed);
     assert.ok(alternatives.includes(selected), id);
@@ -51,7 +61,6 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
       id,
     );
     counts[selected] = (counts[selected] ?? 0) + 1;
-    declarations.add(entry.license);
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
@@ -61,6 +70,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     "BSD-2-Clause": 1,
     "Unicode-3.0": 4,
     Zlib: 1,
+    both: 4,
   });
 });
 
@@ -68,17 +78,23 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "a730939659bbc21cf4716044809a8ae7c0a8d31cca370e5cf2a4a33ccf33817f",
+    "f83d20c97a893144bc8e5b7bd3b49eed9040e77ede2e79f0008654c78eaec7d7",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 96);
+  assert.equal(Object.keys(credits).length, 100);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];
     assert.equal(row.integrity, approval.integrity, id);
     assert.equal(row.license, approval.license, id);
     for (const doc of row.documents ?? []) documents.add(doc.sha256);
-    if (row.notice)
+    if (approval.treatment === "retain-both") {
+      // A supplemental credit cannot replace either original license file.
+      assert.match(
+        findings([{ id, ...row }], [], preview, preview.reviewedOn).join(" "),
+        /missing or mismatched package approval/,
+      );
+    } else if (row.notice)
       assert.deepEqual(
         findings([{ id, ...row }], [], preview, preview.reviewedOn),
         [],
