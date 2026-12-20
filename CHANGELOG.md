@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The internal review of `accesskit_macos` 0.26.3 preserves both Chromium credits and the accessibility adapter’s original terms.
+
 - The internal macOS check covers the verified Mach bindings in `mach2` 0.6.0.
 
 - A separate Apple Silicon development check now verifies the 19 authorized binding versions, features and compiler units. Application and distribution restrictions remain in force.

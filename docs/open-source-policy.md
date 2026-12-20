@@ -185,6 +185,8 @@ Only the listed library units and required build scripts with the exact archived
 
 For `mach2` 0.6.0 the internal review selected MIT. The original manifest, Rust sources and license texts match revision `74fabb1`. Its README offers MIT explicitly. Keep the Nick Fitzgerald and Yuki Okushi credits and all three texts. The Mach declarations, including two external functions attributed to `mach/mach.h`, remain subject to the SDK restrictions outside this scope.
 
+For `accesskit_macos` 0.26.3 all nine archived Rust source files match AccessKit revision `c88605b` and offer the MIT option selected for internal development. Keep the upstream authors and both license texts. Preserve the 2018 Chromium credit in `src/node.rs` alongside the separate 2015 [Chromium license](../policy/notices/AccessKit-LICENSE.chromium-845022e0c1db.txt) from that revision.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.

@@ -6,9 +6,18 @@
   "allowed": [
     "BSD-2-Clause OR MIT OR Apache-2.0",
     "MIT",
+    "MIT OR Apache-2.0",
     "Zlib OR Apache-2.0 OR MIT"
   ],
   "approvals": {
+    "pkg:cargo/accesskit_macos@0.26.3": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "ce02dc63b43f0c9296af9ac946312a2dc8814427d7a64d2d600971dac55b6076",
+      "scope": "gpui-macos-internal",
+      "features": [],
+      "units": ["lib"]
+    },
     "pkg:cargo/block2@0.6.2": {
       "license": "MIT",
       "selected": "MIT",
