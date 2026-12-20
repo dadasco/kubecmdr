@@ -2,20 +2,8 @@
 
 ## Unreleased
 
-- The internal check rejects any missing or changed notice block for the 23 reviewed Apple Silicon dependencies.
-
-- The internal GPUI windowing review retains Chromium, Ghostty, display-link and keyboard layout generator credits.
-
-- The internal Apple renderer review includes its build script and preserves the Chromium threading and Slug shader notices.
-
-- The internal review of `accesskit_macos` 0.26.3 preserves both Chromium credits and the accessibility adapter’s original terms.
-
-- The internal macOS check covers the verified Mach bindings in `mach2` 0.6.0.
-
-- A separate Apple Silicon development check now verifies the 19 authorized binding versions, features and compiler units. Application and distribution restrictions remain in force.
-
-- The private GPUI notice report now checks shared Apple bindings against the original archive, revision, credit and notice pins.
-
+- The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.
+- The GPUI notice report now verifies shared Apple credits and preserves the platform code’s Chromium, Ghostty, Slug, display-link and keyboard inspector terms.
 - The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.
 - All 738 locked GPUI dependencies now have [intake records](docs/open-source-policy.md#gpui-preview-intake), including 277 GPUI-specific decisions and 17 separate SDK holds. Windows and browser have no missing entries. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining macOS blockers.
 - The [GPUI build checks](experiments/gpui-pods/README.md#check-dependency-intake) reject activation of the 18 GPUI inventory-only packages and feature changes to five library-only versions before compiling. The private report checks archived declarations, credits and supplemental notices, keeping held evidence separate from approvals.

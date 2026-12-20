@@ -151,6 +151,8 @@ The final four Windows entries have records. SeaHash 4.1.0 and `svg_fmt` 0.4.5 h
 
 The [desktop build check](../README.md#check-a-native-desktop-build) matched 522 registry compiler artifacts to 443 registry versions on Apple Silicon. None of the seven complete GPUI example images and test font files appeared verbatim in that executable. The comparison cannot exclude partial or transformed content. Windows requires a separate native run.
 
+The [internal macOS check](../../../docs/open-source-policy.md#internal-macos-development) passed for 23 exact versions on a controlled Apple Silicon Mac. The two checks produced the same executable hash, asset results and set of compiler units. The internal decision covers 23 libraries and three required build scripts for development and testing. It does not extend to release builds for distribution.
+
 The Apple Silicon trace includes all 20 active held versions and libraries for objc2-core-graphics, objc2-core-text and objc2-user-notifications 0.3.2. The [scope rules](../../../docs/open-source-policy.md) exclude those three compiler artifacts. The holds and scope violations block distribution pending a separate review or a change to the compiled dependencies.
 
 The [hosted image](../../../docs/guides/hosted.md#test-the-standalone-gpui-image) now serves GPUI at the root. Local HTTPS checks passed during migration. The GPUI-only authenticated fixture verified the sign-in callback, a paged snapshot, user isolation, watch updates and logout. The local macOS package passed its ad hoc signature and architecture checks. Its interactive launch remains unverified in an unlocked session. Windows execution and installer verification still require a Windows host.
