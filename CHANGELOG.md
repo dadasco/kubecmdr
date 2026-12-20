@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The GPUI dependency review now records `zlib-rs` 0.6.10 with the upstream compression notices and credit for its verified PDF test excerpt.
+
 - The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.
 - Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 256 exact versions, including 85 additional decisions. Five of the nine outstanding Windows entries now have verified records. The review also covers the XCB protocol sources and restricts four media packages and the inactive `mac-notification-sys` wrapper to lockfile inventory. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
 - The GPUI notice generator requires the AOM patent text for all four media packages. It preserves punctuation in the Windows-1252 patent file from `rav1e` 0.8.1 and rejects malformed UTF-8 in other supplemental notices.

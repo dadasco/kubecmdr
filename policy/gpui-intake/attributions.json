@@ -76,7 +76,13 @@
     "2dd0a109751e939dec3f80ddcfbc1ba91553f18c574399e85c159632182a2c0a": "rav1e-bsd-2dd0a109751e.txt",
     "977c4a8e79607746ff12e6679e25b17afd3c0743d6ffa0762c49df6dfd0902fb": "rav1e-headers-977c4a8e7960.txt",
     "1299b4d9d15e9d67e4ac0e7d47ae9404887ca3cf0764aadeec7588d5a6e8e0cc": "mac-notification-sys-mit-1299b4d9d15e.txt",
-    "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1": "LICENSE-APACHE-b40930bbcf80.txt"
+    "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1": "LICENSE-APACHE-b40930bbcf80.txt",
+    "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243": "zlib131-license-845efc77857d.txt",
+    "d3c80be055d94d798eaa786116e84fa0b010bc11420b5d2060d978ea77845436": "zlib-ng216-license-d3c80be055d9.txt",
+    "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee": "zlib-ng225-license-6c9f0d975b41.txt",
+    "022b65eb096fbacd90d3eafd9bf145865f1c38868e18fac1e04ed10931b51c5b": "zlib-vec-license-022b65eb096f.txt",
+    "42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d": "zlib-simd-license-42a35170233e.txt",
+    "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552": "zlib-tokio-license-253cd04c6714.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1636,6 +1642,42 @@
       "source": "src/canvas.rs, src/outline.rs",
       "integrity": "45d338313a83b800bcf8a90080799024d0dcab5785127b2f2c28e5863c908c74",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/zlib-rs@0.6.10": {
+      "attribution": "zlib-rs (C) 2024 Trifecta Tech Foundation. The Rust implementation adapts zlib and zlib-ng by Jean-loup Gailly, Mark Adler and contributors. Preserve the upstream Zlib notices with the modified code.\nThe zlib-ng sources credit Intel Corporation (2013, 2017), Marian Beermann (2016), Yang Zhang (2016), 12Sided Technology, LLC (2016), ARM Holdings Inc. (2017), Hans Kristian Rosbach (2017), Mika T. Lindqvist (2017–2020), Konstantin Nosov (2014–2021), Nathan Moinvaziri (2020–2022), Adam Stylinski (2022) and Cameron Cawley (2023). Additional authors include Adenilson Cavalcanti, Arjan van de Ven, Brian Bockelman, Erdinc Ozturk, Jim Guilford, Jim Kukunas, Jun He, Phil Vachon, Vinodh Gopal and Wajdi Feghali.\nThe AVX2 horizontal sum adapts Adam Stylinski's zlib-ng implementation, which credits Agner Fog's Vector Class Library. Copyright 2012–2021 Agner Fog. Apache License version 2.0 or later.\nThe WebAssembly implementation adapts simd-adler32 by Marvin Countryman (MIT). SymBuf adapts the ReadBuf declaration by Tokio Contributors (MIT) and references Rust RFC 2930.\nThe test fixture paper-100k.pdf is an excerpt (bytes 92160–194559) of Federico Comoglio and Renato Paro, “Combinatorial Modeling of Chromatin Features Quantitatively Predicts DNA Replication Timing in Drosophila”, PLOS Computational Biology 10(1), e1003419. © 2014 Comoglio, Paro. https://doi.org/10.1371/journal.pcbi.1003419. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. The excerpt retains the original bytes.",
+      "source": "LICENSE, upstream README.md (Acknowledgments), src/adler32/avx2.rs, src/adler32/wasm.rs, src/crc32/acle.rs, src/deflate/sym_buf.rs, src/deflate/test-data/paper-100k.pdf and publisher metadata",
+      "integrity": "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14",
+      "license": "Zlib",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madler/zlib/51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf/LICENSE",
+          "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/zlib-ng/zlib-ng/74253725f884e2424a0dd8ae3f69896d5377f325/LICENSE.md",
+          "sha256": "d3c80be055d94d798eaa786116e84fa0b010bc11420b5d2060d978ea77845436"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/zlib-ng/zlib-ng/425439062b114a0f6cf625022c41d929c7e879f9/LICENSE.md",
+          "sha256": "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/vectorclass/version2/a0a33986fb1fe8a5b7844e8a1b1f197ce19af35d/LICENSE",
+          "sha256": "022b65eb096fbacd90d3eafd9bf145865f1c38868e18fac1e04ed10931b51c5b"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/mcountryman/simd-adler32/140cde033e8b9a12d4de840648c65ccd5320bcc5/LICENSE.md",
+          "sha256": "42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/tokio-rs/tokio/6eb667dfcfb290b906e40949bb2eccf27a6212fc/tokio/LICENSE",
+          "sha256": "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552"
+        },
+        {
+          "source": "https://creativecommons.org/licenses/by/4.0/legalcode.txt",
+          "sha256": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94"
+        }
+      ]
     },
     "pkg:cargo/zune-core@0.5.5": {
       "attribution": "Copyright (c) zune-image developers",
