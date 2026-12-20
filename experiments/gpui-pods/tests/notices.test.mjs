@@ -16,6 +16,7 @@ import {
   decodeExtraNotice,
   previewNotices,
   sdkHoldNotices,
+  sharedAppleNotices,
 } from "./notices.mjs";
 
 test("only the reviewed rav1e patent file uses Windows-1252", () => {
@@ -278,4 +279,31 @@ test("held notices require matching provenance and never select terms", (t) => {
     () => sdkHoldNotices({ ...input, archive: () => Buffer.from("other") }),
     /checksum/,
   );
+});
+
+test("shared Apple evidence rejects replacement archives and changed lock entries", (t) => {
+  const input = fixture(t);
+  for (const name of ["objc2-core-graphics", "objc2-foundation"]) {
+    const pkg = { ...input.packages[0], name, version: "0.3.2" };
+    const review = () =>
+      sharedAppleNotices({
+        packages: [pkg],
+        archive: () => Buffer.from("other"),
+      });
+    assert.throws(review, /Inconsistent shared Apple evidence/);
+    const pins = JSON.parse(
+      readFileSync(
+        new URL(
+          "../../../policy/" +
+            (name === "objc2-foundation" ? "apple-hold" : "dependencies") +
+            ".json",
+          import.meta.url,
+        ),
+      ),
+    );
+    pkg.checksum = (pins.approvals ?? pins)[
+      "pkg:cargo/" + name + "@0.3.2"
+    ].integrity;
+    assert.throws(review, /Archive checksum/);
+  }
 });

@@ -1,5 +1,5 @@
 // Private review of the separate GPUI decisions. This omits application
-// records, pending packages and payloads, and cannot authorize distribution.
+// approvals except shared Apple evidence, and cannot authorize distribution.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
+import { scopes } from "../../../scripts/restrictions.mjs";
 import { parse } from "smol-toml";
 import {
   component,
@@ -358,6 +359,70 @@ export function sdkHoldNotices({ packages, catalog, archive }) {
   return rows.join("\n\n");
 }
 
+// The root policy pins the combined notice and attribution as well as the
+// archive. Reconstruct them from the GPUI lock without trusting Cargo's source tree.
+export function sharedAppleNotices({ packages, archive }) {
+  const credits = loadAttributions();
+  const holds = readPolicy("apple-hold.json");
+  const approvals = readPolicy("dependencies.json").approvals;
+  const rows = [
+    "Shared Apple evidence. Application restrictions remain in force.",
+  ];
+  const seen = new Set();
+  for (const pkg of packages) {
+    const id = registryId(pkg);
+    if (!holds[id] && !(scopes.has(id) && id.startsWith("pkg:cargo/objc2-")))
+      continue;
+    const pin = holds[id] ?? approvals[id];
+    const credit = credits[id];
+    if (
+      seen.has(id) ||
+      !credit ||
+      pin.integrity !== pkg.checksum ||
+      credit.integrity !== pkg.checksum ||
+      credit.license !== pin.license
+    )
+      throw Error("Inconsistent shared Apple evidence " + id);
+    seen.add(id);
+    const revision = pin.revision ?? pin.repositoryRevision;
+    const row = archiveComponent(
+      id,
+      pkg,
+      archive(pkg),
+      {
+        ...credit,
+        revision,
+        path:
+          (pkg.name.startsWith("objc2-") && pkg.name !== "objc2-encode"
+            ? "framework-crates/"
+            : "crates/") + pkg.name,
+      },
+      {},
+    );
+    if (!revision || row.license !== pin.license || row.coverage)
+      throw Error("Shared Apple declaration mismatch " + id);
+    supplement(row, credit);
+    const hash = (text) => createHash("sha256").update(text).digest("hex");
+    if (
+      row.coverage ||
+      hash(row.notice) !== (pin.noticeSHA256 ?? pin.fullNoticeSHA256) ||
+      hash(row.attribution) !== (pin.attributionSHA256 ?? pin.creditSHA256)
+    )
+      throw Error("Shared Apple notice mismatch " + id);
+    rows.push(
+      [
+        id,
+        row.license,
+        scopes.get(id) ?? "held",
+        row.attribution,
+        row.notice,
+        ...row.extra,
+      ].join("\n"),
+    );
+  }
+  return rows.join("\n\n");
+}
+
 if (import.meta.main) {
   const cache = join(
     cargoOptions().env.CARGO_HOME,
@@ -374,6 +439,8 @@ if (import.meta.main) {
       policy: readPolicy("gpui-intake/dependencies.json"),
       catalog: readPolicy("gpui-intake/attributions.json"),
     }) +
+    "\n\n" +
+    sharedAppleNotices(input) +
     "\n\n" +
     sdkHoldNotices({
       ...input,
