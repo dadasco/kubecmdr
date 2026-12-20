@@ -86,7 +86,10 @@
     "8f71071a05d477e7b844146fd5ef926e0fcd917eac4b6b04882022c705660d4c": "seahash-mit-8f71071a05d4.txt",
     "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1": "svg-fmt-mit-7e98bed7f100.txt",
     "c85f2b0da9de3e0a96cb42594708d19f7696945bb185cfd98c262f8f2d6f3aa7": "adobe-glyph-list-c85f2b0da9de.txt",
-    "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0": "nom-mit-4dbda0434445.txt"
+    "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0": "nom-mit-4dbda0434445.txt",
+    "bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a": "angle-bsd-bf4da21bd20b.txt",
+    "4218bae5cfa9b867c7143da8c40addfd116eef9e24b33e7c4ecfc72d7d04bc2c": "khronos-webgl-idl-4218bae5cfa9.txt",
+    "57e82cd23897012a9b304f9b34b6e941e3616a3bafab03d8e4d4da2728e9c0fb": "khronos-egl-registry-57e82cd23897.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -525,6 +528,18 @@
         }
       ]
     },
+    "pkg:cargo/gl_generator@0.14.0": {
+      "attribution": "Package authors: Brendan Zabarauskas <bjzaba@yahoo.com.au>, Corey Richardson, Arseny Kapoulkine\nInventory only. The gl-rs license covers the generator record. The WGL template references five Windows headers including the DECLARE_HANDLE definition from WinNT.h. Resolve header terms and generated output separately. Compilation, use and distribution remain blocked.",
+      "source": "Cargo.toml (authors) and reviewed source references",
+      "integrity": "1a95dfc23a2b4a9a2f5ab41d194f8bfda3cabec42af4e39f08c339eb2a0c124d",
+      "license": "Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/brendanzab/gl-rs/ea503e8d5fb6d73c6030e6191ce738cd3bf3433e/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
+    },
     "pkg:cargo/glow@0.18.0": {
       "attribution": "Package authors: Joshua Groves <josh@joshgroves.com>, Dzmitry Malyshau <kvarkus@gmail.com>\nNative GL 4.6 bindings generated using phosphorus 0.0.22 (Daniel \"Lokathor\" Gee).\nOpenGL Registry comparison. Copyright 2013-2026 The Khronos Group Inc. (Apache-2.0).",
       "source": "Cargo.toml (authors), src/gl46.rs, https://github.com/KhronosGroup/OpenGL-Registry/blob/1cdd228e34966dd6b95bd203e9f84faba0f371a1/xml/gl.xml",
@@ -766,6 +781,30 @@
         {
           "source": "https://raw.githubusercontent.com/dtolnay/ghost/152216d137cd15c7da7504dfc73ffb8d53e01a56/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    "pkg:cargo/khronos_api@3.1.0": {
+      "attribution": "Package authors: Brendan Zabarauskas <bjzaba@yahoo.com.au>, Corey Richardson, Arseny Kapoulkine, Pierre Krieger <pierre.krieger1708@gmail.com>\nInventory only. Copyright 2015 Brendan Zabarauskas and the gl-rs developers. OpenGL registry copyright (c) 2013-2018 The Khronos Group Inc. Retain the ANGLE and Khronos notices. The WebGL extension XML grants remain open. Compilation, use and distribution remain blocked.",
+      "source": "Cargo.toml (authors) and reviewed source references",
+      "integrity": "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc",
+      "license": "Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/brendanzab/gl-rs/f150967b1c44ae888e6676f93f639ebc82771bdc/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/google/angle/7403dd2cd3764fe96660fe09892e764e9ae1dbca/LICENSE",
+          "sha256": "bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a"
+        },
+        {
+          "source": "https://static.crates.io/crates/khronos_api/khronos_api-3.1.0.crate#khronos_api-3.1.0/api_webgl/specs/latest/1.0/webgl.idl",
+          "sha256": "4218bae5cfa9b867c7143da8c40addfd116eef9e24b33e7c4ecfc72d7d04bc2c"
+        },
+        {
+          "source": "https://static.crates.io/crates/khronos_api/khronos_api-3.1.0.crate#khronos_api-3.1.0/api_egl/api/egl.xml",
+          "sha256": "57e82cd23897012a9b304f9b34b6e941e3616a3bafab03d8e4d4da2728e9c0fb"
         }
       ]
     },

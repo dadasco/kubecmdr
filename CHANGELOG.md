@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The GPUI inventory now preserves the gl-rs and registry terms while keeping both OpenGL packages inactive.
+
 - The GPUI inventory now records the `sysinfo` and `ntapi` declarations with their unresolved platform source terms.
 
 - The GPUI inventory now separates the `smol` and `tauri-winrt-notification` package terms from their unresolved artwork permissions.
