@@ -71,6 +71,14 @@ node experiments/gpui-pods/tests/desktop-intake.mjs
 
 This command builds the full desktop client offline for the explicit host target. It checks Cargo's final status, the application profile and the executable header. It compares every registry artifact with the locked graph and requires a library or proc macro for each active registry version. The JSON report includes the lock and executable hashes, compiler features and intake findings. A build script alone cannot satisfy coverage. Missing evidence stops report generation. The check also verifies the cached GPUI 0.3.0 archive against the lock and uses system `tar` to compare seven complete example images and test font files with the executable. It records file names, hashes and match results. Inspect partial or transformed assets and test data constructed in code separately. Any complete match or outstanding intake finding gives exit status 1 even when compilation succeeds. This diagnostic leaves release approval and the normal build unchanged.
 
+For [internal development](../../docs/open-source-policy.md#internal-macos-development) on a controlled Apple Silicon Mac only, run the following command separately.
+
+```sh
+node experiments/gpui-pods/tests/desktop-intake.mjs --internal-macos
+```
+
+It verifies the exact locked checksums, graph features, archive notices and compiler units against the internal policy. The report keeps all distribution findings under `intake` and lists the covered and outstanding internal entries under `internal`. This mode still fails for unmet internal checks, missing decisions, mismatches and complete asset matches. A passing result supplies no release evidence. Use the original command for the standard check.
+
 ### Inspect preview notices
 
 From the repository root, use the populated Cargo cache and system `tar` to generate a private report for the [reviewed GPUI versions](../../policy/gpui-intake/dependencies.json).

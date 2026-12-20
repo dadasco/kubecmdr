@@ -3,6 +3,13 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseArgs } from "node:util";
+import {
+  checkMacGraph,
+  checkMacUnits,
+  internalMacReport,
+} from "../../../scripts/gpui-macos.mjs";
+import { appleNotices, noticeInputs } from "./notices.mjs";
 import { parse } from "smol-toml";
 import { binaryArgs, desktopArtifact } from "../../../scripts/build-gpui.mjs";
 import {
@@ -139,6 +146,10 @@ export function checkAssets(binary, packages, archive) {
 }
 
 if (import.meta.main) {
+  const { values } = parseArgs({
+    options: { "internal-macos": { type: "boolean" } },
+  });
+  const internalOnly = values["internal-macos"];
   const options = cargoOptions();
   const target = execFileSync("rustc", ["-vV"], options).match(
     /^host: (\S+)/m,
@@ -149,6 +160,11 @@ if (import.meta.main) {
   const packages = parse(lock.toString()).package;
   const graph = cargoGraph(target);
   checkInventoryEdges(graph);
+  const intake = reviewGraph(packages, graph, intakeApprovals());
+  if (internalOnly) {
+    checkMacGraph(target, graph, activePackages(packages, graph));
+    appleNotices(noticeInputs(packages));
+  }
   const log = execFileSync(
     "cargo",
     [
@@ -186,7 +202,8 @@ if (import.meta.main) {
     ),
   );
   const assets = checkAssets(bytes, packages, archive);
-  const intake = reviewGraph(packages, graph, intakeApprovals());
+  if (internalOnly) checkMacUnits(target, units);
+  const internal = internalOnly ? internalMacReport(intake) : undefined;
   console.log(
     JSON.stringify(
       {
@@ -195,6 +212,7 @@ if (import.meta.main) {
         binarySHA256: sha(bytes),
         assets,
         intake,
+        internal,
         units,
       },
       null,
@@ -204,8 +222,9 @@ if (import.meta.main) {
   if (
     assets.some((asset) => asset.included) ||
     intake.missing.length ||
-    intake.held.length ||
-    intake.restricted.length ||
+    (internal
+      ? internal.unresolved.length
+      : intake.held.length || intake.restricted.length) ||
     intake.mismatch.length
   )
     process.exitCode = 1;

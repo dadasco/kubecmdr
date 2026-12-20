@@ -177,6 +177,12 @@ At `8a79bbd` the maintainer extended the declaration-only record to four macOS d
 
 These decisions apply only to GPUI intake. They leave the application policy, Apple holds, compiler restrictions and release gates unchanged. Keep packages with separate embedded terms or unresolved provenance under review. A distribution still requires a trusted scan of the preview lock and the actual payload.
 
+### Internal macOS development
+
+On 20 December 2026 the maintainer authorized a [separate GPUI scope](../policy/gpui-intake/macos-development.json) for development and testing on controlled Apple Silicon Macs under the applicable agreement. The initial review covers the MIT option for 16 held bindings and three restricted bindings at `fedbd2c`. Keep the original [SDK caveat](../policy/notices/LICENSE.md-7f976f7e9cb2.txt) and all inherited notices. Review the applicable [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf), including sections 2.2, 2.4 and 2.7, separately for any other use.
+
+Only the listed library units and required build scripts with the exact archived versions and features qualify. This decision covers neither third-party tests and examples nor source redistribution, packaging or release. The [internal check](../experiments/gpui-pods/README.md#check-a-native-desktop-build) preserves the distribution findings and rejects any missing or changed unit. Application approvals, inventory scopes and Apple holds remain unchanged.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.

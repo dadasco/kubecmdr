@@ -423,16 +423,33 @@ export function sharedAppleNotices({ packages, archive }) {
   return rows.join("\n\n");
 }
 
-if (import.meta.main) {
+export function noticeInputs(packages) {
   const cache = join(
     cargoOptions().env.CARGO_HOME,
     "registry/cache/index.crates.io-1949cf8c6b5b557f",
   );
-  const input = {
-    packages: parse(readFileSync(new URL("Cargo.lock", cwd), "utf8")).package,
+  return {
+    packages,
     archive: ({ name, version }) =>
       readFileSync(join(cache, name + "-" + version + ".crate")),
   };
+}
+
+export function appleNotices(input) {
+  return (
+    sharedAppleNotices(input) +
+    "\n\n" +
+    sdkHoldNotices({
+      ...input,
+      catalog: readPolicy("gpui-intake/sdk-holds.json"),
+    })
+  );
+}
+
+if (import.meta.main) {
+  const input = noticeInputs(
+    parse(readFileSync(new URL("Cargo.lock", cwd), "utf8")).package,
+  );
   const report =
     previewNotices({
       ...input,
@@ -440,12 +457,7 @@ if (import.meta.main) {
       catalog: readPolicy("gpui-intake/attributions.json"),
     }) +
     "\n\n" +
-    sharedAppleNotices(input) +
-    "\n\n" +
-    sdkHoldNotices({
-      ...input,
-      catalog: readPolicy("gpui-intake/sdk-holds.json"),
-    });
+    appleNotices(input);
   mkdirSync("target", { recursive: true });
   const output = "target/gpui-preview-notices.txt";
   const stage = mkdtempSync("target/gpui-report-");

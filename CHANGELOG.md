@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A separate Apple Silicon development check now verifies the 19 authorized binding versions, features and compiler units. Application and distribution restrictions remain in force.
+
 - The private GPUI notice report now checks shared Apple bindings against the original archive, revision, credit and notice pins.
 
 - The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.
