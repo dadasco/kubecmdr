@@ -2,21 +2,8 @@
 
 ## Unreleased
 
-- Require the verified AOM patent notice for each inventory-only media dependency.
-
-- Record the rav1e encoder for lockfile inventory only and keep its assembly and patent notices.
-
-- Preserve punctuation in legacy patent notices and reject malformed UTF-8 in other GPUI supplemental notice files.
-
-- Keep av-scenechange outside active builds and preserve its assembly source credits.
-
-- Restrict av1-grain to lockfile inventory and preserve the original photon noise implementation notices.
-
-- Limit the v_frame dependency record to the lockfile and flag active use in the GPUI graph check.
-
-- Preserve the XCB protocol and binding notices in the GPUI inventory.
-
-- Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 250 exact versions, including 79 additional decisions. Five of the nine outstanding Windows entries now have verified records. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
+- Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 255 exact versions, including 84 additional decisions. Five of the nine outstanding Windows entries now have verified records. The review also covers the XCB protocol sources and restricts four media packages to lockfile inventory. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
+- The GPUI notice generator requires the AOM patent text for all four media packages. It preserves punctuation in the Windows-1252 patent file from `rav1e` 0.8.1 and rejects malformed UTF-8 in other supplemental notices.
 - Updated the [performance check](experiments/gpui-pods/tests/parity.md#reproduce) to run the four-size GPUI matrix without the removed React client.
 
 - Removed obsolete npm credits and notices from the active catalog. The catalog check flags entries left behind when packages are removed.

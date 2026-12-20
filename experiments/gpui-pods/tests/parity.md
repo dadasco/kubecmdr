@@ -137,9 +137,9 @@ See the [connected verification guide](../README.md#verify-connected-behavior) f
 
 ## Distribution checks
 
-The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 250 GPUI-specific versions. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 681 have matching records, 44 lack decisions, eight are held and five have restricted scopes. No archive or declaration mismatches were found.
+The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 255 GPUI-specific versions, including four restricted to lockfile inventory. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 682 have matching records, 39 lack decisions, eight are held and nine have restricted scopes. No archive or declaration mismatches were found.
 
-The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 19 distinct versions without decisions. The other 25 missing entries occur outside these graphs.
+The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 19 distinct versions without decisions. The other 20 missing entries occur outside these graphs. The four newly restricted media packages are absent from all three graphs. The checker flags any future build or runtime use of those versions.
 
 | Target | Active registry entries | Missing | Restricted | Apple holds |
 | --- | ---: | ---: | ---: | ---: |
