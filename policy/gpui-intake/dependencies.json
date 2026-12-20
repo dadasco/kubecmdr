@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "9bde6e513c8617f54f8cef8df11ab5a14b536415",
+  "reviewedRevision": "6f80a87c98a8b2b1f5fa7ec1b89c96d1bcdcf2ed",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -369,6 +369,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "51255ea7cfaadb6c5f1528d43e92a82acb2b96c43365989a28b2d44ee38f8795"
+    },
+    "pkg:cargo/gpui-macros@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "162fc413a9240af4af03d54e03eb4d0f27854334243891dbcb53bf4a50662dfe"
     },
     "pkg:cargo/gpui_derive_refineable@0.3.0": {
       "license": "Apache-2.0",

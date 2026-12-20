@@ -53,7 +53,9 @@
     "aaddecc7f3329b6b721e192da824237ac9d870868d9c31ae45214ff398179c9a": "libjpeg-turbo-Neon-aaddecc7f332.txt",
     "bdbfda35c5812d03c3622b3acf6b91a5177dc091d5fff823c6b74a59e5550499": "libjpeg-turbo-Huffman-bdbfda35c581.txt",
     "3d7691564c93c70371705cf095e58b8740a37ba254ff65f2d1869b853f376784": "libjpeg-turbo-Huffman-3d7691564c93.txt",
-    "7a4af3392db8241f161d0f5856107b853d5776d9a1160a5795dbb1327264e806": "paper-js-mit-7a4af3392db8.txt"
+    "7a4af3392db8241f161d0f5856107b853d5776d9a1160a5795dbb1327264e806": "paper-js-mit-7a4af3392db8.txt",
+    "d8e0806926ce9f0a5030c382ecc0ffdf6de6fbea5c69a458435fd443fa7a5b92": "proptest-macro-mit-d8e0806926ce.txt",
+    "e32fbd428b915bc6bf2ed6a59c2ca56b25c0cdd7e05ec941127259e62485e3da": "proptest-mit-e32fbd428b91.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -461,6 +463,22 @@
         {
           "source": "https://github.com/Lokathor/phosphorus/blob/a40099b53cb5c6751a430d0dbdde4ec288bb1de5/LICENSE-ZLIB.md",
           "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
+        }
+      ]
+    },
+    "pkg:cargo/gpui-macros@0.3.0": {
+      "attribution": "Zed Industries (GPUI). The property_test documentation adapts the proptest macro and book by The Proptest Developers. Copyright (c) 2016 FullContact, Inc. Repository text copyright (c) 2026 FullContact, Inc.",
+      "source": "Cargo.toml (repository), src/gpui_macros.rs and the proptest revision in the Cargo.lock of zed-industries/zed#50935",
+      "integrity": "162fc413a9240af4af03d54e03eb4d0f27854334243891dbcb53bf4a50662dfe",
+      "license": "Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/proptest-rs/proptest/3dca198a8fef1b32e3a66f1e1897c955b4dc5b5b/proptest-macro/LICENSE-MIT",
+          "sha256": "d8e0806926ce9f0a5030c382ecc0ffdf6de6fbea5c69a458435fd443fa7a5b92"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/proptest-rs/proptest/3dca198a8fef1b32e3a66f1e1897c955b4dc5b5b/LICENSE-MIT",
+          "sha256": "e32fbd428b915bc6bf2ed6a59c2ca56b25c0cdd7e05ec941127259e62485e3da"
         }
       ]
     },
