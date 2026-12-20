@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retain the inherited layout code and font fixture notices for the GPUI TrueType parser.
+
 - Verify the generated Unicode line breaking table against Unicode 15 data and retain its notice.
 
 - Preserve font matching, parser and test font notices for both GPUI font database versions.

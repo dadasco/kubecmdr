@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "43555e8d30fc36ee8e9ffa5d2fc7d038d95b840d",
+  "reviewedRevision": "f38c4556b4b7e81e1b8070ef4f770977063113c0",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -941,6 +941,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "5d99f8c9a7727884afe522e9bd5edbfc91a3312b36a77b5fb8926e4c31a41801"
+    },
+    "pkg:cargo/ttf-parser@0.25.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
     },
     "pkg:cargo/unicode-bidi@0.3.18": {
       "license": "MIT OR Apache-2.0",

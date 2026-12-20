@@ -34,7 +34,9 @@
     "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64": "HarfBuzz-COPYING-ba8f810f2455.txt",
     "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2": "HarfRust-MIT-3a7c3f0b887a.txt",
     "b84fdd2c3da5db56385cdbb639795e90aa3e035c53bc3591135f18df3331451f": "Tuffy-font-b84fdd2c3da5.txt",
-    "bb7d16c928ad39fd073ae51d636ef8b62ec893ccea4058a0b5829bec76ad1fca": "ttf-parser-MIT-bb7d16c928ad.txt"
+    "bb7d16c928ad39fd073ae51d636ef8b62ec893ccea4058a0b5829bec76ad1fca": "ttf-parser-MIT-bb7d16c928ad.txt",
+    "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383": "FontTools-MIT-6787208f83f6.txt",
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30": "COLR-Apache-cfc7749b96f6.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -954,6 +956,38 @@
       "source": "LICENSE-MIT",
       "integrity": "5d99f8c9a7727884afe522e9bd5edbfc91a3312b36a77b5fb8926e4c31a41801",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/ttf-parser@0.25.1": {
+      "attribution": "Copyright (c) 2018 Yevhenii Reizner\nLayout modules adapted from rustybuzz code by https://github.com/laurmaedje.\nIncludes work based on HarfBuzz, Rust standard library code by the Rust Project Developers and num-traits.\nFontTools test collection. Copyright (c) 2015 by FontTools. No rights reserved.\nCOLRv1 test fonts from https://github.com/googlefonts/color-fonts (Apache-2.0).",
+      "source": "LICENSE-MIT, src/ggg/mod.rs, src/tables/gpos.rs, src/tables/gsub.rs, src/parser.rs, src/tables/avar.rs, src/tables/cmap/format2.rs, examples/wasm/TTC.ttc, tests/tables/colr.rs",
+      "integrity": "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://github.com/harfbuzz/rustybuzz/blob/8c52723ff75e91a33ae36e527baed871097e64bf/LICENSE",
+          "sha256": "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/c7ef6a2ed58ae8ec108ee0962bef46f42c73a60c/COPYING",
+          "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/cb75ad5db02783e8b0222fee363c5f63f7e2cf5b/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://github.com/rust-num/num-traits/blob/7ec3d41d39b28190ec1d42db38021107b3951f3a/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/fonttools/fonttools/a360252709a3d65f899915db0a5bd753007fdbb7/LICENSE",
+          "sha256": "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383"
+        },
+        {
+          "source": "https://github.com/harfbuzz/ttf-parser/blob/56c33b910b03ca152f78363ec471c5dfd97c3069/tests/fonts/colr_1_LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
     },
     "pkg:cargo/unicode-bidi@0.3.18": {
       "attribution": "Copyright 2015 The Servo Project Developers\nCopyright 2017 The Servo Project Developers\nCopyright 2023 The Mozilla Foundation",
