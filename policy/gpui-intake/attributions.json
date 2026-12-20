@@ -43,7 +43,8 @@
     "989cae1e2d424d8fefab6913e80a6771585ae6f1e0ee329536c46f44f11ce793": "HarfBuzz-Arabic-989cae1e2d42.txt",
     "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7": "LLVM-LICENSE-3340babe8ac7.txt",
     "96edbe52ad48e33f07bf4a492a6a7a265a9ec89f044b8651d6115d4d1ff1a74b": "SPIRV-Headers-MIT-96edbe52ad48.txt",
-    "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151": "phosphorus-Zlib-84b34dd7608f.txt"
+    "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151": "phosphorus-Zlib-84b34dd7608f.txt",
+    "c43b9a9b1387ed53d2c49263838261129a010e280e3a174a792242c3e2c98db9": "wide-Zlib-c43b9a9b1387.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1037,6 +1038,18 @@
       "source": "src/dash.rs, src/floating_point.rs, src/stroker.rs",
       "integrity": "edca365c3faccca67d06593c5980fa6c57687de727a03131735bb85f01fdeeb9",
       "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/tiny-skia@0.12.0": {
+      "attribution": "Copyright 2006 The Android Open Source Project\nCopyright 2009 The Android Open Source Project\nCopyright 2011 Google Inc.\nCopyright 2011 The Android Open Source Project\nCopyright 2012 Google Inc.\nCopyright 2016 Google Inc.\nCopyright 2018 Google Inc.\nCopyright 2020 Yevhenii Reizner\nRust port of Skia. The six vector modules in src/wide contain modified code from wide.",
+      "source": "LICENSE, src/, src/wide, tests/README.md, https://github.com/google/skia/blob/fd05acd188b03cf6b211876b32b9903ab96e5722/LICENSE",
+      "integrity": "47ffee5eaaf5527f630fb0e356b90ebdec84d5d18d937c5e440350f88c5a91ea",
+      "license": "BSD-3-Clause",
+      "documents": [
+        {
+          "source": "https://github.com/Lokathor/wide/blob/7a18c367fbfbf7980f75d89f1854818022b5d0d9/LICENSE-ZLIB.md",
+          "sha256": "c43b9a9b1387ed53d2c49263838261129a010e280e3a174a792242c3e2c98db9"
+        }
+      ]
     },
     "pkg:cargo/toml@0.8.23": {
       "attribution": "Copyright (c) Individual contributors\nCopyright 2017 Serde Developers",

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve Skia, Android and wide notices for the GPUI vector renderer.
+
 - Check the OpenGL bindings against Khronos registry data and retain the generator notice.
 
 - Verify the SPIR-V opcode data and preserve Rust library credits for two additional GPUI lockfile entries.
