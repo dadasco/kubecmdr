@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI standard dependency approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "6561449b9a4127044040134c1a959b9eeb9500c0",
+  "reviewedRevision": "3e0e98d6155bcaf00ce5f9e0faeecd8ee65ff40b",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR MIT",
@@ -20,6 +20,11 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "e567177890eb1617b1f774005b66b26b2377afd138a2ca37aae7d8f0c81429d4"
+    },
+    "pkg:cargo/aligned-vec@0.6.4": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "dc890384c8602f339876ded803c97ad529f3842aba97f6392b3dba0dd171769b"
     },
     "pkg:cargo/aligned@0.4.3": {
       "license": "MIT OR Apache-2.0",
@@ -110,6 +115,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "ce2dc9ee5f88d11e0beb842c88b33c8a5cf0d1329c4b19494af42b07dbfe8896"
+    },
+    "pkg:cargo/cc@1.15.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
     },
     "pkg:cargo/cipher@0.5.2": {
       "license": "MIT OR Apache-2.0",
@@ -371,6 +381,11 @@
       "selected": "MIT",
       "integrity": "a05e0c3c3e4edaa21d87c645852ed0b0c3663752bcc6ec43353bd6189dce35e1"
     },
+    "pkg:cargo/multiversion@0.8.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "eb8a68be21d0755f83bfe47e79b896cc732687cf1903f0e50585e8d6ecc53076"
+    },
     "pkg:cargo/naga-types@31.0.1": {
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
@@ -496,6 +511,11 @@
       "selected": "MIT",
       "integrity": "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
     },
+    "pkg:cargo/schemars_derive@1.2.3": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "e1c3a92094fa7d61aa124645844facb6b554dfc797136d0f5fd1f890e2bffc69"
+    },
     "pkg:cargo/serde_spanned@0.6.9": {
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
@@ -556,6 +576,11 @@
       "selected": "MIT",
       "integrity": "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e"
     },
+    "pkg:cargo/taffy@0.16.1": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b"
+    },
     "pkg:cargo/target-features@0.1.6": {
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
@@ -580,6 +605,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "22cddaf88f4fbc13c51aebbf5f8eceb5c7c5a9da2ac40a13519eb5b0a0e8f11c"
+    },
+    "pkg:cargo/toml_edit@0.22.27": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "41fe8c660ae4257887cf66394862d21dbca4a6ddd26f04a3560410406a2f819a"
     },
     "pkg:cargo/toml_write@0.1.2": {
       "license": "MIT OR Apache-2.0",
@@ -655,6 +685,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "3d69b34b28350a5c6690d7023ebf72be32c9d1abed381045a0b6bdc067f20ba8"
+    },
+    "pkg:cargo/wgpu-types@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "0862eb6089dfbf04cf0a669346e700bd80299dba6c523c648b0d3fa57b155878"
     },
     "pkg:cargo/which@8.0.7": {
       "license": "MIT",
