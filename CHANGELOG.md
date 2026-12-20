@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve resvg filter notices and the separate Ferris example credit.
+
 - Verify the heapless queue, build probe and conduct document credits.
 
 - Preserve the port, example and font conversion credits for kurbo 0.13.2.

@@ -60,7 +60,10 @@
     "536189e9b8d0a7af4fd00a54682f56d41d0dbfc6b6fa55267810a4de6166cb58": "vello-388-mit-536189e9b8d0.txt",
     "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd": "skia-bsd-5f787c1dee3c.txt",
     "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76": "cc-by-3-e6bc9e9c4747.txt",
-    "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94": "cc-by-4-9e5f1b3c610b.txt"
+    "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94": "cc-by-4-9e5f1b3c610b.txt",
+    "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1": "LICENSE-MIT-508a77d2e7b5.txt",
+    "9b43b7619db4689b223ecd931b4f15189b6b021ed02b490421a56b5d8a6aa9e2": "getreuer-bsd-9b43b7619db4.txt",
+    "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499": "cc-zero-a2010f343487.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -970,6 +973,26 @@
       "source": "Cargo.toml (repository)",
       "integrity": "40d213455a5f1dc59214213c7330e074ddf8114c9a42411eb890c767357ce135",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/resvg@0.49.0": {
+      "attribution": "The Resvg Authors. Box blur adapts fastblur by Felix Schütt. Rounding uses the arithmetic identity discussed by RHER WOLF at https://stackoverflow.com/a/42386149 (CC BY-SA 4.0). IIR blur adapts Pascal Getreuer’s Gaussian convolution under the simplified BSD license (Copyright (c) 2011–2013, Pascal Getreuer. All rights reserved). The Ferris example credits Karen Rustad Tölva, https://rustacean.net/ (CC0 1.0).",
+      "source": "src/filter/box_blur.rs, src/filter/iir_blur.rs, examples/custom_href_resolver.rs, https://web.archive.org/web/20150808015907id_/http://www.getreuer.info:80/home/gaussianiir",
+      "integrity": "1572844b6727a1bf842190e9947641a68ac44bed83f50afb4bd1407a2564bee8",
+      "license": "Apache-2.0 OR MIT",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/fschutt/fastblur/3c3b9db112ad463a8d401fbca4b4f896feb8d5e1/LICENSE-MIT",
+          "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+        },
+        {
+          "source": "https://www.ipol.im/pub/art/2013/87/gaussian_20131215.tgz#gaussian_20131215/BSD_simplified.txt",
+          "sha256": "9b43b7619db4689b223ecd931b4f15189b6b021ed02b490421a56b5d8a6aa9e2"
+        },
+        {
+          "source": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt",
+          "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+        }
+      ]
     },
     "pkg:cargo/roxmltree@0.21.3": {
       "attribution": "Copyright © 2016, June McEnroe <june@causal.agency>\nCopyright © 2024-2025, rust-scraper Contributors",
