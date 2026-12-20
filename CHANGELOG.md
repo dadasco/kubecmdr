@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The GPUI inventory now separates the `smol` and `tauri-winrt-notification` package terms from their unresolved artwork permissions.
+
 - The GPUI inventory now records the primary MIT terms for `zbus` and `zgvariant` and blocks both while the GLib excerpts remain open.
 
 - The GPUI build check restricts `winnow` 0.7.15 to the verified library configuration and excludes its documentation examples.

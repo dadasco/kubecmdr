@@ -1305,6 +1305,12 @@
       "integrity": "7a9c6883ca9c3c7c90e888de77b7a5c849c779d25d74a1269b0218b14e8b136c",
       "license": "Apache-2.0 OR MIT"
     },
+    "pkg:cargo/smol@2.0.2": {
+      "attribution": "Package authors: Stjepan Glavina <stjepang@gmail.com>\nInventory only. The smol project credits NebulousStar for the cat logo in issue 240. The logo, example fixtures and additional terms remain under review. Compilation, use and distribution remain blocked.",
+      "source": "Cargo.toml (authors) and reviewed source references",
+      "integrity": "a33bd3e260892199c3ccfc487c88b2da2265080acb316cd920da72fdfd7c599f",
+      "license": "Apache-2.0 OR MIT"
+    },
     "pkg:cargo/smol_str@0.3.7": {
       "attribution": "Package authors: Aleksey Kladov <aleksey.kladov@gmail.com>, Lukas Wirth <lukastw97@gmail.com>\nUpstream project: https://github.com/serde-rs/serde",
       "source": "Cargo.toml (authors), src/serde.rs",
@@ -1408,6 +1414,12 @@
           "source": "https://raw.githubusercontent.com/rust-num/num-traits/7ec3d41d39b28190ec1d42db38021107b3951f3a/LICENSE-MIT"
         }
       ]
+    },
+    "pkg:cargo/tauri-winrt-notification@0.8.1": {
+      "attribution": "Package authors: allenbenz, Tauri Programme within The Commons Conservancy\nInventory only. Cargo marks the checkout dirty. All packaged original files match revision ccac7a5. The primary MIT grant credits Tauri Apps Contributors. Image permissions for the two JPEG fixtures and both Tauri marks remain unverified. Compilation, use and distribution remain blocked.",
+      "source": "Cargo.toml (authors) and reviewed source references",
+      "integrity": "f37a6c354fd28fc9e322ed9bd47e3959576dad28c9d58ea1cf888cce1c7ccb36",
+      "license": "MIT OR Apache-2.0"
     },
     "pkg:cargo/tiff@0.11.3": {
       "attribution": "Benchmark images excluded from the crate archive\nCopyrights:\n\nkodim*.png: Eastman Kodak Company, released for unrestricted use\nTransparency.png: Public Domain, according to Wikimedia",

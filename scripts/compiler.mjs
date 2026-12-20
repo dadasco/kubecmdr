@@ -23,6 +23,8 @@ export const gpuiFeatures = [
 // Third-party declarations only. Activation requires a separate source review.
 const inventorySelections = new Map([
   ["pkg:cargo/nom@8.0.0", "MIT"],
+  ["pkg:cargo/smol@2.0.2", "MIT"],
+  ["pkg:cargo/tauri-winrt-notification@0.8.1", "MIT"],
   ["pkg:cargo/zbus@6.7.0", "MIT"],
   ["pkg:cargo/zgvariant@2.0.0", "MIT"],
 ]);

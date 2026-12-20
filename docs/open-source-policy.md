@@ -153,7 +153,9 @@ The `winnow` 0.7.15 review at `ef2dd07` confirmed the MIT library in the Apple S
 
 The `zbus` 6.7.0 and `zgvariant` 2.0.0 inventory review at `70cedfc` confirmed the workspace MIT texts and matching Rust sources. Both variant implementations reference GLib `gvariant.c` at `e1d47f0`. Keep the copied comments and their LGPL-2.1-or-later terms under review. Neither package is approved for active use.
 
-The 267 exact package versions include 221 MIT, 22 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+At `efb6621` the `smol` 2.0.2 and `tauri-winrt-notification` 0.8.1 original files matched their upstream sources and images. Cargo marks the latter checkout dirty, so the review compared every original file to `ccac7a5`. Record the MIT package grants for inventory only. The smol logo, Tauri marks and JPEG fixtures remain outside clearance.
+
+The 269 exact package versions include 223 MIT, 22 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
