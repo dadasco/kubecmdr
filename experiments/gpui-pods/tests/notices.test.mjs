@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { verifyDeclaration } from "./inventory.mjs";
 import { previewNotices } from "./notices.mjs";
 
 const id = "pkg:cargo/example@1.2.3%2Btest";
@@ -92,6 +93,18 @@ test("a nested notice cannot replace the package license or mask declaration dri
   for (const license of [null, "Apache-2.0"])
     assert.throws(
       () => previewNotices(fixture(t, { license })),
+      /declaration mismatch/,
+    );
+});
+
+test("MPL staging checks for a changed declaration even when the cache omits MPL", (t) => {
+  const { packages, archive } = fixture(t, { license: "MPL-2.0" });
+  const pkg = packages[0];
+  const bytes = archive(pkg);
+  verifyDeclaration(pkg, bytes, "MPL-2.0");
+  for (const license of ["MIT", undefined])
+    assert.throws(
+      () => verifyDeclaration(pkg, bytes, license),
       /declaration mismatch/,
     );
 });

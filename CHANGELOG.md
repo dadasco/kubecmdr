@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The [GPUI inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) can now verify archive declarations and collect the original MPL-2.0 sources for private review.
+
 - Added an [offline notice check](experiments/gpui-pods/README.md#inspect-preview-notices) for reviewed GPUI crates. It reads the verified archives directly and includes supplemental credits and nested notices.
 
 - Recorded [license selections and supplemental credits](docs/open-source-policy.md#gpui-preview-intake) for 161 exact GPUI preview dependencies, including the Rust standard library credits for `core_maths` and `crossbeam-epoch`. The [intake checks](experiments/gpui-pods/README.md#check-dependency-intake) now apply those decisions to desktop and browser inventories. Distribution remains on hold.

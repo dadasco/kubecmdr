@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { cargoOptions } from "./intake.mjs";
 import test from "node:test";
-import { inventory } from "./inventory.mjs";
+import { inventory, stagePreviewSources } from "./inventory.mjs";
 
 const bytes = Buffer.from("pinned archive");
 const integrity = createHash("sha256").update(bytes).digest("hex");
@@ -121,4 +129,32 @@ test("Cargo and the archive reader share the caller's relative cache", () => {
   const env = { CARGO_HOME: "target/cache" };
   assert.equal(cargoOptions(env).env.CARGO_HOME, resolve("target/cache"));
   assert.equal(env.CARGO_HOME, "target/cache");
+});
+
+test("MPL source staging includes build-only and inactive versions with their verified hashes", (t) => {
+  const temp = mkdtempSync(join(tmpdir(), "gpui-mpl-"));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const report = inventory({
+    ...input,
+    metadata: metadata.map((m) =>
+      ["tool", "unused"].includes(m.name) ? { ...m, license: "MPL-2.0" } : m,
+    ),
+  });
+  const filename = (name) => name + "-1.2.3+build.crate";
+  for (const name of ["tool", "unused"])
+    writeFileSync(join(temp, filename(name)), bytes);
+  const out = stagePreviewSources(report, temp, temp);
+  const sources = join(out, "MPL-SOURCES");
+  assert.deepEqual(
+    readFileSync(join(sources, "SHA256SUMS"), "utf8").trim().split("\n"),
+    ["tool", "unused"].map((n) => integrity + "  " + filename(n)),
+  );
+  assert.match(
+    readFileSync(join(sources, "LICENSE.txt"), "utf8"),
+    /Mozilla Public License/,
+  );
+  writeFileSync(join(temp, filename("unused")), "changed");
+  const prior = readdirSync(temp);
+  assert.throws(() => stagePreviewSources(report, temp, temp), /checksum/);
+  assert.deepEqual(readdirSync(temp), prior);
 });
