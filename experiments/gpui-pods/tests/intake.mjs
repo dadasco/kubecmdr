@@ -6,6 +6,7 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import {
   libraryRule,
+  matchesLibraryFeatures,
   inventorySelection,
   isPreviewInventoryOnly,
 } from "../../../scripts/compiler.mjs";
@@ -109,14 +110,12 @@ export function reviewGraph(packages, graph, approvals) {
     else if (isPreviewInventoryOnly(id)) result.restricted.push(id);
     else if (libraryRule(id)) {
       const prefix = id.slice(10).replace("@", " v");
-      const expected = prefix + " features=" + libraryRule(id).features;
       const outside = graph
         .split(/\r?\n/)
         .some(
           (line) =>
             (line === prefix || line.startsWith(prefix + " ")) &&
-            line !== expected &&
-            line !== expected + " (*)",
+            !matchesLibraryFeatures(id, line),
         );
       if (outside) result.restricted.push(id);
       else (result.libraryOnly ??= []).push(id);

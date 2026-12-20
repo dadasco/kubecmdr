@@ -326,6 +326,24 @@ test("the pre-build check refuses normal, repeated and build-only inventory pack
   assert.throws(() => checkInventoryEdges(""), /graph/);
 });
 
+test("preflight checks each scoped library occurrence before compilation", () => {
+  const root = "gpui-pods v0.1.0 features=live\n";
+  const lib = "winnow v0.7.15 features=alloc,default,std";
+  checkInventoryEdges(root + lib + "\n" + lib + " (*)");
+  for (const bad of [
+    "winnow v0.7.15",
+    lib + ",unstable-doc",
+    lib + " (other)",
+    "read-fonts v0.41.0 features=std",
+    "gpui v0.3.0 features=default",
+  ]) {
+    assert.throws(
+      () => checkInventoryEdges(root + lib + "\n" + bad),
+      /library scope/,
+    );
+  }
+});
+
 test("winnow documentation and test units remain outside build intake", () => {
   const id = "pkg:cargo/winnow@0.7.15";
   const lib = {

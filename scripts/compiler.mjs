@@ -63,6 +63,12 @@ export function isPreviewInventoryOnly(id) {
   );
 }
 
+export function matchesLibraryFeatures(id, line) {
+  const expected =
+    id.slice(10).replace("@", " v") + " features=" + libraryRule(id).features;
+  return line === expected || line === expected + " (*)";
+}
+
 export function checkInventoryEdges(graph) {
   const lines = graph.trim().split(/\r?\n/);
   if (!lines[0].startsWith("gpui-pods v"))
@@ -73,6 +79,8 @@ export function checkInventoryEdges(graph) {
     const id = "pkg:cargo/" + name + "@" + encodeURIComponent(version.slice(1));
     if (isPreviewInventoryOnly(id))
       throw Error("Inventory-only dependency in build graph: " + id);
+    if (libraryRule(id) && !matchesLibraryFeatures(id, line))
+      throw Error("Outside approved library scope for " + id);
   }
 }
 

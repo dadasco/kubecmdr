@@ -104,7 +104,7 @@ function preflight(features, env, target) {
     "--prefix",
     "none",
     "--format",
-    "{p}",
+    "{p} features={f}",
   ];
   if (target) args.push("--target", target);
   checkInventoryEdges(

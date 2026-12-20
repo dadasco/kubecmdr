@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The desktop and browser builds now reject unreviewed features on library-only dependencies before compilation.
+
 - Four additional macOS packages now have verified declarations and credits under SDK hold.
 
 - The GPUI report now verifies the declarations of 13 additional Objective-C bindings and keeps them under SDK hold.
