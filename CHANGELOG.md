@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recorded the Windows and WebGPU renderer dependencies with the original shader and Windows destination list notices.
+
 - Verified seven explicit MIT alternatives inside GPUI dependency archives and added checks for changed grant files.
 
 - Pinned both license texts for four GPUI dependencies and retained the QOI reference implementation credit.

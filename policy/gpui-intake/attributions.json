@@ -16,7 +16,13 @@
     "52232c2cee3bb7d8cabe47ef367f1bf8bb607c22bdfca0219d6156cb7f446e9d": "sha1_smol-simd-MIT-52232c2cee3b.txt",
     "bda7f252e40545542a742aaf774bd661645463868dd8ffad6cbfbc16f5d095e7": "qoi-reference-MIT-bda7f252e405.txt",
     "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad": "Go-BSD-3-Clause-911f8f578293.txt",
-    "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc": "Go-PATENTS-96f408bfae65.txt"
+    "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc": "Go-PATENTS-96f408bfae65.txt",
+    "8b284b866415649e107444b72f35f6931ba2adcddef2febb83b25ed99b10f0f0": "Slug-MIT-8b284b866415.txt",
+    "37d1aff22dfd8feae3ec59fe279ede7f3309c4078ddc1f48662c7be48f26c628": "Slug-NOTICE-37d1aff22dfd.txt",
+    "ad0cf28f3381ca9bb0bf101d127402d44c17bfa0991e1a00bff7ae6679e9dada": "Microsoft-Terminal-MIT-ad0cf28f3381.txt",
+    "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383": "windows-rs-MIT-c2cfccb812fe.txt",
+    "3645a237b872306e4955bc2ce75783537bd7123bcb57332f8819e4cfbcf50b45": "microsoft-samples-MIT-3645a237b872.txt",
+    "9480271317925265e806a9a196aaa33410a962fa9d4d1e248a4a5187bc8c9df9": "vscode-MIT-948027131792.txt"
   },
   "packages": {
     "pkg:cargo/aes@0.9.4": {
@@ -244,6 +250,66 @@
         {
           "source": "https://raw.githubusercontent.com/golang/go/203c30e5a71d9c7be4c271af79364a1120c6c541/PATENTS",
           "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+        }
+      ]
+    },
+    "pkg:cargo/gpui_platform_windows@0.3.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.\nCopyright (c) 2015 - present Microsoft Corporation",
+      "source": "src/destination_list.rs (windows-rs, Windows classic samples comparison and VS Code reference)",
+      "integrity": "95287a8a84146797f782a341fabb59650cb433cb24c5b02711406c3a5b30b700",
+      "license": "Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/microsoft/windows-rs/0fc3c2e5a13d4316d242bdeb0a52af611eba8bd4/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/microsoft/Windows-classic-samples/434f6002bdf9cf9829406c3ff2b33387982d6168/LICENSE",
+          "sha256": "3645a237b872306e4955bc2ce75783537bd7123bcb57332f8819e4cfbcf50b45"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/microsoft/vscode/7a5dc239516a8953105da34f84bae152421a8886/LICENSE.txt",
+          "sha256": "9480271317925265e806a9a196aaa33410a962fa9d4d1e248a4a5187bc8c9df9"
+        }
+      ]
+    },
+    "pkg:cargo/gpui_renderer_d3d11@0.3.0": {
+      "attribution": "Copyright (c) 2017 Eric Lengyel.\nCopyright (c) Microsoft Corporation.",
+      "source": "src/shaders.hlsl",
+      "integrity": "45d177a9bb51b2ce8ec40209b89bee463d9571e4cb6844546ee8455512e07447",
+      "license": "Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/EricLengyel/Slug/be3c13eb7d63f9e8aa5c583e42d92c374cb91d98/LICENSE-MIT",
+          "sha256": "8b284b866415649e107444b72f35f6931ba2adcddef2febb83b25ed99b10f0f0"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/EricLengyel/Slug/be3c13eb7d63f9e8aa5c583e42d92c374cb91d98/NOTICE",
+          "sha256": "37d1aff22dfd8feae3ec59fe279ede7f3309c4078ddc1f48662c7be48f26c628"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/microsoft/terminal/1283c0f5b99a2961673249fa77c6b986efb5086c/LICENSE",
+          "sha256": "ad0cf28f3381ca9bb0bf101d127402d44c17bfa0991e1a00bff7ae6679e9dada"
+        }
+      ]
+    },
+    "pkg:cargo/gpui_renderer_wgpu@0.3.0": {
+      "attribution": "Copyright (c) 2017 Eric Lengyel.\nCopyright (c) Microsoft Corporation.",
+      "source": "src/shaders.wgsl",
+      "integrity": "4e18c61ed6fc8c58788a14d847138a601f80e35298c7a51c03e5063624ab1a60",
+      "license": "Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/EricLengyel/Slug/be3c13eb7d63f9e8aa5c583e42d92c374cb91d98/LICENSE-MIT",
+          "sha256": "8b284b866415649e107444b72f35f6931ba2adcddef2febb83b25ed99b10f0f0"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/EricLengyel/Slug/be3c13eb7d63f9e8aa5c583e42d92c374cb91d98/NOTICE",
+          "sha256": "37d1aff22dfd8feae3ec59fe279ede7f3309c4078ddc1f48662c7be48f26c628"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/microsoft/terminal/1283c0f5b99a2961673249fa77c6b986efb5086c/LICENSE",
+          "sha256": "ad0cf28f3381ca9bb0bf101d127402d44c17bfa0991e1a00bff7ae6679e9dada"
         }
       ]
     },
