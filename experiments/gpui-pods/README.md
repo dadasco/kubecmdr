@@ -55,7 +55,7 @@ node --test experiments/gpui-pods/tests/intake.test.mjs experiments/gpui-pods/te
 node experiments/gpui-pods/tests/intake.mjs
 ```
 
-Both the intake check and the full inventory read the application policy and the [separate GPUI decisions](../../docs/open-source-policy.md#gpui-preview-intake). Preview records cannot replace application approvals or override Apple holds or restricted scopes.
+Both the intake check and the full inventory read the application policy and the [separate GPUI decisions](../../docs/open-source-policy.md#gpui-preview-intake). The checker limits additional license alternatives to explicitly reviewed package versions. Preview records cannot replace application approvals or override Apple holds or restricted scopes.
 
 The second command reads the locked normal and build graphs offline for Apple Silicon, Windows x64 and browser WebAssembly with all preview features. It prints a JSON list of active package versions missing from the repository policy, checksum mismatches, restricted scopes and Apple holds. Any finding sets exit status 1. See [current findings](tests/parity.md#distribution-checks). The report excludes unused lock entries and development-only edges. Release review still requires complete inventories, notices, compiler and payload scans under the [open source policy](../../docs/open-source-policy.md).
 

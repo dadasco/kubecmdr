@@ -84,6 +84,31 @@ test("preview intake adds exact versions without granting other versions or chan
   );
 });
 
+test("additional declarations are limited to reviewed GPUI versions and alternatives", () => {
+  const id = "pkg:cargo/self_cell@1.3.0";
+  const policy = { allowed: ["Apache-2.0 OR GPL-2.0-only"], approvals: {} };
+  const entry = {
+    ...reviewed,
+    license: policy.allowed[0],
+    selected: "Apache-2.0",
+  };
+  const check = (key, value) =>
+    intakeApprovals(
+      { allowed: [], approvals: {} },
+      { ...policy, approvals: { [key]: value } },
+    );
+  assert.equal(check(id, entry)[id].selected, "Apache-2.0");
+  assert.throws(
+    () => check(id, { ...entry, selected: "GPL-2.0-only" }),
+    /Invalid GPUI/,
+  );
+  assert.throws(
+    () => check("pkg:cargo/self_cell@1.3.1", entry),
+    /Invalid GPUI/,
+  );
+  assert.throws(() => check("pkg:cargo/other@1.3.0", entry), /Invalid GPUI/);
+});
+
 test("preview records cannot replace main, grant restricted use or invent alternatives", () => {
   const base = {
     allowed: ["MIT", "MIT OR Apache-2.0"],

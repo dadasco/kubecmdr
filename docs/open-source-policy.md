@@ -65,7 +65,9 @@ The review at `53c27b8` confirmed the project or author credits for `weezl` and 
 
 The review at `cd418cd` confirmed `cosmic-text` font sources and notices in the local and hosted browser builds. Preserve the font notices and the renamed subset record. For `image-webp`, both cited libwebp revisions supply the same COPYING and PATENTS texts. Keep those texts with the NeuQuant notice for `color_quant` and the SIMD module credit and AUTHORS list for `sha1_smol`.
 
-The 193 exact package versions include 169 MIT, 12 Apache-2.0, 6 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The review at `1e3036f` selected MIT for `macro_rules_attribute` and its proc macro, BSD-3-Clause for `moxcms` and `pxfm`, and Apache-2.0 for `self_cell` and `imgref`. These six choices apply only to the versions in the preview policy. Preserve the full declarations and all archived license files.
+
+The 199 exact package versions include 171 MIT, 14 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

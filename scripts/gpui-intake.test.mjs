@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parse } from "smol-toml";
 import { macosDistributionHolds, scopes } from "./restrictions.mjs";
+import { intakeChoice } from "../experiments/gpui-pods/tests/intake.mjs";
 import { findings, loadAttributions } from "./supply.mjs";
 
 const json = (path) => JSON.parse(readFileSync(path));
@@ -25,7 +26,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "cd418cd5e506e905c00e93a7807b5eab6c52e56e",
+    "1e3036fb61b56053e8e1bed38d22d748747d9813",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -33,16 +34,15 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "af95e16ef98e0378cc7a720a76464dca02263dae1a452e4422e0dcbbd201497d",
+    "8ea35e0ed181a8afb10b65163e26c9250ae2b03ba84fb763681d8abb3f6de027",
   );
   const counts = {};
   const declarations = new Set();
   for (const [id, entry] of Object.entries(preview.approvals)) {
     assert.equal(root.approvals[id], undefined, id);
     assert.ok(!scopes.has(id) && !macosDistributionHolds.includes(id), id);
-    assert.ok(root.allowed.includes(entry.license), id);
     const alternatives = entry.license.split(" OR ");
-    const selected = alternatives.includes("MIT") ? "MIT" : entry.license;
+    const selected = intakeChoice(id, entry.license, root.allowed);
     assert.ok(alternatives.includes(selected), id);
     assert.match(locked.get(id), /^[a-f0-9]{64}$/, id);
     assert.deepEqual(
@@ -55,9 +55,9 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
-    MIT: 169,
-    "Apache-2.0": 12,
-    "BSD-3-Clause": 6,
+    MIT: 171,
+    "Apache-2.0": 14,
+    "BSD-3-Clause": 8,
     "BSD-2-Clause": 1,
     "Unicode-3.0": 4,
     Zlib: 1,
@@ -68,10 +68,10 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "fd64e4817c9df2143f873070a14c0dc5f9111afad2fcc07455d3a2feb04e2380",
+    "a730939659bbc21cf4716044809a8ae7c0a8d31cca370e5cf2a4a33ccf33817f",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 90);
+  assert.equal(Object.keys(credits).length, 96);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];

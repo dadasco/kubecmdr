@@ -83,6 +83,30 @@ export const cwd = new URL("../", import.meta.url);
 const policy = (path) =>
   JSON.parse(readFileSync(new URL("../../policy/" + path, cwd)));
 
+// Only these exact preview versions may use declarations outside the main
+// allowlist. The archive and lock checks bind the decision to its checksum.
+const additionalChoices = new Map([
+  ["pkg:cargo/imgref@1.12.3", ["CC0-1.0 OR Apache-2.0", "Apache-2.0"]],
+  [
+    "pkg:cargo/macro_rules_attribute-proc_macro@0.2.3",
+    ["Apache-2.0 OR MIT OR Zlib", "MIT"],
+  ],
+  [
+    "pkg:cargo/macro_rules_attribute@0.2.3",
+    ["Apache-2.0 OR MIT OR Zlib", "MIT"],
+  ],
+  ["pkg:cargo/moxcms@0.8.2", ["BSD-3-Clause OR Apache-2.0", "BSD-3-Clause"]],
+  ["pkg:cargo/pxfm@0.2.2", ["BSD-3-Clause OR Apache-2.0", "BSD-3-Clause"]],
+  ["pkg:cargo/self_cell@1.3.0", ["Apache-2.0 OR GPL-2.0-only", "Apache-2.0"]],
+]);
+
+export function intakeChoice(id, license, allowed) {
+  const additional = additionalChoices.get(id);
+  if (additional) return additional[0] === license ? additional[1] : undefined;
+  if (!allowed.includes(license)) return undefined;
+  return license.split(" OR ").includes("MIT") ? "MIT" : license;
+}
+
 // This overlay is local to the preview diagnostics. Never expand a main
 // record, an inventory-only scope or a distribution hold through it.
 export function intakeApprovals(
@@ -98,12 +122,11 @@ export function intakeApprovals(
       Object.hasOwn(approvals, id) ||
       scopes.has(id) ||
       macosDistributionHolds.includes(id) ||
-      !base.allowed.includes(license) ||
       !preview.allowed.includes(license) ||
       !/^[0-9a-f]{64}$/.test(integrity) ||
       Object.keys(entry).length !== 3 ||
       !choices.includes(selected) ||
-      selected !== (choices.includes("MIT") ? "MIT" : license) ||
+      selected !== intakeChoice(id, license, base.allowed) ||
       ![
         "MIT",
         "Apache-2.0",
