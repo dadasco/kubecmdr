@@ -137,15 +137,17 @@ See the [connected verification guide](../README.md#verify-connected-behavior) f
 
 ## Distribution checks
 
-The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 243 GPUI-specific versions. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 674 have matching records, 51 lack decisions, eight are held and five have restricted scopes. No archive or declaration mismatches were found.
+The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 250 GPUI-specific versions. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 681 have matching records, 44 lack decisions, eight are held and five have restricted scopes. No archive or declaration mismatches were found.
 
-The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 25 distinct versions without decisions. The other 26 missing entries occur outside these graphs.
+The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 19 distinct versions without decisions. The other 25 missing entries occur outside these graphs.
 
 | Target | Active registry entries | Missing | Restricted | Apple holds |
 | --- | ---: | ---: | ---: | ---: |
-| Apple Silicon | 443 | 23 | 3 | 8 |
-| Windows x64 | 410 | 9 | 0 | 0 |
-| Browser WebAssembly | 294 | 11 | 0 | 0 |
+| Apple Silicon | 443 | 17 | 3 | 8 |
+| Windows x64 | 410 | 4 | 0 | 0 |
+| Browser WebAssembly | 294 | 6 | 0 | 0 |
+
+Windows has matching records for 406 of 410 registry entries. The four remaining versions also occur in both other graphs. The review still needs decisions on the SeaHash 4.1.0 and `svg_fmt` 0.4.5 grants, provenance for the GPUI 0.3.0 animated example and terms for the manual examples in `read-fonts` 0.41.0.
 
 The Apple Silicon compiler trace includes libraries for objc2-core-graphics, objc2-core-text and objc2-user-notifications 0.3.2. The [scope rules](../../../docs/open-source-policy.md) exclude those compiler artifacts. The eight held packages also occur in that trace. Changing the release checks to accept these packages would require a separate policy review. The dependency check performs no compilation and does not change approvals.
 

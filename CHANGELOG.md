@@ -2,21 +2,7 @@
 
 ## Unreleased
 
-- Record GPUI Linux platform notices for the full dependency inventory.
-
-- Verify the archived MIT option and matrix implementation credit for Pathfinder.
-
-- Preserve resvg filter notices and the separate Ferris example credit.
-
-- Verify the heapless queue, build probe and conduct document credits.
-
-- Preserve the port, example and font conversion credits for kurbo 0.13.2.
-
-- Record the GPUI build macro and both proptest documentation notices.
-
-- Record the Windows geometry dependency lyon_geom and its upstream credits for GPUI intake.
-
-- Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 243 exact versions, including 72 additional decisions. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
+- Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 250 exact versions, including 79 additional decisions. Five of the nine outstanding Windows entries now have verified records. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
 - Updated the [performance check](experiments/gpui-pods/tests/parity.md#reproduce) to run the four-size GPUI matrix without the removed React client.
 
 - Removed obsolete npm credits and notices from the active catalog. The catalog check flags entries left behind when packages are removed.
