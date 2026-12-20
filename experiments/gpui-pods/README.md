@@ -77,7 +77,7 @@ From the repository root, use the populated Cargo cache and system `tar` to gene
 node experiments/gpui-pods/tests/notices.mjs
 ```
 
-The [notice check](tests/notices.mjs) verifies each archive against its lock and policy checksums before unpacking it in a temporary directory. It checks the package declaration, combines root and nested notices with the [reviewed credits](../../policy/gpui-intake/attributions.json), and replaces `target/gpui-preview-notices.txt` in UTF-8 only after the whole set passes. A failed check leaves the previous report in place. Inspect embedded source headers and generated assets separately. Application approvals, unreviewed packages, advisory findings and actual release payloads are outside this report.
+The [notice check](tests/notices.mjs) verifies each archive against its lock and policy checksums before unpacking it in a temporary directory. It checks the package declaration, combines root and nested notices with the [reviewed credits](../../policy/gpui-intake/attributions.json), and replaces `target/gpui-preview-notices.txt` in UTF-8 only after the whole set passes. A failed check leaves the previous report in place. The report includes author lists, alternative grants in `UNLICENSE` and notices named after individual assets. Inspect embedded source headers and generated assets separately. Application approvals, unreviewed packages, advisory findings and actual release payloads are outside this report.
 
 ### Review the full dependency inventory
 

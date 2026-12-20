@@ -5,13 +5,14 @@ import { createHash } from "node:crypto";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import { parse } from "smol-toml";
 import {
   component,
@@ -24,6 +25,30 @@ import { cargoOptions, cwd, intakeApprovals, registryId } from "./intake.mjs";
 const readPolicy = (path) =>
   JSON.parse(readFileSync(new URL("../../policy/" + path, cwd)));
 
+// Include contributor lists and notices named after individual assets.
+// These can supplement a package license, never replace one.
+function extraNotices(dir) {
+  const parts = [];
+  for (const entry of readdirSync(dir, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (
+      !entry.isFile() ||
+      !/^(?:authors|credits|patents|unlicense|ofl)(?:\.(?:txt|md|rst))?$|[-._]licen[cs]e(?:\.(?:txt|md|rst))?$/i.test(
+        entry.name,
+      )
+    )
+      continue;
+    const path = join(entry.parentPath, entry.name);
+    const name = relative(dir, path).split(sep).join("/");
+    const body = readFileSync(path, "utf8");
+    if (!body.trim()) throw Error("Empty attribution file " + name);
+    parts.push(name + "\n" + body);
+  }
+  return parts.sort();
+}
+
 function archiveComponent(id, pkg, bytes) {
   // Read the same bytes we hashed, independently of Cargo's unpacked cache.
   if (createHash("sha256").update(bytes).digest("hex") !== pkg.checksum)
@@ -33,12 +58,14 @@ function archiveComponent(id, pkg, bytes) {
     const name = pkg.name + "-" + pkg.version;
     execFileSync("tar", ["-xzf", "-", "-C", temp, name], { input: bytes });
     const dir = join(temp, name);
-    return component(
+    const row = component(
       id,
       dir,
       pkg,
       () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
     );
+    row.extra = extraNotices(dir);
+    return row;
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
@@ -61,6 +88,8 @@ export function previewNotices({ packages, policy, catalog, archive }) {
     if (row.license !== policy.approvals[id].license)
       throw Error("Archive declaration mismatch for " + id);
     supplement(row, credits[id]);
+    if (row.notice && row.extra.length)
+      row.notice = [row.notice, ...row.extra].join("\n");
     rows.push(row);
   }
   if (pending.size)

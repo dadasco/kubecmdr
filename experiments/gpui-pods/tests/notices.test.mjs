@@ -22,6 +22,11 @@ function fixture(t, { license = "MIT", root = true } = {}) {
   );
   if (root) writeFileSync(join(dir, "LICENSE"), "Example license");
   writeFileSync(join(dir, "nested", "NOTICE"), "Embedded credit");
+  writeFileSync(join(dir, "nested", "icon.svg.LICENSE"), "Icon terms");
+  writeFileSync(join(dir, "AUTHORS"), "Zoë Example");
+  writeFileSync(join(dir, "UNLICENSE"), "Alternate grant");
+  writeFileSync(join(dir, "nested", "CREDITS.md"), "Additional authors");
+  writeFileSync(join(dir, "nested", "CREDITS.rs"), "Not a notice");
   const bytes = execFileSync("tar", ["-czf", "-", "-C", temp, name]);
   const integrity = createHash("sha256").update(bytes).digest("hex");
   const pkg = {
@@ -61,7 +66,11 @@ test("preview notices include root, nested and catalog material only for reviewe
   assert.ok(report.includes(id));
   assert.match(report, /Package authors: Example/);
   assert.match(report, /Example license\nnested\/NOTICE\nEmbedded credit/);
-  assert.doesNotMatch(report, /unreviewed/);
+  assert.match(report, /nested\/icon\.svg\.LICENSE\nIcon terms/);
+  assert.match(report, /AUTHORS\nZoë Example/);
+  assert.match(report, /UNLICENSE\nAlternate grant/);
+  assert.match(report, /nested\/CREDITS.md\nAdditional authors/);
+  assert.doesNotMatch(report, /unreviewed|Not a notice/);
 });
 
 test("preview notices reject stale archives, missing or duplicate locks and inconsistent evidence", (t) => {
