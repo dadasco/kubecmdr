@@ -83,7 +83,7 @@ function fixture(t, { license = "MIT", root = true } = {}) {
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   const name = "example-1.2.3+test";
   const dir = join(temp, name);
-  mkdirSync(join(dir, "src"));
+  mkdirSync(join(dir, "src"), { recursive: true });
   writeFileSync(join(dir, "src", "adapter.rs"), "// Archived credit");
   mkdirSync(join(dir, "nested"), { recursive: true });
   writeFileSync(
