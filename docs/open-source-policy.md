@@ -93,7 +93,9 @@ The locale and font configuration review at `01bc7af` traced the Android propert
 
 The `swash` and `gimli` review at `8e3e2e8` checked all 42 Arabic joining transitions, the ICU4X line classes and 1,488 non-ASCII case mappings against Unicode 17 with the two DWARF overrides. Preserve the Unicode 13 and 17 data notices, Rust and rust-dwarf credits, HarfBuzz and ICU4X terms, and the LLVM grant for the test-only fixture.
 
-The 235 exact package versions include 198 MIT, 18 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `wgpu` 31.0.1 review at `c4d21d3` matched all 129 generated WebGPU modules against `web-sys` 0.3.104 after excluding conditional compilation attributes, comments and whitespace. Preserve the binding license. Documentation diagrams are referenced by the documentation build and did not match complete assets in the inspected binaries.
+
+The 236 exact package versions include 199 MIT, 18 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

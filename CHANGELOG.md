@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Match the vendored WebGPU modules with web-sys and carry its MIT notice.
+
 - Verify the GPUI shaping and case tables and retain the LLVM test fixture notice.
 
 - Keep the Android, browser and Persian font configuration credits in the GPUI dependency notices.

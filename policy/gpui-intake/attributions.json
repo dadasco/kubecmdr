@@ -1148,6 +1148,18 @@
         }
       ]
     },
+    "pkg:cargo/wgpu@31.0.1": {
+      "attribution": "Copyright (c) 2026 The gfx-rs developers\nWebGPU bindings vendored from web-sys 0.3.104 (wasm-bindgen 0.2.127).",
+      "source": "LICENSE.MIT, src/backend/webgpu/webgpu_sys/mod.rs",
+      "integrity": "317ad7329421c30fe5a69a906f730dc07af8a20df6341d9289fcff9af7a9b4cf",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://static.crates.io/crates/web-sys/web-sys-0.3.104.crate#LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
     "pkg:cargo/windows-collections@0.2.0": {
       "attribution": "Copyright (c) Microsoft Corporation.",
       "source": "license-apache-2.0",
