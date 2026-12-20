@@ -41,7 +41,8 @@
     "f3b23d7c19897ca503f4a78e3a1f0576c3d2937f8ea71df36f8e3fdee97cf285": "FarsiWeb-Persian-fonts-f3b23d7c1989.txt",
     "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2": "ICU4X-Unicode-f367c1b8e1aa.txt",
     "989cae1e2d424d8fefab6913e80a6771585ae6f1e0ee329536c46f44f11ce793": "HarfBuzz-Arabic-989cae1e2d42.txt",
-    "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7": "LLVM-LICENSE-3340babe8ac7.txt"
+    "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7": "LLVM-LICENSE-3340babe8ac7.txt",
+    "96edbe52ad48e33f07bf4a492a6a7a265a9ec89f044b8651d6115d4d1ff1a74b": "SPIRV-Headers-MIT-96edbe52ad48.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -139,6 +140,18 @@
         {
           "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab",
           "source": "https://raw.githubusercontent.com/crossbeam-rs/crossbeam/2920c984290229ab4e0ca0452ef09e48a82063f3/crossbeam-utils/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/allocator-api2@0.2.22": {
+      "attribution": "Package authors: Zakarum <zaq.dev@icloud.com>\nIncludes code from Rust core, alloc and std by the Rust Project Developers.",
+      "source": "Cargo.toml (authors), README.md, src/stable, Rust 1.63 comparison at https://github.com/rust-lang/rust/tree/4b91a6ea7258a947e59c6522cd5898e7c0a6a88f/library",
+      "integrity": "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/4b91a6ea7258a947e59c6522cd5898e7c0a6a88f/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },
@@ -925,6 +938,22 @@
       "source": "src/barrier.rs",
       "integrity": "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3",
       "license": "MIT"
+    },
+    "pkg:cargo/spirv@0.4.0%2Bsdk-1.4.341.0": {
+      "attribution": "Package authors: Lei Zhang <antiagainst@gmail.com>\nSPIR-V core grammar\nCopyright: 2014-2024 The Khronos Group Inc.\nLicense: MIT\n\nMODIFICATIONS TO THIS FILE MAY MEAN IT NO LONGER ACCURATELY REFLECTS\nKHRONOS STANDARDS. THE UNMODIFIED, NORMATIVE VERSIONS OF KHRONOS\nSPECIFICATIONS AND HEADER INFORMATION ARE LOCATED AT\nhttps://www.khronos.org/registry/",
+      "source": "Cargo.toml (authors), autogen_spirv.rs, https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/vulkan-sdk-1.4.341.0/include/spirv/unified1/spirv.core.grammar.json",
+      "integrity": "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f",
+      "license": "Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/gfx-rs/rspirv/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4/LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/vulkan-sdk-1.4.341.0/LICENSE#L1-L26",
+          "sha256": "96edbe52ad48e33f07bf4a492a6a7a265a9ec89f044b8651d6115d4d1ff1a74b"
+        }
+      ]
     },
     "pkg:cargo/svgtypes@0.16.2": {
       "attribution": "Copyright 2018 the SVG Types Authors\nCopyright 2021 the SVG Types Authors\nCopyright 2023 the SVG Types Authors\nCopyright 2024 the SVG Types Authors\nCopyright 2022 the SVG Types Authors",

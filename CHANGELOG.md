@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify the SPIR-V opcode data and preserve Rust library credits for two additional GPUI lockfile entries.
+
 - Match the vendored WebGPU modules with web-sys and carry its MIT notice.
 
 - Verify the GPUI shaping and case tables and retain the LLVM test fixture notice.
