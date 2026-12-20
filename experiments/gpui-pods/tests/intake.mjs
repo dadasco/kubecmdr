@@ -63,7 +63,10 @@ export function activePackages(packages, graph) {
 
 // These GPUI decisions cover inventory only. An active build or runtime
 // edge needs a separate review of the patent terms before use.
-const previewLockfileOnly = new Set(["pkg:cargo/v_frame@0.3.9"]);
+const previewLockfileOnly = new Set([
+  "pkg:cargo/av1-grain@0.2.5",
+  "pkg:cargo/v_frame@0.3.9",
+]);
 
 export function isPreviewLockfileOnly(id) {
   return previewLockfileOnly.has(id);

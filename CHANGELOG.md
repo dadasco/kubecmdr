@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restrict av1-grain to lockfile inventory and preserve the original photon noise implementation notices.
+
 - Limit the v_frame dependency record to the lockfile and flag active use in the GPUI graph check.
 
 - Preserve the XCB protocol and binding notices in the GPUI inventory.

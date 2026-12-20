@@ -52,7 +52,10 @@ test("vte intake covers only the reviewed parser features in every build unit", 
 });
 
 test("the reviewed media helpers are restricted even when only used during a build", () => {
-  for (const [name, version] of [["v_frame", "0.3.9"]]) {
+  for (const [name, version] of [
+    ["av1-grain", "0.2.5"],
+    ["v_frame", "0.3.9"],
+  ]) {
     const id = "pkg:cargo/" + name + "@" + version;
     const crates = [root, pkg(name, version)];
     const graph = line + name + " v" + version;

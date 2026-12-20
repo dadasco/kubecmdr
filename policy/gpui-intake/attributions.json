@@ -70,7 +70,8 @@
     "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b": "chromium-bsd-368cca1106be.txt",
     "bba4e95261f77233c00c934151aba4c8ec7e73d087187d7ebb622949f58a0b1c": "xcb-headers-bba4e95261f7.txt",
     "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd": "xcb-proto-copying-c5ffbfeaa501.txt",
-    "eb1955a99d10bf2bbb37c375e7a61bdb560b76ab8590c1a45be6c2a20245146e": "aom-patent-1.0-eb1955a99d10.txt"
+    "eb1955a99d10bf2bbb37c375e7a61bdb560b76ab8590c1a45be6c2a20245146e": "aom-patent-1.0-eb1955a99d10.txt",
+    "60f3f7e003a4a7736aad7c008380fbfbcd3bf19544c589efebba824a2b9e145b": "aom-bsd-60f3f7e003a4.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -206,6 +207,22 @@
       "source": "Cargo.toml (authors)",
       "integrity": "a2e652d45e3db18e801f4895dee115f87caeffee0b3b991606756c2c8a950087",
       "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/av1-grain@0.2.5": {
+      "attribution": "Copyright (c) 2022-2022, The rav1e contributors. All rights reserved\nThe Rust adaptation in src/create.rs credits photon_noise_table.c, Copyright (c) 2021, Alliance for Open Media. All rights reserved. The solver cites A. Kokaram, D. Kelly, H. Denman and A. Crawford, Measuring noise correlation for improved video denoising (ICIP 2012).\nGPUI review covers lockfile inventory only. Recheck the Alliance for Open Media Patent License 1.0 before any active use.",
+      "source": "LICENSE and Rust source headers, https://aomedia.org/license/patent-license/",
+      "integrity": "8cfddb07216410377231960af4fcab838eaa12e013417781b78bd95ee22077f8",
+      "license": "BSD-2-Clause",
+      "documents": [
+        {
+          "source": "https://aomedia.googlesource.com/aom/+/refs/tags/v3.12.1/PATENTS?format=TEXT",
+          "sha256": "eb1955a99d10bf2bbb37c375e7a61bdb560b76ab8590c1a45be6c2a20245146e"
+        },
+        {
+          "source": "https://aomedia.googlesource.com/aom/+/10aece4157eb79315da205f39e19bf6ab3ee30d0/LICENSE?format=TEXT",
+          "sha256": "60f3f7e003a4a7736aad7c008380fbfbcd3bf19544c589efebba824a2b9e145b"
+        }
+      ]
     },
     "pkg:cargo/avif-serialize@0.8.9": {
       "attribution": "Copyright (c) 2020, Cloudflare, Inc.",

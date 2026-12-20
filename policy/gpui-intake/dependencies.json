@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "dd633f3cf6b7d856d040f5345d395005a6c47104",
+  "reviewedRevision": "3568f4c1b9c6662ae4dab23937f9e95ac6b25f51",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -108,6 +108,11 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
+    },
+    "pkg:cargo/av1-grain@0.2.5": {
+      "license": "BSD-2-Clause",
+      "selected": "BSD-2-Clause",
+      "integrity": "8cfddb07216410377231960af4fcab838eaa12e013417781b78bd95ee22077f8"
     },
     "pkg:cargo/avif-serialize@0.8.9": {
       "license": "BSD-3-Clause",
