@@ -2,46 +2,9 @@
 
 ## Unreleased
 
-- The desktop and browser builds now reject unreviewed features on library-only dependencies before compilation.
-
-- Four additional macOS packages now have verified declarations and credits under SDK hold.
-
-- The GPUI report now verifies the declarations of 13 additional Objective-C bindings and keeps them under SDK hold.
-
-- The inactive `libfuzzer-sys` record keeps the full declared conjunction and separate LLVM terms. Both are checked before producing notices.
-
-- The inactive `khronos-egl` record now requires the exact Apache-2.0 offer in its README.
-
-- The inactive `dwrote` 0.11.5 record is limited to MPL source inventory and remains blocked in builds.
-
-- The FreeType wrapper record now distinguishes its MIT terms from the separate engine license choice.
-
-- The GPUI inventory now preserves the gl-rs and registry terms while keeping both OpenGL packages inactive.
-
-- The GPUI inventory now records the `sysinfo` and `ntapi` declarations with their unresolved platform source terms.
-
-- The GPUI inventory now separates the `smol` and `tauri-winrt-notification` package terms from their unresolved artwork permissions.
-
-- The GPUI inventory now records the primary MIT terms for `zbus` and `zgvariant` and blocks both while the GLib excerpts remain open.
-
-- The GPUI build check restricts `winnow` 0.7.15 to the verified library configuration and excludes its documentation examples.
-
-- Desktop and browser builds now reject inventory-only packages before compilation. The `nom` 8.0.0 MIT record leaves the adapted parser example on hold.
-
-- The browser review covers `read-fonts` 0.47.0 with its exact library features and test exclusions.
-
-- The browser review covers `read-fonts` 0.37.0 with its exact library features and test exclusions.
-
-- The `read-fonts` 0.41.0 check verifies the MIT library scope, the exclusion of manual examples and the Adobe and FontTools notices.
-
-- GPUI 0.3.0 intake is limited to the reviewed library and its build script. The desktop and web build checks reject examples, test units and changed feature sets.
-
-- The `svg_fmt` 0.4.5 GPUI intake check now verifies the upstream repository license for this exact archive.
-
-- The GPUI review now includes SeaHash 4.1.0 and its verified upstream MIT notice.
-
 - The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.
-- Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 257 exact versions, including 86 additional decisions. Five of the nine outstanding Windows entries now have verified records. The review covers the XCB protocol sources and the `zlib-rs` compression code and PDF test excerpt. Four media packages and the inactive `mac-notification-sys` wrapper remain restricted to lockfile inventory. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
+- All 738 locked GPUI dependencies now have [intake records](docs/open-source-policy.md#gpui-preview-intake), including 277 GPUI-specific decisions and 17 separate SDK holds. Windows and browser have no missing entries. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining macOS blockers.
+- The [GPUI build checks](experiments/gpui-pods/README.md#check-dependency-intake) reject activation of the 18 GPUI inventory-only packages and feature changes to five library-only versions before compiling. The private report checks archived declarations, credits and supplemental notices, keeping held evidence separate from approvals.
 - The GPUI notice generator requires the AOM patent text for all four media packages. It preserves punctuation in the Windows-1252 patent file from `rav1e` 0.8.1 and rejects malformed UTF-8 in other supplemental notices.
 - Updated the [performance check](experiments/gpui-pods/tests/parity.md#reproduce) to run the four-size GPUI matrix without the removed React client.
 

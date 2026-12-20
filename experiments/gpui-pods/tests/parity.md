@@ -137,21 +137,21 @@ See the [connected verification guide](../README.md#verify-connected-behavior) f
 
 ## Distribution checks
 
-The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 257 GPUI-specific versions, including five restricted to lockfile inventory. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 683 have matching records, 37 lack decisions, eight are held and ten have restricted scopes. No archive or declaration mismatches were found.
+The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) accounts for all 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory). Of these, 685 have matching records, five are limited to specific library builds, 21 to lockfile inventory and two to identifiers. The other 25 are held. No archive or declaration mismatches were found.
 
-The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 19 distinct versions without decisions. The other 18 missing entries occur outside these graphs. The new `zlib-rs` 0.6.10 record covers an inactive dependency, so the active totals are unchanged. The four restricted media packages and the `mac-notification-sys` wrapper are absent from all three graphs. The checker flags any future build or runtime use of those versions.
+The 277 GPUI-specific decisions include 18 for inventory only and five for limited library builds. The [17 additional SDK holds](../../../policy/gpui-intake/sdk-holds.json) record primary terms and credits separately. The [active graph check](../README.md#check-dependency-intake) exits with status 1 because the Apple Silicon build includes held and restricted dependencies. Targets share versions. The library-only column counts entries within their reviewed features.
 
-| Target | Active registry entries | Missing | Restricted | Apple holds |
-| --- | ---: | ---: | ---: | ---: |
-| Apple Silicon | 443 | 17 | 3 | 8 |
-| Windows x64 | 410 | 4 | 0 | 0 |
-| Browser WebAssembly | 294 | 6 | 0 | 0 |
+| Target | Active registry entries | Missing | Library only | Restricted | Apple holds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Apple Silicon | 443 | 0 | 3 | 3 | 20 |
+| Windows x64 | 410 | 0 | 2 | 0 | 0 |
+| Browser WebAssembly | 294 | 0 | 4 | 0 | 0 |
 
-Windows has matching records for 406 of 410 registry entries. The four remaining versions also occur in both other graphs. The review still needs decisions on the SeaHash 4.1.0 and `svg_fmt` 0.4.5 grants, provenance for the GPUI 0.3.0 animated example and terms for the manual examples in `read-fonts` 0.41.0.
+The final four Windows entries have records. SeaHash 4.1.0 and `svg_fmt` 0.4.5 have exact MIT decisions. GPUI 0.3.0 and `read-fonts` 0.41.0 have limited library decisions that exclude the animated example and manual test fixtures. The browser also uses two other limited `read-fonts` versions. On Apple Silicon the `winnow` 0.7.15 decision excludes the documentation feature and parser example.
 
-The [desktop build check](../README.md#check-a-native-desktop-build) matched 522 registry compiler artifacts to the 443 active registry versions on Apple Silicon. None of the seven complete GPUI example images and test font files appeared verbatim in that executable. The comparison cannot exclude partial or transformed content. Windows requires a separate native run.
+The [desktop build check](../README.md#check-a-native-desktop-build) matched 522 registry compiler artifacts to 443 registry versions on Apple Silicon. None of the seven complete GPUI example images and test font files appeared verbatim in that executable. The comparison cannot exclude partial or transformed content. Windows requires a separate native run.
 
-The Apple Silicon compiler trace includes libraries for objc2-core-graphics, objc2-core-text and objc2-user-notifications 0.3.2. The [scope rules](../../../docs/open-source-policy.md) exclude those compiler artifacts. The eight held packages also occur in that trace. Changing the release checks to accept these packages would require a separate policy review. The dependency check performs no compilation and does not change approvals.
+The Apple Silicon trace includes all 20 active held versions and libraries for objc2-core-graphics, objc2-core-text and objc2-user-notifications 0.3.2. The [scope rules](../../../docs/open-source-policy.md) exclude those three compiler artifacts. The holds and scope violations block distribution pending a separate review or a change to the compiled dependencies.
 
 The [hosted image](../../../docs/guides/hosted.md#test-the-standalone-gpui-image) now serves GPUI at the root. Local HTTPS checks passed during migration. The GPUI-only authenticated fixture verified the sign-in callback, a paged snapshot, user isolation, watch updates and logout. The local macOS package passed its ad hoc signature and architecture checks. Its interactive launch remains unverified in an unlocked session. Windows execution and installer verification still require a Windows host.
 
