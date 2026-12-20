@@ -85,6 +85,21 @@ test("GPUI intake rejects an unrelated or incomplete graph and ambiguous package
     assert.throws(() => reviewGraph(packages, graph, {}));
 });
 
+test("the MPL build tool decision does not extend to other crates or versions", () => {
+  const license = "MPL-2.0";
+  const entry = { ...reviewed, license, selected: license };
+  for (const id of ["pkg:cargo/cbindgen@0.28.1", "pkg:cargo/dwrote@0.11.5"]) {
+    assert.throws(
+      () =>
+        intakeApprovals(undefined, {
+          allowed: [license],
+          approvals: { [id]: entry },
+        }),
+      /Invalid GPUI intake record/,
+    );
+  }
+});
+
 test("preview intake adds exact versions without granting other versions or changed archives", () => {
   const approvals = intakeApprovals();
   const vt = approvals["pkg:cargo/vt100@0.16.2"];

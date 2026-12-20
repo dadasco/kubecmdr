@@ -187,6 +187,12 @@
         }
       ]
     },
+    "pkg:cargo/cbindgen@0.28.0": {
+      "attribution": "Package authors: Emilio Cobos Álvarez <emilio@crisal.io>, Jeff Muizelaar <jmuizelaar@mozilla.com>, Kartikaya Gupta <kats@mozilla.com>, Ryan Hunt <rhunt@eqrion.net>\nC++ keyword list from https://en.cppreference.com/w/cpp/keyword (filtered and sorted).",
+      "source": "Cargo.toml (authors), src/bindgen/reserved.rs",
+      "integrity": "eadd868a2ce9ca38de7eeafdcec9c7065ef89b42b32f0839278d55f35c54d1ff",
+      "license": "MPL-2.0"
+    },
     "pkg:cargo/cc@1.15.0": {
       "attribution": "Copyrights in the Rust project are retained by their contributors.",
       "source": "src/lib.rs (compiler/rustc_codegen_ssa/src/back/linker.rs and link.rs), https://raw.githubusercontent.com/rust-lang/rust/5db81020006d2920fc9c62ffc0f4322f90bffa04/COPYRIGHT",

@@ -171,14 +171,15 @@ function validTerms(id, entry, allowed) {
     Object.keys(entry).length === 3 &&
     license.split(" OR ").includes(selected) &&
     selected === intakeChoice(id, license, allowed) &&
-    [
-      "MIT",
-      "Apache-2.0",
-      "BSD-2-Clause",
-      "BSD-3-Clause",
-      "Unicode-3.0",
-      "Zlib",
-    ].includes(selected)
+    ((license === "MPL-2.0" && id === "pkg:cargo/cbindgen@0.28.0") ||
+      [
+        "MIT",
+        "Apache-2.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "Unicode-3.0",
+        "Zlib",
+      ].includes(selected))
   );
 }
 

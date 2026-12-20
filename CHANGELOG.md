@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record the GPUI macOS header generator and verify the private MPL source archive.
+
 - Check the terminal parser features on each GPUI target and retain the separate Alacritty credit.
 
 - Retain the Unicode and HarfBuzz notices for four GPUI text dependencies.

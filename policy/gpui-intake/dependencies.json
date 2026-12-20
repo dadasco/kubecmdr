@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "66c1f9613a8985fac0ed9ae817c0a21cbcf99d8d",
+  "reviewedRevision": "f8f7e07e596955986b0465ac9aefb34923e7fb00",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -16,6 +16,7 @@
     "MIT OR Apache-2.0",
     "MIT OR Apache-2.0 OR Zlib",
     "MIT/Apache-2.0",
+    "MPL-2.0",
     "Unicode-3.0",
     "Unlicense OR MIT",
     "Zlib",
@@ -158,6 +159,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "ce2dc9ee5f88d11e0beb842c88b33c8a5cf0d1329c4b19494af42b07dbfe8896"
+    },
+    "pkg:cargo/cbindgen@0.28.0": {
+      "license": "MPL-2.0",
+      "selected": "MPL-2.0",
+      "integrity": "eadd868a2ce9ca38de7eeafdcec9c7065ef89b42b32f0839278d55f35c54d1ff"
     },
     "pkg:cargo/cc@1.15.0": {
       "license": "MIT OR Apache-2.0",
