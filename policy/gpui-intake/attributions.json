@@ -1,7 +1,6 @@
 {
   "documents": {
-    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30": "khronos_api-Apache-2.0-cfc7749b96f6.txt",
-    "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e": "lyon_geom-MIT-80f275e90d79.txt",
+    "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e": "lyon_path-MIT-80f275e90d79.txt",
     "0621878e61f0d0fda054bcbe02df75192c28bde1ecc8289cbd86aeba2dd72720": "pathfinder_simd-MIT-0621878e61f0.txt",
     "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333": "profiling-procmacros-MIT-c8167fdeeed4.txt",
     "74285857e260109ddfc04409eff411057c0158ee831038ce9fb1782d16ddc3d7": "simd-helpers-THIRD-PARTY-NOTICES-74285857e260.txt"
@@ -24,12 +23,6 @@
       "source": "src/desktop/usb.rs",
       "integrity": "b60a01f4fbcba6a522ec4d285893bd0ce36f5987a8b3bf636e6aeb2d2acdf8ac",
       "license": "MIT"
-    },
-    "pkg:cargo/av1-grain@0.2.5": {
-      "attribution": "Copyright (c) 2022-2022, the rav1e contributors\nCopyright (c) 2022-2022, The rav1e contributors. All rights reserved",
-      "source": "LICENSE, src/create.rs",
-      "integrity": "8cfddb07216410377231960af4fcab838eaa12e013417781b78bd95ee22077f8",
-      "license": "BSD-2-Clause"
     },
     "pkg:cargo/avif-serialize@0.8.9": {
       "attribution": "Copyright (c) 2020, Cloudflare, Inc.",
@@ -79,36 +72,6 @@
       "integrity": "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4",
       "license": "MIT"
     },
-    "pkg:cargo/gimli@0.34.1": {
-      "attribution": "Copyright 2016 The rust-dwarf Developers",
-      "source": "src/constants.rs",
-      "integrity": "2b83c778dfa203a4d6e56e6669997027f9ff599f84068cb77b1384f4f2a6628b",
-      "license": "MIT OR Apache-2.0"
-    },
-    "pkg:cargo/gpui_platform_linux@0.3.0": {
-      "attribution": "Copyright 2022 The Arboard contributors",
-      "source": "src/linux/x11/clipboard.rs",
-      "integrity": "661f1ddbc3dd778f083f4bdffc931dfc13ad02c6d4c1b6b434c4b85dbcf12f51",
-      "license": "Apache-2.0"
-    },
-    "pkg:cargo/khronos_api@3.1.0": {
-      "attribution": "Copyright 2015 Brendan Zabarauskas and the gl-rs developers\nCopyright (c) 2013-2018 The Khronos Group Inc.",
-      "source": "src/lib.rs, api/xml/gl.xml",
-      "integrity": "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc",
-      "license": "Apache-2.0",
-      "documents": [
-        {
-          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-          "source": "https://raw.githubusercontent.com/brendanzab/gl-rs/f150967b1c44ae888e6676f93f639ebc82771bdc/LICENSE"
-        }
-      ]
-    },
-    "pkg:cargo/kurbo@0.13.2": {
-      "attribution": "Copyright 2018 the Kurbo Authors\nCopyright 2019 the Kurbo Authors\nCopyright 2025 the Kurbo Authors\nCopyright 2020 the Kurbo Authors\nCopyright 2026 the Kurbo Authors\nCopyright 2022 the Kurbo Authors\nCopyright 2021 the Kurbo Authors\nCopyright 2023 the Kurbo Authors\nCopyright 2024 the Kurbo Authors",
-      "source": "src/affine.rs, src/arc.rs, src/axis.rs, src/ellipse.rs, src/expand.rs, src/fit.rs, src/mindist.rs, src/stroke.rs, src/triangle.rs",
-      "integrity": "d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed",
-      "license": "Apache-2.0 OR MIT"
-    },
     "pkg:cargo/linebender_resource_handle@0.1.1": {
       "attribution": "Copyright 2022 the Raw Resource Handle Authors\nCopyright 2024 the Raw Resource Handle Authors",
       "source": "src/blob.rs, src/lib.rs",
@@ -120,18 +83,6 @@
       "source": "LICENSE",
       "integrity": "0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062",
       "license": "MIT"
-    },
-    "pkg:cargo/lyon_geom@1.0.20": {
-      "attribution": "Copyright (c) 2013 Nicolas Silva",
-      "source": "https://raw.githubusercontent.com/nical/lyon/db98d26a1a90076a7a894262dcb51117eef643c8/LICENSE-MIT",
-      "integrity": "d82dd26aa4dc0b5b70b9115de59824842bcb43cf4a28e1b1e6d0ad148c93f93e",
-      "license": "MIT OR Apache-2.0",
-      "documents": [
-        {
-          "sha256": "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e",
-          "source": "https://raw.githubusercontent.com/nical/lyon/db98d26a1a90076a7a894262dcb51117eef643c8/LICENSE-MIT"
-        }
-      ]
     },
     "pkg:cargo/lyon_path@1.0.19": {
       "attribution": "Copyright (c) 2013 Nicolas Silva",
@@ -223,12 +174,6 @@
       "integrity": "e52310197d971b0f5be7fe6b57530dcd27beb35c1b013f29d66c1ad73fbbcc45",
       "license": "BSD-3-Clause"
     },
-    "pkg:cargo/resvg@0.49.0": {
-      "attribution": "Copyright 2019 the Resvg Authors\nCopyright 2020 the Resvg Authors\nCopyright 2018 the Resvg Authors\nCopyright 2023 the Resvg Authors",
-      "source": "src/clip.rs, src/filter/box_blur.rs, src/filter/mod.rs, src/geom.rs",
-      "integrity": "1572844b6727a1bf842190e9947641a68ac44bed83f50afb4bd1407a2564bee8",
-      "license": "Apache-2.0 OR MIT"
-    },
     "pkg:cargo/serde_spanned@0.6.9": {
       "attribution": "Copyright (c) Individual contributors",
       "source": "LICENSE-MIT",
@@ -271,12 +216,6 @@
       "integrity": "edca365c3faccca67d06593c5980fa6c57687de727a03131735bb85f01fdeeb9",
       "license": "BSD-3-Clause"
     },
-    "pkg:cargo/tiny-skia@0.12.0": {
-      "attribution": "Copyright 2006 The Android Open Source Project\nCopyright 2020 Yevhenii Reizner\nCopyright 2011 Google Inc.\nCopyright 2009 The Android Open Source Project\nCopyright 2012 Google Inc.\nCopyright 2016 Google Inc.\nCopyright 2018 Google Inc.\nCopyright 2011 The Android Open Source Project",
-      "source": "src/alpha_runs.rs, src/edge_builder.rs, src/edge_clipper.rs, src/path64/cubic64.rs, src/pipeline/blitter.rs, src/pipeline/highp.rs, src/scan/hairline_aa.rs",
-      "integrity": "47ffee5eaaf5527f630fb0e356b90ebdec84d5d18d937c5e440350f88c5a91ea",
-      "license": "BSD-3-Clause"
-    },
     "pkg:cargo/toml@0.8.23": {
       "attribution": "Copyright (c) Individual contributors\nCopyright 2017 Serde Developers",
       "source": "LICENSE-MIT, src/map.rs",
@@ -302,8 +241,8 @@
       "license": "MIT OR Apache-2.0"
     },
     "pkg:cargo/unicode-script@0.5.9": {
-      "attribution": "Copyright 2012-2018 The Rust Project Developers",
-      "source": "src/tables.rs",
+      "attribution": "Copyright 2012-2018 The Rust Project Developers\nCopyright 2011-2015 The Rust Project Developers",
+      "source": "src/tables.rs, scripts/unicode.py",
       "integrity": "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf",
       "license": "MIT OR Apache-2.0"
     },
@@ -318,12 +257,6 @@
       "source": "src/lib.rs, src/parser/filter.rs, src/parser/svgtree/mod.rs, src/parser/svgtree/names.rs, src/text/colr.rs, src/text/transform.rs, src/writer.rs",
       "integrity": "d09b73ee83641d390ad7ffd9000f347b16eb128e437675b6ff277ea5c7fcf22c",
       "license": "Apache-2.0 OR MIT"
-    },
-    "pkg:cargo/v_frame@0.3.9": {
-      "attribution": "Copyright (c) 2017-2022, the rav1e contributors\nCopyright (c) 2018-2020, The rav1e contributors. All rights reserved\nCopyright (c) 2020, The rav1e contributors. All rights reserved\nCopyright (c) 2017-2020, The rav1e contributors. All rights reserved\nCopyright (c) 2017-2021, The rav1e contributors. All rights reserved",
-      "source": "LICENSE, src/frame.rs, src/lib.rs, src/math.rs, src/pixel.rs",
-      "integrity": "666b7727c8875d6ab5db9533418d7c764233ac9c0cff1d469aec8fa127597be2",
-      "license": "BSD-2-Clause"
     },
     "pkg:cargo/windows-collections@0.2.0": {
       "attribution": "Copyright (c) Microsoft Corporation.",
@@ -437,12 +370,6 @@
       "attribution": "Copyright (c) zune-image developers",
       "source": "LICENSE-MIT",
       "integrity": "486bacec05a987e052652dcf937e695b83e3920e19c02e01836b2d2dc561eac9",
-      "license": "MIT OR Apache-2.0 OR Zlib"
-    },
-    "pkg:cargo/zune-jpeg@0.5.17": {
-      "attribution": "Copyright (c) zune-image developers",
-      "source": "LICENSE-MIT",
-      "integrity": "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165",
       "license": "MIT OR Apache-2.0 OR Zlib"
     }
   }

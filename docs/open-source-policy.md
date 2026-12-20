@@ -51,7 +51,7 @@ For the layout worker, [elkjs 0.12.2](https://github.com/kieler/elkjs/releases/t
 
 ### GPUI preview intake
 
-On 20 December 2026 the maintainer approved the [standard GPUI entries](../policy/gpui-intake/dependencies.json) for the separate [preview lockfile](../experiments/gpui-pods/Cargo.lock) at revision `d60db03`. The 190 exact package versions include 160 MIT, 15 Apache-2.0, six BSD-3-Clause, four Unicode-3.0, three BSD-2-Clause and two Zlib selections. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+On 20 December 2026 the maintainer approved the [standard GPUI entries](../policy/gpui-intake/dependencies.json) for the separate [preview lockfile](../experiments/gpui-pods/Cargo.lock) at revision `d60db03`. The 159 exact package versions include 137 MIT, 11 Apache-2.0, five BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

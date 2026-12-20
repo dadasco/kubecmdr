@@ -33,7 +33,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "ac9d5ab415aee386a44fc58e06ededd7204b1e45b88307dbd23a9d171026c2ed",
+    "464ccf9b646ccb551bd22850c7813ba0e69010c5632cc63d46c7169dc57afccc",
   );
   const counts = {};
   const declarations = new Set();
@@ -55,18 +55,18 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
-    MIT: 160,
-    "Apache-2.0": 15,
-    "BSD-3-Clause": 6,
-    "BSD-2-Clause": 3,
+    MIT: 137,
+    "Apache-2.0": 11,
+    "BSD-3-Clause": 5,
+    "BSD-2-Clause": 1,
     "Unicode-3.0": 4,
-    Zlib: 2,
+    Zlib: 1,
   });
 });
 
 test("GPUI supplements match their exact archive and preserve every referenced document", () => {
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 66);
+  assert.equal(Object.keys(credits).length, 56);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];
@@ -82,7 +82,7 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   }
   assert.deepEqual(documents, new Set(Object.keys(catalog.documents)));
   assert.match(
-    credits["pkg:cargo/lyon_geom@1.0.20"].notice,
+    credits["pkg:cargo/lyon_path@1.0.19"].notice,
     /Permission is hereby granted/,
   );
   assert.match(

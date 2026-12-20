@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Recorded [license selections and supplemental credits](docs/open-source-policy.md#gpui-preview-intake) for 190 exact GPUI preview dependencies. Distribution remains on hold.
+- Recorded [license selections and supplemental credits](docs/open-source-policy.md#gpui-preview-intake) for 159 exact GPUI preview dependencies. Distribution remains on hold.
 
 - Include the shared runtime dependency policy when building the hosted web client in Docker.
 
