@@ -4,6 +4,7 @@
   "reviewedRevision": "fedbd2c1182d34686761805c72b76961842bbeca",
   "target": "aarch64-apple-darwin",
   "allowed": [
+    "Apache-2.0",
     "BSD-2-Clause OR MIT OR Apache-2.0",
     "MIT",
     "MIT OR Apache-2.0",
@@ -33,6 +34,14 @@
       "scope": "gpui-macos-internal",
       "features": ["alloc", "block2", "objc2", "std"],
       "units": ["lib"]
+    },
+    "pkg:cargo/gpui_platform_apple@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "40c66e5c761edd470af0006b280667165bc660767e4baf1f426eed6315ee7c52",
+      "scope": "gpui-macos-internal",
+      "features": ["default", "font-kit", "runtime_shaders"],
+      "units": ["custom-build", "lib"]
     },
     "pkg:cargo/mach2@0.6.0": {
       "license": "BSD-2-Clause OR MIT OR Apache-2.0",

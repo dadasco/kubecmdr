@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The internal Apple renderer review includes its build script and preserves the Chromium threading and Slug shader notices.
+
 - The internal review of `accesskit_macos` 0.26.3 preserves both Chromium credits and the accessibility adapter’s original terms.
 
 - The internal macOS check covers the verified Mach bindings in `mach2` 0.6.0.

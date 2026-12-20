@@ -40,9 +40,9 @@ test("internal Apple Silicon records cannot grant distribution or change applica
   const base = json("dependencies");
   assert.equal(
     createHash("sha256").update(JSON.stringify(policy)).digest("hex"),
-    "838e4c0aabd3657376ecf1640fe97c83a2d4151a9981e33643672c9c418f23d1",
+    "83effe66c327efffc034cef7d3df56539f73c61cebdf35dc31bd45e417e9f38a",
   );
-  assert.equal(pins.length, 21);
+  assert.equal(pins.length, 22);
   for (const [id, p] of pins) {
     const evidence = sdkHolds[id] ?? holds[id] ?? base.approvals[id];
     assert.equal(p.integrity, evidence.integrity);

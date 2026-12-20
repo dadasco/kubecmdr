@@ -187,6 +187,8 @@ For `mach2` 0.6.0 the internal review selected MIT. The original manifest, Rust 
 
 For `accesskit_macos` 0.26.3 all nine archived Rust source files match AccessKit revision `c88605b` and offer the MIT option selected for internal development. Keep the upstream authors and both license texts. Preserve the 2018 Chromium credit in `src/node.rs` alongside the separate 2015 [Chromium license](../policy/notices/AccessKit-LICENSE.chromium-845022e0c1db.txt) from that revision.
 
+For `gpui_platform_apple` 0.3.0 the Apache-2.0 internal decision includes the build script and library with `default,font-kit,runtime_shaders`. The archived Rust and Metal sources match GPUI revision `531fd5d`. Preserve the [2012 Chromium terms](../policy/notices/chromium-thread-f77133324f35.txt) for the audio priority reference and the Slug [MIT terms](../policy/notices/Slug-MIT-8b284b866415.txt) and [notice](../policy/notices/Slug-NOTICE-37d1aff22dfd.txt). The generated Metal source in the executable matched the scene header, newline and archived shader. The font tests in `src/text_system.rs` are excluded.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.

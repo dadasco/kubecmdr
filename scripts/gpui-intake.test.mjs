@@ -306,7 +306,7 @@ test("SDK evidence cannot approve a package or hide archive drift", () => {
   const catalog = json("policy/gpui-intake/sdk-holds.json");
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "8b3c5334661b25a6333e5403c541f3227b4bd70fe8bcdf2cfba23a6f674162f9",
+    "3755fcd3ded288f9ec3a10d157955ed02f23289232afcc53da04d5409f4687e0",
   );
   const entries = Object.entries(loadAttributions(catalog));
   assert.equal(entries.length, 17);
