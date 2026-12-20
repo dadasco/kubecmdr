@@ -183,6 +183,8 @@ On 20 December 2026 the maintainer authorized a [separate GPUI scope](../policy/
 
 Only the listed library units and required build scripts with the exact archived versions and features qualify. This decision covers neither third-party tests and examples nor source redistribution, packaging or release. The [internal check](../experiments/gpui-pods/README.md#check-a-native-desktop-build) preserves the distribution findings and rejects any missing or changed unit. Application approvals, inventory scopes and Apple holds remain unchanged.
 
+For `mach2` 0.6.0 the internal review selected MIT. The original manifest, Rust sources and license texts match revision `74fabb1`. Its README offers MIT explicitly. Keep the Nick Fitzgerald and Yuki Okushi credits and all three texts. The Mach declarations, including two external functions attributed to `mach/mach.h`, remain subject to the SDK restrictions outside this scope.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.

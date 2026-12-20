@@ -3,7 +3,11 @@
   "reviewedOn": "2026-12-20",
   "reviewedRevision": "fedbd2c1182d34686761805c72b76961842bbeca",
   "target": "aarch64-apple-darwin",
-  "allowed": ["MIT", "Zlib OR Apache-2.0 OR MIT"],
+  "allowed": [
+    "BSD-2-Clause OR MIT OR Apache-2.0",
+    "MIT",
+    "Zlib OR Apache-2.0 OR MIT"
+  ],
   "approvals": {
     "pkg:cargo/block2@0.6.2": {
       "license": "MIT",
@@ -19,6 +23,14 @@
       "integrity": "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38",
       "scope": "gpui-macos-internal",
       "features": ["alloc", "block2", "objc2", "std"],
+      "units": ["lib"]
+    },
+    "pkg:cargo/mach2@0.6.0": {
+      "license": "BSD-2-Clause OR MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b",
+      "scope": "gpui-macos-internal",
+      "features": ["default"],
       "units": ["lib"]
     },
     "pkg:cargo/objc-sys@0.3.5": {

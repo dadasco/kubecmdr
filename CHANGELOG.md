@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The internal macOS check covers the verified Mach bindings in `mach2` 0.6.0.
+
 - A separate Apple Silicon development check now verifies the 19 authorized binding versions, features and compiler units. Application and distribution restrictions remain in force.
 
 - The private GPUI notice report now checks shared Apple bindings against the original archive, revision, credit and notice pins.
