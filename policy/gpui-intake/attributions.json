@@ -36,7 +36,9 @@
     "b84fdd2c3da5db56385cdbb639795e90aa3e035c53bc3591135f18df3331451f": "Tuffy-font-b84fdd2c3da5.txt",
     "bb7d16c928ad39fd073ae51d636ef8b62ec893ccea4058a0b5829bec76ad1fca": "ttf-parser-MIT-bb7d16c928ad.txt",
     "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383": "FontTools-MIT-6787208f83f6.txt",
-    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30": "COLR-Apache-cfc7749b96f6.txt"
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30": "COLR-Apache-cfc7749b96f6.txt",
+    "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397": "js-sys-MIT-378f5840b258.txt",
+    "f3b23d7c19897ca503f4a78e3a1f0576c3d2937f8ea71df36f8e3fdee97cf285": "FarsiWeb-Persian-fonts-f3b23d7c1989.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -346,6 +348,18 @@
         {
           "source": "https://raw.githubusercontent.com/golang/go/203c30e5a71d9c7be4c271af79364a1120c6c541/PATENTS",
           "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+        }
+      ]
+    },
+    "pkg:cargo/fontconfig-parser@0.5.9": {
+      "attribution": "Copyright (c) 2021 Riey\nSeparate grant for the FarsiWeb Persian font test configuration.",
+      "source": "LICENSE, test-conf/conf.d/65-fonts-persian.conf",
+      "integrity": "371ed091fc542446597d799cc6fe2839f763edd49b89208b4cad2973674452dd",
+      "license": "MIT",
+      "documents": [
+        {
+          "source": "https://github.com/Riey/fontconfig-parser/blob/82a2c80ed19303cff2553e9d663b679b42646ffe/test-conf/conf.d/65-fonts-persian.conf#L7-L25",
+          "sha256": "f3b23d7c19897ca503f4a78e3a1f0576c3d2937f8ea71df36f8e3fdee97cf285"
         }
       ]
     },
@@ -898,6 +912,18 @@
       "source": "src/angle.rs, src/color.rs, src/directional_position.rs, src/font.rs, src/paint_order.rs",
       "integrity": "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e",
       "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/sys-locale@0.3.2": {
+      "attribution": "Copyright (c) 2021 1Password\nAndroid locale lookup adapted from AndroidRuntime.cpp. Copyright (C) 2006 The Android Open Source Project (Apache-2.0).\nBrowser global lookup adapted from js-sys.",
+      "source": "LICENSE-MIT, src/android.rs, https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/1cdfff555f4a21f71ccc978290e2e212e2f8b168/core/jni/AndroidRuntime.cpp, src/wasm.rs, Cargo.lock",
+      "integrity": "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://static.crates.io/crates/js-sys/js-sys-0.3.64.crate#LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
     },
     "pkg:cargo/taffy@0.16.1": {
       "attribution": "Copyright (c) 2018 Visly Inc.\nCopyright (c) 2026 Taffy Authors\nCopyright (c) 2014 The Rust Project Developers\nCopyright 2013-2014 The Rust Project Developers. See the COPYRIGHT file at the top-level directory of this distribution and at http://rust-lang.org/COPYRIGHT.",

@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "f38c4556b4b7e81e1b8070ef4f770977063113c0",
+  "reviewedRevision": "01bc7af5f982c8f6c26cac52c487ef9299c88e5e",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -316,6 +316,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d"
+    },
+    "pkg:cargo/fontconfig-parser@0.5.9": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "371ed091fc542446597d799cc6fe2839f763edd49b89208b4cad2973674452dd"
     },
     "pkg:cargo/fontdb@0.23.0": {
       "license": "MIT",
@@ -896,6 +901,11 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e"
+    },
+    "pkg:cargo/sys-locale@0.3.2": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
     },
     "pkg:cargo/taffy@0.16.1": {
       "license": "MIT",

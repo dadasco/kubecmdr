@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the Android, browser and Persian font configuration credits in the GPUI dependency notices.
+
 - Retain the inherited layout code and font fixture notices for the GPUI TrueType parser.
 
 - Verify the generated Unicode line breaking table against Unicode 15 data and retain its notice.

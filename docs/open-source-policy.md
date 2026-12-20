@@ -89,7 +89,9 @@ The `unicode-linebreak` 0.1.5 archive reviewed at `43555e8` matches upstream rev
 
 The `ttf-parser` 0.25.1 review at `f38c455` preserves rustybuzz, HarfBuzz, Rust, num-traits and FontTools credits, plus the COLRv1 test font license. The library source does not include the example and test fonts. No complete fixture matched the inspected macOS or browser builds.
 
-The 231 exact package versions include 194 MIT, 18 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The locale and font configuration review at `01bc7af` traced the Android property lookup to AndroidRuntime.cpp and compared the browser bindings with the `js-sys` archive in the locale package lock. The FarsiWeb permission and publicity conditions accompany the Persian configuration fixture. It is outside the three active graphs.
+
+The 233 exact package versions include 196 MIT, 18 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
