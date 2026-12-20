@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parse } from "smol-toml";
 import { binaryArgs, desktopArtifact } from "../../../scripts/build-gpui.mjs";
 import { gpuiFeatures } from "../../../scripts/compiler.mjs";
@@ -99,6 +100,39 @@ export function compareUnits(packages, graph, messages) {
   return units;
 }
 
+// Inspect intact fixtures only. A negative result says nothing about
+// transformed assets or excerpts, including data assembled by font tests.
+export function scanAssets(binary, readAsset) {
+  const files = [
+    "examples/image/app-icon.png",
+    "examples/image/arrow_circle.svg",
+    "examples/image/black-cat-typing.gif",
+    "examples/image/color.svg",
+    "examples/image/exif-orientation-rotate-180.jpg",
+    "examples/svg/dragon.svg",
+    "test_fonts/GpuiTestColor.ttf",
+  ];
+  return files.map((name) => {
+    const bytes = readAsset(name);
+    if (!bytes.length) throw Error("Empty GPUI asset " + name);
+    return { name, sha256: sha(bytes), included: binary.includes(bytes) };
+  });
+}
+
+const gpui = "gpui-0.3.0";
+export function checkAssets(binary, packages, archive) {
+  const pkg = packages.find((p) => p.name + "-" + p.version === gpui);
+  if (!pkg || !registryId(pkg)) throw Error("Missing pinned GPUI package");
+  if (sha(archive) !== pkg.checksum)
+    throw Error("GPUI archive checksum mismatch");
+  return scanAssets(binary, (name) =>
+    execFileSync("tar", ["-xOzf", "-", gpui + "/" + name], {
+      input: archive,
+      maxBuffer: 8 * 1024 * 1024,
+    }),
+  );
+}
+
 if (import.meta.main) {
   const options = cargoOptions();
   const target = execFileSync("rustc", ["-vV"], options).match(
@@ -131,6 +165,21 @@ if (import.meta.main) {
   const bytes = readFileSync(desktopArtifact(log));
   if (desktopTarget(bytes) !== target)
     throw Error("Wrong executable architecture");
+  const libraries = new Set(
+    units
+      .filter((u) => u.kind === "lib" && u.id.startsWith("pkg:cargo/gpui@"))
+      .map((u) => u.id),
+  );
+  if (libraries.size !== 1 || !libraries.has("pkg:cargo/gpui@0.3.0"))
+    throw Error("Recheck assets for the active GPUI version");
+  const archive = readFileSync(
+    join(
+      options.env.CARGO_HOME,
+      "registry/cache/index.crates.io-1949cf8c6b5b557f",
+      gpui + ".crate",
+    ),
+  );
+  const assets = checkAssets(bytes, packages, archive);
   const intake = reviewGraph(packages, graph, intakeApprovals());
   console.log(
     JSON.stringify(
@@ -138,6 +187,7 @@ if (import.meta.main) {
         target,
         lockSHA256: sha(lock),
         binarySHA256: sha(bytes),
+        assets,
         intake,
         units,
       },
@@ -146,6 +196,7 @@ if (import.meta.main) {
     ),
   );
   if (
+    assets.some((asset) => asset.included) ||
     intake.missing.length ||
     intake.held.length ||
     intake.restricted.length ||

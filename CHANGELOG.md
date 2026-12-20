@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The desktop check now flags intact GPUI example images and test fonts in the executable and verifies their source archive before scanning.
+
 - The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon.
 
 - The GPUI inventory now records the inactive `mac-notification-sys` wrapper and flags any build that activates it for SDK review.

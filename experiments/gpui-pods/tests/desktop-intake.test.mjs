@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { gpuiFeatures } from "../../../scripts/compiler.mjs";
-import { compareUnits, desktopTarget } from "./desktop-intake.mjs";
+import {
+  checkAssets,
+  compareUnits,
+  desktopTarget,
+  scanAssets,
+} from "./desktop-intake.mjs";
 
 const source = "registry+https://github.com/rust-lang/crates.io-index";
 const pkg = {
@@ -82,4 +87,36 @@ test("desktop intake rejects partial builds, changed sources, and unrelated targ
     [{ ...unit, target: { kind: ["example"] } }, root, end],
   ])
     assert.throws(() => compare(...log));
+});
+
+test("the desktop scan checks exact bytes without reporting the asset contents", () => {
+  const asset = Buffer.from("synthetic image");
+  const fixture = (name) => Buffer.concat([asset, Buffer.from(name)]);
+  const name = "examples/image/black-cat-typing.gif";
+  const report = scanAssets(
+    Buffer.concat([
+      Buffer.from("prefix"),
+      fixture(name),
+      Buffer.from("suffix"),
+    ]),
+    fixture,
+  );
+  assert.deepEqual(
+    report.filter((row) => row.included).map((row) => row.name),
+    [name],
+  );
+  assert.equal(report.length, 7);
+  assert.ok(report.every((row) => /^[a-f0-9]{64}$/.test(row.sha256)));
+  assert.ok(!JSON.stringify(report).includes("synthetic image"));
+  assert.throws(() => scanAssets(asset, () => Buffer.alloc(0)), /empty/i);
+});
+test("the desktop scan requires the pinned GPUI crate and matching archive checksum", () => {
+  assert.throws(
+    () => checkAssets(Buffer.alloc(10), [], Buffer.alloc(0)),
+    /gpui/i,
+  );
+  assert.throws(
+    () => checkAssets(Buffer.alloc(10), [pkg], Buffer.from("corrupt")),
+    /checksum/i,
+  );
 });

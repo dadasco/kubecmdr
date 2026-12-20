@@ -67,7 +67,7 @@ On Apple Silicon or Windows x64 with the MSVC Rust toolchain, run the [desktop c
 node experiments/gpui-pods/tests/desktop-intake.mjs
 ```
 
-This command builds the full desktop client offline for the explicit host target. It checks Cargo's final status, the application profile and the executable header. It compares every registry artifact with the locked graph and requires a library or proc macro for each active registry version. The JSON report includes the lock and executable hashes, compiler features and intake findings. A build script alone cannot satisfy coverage. Missing evidence stops report generation. Outstanding intake findings give exit status 1 even when compilation succeeds. This diagnostic leaves release approval and the normal build unchanged.
+This command builds the full desktop client offline for the explicit host target. It checks Cargo's final status, the application profile and the executable header. It compares every registry artifact with the locked graph and requires a library or proc macro for each active registry version. The JSON report includes the lock and executable hashes, compiler features and intake findings. A build script alone cannot satisfy coverage. Missing evidence stops report generation. The check also verifies the cached GPUI 0.3.0 archive against the lock and uses system `tar` to compare seven complete example images and test font files with the executable. It records file names, hashes and match results. Inspect partial or transformed assets and test data constructed in code separately. Any complete match or outstanding intake finding gives exit status 1 even when compilation succeeds. This diagnostic leaves release approval and the normal build unchanged.
 
 ### Inspect preview notices
 
