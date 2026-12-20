@@ -129,7 +129,9 @@ The `av1-grain` 0.2.5 review at `3568f4c` confirmed the source headers and the a
 
 The `av-scenechange` 0.14.1 review at `8ed0d49` confirmed the MIT package license and separate terms in 27 assembly files. Retain the dav1d BSD notices, the x264 macro permission and author list, the rav1e and AOM BSD texts and the AOM patent terms. This decision covers lockfile inventory only.
 
-The 254 exact package versions include 211 MIT, 21 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 3 BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `rav1e` 0.8.1 review at `0694966` confirmed the BSD-2-Clause archive and inventoried 212 source headers. Retain the dav1d and x264 permissions, the original patent file and the AOM reference text. The archive uses typographic quotes and spells one word differently in the disclaimer. This record covers only the lockfile. Enabling the encoder requires separate review.
+
+The 255 exact package versions include 211 MIT, 21 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

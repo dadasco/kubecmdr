@@ -66,6 +66,7 @@ export function activePackages(packages, graph) {
 const previewLockfileOnly = new Set([
   "pkg:cargo/av1-grain@0.2.5",
   "pkg:cargo/av-scenechange@0.14.1",
+  "pkg:cargo/rav1e@0.8.1",
   "pkg:cargo/v_frame@0.3.9",
 ]);
 

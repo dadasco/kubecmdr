@@ -73,7 +73,8 @@
     "eb1955a99d10bf2bbb37c375e7a61bdb560b76ab8590c1a45be6c2a20245146e": "aom-patent-1.0-eb1955a99d10.txt",
     "60f3f7e003a4a7736aad7c008380fbfbcd3bf19544c589efebba824a2b9e145b": "aom-bsd-60f3f7e003a4.txt",
     "61a99a6d8e8607eb02dc29c9678f6b4a50d3616ca18fa47e527a23b337790467": "av-scenechange-headers-61a99a6d8e86.txt",
-    "2dd0a109751e939dec3f80ddcfbc1ba91553f18c574399e85c159632182a2c0a": "rav1e-bsd-2dd0a109751e.txt"
+    "2dd0a109751e939dec3f80ddcfbc1ba91553f18c574399e85c159632182a2c0a": "rav1e-bsd-2dd0a109751e.txt",
+    "977c4a8e79607746ff12e6679e25b17afd3c0743d6ffa0762c49df6dfd0902fb": "rav1e-headers-977c4a8e7960.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1047,6 +1048,26 @@
       "source": "Cargo.toml (authors)",
       "integrity": "f2d43a8c8c74056248124068fde0df374d1ddf9039e747d190f01c36faeaab08",
       "license": "MIT/Apache-2.0"
+    },
+    "pkg:cargo/rav1e@0.8.1": {
+      "attribution": "Thomas Daede and the rav1e contributors. The assembly includes separate rav1e, AOM, dav1d and x264 notices. GPUI review covers lockfile inventory only. Recheck all patent terms before use.",
+      "source": "Cargo.toml, LICENSE and the individual source headers",
+      "integrity": "43b6dd56e85d9483277cde964fd1bdb0428de4fec5ebba7540995639a21cb32b",
+      "license": "BSD-2-Clause",
+      "documents": [
+        {
+          "source": "https://codeload.github.com/xiph/rav1e/tar.gz/38806721f718e7ae6919e72385bc305bf824ef81#source-headers",
+          "sha256": "977c4a8e79607746ff12e6679e25b17afd3c0743d6ffa0762c49df6dfd0902fb"
+        },
+        {
+          "source": "https://aomedia.googlesource.com/aom/+/10aece4157eb79315da205f39e19bf6ab3ee30d0/LICENSE?format=TEXT",
+          "sha256": "60f3f7e003a4a7736aad7c008380fbfbcd3bf19544c589efebba824a2b9e145b"
+        },
+        {
+          "source": "https://aomedia.googlesource.com/aom/+/refs/tags/v3.12.1/PATENTS?format=TEXT",
+          "sha256": "eb1955a99d10bf2bbb37c375e7a61bdb560b76ab8590c1a45be6c2a20245146e"
+        }
+      ]
     },
     "pkg:cargo/ravif@0.13.0": {
       "attribution": "Copyright (c) 2020, Kornel",

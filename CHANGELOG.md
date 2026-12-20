@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record the rav1e encoder for lockfile inventory only and keep its assembly and patent notices.
+
 - Preserve punctuation in legacy patent notices and reject malformed UTF-8 in other GPUI supplemental notice files.
 
 - Keep av-scenechange outside active builds and preserve its assembly source credits.
