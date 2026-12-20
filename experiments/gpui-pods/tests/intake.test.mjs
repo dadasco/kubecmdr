@@ -54,6 +54,7 @@ test("vte intake covers only the reviewed parser features in every build unit", 
 test("the reviewed media helpers are restricted even when only used during a build", () => {
   for (const [name, version] of [
     ["av1-grain", "0.2.5"],
+    ["av-scenechange", "0.14.1"],
     ["v_frame", "0.3.9"],
   ]) {
     const id = "pkg:cargo/" + name + "@" + version;

@@ -65,6 +65,7 @@ test("inventory includes inactive crates and separates normal and build graphs w
 test("preview lockfile restrictions remain distinct from an active approval", () => {
   for (const [name, version] of [
     ["av1-grain", "0.2.5"],
+    ["av-scenechange", "0.14.1"],
     ["v_frame", "0.3.9"],
   ]) {
     const dep = { ...pkg(name), version };
