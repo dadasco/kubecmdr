@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retained five additional GPUI source credits, including the ISC text for ego-tree and the 0BSD text for hexf.
+
 - Recorded three AccessKit dependencies with Chromium and geometry notices. The macOS adapter remains separate.
 
 - Recorded the Windows and WebGPU renderer dependencies with the original shader and Windows destination list notices.

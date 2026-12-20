@@ -26,7 +26,10 @@
     "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a": "AccessKit-LICENSE-APACHE-62c7a1e35f56.txt",
     "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502": "AccessKit-AUTHORS-3bab8c36f6a8.txt",
     "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308": "AccessKit-LICENSE.chromium-845022e0c1db.txt",
-    "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e": "kurbo-MIT-23c23145f6ea.txt"
+    "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e": "kurbo-MIT-23c23145f6ea.txt",
+    "2c6fc9268c3b765da5bf34fe4909425437f61be05674c2516c7f8cf1251c20aa": "assert-impl-MIT-2c6fc9268c3b.txt",
+    "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0": "hexf-0BSD-3662a9adfe6f.txt",
+    "ddea4e94a1c35ed9826e54e13a5b50b8f81b21665a00ca07c8861f1859e56b6b": "ego-tree-ISC-ddea4e94a1c3.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -421,6 +424,18 @@
       "integrity": "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f",
       "license": "CC0-1.0 OR Apache-2.0"
     },
+    "pkg:cargo/inventory@0.3.27": {
+      "attribution": "Package authors: David Tolnay <dtolnay@gmail.com>\nUpstream project: https://github.com/dtolnay/ghost",
+      "source": "Cargo.toml (authors), src/lib.rs (Ghost 0.1.23 comparison)",
+      "integrity": "5e1441be27a32db5bbd5cc938e6f105fb6b3b89a00b89640c85faed43d1287fe",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/dtolnay/ghost/152216d137cd15c7da7504dfc73ffb8d53e01a56/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
     "pkg:cargo/linebender_resource_handle@0.1.1": {
       "attribution": "Copyright 2022 the Raw Resource Handle Authors\nCopyright 2024 the Raw Resource Handle Authors",
       "source": "src/blob.rs, src/lib.rs",
@@ -493,6 +508,18 @@
         }
       ]
     },
+    "pkg:cargo/naga@31.0.1": {
+      "attribution": "Package authors (hexf): Kang Seonghoon <public+rust@mearie.org>",
+      "source": "src/front/wgsl/parse/number.rs (hexf 0.2.1 comparison)",
+      "integrity": "17ba9a16a6cd50901d4f029de1ad351bd014bcc23d883c66f1911b0f27b7f508",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/lifthrasiir/hexf/0e69bc4f63895feb51e9b738a8a2d4ec9398957b/LICENSE",
+          "sha256": "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0"
+        }
+      ]
+    },
     "pkg:cargo/num-bigint-dig@0.9.1": {
       "attribution": "Copyright 2018 Stichting Organism\nCopyright 2018 Friedel Ziegelmayer\nCopyright 2013-2014 The Rust Project Developers\nCopyright 2009 The Go Authors.",
       "source": "src/lib.rs, src/algorithms/gcd.rs (unversioned Go reference, comparison revision in document links)",
@@ -560,6 +587,22 @@
         {
           "sha256": "0621878e61f0d0fda054bcbe02df75192c28bde1ecc8289cbd86aeba2dd72720",
           "source": "https://raw.githubusercontent.com/servo/pathfinder/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/pin-project-internal@1.2.0": {
+      "attribution": "Upstream project: https://github.com/taiki-e/pin-project\nCopyright (c) 2018 Xidorn Quan\nUpstream project: https://github.com/dtolnay/async-trait",
+      "source": "Cargo.toml (repository), src/pin_project/derive.rs, src/utils.rs",
+      "integrity": "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756",
+      "license": "Apache-2.0 OR MIT",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/upsuper/assert-impl/f503255b292ab0ba8d085b657f4065403cfa46eb/LICENSE",
+          "sha256": "2c6fc9268c3b765da5bf34fe4909425437f61be05674c2516c7f8cf1251c20aa"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/dtolnay/async-trait/6029cbf375c562ca98fa5748e9d950a8ff93b0e7/LICENSE-MIT (matches tag 0.1.35)",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },
@@ -641,6 +684,18 @@
       "integrity": "40d213455a5f1dc59214213c7330e074ddf8114c9a42411eb890c767357ce135",
       "license": "MIT OR Apache-2.0"
     },
+    "pkg:cargo/roxmltree@0.21.3": {
+      "attribution": "Copyright © 2016, June McEnroe <june@causal.agency>\nCopyright © 2024-2025, rust-scraper Contributors",
+      "source": "src/lib.rs (unversioned ego-tree source, comparison revision in document link)",
+      "integrity": "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/causal-agent/ego-tree/d0b388ea15b0e4331d984d6081d5ce86c8b21ad3/LICENSE",
+          "sha256": "ddea4e94a1c35ed9826e54e13a5b50b8f81b21665a00ca07c8861f1859e56b6b"
+        }
+      ]
+    },
     "pkg:cargo/rustc-demangle@0.1.28": {
       "attribution": "The Rust Project Contributors (https://thanks.rust-lang.org)",
       "source": "src/lib.rs (ASCII character ranges), Rust 1.63.0 library/core/src/char/methods.rs comparison",
@@ -658,6 +713,12 @@
       "source": "src/lib.rs",
       "integrity": "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2",
       "license": "Apache-2.0/MIT"
+    },
+    "pkg:cargo/rustc-hash@2.1.5": {
+      "attribution": "Package authors: The Rust Project Developers\nCurrent design: Orson Peters",
+      "source": "Cargo.toml (authors), README.md, src/lib.rs",
+      "integrity": "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf",
+      "license": "Apache-2.0 OR MIT"
     },
     "pkg:cargo/schemars_derive@1.2.3": {
       "attribution": "Package authors (syn): David Tolnay <dtolnay@gmail.com>\nPackage authors (serde_derive): Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",

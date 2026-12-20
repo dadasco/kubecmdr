@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "91567b9e88c3b2ef1e9dea58093270131bae8d43",
+  "reviewedRevision": "7916c9dba055c85c92f0da5eea79f5275455c93f",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -461,6 +461,11 @@
       "selected": "MIT",
       "integrity": "c34819042dc3d3971c46c2190835914dfbe0c3c13f61449b2997f4e9722dfa60"
     },
+    "pkg:cargo/inventory@0.3.27": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "5e1441be27a32db5bbd5cc938e6f105fb6b3b89a00b89640c85faed43d1287fe"
+    },
     "pkg:cargo/jobserver@0.1.36": {
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
@@ -545,6 +550,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "2428c828d90a9e4a88a0ad1a1e963136a5ae7e852c3bd9c120d6e0cdafa80cc3"
+    },
+    "pkg:cargo/naga@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "17ba9a16a6cd50901d4f029de1ad351bd014bcc23d883c66f1911b0f27b7f508"
     },
     "pkg:cargo/no_std_io2@0.9.4": {
       "license": "Apache-2.0 OR MIT",
@@ -637,6 +647,11 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
+    },
+    "pkg:cargo/pin-project-internal@1.2.0": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756"
     },
     "pkg:cargo/pin-project@1.2.0": {
       "license": "Apache-2.0 OR MIT",
@@ -742,6 +757,11 @@
       "selected": "MIT",
       "integrity": "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4"
     },
+    "pkg:cargo/roxmltree@0.21.3": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+    },
     "pkg:cargo/rustc-demangle@0.1.28": {
       "license": "MIT/Apache-2.0",
       "selected": "MIT",
@@ -755,6 +775,11 @@
       "choiceSource": "src/lib.rs",
       "choiceSHA256": "ddecafb5db609d0d8eebd19e4d98dc865e7e9282a4183421f9bd765c01a231c0",
       "integrity": "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2"
+    },
+    "pkg:cargo/rustc-hash@2.1.5": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf"
     },
     "pkg:cargo/schemars_derive@1.2.3": {
       "license": "MIT",

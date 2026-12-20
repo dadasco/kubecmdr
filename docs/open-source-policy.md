@@ -75,7 +75,9 @@ The review at `cc212af` confirmed Apache-2.0 for the GPUI Windows platform, D3D1
 
 The review at `91567b9` confirmed the AccessKit core, consumer and Windows adapter grants from the corresponding upstream revisions. Preserve the author list, Chromium license and source headers together with the kurbo credit for geometry. The macOS adapter includes additional material from objc2 and remains under review.
 
-The 216 exact package versions include 181 MIT, 17 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The review at `7916c9d` confirmed the credits for `inventory`, `pin-project-internal`, `rustc-hash` 2.1.5, `roxmltree` and `naga`. Preserve the inherited Ghost, assert-impl, async-trait, ego-tree and hexf notices. The catalog labels reference revisions used for comparison when a source cited only a project.
+
+The 221 exact package versions include 186 MIT, 17 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
