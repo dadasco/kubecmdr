@@ -22,6 +22,8 @@
 
 - Added a [private dependency inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) for the GPUI preview. It checks every locked registry archive and distinguishes desktop and browser build dependencies. The [macOS guide](experiments/gpui-pods/README.md#trace-macos-platform-dependencies) shows how to trace the bindings required for rendering and notifications.
 
+- Bind [private CLA approval verification](docs/guides/cla-review.md#verify-one-private-approval) to the current recovery cutoff and require independent merge readback. External merges remain blocked.
+
 - Enlarged the wheel and terminal prompt in the Windows and macOS app icons by 14% to make them easier to see at small sizes.
 
 - Check authorship before inviting contributors and [independently verify confirmations](docs/guides/cla-review.md#verify-a-new-contributor-confirmation) after protected intake. External merges stay on hold.
