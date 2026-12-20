@@ -1120,6 +1120,18 @@
       "integrity": "40d213455a5f1dc59214213c7330e074ddf8114c9a42411eb890c767357ce135",
       "license": "MIT OR Apache-2.0"
     },
+    "pkg:cargo/read-fonts@0.37.0": {
+      "attribution": "Copyright (c) 2019 Colin Rothfels. FontTools portions copyright (c) 2017 Just van Rossum. Library only. Excludes tests and fixtures, including Apple TrueType Reference Manual examples and embedded font samples.",
+      "source": "LICENSE-MIT and src/tables/variations.rs",
+      "integrity": "7b634fabf032fab15307ffd272149b622260f55974d9fad689292a5d33df02e5",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/fonttools/fonttools/5e6b12d12fa08abafbeb7570f47707fbedf69a45/LICENSE",
+          "sha256": "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383"
+        }
+      ]
+    },
     "pkg:cargo/read-fonts@0.41.0": {
       "attribution": "Copyright (c) 2019 Fontations Developers. FontTools portions copyright (c) 2017 Just van Rossum. Glyph data copyright 2002-2019 Adobe. Library only. Excludes tests and fixtures, including Apple TrueType Reference Manual examples and embedded font samples.",
       "source": "LICENSE-MIT and src/tables/variations.rs, data/glyphlist.txt",
