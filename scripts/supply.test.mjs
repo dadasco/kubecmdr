@@ -436,7 +436,10 @@ test("GPUI artwork retains its reviewed source independently of npm installs", (
   const source = artworkSource();
   const policy = JSON.parse(readFileSync("policy/dependencies.json"));
   const lock = JSON.parse(readFileSync("policy/lucide-source.json"));
-  assert.deepEqual(lock.assets, policy.vendored);
+  assert.deepEqual(
+    lock.assets,
+    policy.vendored.filter((asset) => asset.id === source.id),
+  );
   assert.equal(
     lock.archive,
     "https://registry.npmjs.org/lucide-react/-/lucide-react-1.91.0.tgz",
@@ -447,16 +450,58 @@ test("GPUI artwork retains its reviewed source independently of npm installs", (
   assert.match(source.notice, /Feather/);
   const dir = mkdtempSync(join(tmpdir(), "gpui-artwork-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const { path } of policy.vendored) {
+  for (const { path } of lock.assets) {
     mkdirSync(join(dir, path, ".."), { recursive: true });
     writeFileSync(join(dir, path), readFileSync(path));
   }
   assert.deepEqual(artworkSource(dir), source);
-  for (const { path } of policy.vendored) {
+  for (const { path } of lock.assets) {
     writeFileSync(join(dir, path), "changed");
     assert.throws(() => artworkSource(dir), /Unverified GPUI artwork/);
     writeFileSync(join(dir, path), readFileSync(path));
   }
+});
+
+test("only the pinned GPUI subset can use the verified Cargo font source", (t) => {
+  const lock = JSON.parse(readFileSync("policy/gpui-font.json"));
+  const { vendored } = JSON.parse(readFileSync("policy/dependencies.json"));
+  const assets = vendored.filter((asset) => asset.id === lock.id);
+  assert.deepEqual(assets, [lock.asset]);
+  const cargo = parse(readFileSync("experiments/gpui-pods/Cargo.lock", "utf8"));
+  assert.ok(
+    cargo.package.some(
+      (pkg) =>
+        "pkg:cargo/" + pkg.name + "@" + pkg.version === lock.id &&
+        pkg.checksum === lock.integrity,
+    ),
+  );
+  const dir = mkdtempSync(join(tmpdir(), "gpui-font-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, lock.asset.path);
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, readFileSync(lock.asset.path));
+  const source = {
+    id: lock.id,
+    integrity: lock.integrity,
+    verifiedFonts: true,
+  };
+  const scan = (patch, row = source) =>
+    vendoredInventory([{ ...lock.asset, ...patch }], [row], dir)[0];
+  assert.equal(scan({}).vendored.license, "OFL-1.1");
+  for (const bad of [
+    scan({}, { ...source, integrity: "wrong" }),
+    scan({}, { ...source, verifiedFonts: false }),
+    scan({}, { ...source, coverage: "missing" }),
+    scan({ changes: "unmodified" }),
+    scan({ id: "pkg:cargo/other@1" }, { ...source, id: "pkg:cargo/other@1" }),
+  ])
+    assert.ok(bad.coverage);
+  writeFileSync(file, "changed");
+  assert.ok(scan({}).coverage);
+  assert.ok(
+    scan({ digest: createHash("sha256").update("changed").digest("hex") })
+      .coverage,
+  );
 });
 
 test("the browser toolchain installs no frontend runtime or retired layout packages", () => {

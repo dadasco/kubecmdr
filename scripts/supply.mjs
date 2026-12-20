@@ -458,6 +458,34 @@ export function isDistribution(c) {
   );
 }
 
+const font = json(new URL("../policy/gpui-font.json", import.meta.url));
+
+// The browser embeds two upstream faces and one derived from InterVariable.
+// Keep their OFL terms separate from the license of the containing Rust crate.
+function verifyFonts(row, archive, dir) {
+  try {
+    if (
+      row.coverage ||
+      row.integrity !== font.integrity ||
+      sha(readFileSync(archive)) !== font.integrity
+    )
+      throw Error("wrong font archive");
+    const notices = [];
+    for (const [file, digest] of Object.entries(font.files)) {
+      const path = join(dir, "fonts", file);
+      const bytes = readFileSync(path);
+      if (!lstatSync(path).isFile() || sha(bytes) !== digest)
+        throw Error("wrong font file");
+      if (file.endsWith("-LICENSE"))
+        notices.push("fonts/" + file + "\n" + bytes.toString("utf8"));
+    }
+    row.notice = [row.notice, ...notices].filter(text).join("\n");
+    row.verifiedFonts = true;
+  } catch {
+    row.coverage = "unverified GPUI font source or notices";
+  }
+}
+
 // Bind copies to the same locked runtime package. Never take license or
 // approval metadata from the file declaration or a scanned application.
 export function vendoredInventory(files, locked, root = process.cwd()) {
@@ -465,11 +493,17 @@ export function vendoredInventory(files, locked, root = process.cwd()) {
   return files.map(({ id, path, changes, digest }) => {
     const source = locked.find((row) => row.id === id);
     const invalid = { id, coverage: "unverified vendored changes" };
+    const subset =
+      id === font.id &&
+      source?.verifiedFonts === true &&
+      source.integrity === font.integrity &&
+      path === font.asset.path &&
+      digest === font.asset.digest &&
+      changes === font.asset.changes;
     if (
       !source ||
       source.coverage ||
-      source.npmDev !== false ||
-      !id.startsWith("pkg:npm/") ||
+      (!subset && (source.npmDev !== false || !id.startsWith("pkg:npm/"))) ||
       !text(changes) ||
       !text(path) ||
       path
@@ -488,7 +522,9 @@ export function vendoredInventory(files, locked, root = process.cwd()) {
       sha(readFileSync(file)) !== digest
     )
       return invalid;
-    return { ...source, vendored: { path, changes, digest } };
+    const vendored = { path, changes, digest };
+    if (subset) vendored.license = font.license;
+    return { ...source, vendored };
   });
 }
 
@@ -586,14 +622,21 @@ export function inventoryFromLocks(evidence = {}) {
         "registry/src/index.crates.io-1949cf8c6b5b557f",
         pkg.name + "-" + pkg.version,
       );
-      rows.push(
-        component(
-          id,
-          dir,
-          pkg,
-          () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
-        ),
+      const row = component(
+        id,
+        dir,
+        pkg,
+        () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
       );
+      if (id === font.id) {
+        const archive = join(
+          home,
+          "registry/cache/index.crates.io-1949cf8c6b5b557f",
+          pkg.name + "-" + pkg.version + ".crate",
+        );
+        verifyFonts(row, archive, dir);
+      }
+      rows.push(row);
     }
   }
   for (const kind of ["npm", "cargo"])

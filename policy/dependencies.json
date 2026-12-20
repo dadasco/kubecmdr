@@ -59,6 +59,12 @@
       "path": "experiments/gpui-pods/assets/Lucide-LICENSE",
       "digest": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
       "changes": "Unchanged license text including Feather attribution for GPUI."
+    },
+    {
+      "id": "pkg:cargo/cosmic-text@0.19.0",
+      "path": "experiments/gpui-pods/fonts/ConnectionsSans-SemiBold.ttf",
+      "digest": "53ef669f77856afcafc0dd46da7cf31786a275709915ff86942da99ef8c8e5ed",
+      "changes": "InterVariable.ttf instantiated at opsz 14 and weight 650, subset to U+0020 through U+00FF and renamed Connections Sans SemiBold with FontTools 4.61.1."
     }
   ],
   "reviewedOn": "2026-12-14",

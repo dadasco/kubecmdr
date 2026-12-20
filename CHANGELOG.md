@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The dependency check now verifies the GPUI browser fonts, their original notices and the renamed Inter subset against the recorded source and file hashes.
+
 - The [hosted image](docs/guides/hosted.md#test-the-standalone-gpui-image) now embeds the full GPUI browser client. The root Dockerfile verifies the new compiler trace, the GPUI lock and the embedded module. The old model-only WebAssembly crate and separate preview Dockerfile have been removed.
 
 - GPUI replaces the React client on macOS, Windows and the web. Use `npm run dev` for native development and `npm run build:web` before starting the server. Both builds enable the full feature set. Removed the comparison applications and retained the static icon licenses.
