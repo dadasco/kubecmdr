@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recorded 14 more MIT selections for [GPUI intake](docs/open-source-policy.md#gpui-preview-intake), with the original project and author credits. Distribution remains on hold.
+
 - Removed obsolete npm credits and notices from the active catalog. The catalog check flags entries left behind when packages are removed.
 
 - The dependency check now verifies the GPUI browser fonts, their original notices and the renamed Inter subset against the recorded source and file hashes.
