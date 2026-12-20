@@ -61,7 +61,9 @@ The review at `71589de` verified the MIT texts and contributor credits for the s
 
 At `bc5146e` the maintainer selected MIT for 14 more exact versions with verified author or project credits. Preserve the upstream Paste credit for both Pastey versions and the REUSE copyright statements for `half`. For packages with no listed authors the catalog identifies the project from the manifest.
 
-The 185 exact package versions include 163 MIT, 11 Apache-2.0, five BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The review at `53c27b8` confirmed the project or author credits for `weezl` and `codespan-reporting`. Keep the [mime notice](../policy/notices/mime-MIT-8b87502eddb2.txt) with `data-url` and the Serde MIT text and project credit with `smol_str`. The catalog identifies both upstream source revisions.
+
+The 189 exact package versions include 166 MIT, 12 Apache-2.0, 5 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

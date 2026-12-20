@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "bc5146e1c43bf19a748c042f48b344d02d1730d8",
+  "reviewedRevision": "53c27b83474c415b09e25aa46bf52a6a70a846a2",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR MIT",
@@ -141,6 +141,11 @@
       "selected": "MIT",
       "integrity": "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
     },
+    "pkg:cargo/codespan-reporting@0.13.1": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
+    },
     "pkg:cargo/convert_case@0.10.0": {
       "license": "MIT",
       "selected": "MIT",
@@ -180,6 +185,11 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "634fddd2efdd9320b175eef51a91fa8c787e76f8f848024daf372cf4fd286392"
+    },
+    "pkg:cargo/data-url@0.3.2": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
     },
     "pkg:cargo/dirs@6.0.0": {
       "license": "MIT OR Apache-2.0",
@@ -626,6 +636,11 @@
       "selected": "Zlib",
       "integrity": "bdd58c3c93c3d278ca835519292445cb4b0d4dc59ccfdf7ceadaab3f8aeb4038"
     },
+    "pkg:cargo/smol_str@0.3.7": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "eeb7109d23f319619d4cc0de5464613c8b7b1a09db2774a58101459cf6be2f10"
+    },
     "pkg:cargo/spin@0.10.1": {
       "license": "MIT",
       "selected": "MIT",
@@ -725,6 +740,11 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "317211a0dc0ceedd78fb2ca9a44aed3d7b9b26f81870d485c07122b4350673b7"
+    },
+    "pkg:cargo/weezl@0.1.12": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
     },
     "pkg:cargo/wgpu-core-deps-apple@31.0.1": {
       "license": "MIT OR Apache-2.0",

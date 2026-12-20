@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verified four additional GPUI packages and preserved the original mime and Serde credits alongside the parser code.
+
 - The offline GPUI notice check verifies project credits against the original manifest, README and REUSE copyright records.
 
 - Recorded 14 more MIT selections for [GPUI intake](docs/open-source-policy.md#gpui-preview-intake), with the original project and author credits. Distribution remains on hold.
