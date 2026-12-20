@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Require the verified AOM patent notice for each inventory-only media dependency.
+
 - Record the rav1e encoder for lockfile inventory only and keep its assembly and patent notices.
 
 - Preserve punctuation in legacy patent notices and reject malformed UTF-8 in other GPUI supplemental notice files.

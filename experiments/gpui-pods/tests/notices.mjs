@@ -20,7 +20,17 @@ import {
   loadAttributions,
   supplement,
 } from "../../../scripts/supply.mjs";
-import { cargoOptions, cwd, intakeApprovals, registryId } from "./intake.mjs";
+import {
+  cargoOptions,
+  cwd,
+  intakeApprovals,
+  isAomInventoryOnly,
+  registryId,
+} from "./intake.mjs";
+
+// Full text from the AOM reference release, checked by loadAttributions.
+const aomPatentSHA256 =
+  "eb1955a99d10bf2bbb37c375e7a61bdb560b76ab8590c1a45be6c2a20245146e";
 
 const readPolicy = (path) =>
   JSON.parse(readFileSync(new URL("../../policy/" + path, cwd)));
@@ -153,6 +163,11 @@ export function previewNotices({ packages, policy, catalog, archive }) {
     if (!Object.hasOwn(policy.approvals, id)) continue;
     if (!pending.delete(id) || pkg.checksum !== policy.approvals[id].integrity)
       throw Error("Inconsistent preview lock entry " + id);
+    if (
+      isAomInventoryOnly(id) &&
+      !credits[id]?.documents?.some((doc) => doc.sha256 === aomPatentSHA256)
+    )
+      throw Error("Missing AOM patent notice for " + id);
     const row = archiveComponent(
       id,
       pkg,

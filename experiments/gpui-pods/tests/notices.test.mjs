@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -19,6 +25,51 @@ test("only the reviewed rav1e patent file uses Windows-1252", () => {
   ]) {
     assert.equal(decodeExtraNotice(other, name, Buffer.from("“A”")), "“A”");
     assert.throws(() => decodeExtraNotice(other, name, bytes));
+  }
+});
+
+test("media inventory requires the reviewed patent text for each exact package", () => {
+  const review = (file) =>
+    JSON.parse(
+      readFileSync(
+        new URL("../../../policy/gpui-intake/" + file, import.meta.url),
+      ),
+    );
+  const reviewed = review("attributions.json");
+  const policy = review("dependencies.json");
+  for (const [name, version] of [
+    ["av1-grain", "0.2.5"],
+    ["av-scenechange", "0.14.1"],
+    ["rav1e", "0.8.1"],
+    ["v_frame", "0.3.9"],
+  ]) {
+    const key = "pkg:cargo/" + name + "@" + version;
+    const credit = reviewed.packages[key];
+    const dep = {
+      name,
+      version,
+      checksum: credit.integrity,
+      source: "registry+https://github.com/rust-lang/crates.io-index",
+    };
+    // Other valid supplements must not stand in for the required document.
+    const documents = credit.documents.filter(
+      (doc) => !doc.source.includes("/PATENTS"),
+    );
+    const catalog = {
+      documents: reviewed.documents,
+      packages: { [key]: { ...credit, documents } },
+    };
+    assert.throws(
+      () =>
+        previewNotices({
+          packages: [dep],
+          policy,
+          catalog,
+          archive: () =>
+            assert.fail("checked the archive before required notices"),
+        }),
+      /Missing AOM patent notice/,
+    );
   }
 });
 

@@ -63,15 +63,15 @@ export function activePackages(packages, graph) {
 
 // These GPUI decisions cover inventory only. An active build or runtime
 // edge needs a separate review of the patent terms before use.
-const previewLockfileOnly = new Set([
+const aomInventoryOnly = new Set([
   "pkg:cargo/av1-grain@0.2.5",
   "pkg:cargo/av-scenechange@0.14.1",
   "pkg:cargo/rav1e@0.8.1",
   "pkg:cargo/v_frame@0.3.9",
 ]);
 
-export function isPreviewLockfileOnly(id) {
-  return previewLockfileOnly.has(id);
+export function isAomInventoryOnly(id) {
+  return aomInventoryOnly.has(id);
 }
 
 export function reviewGraph(packages, graph, approvals) {
@@ -101,7 +101,7 @@ export function reviewGraph(packages, graph, approvals) {
       (id === "pkg:cargo/vte@0.15.0" && unreviewedVte)
     )
       result.mismatch.push(id);
-    else if (isPreviewLockfileOnly(id)) result.restricted.push(id);
+    else if (isAomInventoryOnly(id)) result.restricted.push(id);
   }
   return result;
 }
