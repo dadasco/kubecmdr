@@ -74,7 +74,9 @@
     "60f3f7e003a4a7736aad7c008380fbfbcd3bf19544c589efebba824a2b9e145b": "aom-bsd-60f3f7e003a4.txt",
     "61a99a6d8e8607eb02dc29c9678f6b4a50d3616ca18fa47e527a23b337790467": "av-scenechange-headers-61a99a6d8e86.txt",
     "2dd0a109751e939dec3f80ddcfbc1ba91553f18c574399e85c159632182a2c0a": "rav1e-bsd-2dd0a109751e.txt",
-    "977c4a8e79607746ff12e6679e25b17afd3c0743d6ffa0762c49df6dfd0902fb": "rav1e-headers-977c4a8e7960.txt"
+    "977c4a8e79607746ff12e6679e25b17afd3c0743d6ffa0762c49df6dfd0902fb": "rav1e-headers-977c4a8e7960.txt",
+    "1299b4d9d15e9d67e4ac0e7d47ae9404887ca3cf0764aadeec7588d5a6e8e0cc": "mac-notification-sys-mit-1299b4d9d15e.txt",
+    "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1": "LICENSE-APACHE-b40930bbcf80.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -830,6 +832,22 @@
         {
           "sha256": "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e",
           "source": "https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/mac-notification-sys@0.6.16": {
+      "attribution": "Package authors: Felix Döring <development@felixdoering.com>, Hendrik Sollich <hendrik@hoodie.de>",
+      "source": "Cargo.toml (authors)",
+      "integrity": "3742d444d053d3eef0787b08bebde4839dd4540195c8313d119dc4eccbc444a5",
+      "license": "MIT/Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/h4llow3En/mac-notification-sys/84e2028314b03e481a7f6890973a992b0c733301/LICENSE-MIT",
+          "sha256": "1299b4d9d15e9d67e4ac0e7d47ae9404887ca3cf0764aadeec7588d5a6e8e0cc"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/h4llow3En/mac-notification-sys/84e2028314b03e481a7f6890973a992b0c733301/LICENSE-Apache",
+          "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
         }
       ]
     },

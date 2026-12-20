@@ -131,7 +131,9 @@ The `av-scenechange` 0.14.1 review at `8ed0d49` confirmed the MIT package licens
 
 The `rav1e` 0.8.1 review at `0694966` confirmed the BSD-2-Clause archive and inventoried 212 source headers. Retain the dav1d and x264 permissions, the original patent file and the AOM reference text. The archive uses typographic quotes and spells one word differently in the disclaimer. This record covers only the lockfile. Enabling the encoder requires separate review.
 
-The 255 exact package versions include 211 MIT, 21 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `mac-notification-sys` 0.6.16 review at `e01b068` matched the Rust and Objective-C sources and README to upstream revision `84e2028`. The archived README explicitly offers MIT. Retain the package authors and both upstream license texts for lockfile inventory only. The wrapper imports system headers at build time. Any active use requires separate SDK review.
+
+The 256 exact package versions include 212 MIT, 21 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

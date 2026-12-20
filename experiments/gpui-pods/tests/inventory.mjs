@@ -13,7 +13,7 @@ import {
   cargoGraph,
   cargoOptions,
   intakeApprovals,
-  isAomInventoryOnly,
+  isPreviewInventoryOnly,
   cwd,
   registryId,
   targets,
@@ -30,7 +30,7 @@ function status(id, checksum, license, approvals) {
     return "mismatch";
   if (holds[id]) return "held";
   if ((scopes.get(id) ?? null) !== (record.scope ?? null)) return "mismatch";
-  if (isAomInventoryOnly(id)) return "lockfile-only";
+  if (isPreviewInventoryOnly(id)) return "lockfile-only";
   return scopes.get(id) ?? "matching-record";
 }
 

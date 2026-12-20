@@ -74,6 +74,14 @@ export function isAomInventoryOnly(id) {
   return aomInventoryOnly.has(id);
 }
 
+// The notification wrapper imports SDK headers at build time. Its
+// third-party source review covers the inactive archive only.
+export function isPreviewInventoryOnly(id) {
+  return (
+    isAomInventoryOnly(id) || id === "pkg:cargo/mac-notification-sys@0.6.16"
+  );
+}
+
 export function reviewGraph(packages, graph, approvals) {
   const active = activePackages(packages, graph);
   // The ANSI module has separate Apache terms. Check every occurrence before
@@ -101,7 +109,7 @@ export function reviewGraph(packages, graph, approvals) {
       (id === "pkg:cargo/vte@0.15.0" && unreviewedVte)
     )
       result.mismatch.push(id);
-    else if (isAomInventoryOnly(id)) result.restricted.push(id);
+    else if (isPreviewInventoryOnly(id)) result.restricted.push(id);
   }
   return result;
 }
@@ -145,6 +153,7 @@ const archiveGrants = new Map([
   ["pkg:cargo/bitstream-io@4.10.0", ["MIT/Apache-2.0", "src/lib.rs"]],
   ["pkg:cargo/etagere@0.2.15", ["MIT/Apache-2.0", "README.md"]],
   ["pkg:cargo/flume@0.12.0", ["Apache-2.0/MIT", "README.md"]],
+  ["pkg:cargo/mac-notification-sys@0.6.16", ["MIT/Apache-2.0", "README.md"]],
   ["pkg:cargo/num-bigint-dig@0.9.1", ["MIT/Apache-2.0", "src/lib.rs"]],
   ["pkg:cargo/pathfinder_geometry@0.5.1", ["MIT/Apache-2.0", "src/lib.rs"]],
   ["pkg:cargo/rustc-demangle@0.1.28", ["MIT/Apache-2.0", "README.md"]],

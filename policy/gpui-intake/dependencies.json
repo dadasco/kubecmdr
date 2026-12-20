@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "06949662148af6bcb06e595186a4c3a2aef59153",
+  "reviewedRevision": "e01b068e3d544c5133ba7e2a613b3ba26422876a",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -599,6 +599,13 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "5c463f9c428b7fc5ec885dcd39ce4aa61e29111d0e33483f6f98c74e89d8621e"
+    },
+    "pkg:cargo/mac-notification-sys@0.6.16": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "choiceSource": "README.md",
+      "choiceSHA256": "804be37edacc3c7b2e5bfea8fd3629982fd637220b50b96dbe3d894251ace84b",
+      "integrity": "3742d444d053d3eef0787b08bebde4839dd4540195c8313d119dc4eccbc444a5"
     },
     "pkg:cargo/macro_rules_attribute-proc_macro@0.2.3": {
       "license": "Apache-2.0 OR MIT OR Zlib",
