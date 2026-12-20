@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI standard dependency approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "156e2c81e294865fe2bcf2c030545fbedc431c56",
+  "reviewedRevision": "71589de04224713940cbd14ebb4d93b6d94c96dc",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR MIT",
@@ -115,6 +115,11 @@
       "license": "Unlicense OR MIT",
       "selected": "MIT",
       "integrity": "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
+    },
+    "pkg:cargo/calloop@0.14.5": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e"
     },
     "pkg:cargo/cbc@0.2.1": {
       "license": "MIT OR Apache-2.0",

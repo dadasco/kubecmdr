@@ -63,6 +63,18 @@
       "integrity": "5c0e531d93d39c34eef561e929e8a7f86d77a5af08aac4f6d6e39976c51858e9",
       "license": "MIT"
     },
+    "pkg:cargo/calloop@0.14.5": {
+      "attribution": "async-signal package authors: John Nunley <dev@notgull.net>\nCopyrights in the `rustix` project are retained by their contributors.\nrustix package authors: Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>\nasync-io package author: Stjepan Glavina <stjepang@gmail.com>",
+      "source": "src/sources/signals.rs (comparison archives for the signal macro and enum, Cargo.toml authors and rustix COPYRIGHT): https://docs.rs/crate/async-signal/0.2.10/source/ and https://docs.rs/crate/rustix/0.36.17/source/ and src/io.rs (set_nonblocking, async-io author from https://raw.githubusercontent.com/smol-rs/async-io/6499077421495f2200d5b86918399f3a84bbe8e4/Cargo.toml)",
+      "integrity": "43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e",
+      "license": "MIT",
+      "documents": [
+        {
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "source": "https://docs.rs/crate/async-signal/0.2.10/source/LICENSE-MIT and https://docs.rs/crate/rustix/0.36.17/source/LICENSE-MIT and https://raw.githubusercontent.com/smol-rs/async-io/6499077421495f2200d5b86918399f3a84bbe8e4/LICENSE-MIT"
+        }
+      ]
+    },
     "pkg:cargo/cc@1.15.0": {
       "attribution": "Copyrights in the Rust project are retained by their contributors.",
       "source": "src/lib.rs (compiler/rustc_codegen_ssa/src/back/linker.rs and link.rs), https://raw.githubusercontent.com/rust-lang/rust/5db81020006d2920fc9c62ffc0f4322f90bffa04/COPYRIGHT",

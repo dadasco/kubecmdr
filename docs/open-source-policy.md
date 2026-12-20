@@ -55,7 +55,9 @@ On 20 December 2026 the maintainer approved the [standard GPUI entries](../polic
 
 The review at `156e2c8` confirmed the original author credit and MIT grant in `aes`. It also verified that the only image in the `tiff` archive matches its synthetic test pattern. The third-party benchmark images were excluded. Keep the fixture credits with the original notice.
 
-The 170 exact package versions include 148 MIT, 11 Apache-2.0, five BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The review at `71589de` verified the MIT texts and contributor credits for the signal handling and nonblocking I/O code in `calloop`. The catalog records the cited `async-io` revision and the comparison releases for the two unversioned signal sources.
+
+The 171 exact package versions include 149 MIT, 11 Apache-2.0, five BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

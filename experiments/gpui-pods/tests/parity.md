@@ -149,7 +149,7 @@ See the [connected verification guide](../README.md#verify-connected-behavior) f
 
 ## Distribution checks
 
-After the [standard dependency review](../../../docs/open-source-policy.md#gpui-preview-intake), the [GPUI intake check](../README.md#check-dependency-intake) found 85 distinct registry package versions without an approval entry across the three active graphs. The full preview lock has another 39 missing entries outside these graphs. Counts overlap between targets. No checksum mismatches were found among unrestricted entries with matching records.
+After the [standard dependency review](../../../docs/open-source-policy.md#gpui-preview-intake), the [GPUI intake check](../README.md#check-dependency-intake) found 85 distinct registry package versions without an approval entry across the three active graphs. The full preview lock has another 38 missing entries outside these graphs. Counts overlap between targets. No checksum mismatches were found among unrestricted entries with matching records.
 
 | Target | Active registry entries | Missing | Restricted | Apple holds |
 | --- | ---: | ---: | ---: | ---: |
