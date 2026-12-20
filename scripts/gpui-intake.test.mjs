@@ -30,7 +30,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "a1371a0195082ec22de0194968e12cbd78948afc",
+    "45a1da92f7e4977c449014a6ad8f68cba7e87a25",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -38,7 +38,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "7c205ff735687ed5792c41067feadf11fd536673ff51d6705cb1466ae1202308",
+    "4d51625959a41f1e4bcc1cf577f723674e566fed96ca1d1dba1483f35eb47a24",
   );
   intakeApprovals(root, preview);
   const counts = {};
@@ -91,7 +91,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
     MIT: 226,
-    "Apache-2.0": 24,
+    "Apache-2.0": 25,
     "BSD-3-Clause": 9,
     "BSD-2-Clause": 4,
     "Unicode-3.0": 4,
@@ -144,6 +144,25 @@ test("inventory decisions cannot be promoted by removing or changing their scope
         /Invalid GPUI/,
       );
   }
+});
+
+test("the EGL inventory exception requires the original README grant", () => {
+  const id = "pkg:cargo/khronos-egl@6.0.0";
+  const entry = preview.approvals[id];
+  assert.equal(entry.selected, "Apache-2.0");
+  for (const patch of [
+    { choiceSHA256: "0".repeat(64) },
+    { choiceSource: "src/lib.rs" },
+    { selected: "MIT" },
+  ])
+    assert.throws(
+      () =>
+        intakeApprovals(root, {
+          ...preview,
+          approvals: { [id]: { ...entry, ...patch } },
+        }),
+      /Invalid GPUI/,
+    );
 });
 
 test("the svg_fmt exception requires the exact package and repository MIT notice", () => {
@@ -217,10 +236,10 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "370052243d488afc34e092be8031fab0b95fb3612a780ca72a718ccee4b6c0c8",
+    "32447537d2b72a1e63314f3e41db12e05adae6add16359fe3464c95f8c16f208",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 172);
+  assert.equal(Object.keys(credits).length, 173);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];

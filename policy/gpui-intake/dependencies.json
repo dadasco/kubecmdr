@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "a1371a0195082ec22de0194968e12cbd78948afc",
+  "reviewedRevision": "45a1da92f7e4977c449014a6ad8f68cba7e87a25",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -578,6 +578,14 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
+    },
+    "pkg:cargo/khronos-egl@6.0.0": {
+      "license": "MIT/Apache-2.0",
+      "selected": "Apache-2.0",
+      "choiceSource": "README.md",
+      "choiceSHA256": "613a096d04cd5ae2ab67acd09298ea30c7d7e89eabcc817249ea9b88f88470ae",
+      "scope": "gpui-inventory",
+      "integrity": "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76"
     },
     "pkg:cargo/khronos_api@3.1.0": {
       "license": "Apache-2.0",

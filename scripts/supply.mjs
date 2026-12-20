@@ -130,6 +130,21 @@ export function reviewedSvgFmt(id, entry) {
   );
 }
 
+export function reviewedEgl(id, entry) {
+  return (
+    id === "pkg:cargo/khronos-egl@6.0.0" &&
+    entry.scope === "gpui-inventory" &&
+    entry.license === "MIT/Apache-2.0" &&
+    entry.selected === "Apache-2.0" &&
+    entry.choiceSource === "README.md" &&
+    entry.choiceSHA256 ===
+      "613a096d04cd5ae2ab67acd09298ea30c7d7e89eabcc817249ea9b88f88470ae" &&
+    entry.integrity ===
+      "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76" &&
+    Object.keys(entry).length === 6
+  );
+}
+
 function validSelection(row, approval) {
   const {
     id,
@@ -182,6 +197,7 @@ function validSelection(row, approval) {
       })
     );
   }
+  if (id === "pkg:cargo/khronos-egl@6.0.0") return reviewedEgl(id, approval);
   if (expression === "MIT / Apache-2.0") return reviewedFloatOrd(id, approval);
   if (
     id === "pkg:cargo/svg_fmt@0.4.5" ||

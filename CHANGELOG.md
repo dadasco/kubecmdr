@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The inactive `khronos-egl` record now requires the exact Apache-2.0 offer in its README.
+
 - The inactive `dwrote` 0.11.5 record is limited to MPL source inventory and remains blocked in builds.
 
 - The FreeType wrapper record now distinguishes its MIT terms from the separate engine license choice.

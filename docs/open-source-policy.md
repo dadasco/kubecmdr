@@ -163,7 +163,9 @@ The `freetype-sys` 0.20.1 review at `17de188` confirmed the MIT wrapper and the 
 
 At `a1371a0` the maintainer approved `dwrote` 0.11.5 under MPL-2.0 for inventory only. All original files matched `5bbe910` and the privately staged MPL source matched the lock. This does not extend the `cbindgen` build-tool decision. Any use or distribution requires a separate source delivery review.
 
-The 275 exact package versions include 226 MIT, 24 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool and one inactive archive use MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `khronos-egl` 6.0.0 decision at `45a1da9` uses Apache-2.0 for inventory only. The archived README explicitly offers that choice. The checksum-matched `egl` 0.2.7 manifest also declares Apache-2.0. The fork’s statement about relicensing inherited code remains outside this decision.
+
+The 276 exact package versions include 226 MIT, 25 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool and one inactive archive use MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

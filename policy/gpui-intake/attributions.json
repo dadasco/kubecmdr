@@ -803,6 +803,12 @@
         }
       ]
     },
+    "pkg:cargo/khronos-egl@6.0.0": {
+      "attribution": "Timothée Haudebourg and Sean Kerr. Inventory only. The archived README offers Apache-2.0, also declared by the original egl 0.2.7 crate. The asserted relicensing of inherited code remains unverified. Compilation, use and distribution are blocked.",
+      "source": "Cargo.toml (authors), README.md and egl 0.2.7 Cargo.toml",
+      "integrity": "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76",
+      "license": "MIT/Apache-2.0"
+    },
     "pkg:cargo/khronos_api@3.1.0": {
       "attribution": "Package authors: Brendan Zabarauskas <bjzaba@yahoo.com.au>, Corey Richardson, Arseny Kapoulkine, Pierre Krieger <pierre.krieger1708@gmail.com>\nInventory only. Copyright 2015 Brendan Zabarauskas and the gl-rs developers. OpenGL registry copyright (c) 2013-2018 The Khronos Group Inc. Retain the ANGLE and Khronos notices. The WebGL extension XML grants remain open. Compilation, use and distribution remain blocked.",
       "source": "Cargo.toml (authors) and reviewed source references",

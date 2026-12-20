@@ -10,7 +10,11 @@ import {
   isPreviewInventoryOnly,
 } from "../../../scripts/compiler.mjs";
 import { parse } from "smol-toml";
-import { reviewedFloatOrd, reviewedSvgFmt } from "../../../scripts/supply.mjs";
+import {
+  reviewedEgl,
+  reviewedFloatOrd,
+  reviewedSvgFmt,
+} from "../../../scripts/supply.mjs";
 import {
   macosDistributionHolds,
   scopes,
@@ -169,6 +173,8 @@ const archiveGrants = new Map([
 function validTerms(id, entry, allowed) {
   const { license, selected, treatment, obligations, noticeSHA256 } = entry;
   const inventory = inventorySelection(id);
+  if (id === "pkg:cargo/khronos-egl@6.0.0")
+    return inventory === selected && reviewedEgl(id, entry);
   if (inventory || entry.scope === "gpui-inventory") {
     return (
       !!inventory &&
