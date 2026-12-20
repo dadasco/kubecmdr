@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recorded [license selections and supplemental credits](docs/open-source-policy.md#gpui-preview-intake) for 190 exact GPUI preview dependencies. Distribution remains on hold.
+
 - Include the shared runtime dependency policy when building the hosted web client in Docker.
 
 - Added a [private dependency inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) for the GPUI preview. It checks every locked registry archive and distinguishes desktop and browser build dependencies. The [macOS guide](experiments/gpui-pods/README.md#trace-macos-platform-dependencies) shows how to trace the bindings required for rendering and notifications.

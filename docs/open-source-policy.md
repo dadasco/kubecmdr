@@ -49,6 +49,14 @@ The supply tests check registry URLs, versions, license expressions and SHA-512 
 
 For the layout worker, [elkjs 0.12.2](https://github.com/kieler/elkjs/releases/tag/0.12.2) identifies ELK 0.12.2 as its base. The installed bundle and license matched [the published elkjs revision](https://github.com/kieler/elkjs/tree/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d) byte for byte. Its Gradle build references 11 plugin source directories present in [the ELK release](https://github.com/eclipse-elk/elk/tree/cd287dc28adc79628ebaaee93d4e47b9e54f4622). The [supplemental notice](../policy/notices/elkjs-EPL-2.0-dc7376799271.txt) records both revisions, build instructions and the ELK notice. Check the delivered THIRD-PARTY-NOTICES.txt for this supplement and the complete EPL-2.0 terms. Recheck source availability and any modifications before distribution. Block release on a mismatch.
 
+### GPUI preview intake
+
+On 20 December 2026 the maintainer approved the [standard GPUI entries](../policy/gpui-intake/dependencies.json) for the separate [preview lockfile](../experiments/gpui-pods/Cargo.lock) at revision `d60db03`. The 190 exact package versions include 160 MIT, 15 Apache-2.0, six BSD-3-Clause, four Unicode-3.0, three BSD-2-Clause and two Zlib selections. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+
+Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
+
+These decisions apply only to GPUI intake. They leave the application policy, Apple holds, compiler restrictions and release gates unchanged. Keep packages with separate embedded terms or unresolved provenance under review. A distribution still requires a trusted scan of the preview lock and the actual payload.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.
