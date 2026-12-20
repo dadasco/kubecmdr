@@ -61,13 +61,23 @@ Use these local packages for development only. The command removes release OAuth
 After installing npm dependencies, run the following from the repository root. Populate an empty Cargo cache first with `cargo fetch --manifest-path experiments/gpui-pods/Cargo.toml --locked`.
 
 ```sh
-node --test experiments/gpui-pods/tests/intake.test.mjs experiments/gpui-pods/tests/inventory.test.mjs
+node --test experiments/gpui-pods/tests/intake.test.mjs experiments/gpui-pods/tests/inventory.test.mjs experiments/gpui-pods/tests/notices.test.mjs
 node experiments/gpui-pods/tests/intake.mjs
 ```
 
 Both the intake check and the full inventory read the application policy and the [separate GPUI decisions](../../docs/open-source-policy.md#gpui-preview-intake). Preview records cannot replace application approvals or override Apple holds or restricted scopes.
 
 The second command reads the locked normal and build graphs offline for Apple Silicon, Windows x64 and browser WebAssembly with all preview features. It prints a JSON list of active package versions missing from the repository policy, checksum mismatches, restricted scopes and Apple holds. Any finding sets exit status 1. See [current findings](tests/parity.md#distribution-checks). The report excludes unused lock entries and development-only edges. Release review still requires complete inventories, notices, compiler and payload scans under the [open source policy](../../docs/open-source-policy.md).
+
+### Inspect preview notices
+
+From the repository root, use the populated Cargo cache and system `tar` to generate a private report for the [reviewed GPUI versions](../../policy/gpui-intake/dependencies.json).
+
+```sh
+node experiments/gpui-pods/tests/notices.mjs
+```
+
+The [notice check](tests/notices.mjs) verifies each archive against its lock and policy checksums before unpacking it in a temporary directory. It checks the package declaration, combines root and nested notices with the [reviewed credits](../../policy/gpui-intake/attributions.json), and replaces `target/gpui-preview-notices.txt` in UTF-8 only after the whole set passes. A failed check leaves the previous report in place. Inspect embedded source headers and generated assets separately. Application approvals, unreviewed packages, advisory findings and actual release payloads are outside this report.
 
 ### Review the full dependency inventory
 

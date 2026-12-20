@@ -1,0 +1,109 @@
+// Private review of the separate GPUI decisions. This omits application
+// records, pending packages and payloads, and cannot authorize distribution.
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parse } from "smol-toml";
+import {
+  component,
+  findings,
+  loadAttributions,
+  supplement,
+} from "../../../scripts/supply.mjs";
+import { cargoOptions, cwd, intakeApprovals, registryId } from "./intake.mjs";
+
+const readPolicy = (path) =>
+  JSON.parse(readFileSync(new URL("../../policy/" + path, cwd)));
+
+function archiveComponent(id, pkg, bytes) {
+  // Read the same bytes we hashed, independently of Cargo's unpacked cache.
+  if (createHash("sha256").update(bytes).digest("hex") !== pkg.checksum)
+    throw Error("Archive checksum mismatch for " + id);
+  const temp = mkdtempSync(join(tmpdir(), "gpui-notice-"));
+  try {
+    const name = pkg.name + "-" + pkg.version;
+    execFileSync("tar", ["-xzf", "-", "-C", temp, name], { input: bytes });
+    const dir = join(temp, name);
+    return component(
+      id,
+      dir,
+      pkg,
+      () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
+    );
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+export function previewNotices({ packages, policy, catalog, archive }) {
+  intakeApprovals(readPolicy("dependencies.json"), policy);
+  const pending = new Set(Object.keys(policy.approvals));
+  const credits = loadAttributions(catalog);
+  for (const id of Object.keys(credits))
+    if (!pending.has(id)) throw Error("Unknown preview credit " + id);
+  const rows = [];
+  for (const pkg of packages) {
+    const id = registryId(pkg);
+    if (!Object.hasOwn(policy.approvals, id)) continue;
+    if (!pending.delete(id) || pkg.checksum !== policy.approvals[id].integrity)
+      throw Error("Inconsistent preview lock entry " + id);
+    const row = archiveComponent(id, pkg, archive(pkg));
+    // Catalog evidence may provide license text, never the declaration itself.
+    if (row.license !== policy.approvals[id].license)
+      throw Error("Archive declaration mismatch for " + id);
+    supplement(row, credits[id]);
+    rows.push(row);
+  }
+  if (pending.size)
+    throw Error("Missing preview entries " + [...pending].join(", "));
+  const errors = findings(
+    rows,
+    [],
+    policy,
+    new Date().toISOString().slice(0, 10),
+  );
+  if (errors.length) throw Error(errors.join("\n"));
+  return rows
+    .map((row) => [row.id, row.license, row.attribution, row.notice].join("\n"))
+    .join("\n\n");
+}
+
+if (import.meta.main) {
+  const cache = join(
+    cargoOptions().env.CARGO_HOME,
+    "registry/cache/index.crates.io-1949cf8c6b5b557f",
+  );
+  const report = previewNotices({
+    packages: parse(readFileSync(new URL("Cargo.lock", cwd), "utf8")).package,
+    policy: readPolicy("gpui-intake/dependencies.json"),
+    catalog: readPolicy("gpui-intake/attributions.json"),
+    archive: ({ name, version }) =>
+      readFileSync(join(cache, name + "-" + version + ".crate")),
+  });
+  mkdirSync("target", { recursive: true });
+  const output = "target/gpui-preview-notices.txt";
+  const stage = mkdtempSync("target/gpui-report-");
+  try {
+    const file = join(stage, "notices.txt");
+    writeFileSync(
+      file,
+      "GPUI preview decisions only. Private review. Incomplete for distribution.\n\n" +
+        report +
+        "\n",
+      { encoding: "utf8", mode: 0o600 },
+    );
+    renameSync(file, output);
+    console.log("Wrote " + output);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
+}

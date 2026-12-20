@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { previewNotices } from "./notices.mjs";
+
+const id = "pkg:cargo/example@1.2.3%2Btest";
+function fixture(t, { license = "MIT", root = true } = {}) {
+  const temp = mkdtempSync(join(tmpdir(), "gpui-notice-test-"));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const name = "example-1.2.3+test";
+  const dir = join(temp, name);
+  mkdirSync(join(dir, "nested"), { recursive: true });
+  writeFileSync(
+    join(dir, "Cargo.toml"),
+    `[package]\nname="example"\nversion="1.2.3+test"\n` +
+      (license ? `license="${license}"\n` : ""),
+  );
+  if (root) writeFileSync(join(dir, "LICENSE"), "Example license");
+  writeFileSync(join(dir, "nested", "NOTICE"), "Embedded credit");
+  const bytes = execFileSync("tar", ["-czf", "-", "-C", temp, name]);
+  const integrity = createHash("sha256").update(bytes).digest("hex");
+  const pkg = {
+    name: "example",
+    version: "1.2.3+test",
+    source: "registry+https://github.com/rust-lang/crates.io-index",
+    checksum: integrity,
+  };
+  return {
+    packages: [pkg, { ...pkg, name: "unreviewed" }],
+    policy: {
+      reviewedBy: "Test",
+      reviewedOn: "2026-01-01",
+      allowed: ["MIT"],
+      approvals: { [id]: { integrity, license: "MIT", selected: "MIT" } },
+    },
+    catalog: {
+      documents: {},
+      packages: {
+        [id]: {
+          integrity,
+          license: "MIT",
+          attribution: "Package authors: Example",
+          source: "Cargo.toml",
+        },
+      },
+    },
+    archive: (p) => {
+      assert.equal(p, pkg);
+      return bytes;
+    },
+  };
+}
+
+test("preview notices include root, nested and catalog material only for reviewed entries", (t) => {
+  const report = previewNotices(fixture(t));
+  assert.ok(report.includes(id));
+  assert.match(report, /Package authors: Example/);
+  assert.match(report, /Example license\nnested\/NOTICE\nEmbedded credit/);
+  assert.doesNotMatch(report, /unreviewed/);
+});
+
+test("preview notices reject stale archives, missing or duplicate locks and inconsistent evidence", (t) => {
+  const input = fixture(t);
+  const pkg = input.packages[0];
+  const entry = input.catalog.packages[id];
+  for (const patch of [
+    { archive: () => Buffer.from("modified") },
+    { packages: [] },
+    { packages: [pkg, pkg] },
+    { packages: [{ ...pkg, checksum: "b".repeat(64) }] },
+    { catalog: { documents: {}, packages: {} } },
+    {
+      catalog: {
+        documents: {},
+        packages: { [id]: { ...entry, license: "ISC" } },
+      },
+    },
+    { catalog: { documents: {}, packages: { [id]: entry, extra: entry } } },
+  ])
+    assert.throws(() => previewNotices({ ...input, ...patch }));
+});
+
+test("a nested notice cannot replace the package license or mask declaration drift", (t) => {
+  assert.throws(
+    () => previewNotices(fixture(t, { root: false })),
+    /missing license text/,
+  );
+  for (const license of [null, "Apache-2.0"])
+    assert.throws(
+      () => previewNotices(fixture(t, { license })),
+      /declaration mismatch/,
+    );
+});
