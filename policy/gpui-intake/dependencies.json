@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "efb6621ebbaae3c5bf70394362e452bd75a2ed43",
+  "reviewedRevision": "184e6d1643e2ec6afc124a103abe7afdef5f42ff",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -684,6 +684,12 @@
       "selected": "MIT",
       "integrity": "57da5b5d3b7809bf71858da5a2818c3404ca4688c02c8abecdda0fcdec235df3"
     },
+    "pkg:cargo/ntapi@0.4.3": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "scope": "gpui-inventory",
+      "integrity": "c3b335231dfd352ffb0f8017f3b6027a4917f7df785ea2143d8af2adc66980ae"
+    },
     "pkg:cargo/num-bigint-dig@0.9.1": {
       "license": "MIT/Apache-2.0",
       "selected": "MIT",
@@ -1051,6 +1057,12 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+    },
+    "pkg:cargo/sysinfo@0.31.4": {
+      "license": "MIT",
+      "selected": "MIT",
+      "scope": "gpui-inventory",
+      "integrity": "355dbe4f8799b304b05e1b0f05fc59b2a18d36645cf169607da45bde2f69a1be"
     },
     "pkg:cargo/taffy@0.16.1": {
       "license": "MIT",
