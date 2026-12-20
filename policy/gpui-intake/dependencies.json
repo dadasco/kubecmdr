@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI standard dependency approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "d60db03a9a0d0cb26c530bb51b87d1df510e4777",
+  "reviewedRevision": "6561449b9a4127044040134c1a959b9eeb9500c0",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR MIT",
@@ -131,10 +131,20 @@
       "selected": "MIT",
       "integrity": "a593227b66cbd4007b2a050dfdd9e1d1318311409c8d600dc82ba1b15ca9c130"
     },
+    "pkg:cargo/core_maths@0.1.1": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30"
+    },
     "pkg:cargo/crossbeam-deque@0.8.8": {
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
+    },
+    "pkg:cargo/crossbeam-epoch@0.9.21": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
     },
     "pkg:cargo/crunchy@0.2.4": {
       "license": "MIT",
