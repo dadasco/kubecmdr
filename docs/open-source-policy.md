@@ -189,6 +189,8 @@ For `accesskit_macos` 0.26.3 all nine archived Rust source files match AccessKit
 
 For `gpui_platform_apple` 0.3.0 the Apache-2.0 internal decision includes the build script and library with `default,font-kit,runtime_shaders`. The archived Rust and Metal sources match GPUI revision `531fd5d`. Preserve the [2012 Chromium terms](../policy/notices/chromium-thread-f77133324f35.txt) for the audio priority reference and the Slug [MIT terms](../policy/notices/Slug-MIT-8b284b866415.txt) and [notice](../policy/notices/Slug-NOTICE-37d1aff22dfd.txt). The generated Metal source in the executable matched the scene header, newline and archived shader. The font tests in `src/text_system.rs` are excluded.
 
+For `gpui_platform_macos` 0.3.0 the Apache-2.0 internal decision covers the library with `font-kit,runtime_shaders`. The archive matches GPUI revision `531fd5d`. Preserve the Chromium screen reference at 66.0.3359.158 with both its 2012 source credit and 2015 license. Keep the [Ghostty terms](../policy/notices/ghostty-MIT-386211873e5b.txt) from the cited pull request and the [keyboard inspector terms](../policy/notices/keyboard-inspector-MIT-691756526c86.txt) for the mapping generator. The display-link MIT text matches the existing [MIT document](../policy/notices/dispatch2-MIT-30fefc3a7d6a.txt). Keep its own authors and source in the record. The unversioned references use comparison revisions `3278013` for display-link and `d812893` for keyboard-inspector.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.

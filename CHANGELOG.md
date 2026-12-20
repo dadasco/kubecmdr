@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The internal GPUI windowing review retains Chromium, Ghostty, display-link and keyboard layout generator credits.
+
 - The internal Apple renderer review includes its build script and preserves the Chromium threading and Slug shader notices.
 
 - The internal review of `accesskit_macos` 0.26.3 preserves both Chromium credits and the accessibility adapter’s original terms.

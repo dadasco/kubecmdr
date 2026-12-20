@@ -248,7 +248,11 @@ test("held notices require matching provenance and never select terms", (t) => {
     source: "Cargo.toml (authors)",
   });
   entry.sourceCredits = { "src/adapter.rs": ["// Archived credit"] };
+  entry.upstreamCredits = [
+    { credit: "Original contributor", source: "https://example.org/source" },
+  ];
   const report = sdkHoldNotices(input);
+  assert.match(report, /Original contributor\nhttps:\/\/example.org\/source/);
   assert.match(report, /Archived credit/);
   for (const path of ["../outside.rs", "src/adapter.rs"]) {
     const catalog = structuredClone(input.catalog);
@@ -267,6 +271,7 @@ test("held notices require matching provenance and never select terms", (t) => {
     { license: "Apache-2.0" },
     { attribution: "Changed" },
     { hold: "" },
+    { upstreamCredits: [{ credit: "", source: "https://example.org/source" }] },
   ]) {
     const catalog = {
       documents: {},

@@ -43,6 +43,14 @@
       "features": ["default", "font-kit", "runtime_shaders"],
       "units": ["custom-build", "lib"]
     },
+    "pkg:cargo/gpui_platform_macos@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd",
+      "scope": "gpui-macos-internal",
+      "features": ["font-kit", "runtime_shaders"],
+      "units": ["lib"]
+    },
     "pkg:cargo/mach2@0.6.0": {
       "license": "BSD-2-Clause OR MIT OR Apache-2.0",
       "selected": "MIT",

@@ -350,6 +350,11 @@ export function sdkHoldNotices({ packages, catalog, archive }) {
         row.license,
         credit.hold,
         row.attribution,
+        ...(credit.upstreamCredits ?? []).map(({ source, credit: line }) => {
+          if (!line?.trim() || !source?.startsWith("https://"))
+            throw Error("Invalid upstream credit for " + id);
+          return line + "\n" + source;
+        }),
         row.notice,
         ...row.extra,
       ].join("\n"),
