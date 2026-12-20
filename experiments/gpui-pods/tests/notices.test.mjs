@@ -6,7 +6,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { verifyDeclaration } from "./inventory.mjs";
-import { previewNotices } from "./notices.mjs";
+import { decodeExtraNotice, previewNotices } from "./notices.mjs";
+
+test("only the reviewed rav1e patent file uses Windows-1252", () => {
+  const pkg = "pkg:cargo/rav1e@0.8.1";
+  const bytes = Buffer.from([0x93, 65, 0x94]);
+  assert.equal(decodeExtraNotice(pkg, "PATENTS", bytes), "“A”");
+  for (const [other, name] of [
+    ["pkg:cargo/rav1e@0.8.2", "PATENTS"],
+    [pkg, "nested/PATENTS"],
+    [pkg, "AUTHORS"],
+  ]) {
+    assert.equal(decodeExtraNotice(other, name, Buffer.from("“A”")), "“A”");
+    assert.throws(() => decodeExtraNotice(other, name, bytes));
+  }
+});
 
 const id = "pkg:cargo/example@1.2.3%2Btest";
 function fixture(t, { license = "MIT", root = true } = {}) {

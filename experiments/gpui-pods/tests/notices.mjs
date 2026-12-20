@@ -25,9 +25,18 @@ import { cargoOptions, cwd, intakeApprovals, registryId } from "./intake.mjs";
 const readPolicy = (path) =>
   JSON.parse(readFileSync(new URL("../../policy/" + path, cwd)));
 
+export function decodeExtraNotice(id, name, bytes) {
+  // The checked archive uses legacy typography in this one file.
+  const encoding =
+    id === "pkg:cargo/rav1e@0.8.1" && name === "PATENTS"
+      ? "windows-1252"
+      : "utf-8";
+  return new TextDecoder(encoding, { fatal: true }).decode(bytes);
+}
+
 // Include contributor lists and notices named after individual assets.
 // These can supplement a package license, never replace one.
-function extraNotices(dir) {
+function extraNotices(id, dir) {
   const parts = [];
   for (const entry of readdirSync(dir, {
     recursive: true,
@@ -42,7 +51,7 @@ function extraNotices(dir) {
       continue;
     const path = join(entry.parentPath, entry.name);
     const name = relative(dir, path).split(sep).join("/");
-    const body = readFileSync(path, "utf8");
+    const body = decodeExtraNotice(id, name, readFileSync(path));
     if (!body.trim()) throw Error("Empty attribution file " + name);
     parts.push(name + "\n" + body);
   }
@@ -125,7 +134,7 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
         readFileSync(join(dir, approval.choiceSource), "utf8"),
       );
     const row = component(id, dir, pkg, () => manifest);
-    row.extra = extraNotices(dir);
+    row.extra = extraNotices(id, dir);
     return row;
   } finally {
     rmSync(temp, { recursive: true, force: true });

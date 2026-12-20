@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve punctuation in legacy patent notices and reject malformed UTF-8 in other GPUI supplemental notice files.
+
 - Keep av-scenechange outside active builds and preserve its assembly source credits.
 
 - Restrict av1-grain to lockfile inventory and preserve the original photon noise implementation notices.
