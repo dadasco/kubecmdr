@@ -82,7 +82,8 @@
     "6c9f0d975b41afaa34d22f55bb8986ce69e5cb7ad327cb2b28820cd425edf5ee": "zlib-ng225-license-6c9f0d975b41.txt",
     "022b65eb096fbacd90d3eafd9bf145865f1c38868e18fac1e04ed10931b51c5b": "zlib-vec-license-022b65eb096f.txt",
     "42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d": "zlib-simd-license-42a35170233e.txt",
-    "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552": "zlib-tokio-license-253cd04c6714.txt"
+    "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552": "zlib-tokio-license-253cd04c6714.txt",
+    "8f71071a05d477e7b844146fd5ef926e0fcd917eac4b6b04882022c705660d4c": "seahash-mit-8f71071a05d4.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1170,6 +1171,18 @@
         {
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
           "source": "https://raw.githubusercontent.com/dtolnay/syn/97ec37dda8a893a460066da694fd1eb7cb30538a/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/seahash@4.1.0": {
+      "attribution": "Package authors: ticki <ticki@users.noreply.github.com>, Tom Almeida <tom@tommoa.me>",
+      "source": "Cargo.toml (authors)",
+      "integrity": "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b",
+      "license": "MIT",
+      "documents": [
+        {
+          "source": "https://deb.debian.org/debian/pool/main/r/rust-seahash/rust-seahash_4.1.0-1.debian.tar.xz#debian/copyright",
+          "sha256": "8f71071a05d477e7b844146fd5ef926e0fcd917eac4b6b04882022c705660d4c"
         }
       ]
     },

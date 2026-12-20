@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "f8673e768ae0ebbfdcbf772d80ccb1ed9622f190",
+  "reviewedRevision": "cc147bd4b330737ac70f7bde1bf634355be29852",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -903,6 +903,11 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "e1c3a92094fa7d61aa124645844facb6b554dfc797136d0f5fd1f890e2bffc69"
+    },
+    "pkg:cargo/seahash@4.1.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
     },
     "pkg:cargo/self_cell@1.3.0": {
       "license": "Apache-2.0 OR GPL-2.0-only",
