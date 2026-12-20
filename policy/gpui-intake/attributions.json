@@ -69,7 +69,8 @@
     "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae": "winit-apache-a8ad31b1c3f4.txt",
     "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b": "chromium-bsd-368cca1106be.txt",
     "bba4e95261f77233c00c934151aba4c8ec7e73d087187d7ebb622949f58a0b1c": "xcb-headers-bba4e95261f7.txt",
-    "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd": "xcb-proto-copying-c5ffbfeaa501.txt"
+    "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd": "xcb-proto-copying-c5ffbfeaa501.txt",
+    "eb1955a99d10bf2bbb37c375e7a61bdb560b76ab8590c1a45be6c2a20245146e": "aom-patent-1.0-eb1955a99d10.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1375,6 +1376,18 @@
       "source": "src/lib.rs, src/parser/filter.rs, src/parser/svgtree/mod.rs, src/parser/svgtree/names.rs, src/text/colr.rs, src/text/transform.rs, src/writer.rs",
       "integrity": "d09b73ee83641d390ad7ffd9000f347b16eb128e437675b6ff277ea5c7fcf22c",
       "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/v_frame@0.3.9": {
+      "attribution": "Copyright (c) 2017-2020, The rav1e contributors. All rights reserved\nCopyright (c) 2017-2021, The rav1e contributors. All rights reserved\nCopyright (c) 2018-2020, The rav1e contributors. All rights reserved\nCopyright (c) 2020, The rav1e contributors. All rights reserved\nGPUI review covers lockfile inventory only. Recheck the Alliance for Open Media Patent License 1.0 before any active use.",
+      "source": "LICENSE and Rust source headers, https://aomedia.org/license/patent-license/",
+      "integrity": "666b7727c8875d6ab5db9533418d7c764233ac9c0cff1d469aec8fa127597be2",
+      "license": "BSD-2-Clause",
+      "documents": [
+        {
+          "source": "https://aomedia.googlesource.com/aom/+/refs/tags/v3.12.1/PATENTS?format=TEXT",
+          "sha256": "eb1955a99d10bf2bbb37c375e7a61bdb560b76ab8590c1a45be6c2a20245146e"
+        }
+      ]
     },
     "pkg:cargo/vte@0.15.0": {
       "attribution": "Copyright (c) 2016 Joe Wilm\nsrc/ansi.rs originates in alacritty_terminal (Alacritty project, Apache-2.0).",

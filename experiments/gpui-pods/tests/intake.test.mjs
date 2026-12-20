@@ -51,6 +51,29 @@ test("vte intake covers only the reviewed parser features in every build unit", 
   }
 });
 
+test("the reviewed media helpers are restricted even when only used during a build", () => {
+  for (const [name, version] of [["v_frame", "0.3.9"]]) {
+    const id = "pkg:cargo/" + name + "@" + version;
+    const crates = [root, pkg(name, version)];
+    const graph = line + name + " v" + version;
+    assert.deepEqual(reviewGraph(crates, graph, {}).missing, [id]);
+    assert.deepEqual(
+      reviewGraph(crates, graph, { [id]: reviewed }).restricted,
+      [id],
+    );
+    assert.deepEqual(
+      reviewGraph(crates, graph + " (proc-macro)", { [id]: reviewed })
+        .restricted,
+      [id],
+    );
+    assert.deepEqual(
+      reviewGraph(crates, graph, { [id]: { integrity: "a".repeat(64) } })
+        .mismatch,
+      [id],
+    );
+  }
+});
+
 test("restricted and held packages remain flagged even with matching checksums", () => {
   const crates = [
     root,

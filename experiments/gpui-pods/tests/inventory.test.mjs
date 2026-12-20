@@ -62,6 +62,23 @@ test("inventory includes inactive crates and separates normal and build graphs w
   assert.ok(!JSON.stringify(report).includes("/private"));
 });
 
+test("preview lockfile restrictions remain distinct from an active approval", () => {
+  for (const [name, version] of [["v_frame", "0.3.9"]]) {
+    const dep = { ...pkg(name), version };
+    const id = "pkg:cargo/" + name + "@" + version;
+    const license = "BSD-2-Clause";
+    const report = inventory({
+      ...input,
+      packages: [...packages, dep],
+      metadata: [...metadata, { ...dep, license, targets: [] }],
+      approvals: { ...input.approvals, [id]: { license, integrity } },
+    });
+    assert.deepEqual(report.components.at(-1).properties, [
+      { name: "kubecmdr:intake", value: "lockfile-only" },
+    ]);
+  }
+});
+
 test("inventory rejects drift in inactive archives, metadata, sources and graph coverage", () => {
   for (const patch of [
     { archive: (p) => (p.name === "unused" ? Buffer.from("changed") : bytes) },

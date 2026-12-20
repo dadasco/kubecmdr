@@ -61,6 +61,14 @@ export function activePackages(packages, graph) {
   return active;
 }
 
+// These GPUI decisions cover inventory only. An active build or runtime
+// edge needs a separate review of the patent terms before use.
+const previewLockfileOnly = new Set(["pkg:cargo/v_frame@0.3.9"]);
+
+export function isPreviewLockfileOnly(id) {
+  return previewLockfileOnly.has(id);
+}
+
 export function reviewGraph(packages, graph, approvals) {
   const active = activePackages(packages, graph);
   // The ANSI module has separate Apache terms. Check every occurrence before
@@ -88,6 +96,7 @@ export function reviewGraph(packages, graph, approvals) {
       (id === "pkg:cargo/vte@0.15.0" && unreviewedVte)
     )
       result.mismatch.push(id);
+    else if (isPreviewLockfileOnly(id)) result.restricted.push(id);
   }
   return result;
 }
