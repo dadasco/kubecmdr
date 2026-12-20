@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the OpenGL bindings against Khronos registry data and retain the generator notice.
+
 - Verify the SPIR-V opcode data and preserve Rust library credits for two additional GPUI lockfile entries.
 
 - Match the vendored WebGPU modules with web-sys and carry its MIT notice.

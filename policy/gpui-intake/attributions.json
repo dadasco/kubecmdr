@@ -42,7 +42,8 @@
     "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2": "ICU4X-Unicode-f367c1b8e1aa.txt",
     "989cae1e2d424d8fefab6913e80a6771585ae6f1e0ee329536c46f44f11ce793": "HarfBuzz-Arabic-989cae1e2d42.txt",
     "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7": "LLVM-LICENSE-3340babe8ac7.txt",
-    "96edbe52ad48e33f07bf4a492a6a7a265a9ec89f044b8651d6115d4d1ff1a74b": "SPIRV-Headers-MIT-96edbe52ad48.txt"
+    "96edbe52ad48e33f07bf4a492a6a7a265a9ec89f044b8651d6115d4d1ff1a74b": "SPIRV-Headers-MIT-96edbe52ad48.txt",
+    "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151": "phosphorus-Zlib-84b34dd7608f.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -432,6 +433,18 @@
         {
           "source": "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-20.1.0/llvm/LICENSE.TXT",
           "sha256": "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7"
+        }
+      ]
+    },
+    "pkg:cargo/glow@0.18.0": {
+      "attribution": "Package authors: Joshua Groves <josh@joshgroves.com>, Dzmitry Malyshau <kvarkus@gmail.com>\nNative GL 4.6 bindings generated using phosphorus 0.0.22 (Daniel \"Lokathor\" Gee).\nOpenGL Registry comparison. Copyright 2013-2026 The Khronos Group Inc. (Apache-2.0).",
+      "source": "Cargo.toml (authors), src/gl46.rs, https://github.com/KhronosGroup/OpenGL-Registry/blob/1cdd228e34966dd6b95bd203e9f84faba0f371a1/xml/gl.xml",
+      "integrity": "263218b0ba2b0715c3370fb04674f5f8aa331594b521c94ff0a8e4a8472d1386",
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "documents": [
+        {
+          "source": "https://github.com/Lokathor/phosphorus/blob/a40099b53cb5c6751a430d0dbdde4ec288bb1de5/LICENSE-ZLIB.md",
+          "sha256": "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151"
         }
       ]
     },
