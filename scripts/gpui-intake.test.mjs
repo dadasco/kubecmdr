@@ -29,7 +29,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "d892d0347eac346b2b9f1faa49a8f396764b0875",
+    "5f3d4cce92fd8e7ce418a83dc612d48a35b30414",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -37,7 +37,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "02c6999c0e73f987b306f79979e09f032a274af5a10c0c5221ca1e5f589ced55",
+    "7fe8589a7f266ddf952a5840df76e5e069d2c2bb4b8a4d46a23f119b084420ea",
   );
   intakeApprovals(root, preview);
   const counts = {};
@@ -49,6 +49,12 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     assert.equal(entry.integrity, locked.get(id), id);
     if (entry.treatment === "retain-both") {
       counts.both = (counts.both ?? 0) + 1;
+      continue;
+    }
+    if (entry.choiceSource) {
+      assert.equal(entry.selected, "MIT");
+      assert.ok(["README.md", "src/lib.rs"].includes(entry.choiceSource));
+      counts.MIT = (counts.MIT ?? 0) + 1;
       continue;
     }
     const alternatives = entry.license.split(" OR ");
@@ -64,7 +70,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
-    MIT: 171,
+    MIT: 178,
     "Apache-2.0": 14,
     "BSD-3-Clause": 8,
     "BSD-2-Clause": 1,
@@ -78,10 +84,10 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "f83d20c97a893144bc8e5b7bd3b49eed9040e77ede2e79f0008654c78eaec7d7",
+    "41f54cfefa1c52ef30e1db3f8405800bd3bdd9ea6c00c0c66db0aa72f35b035b",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 100);
+  assert.equal(Object.keys(credits).length, 107);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];

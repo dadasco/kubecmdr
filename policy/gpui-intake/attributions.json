@@ -14,7 +14,9 @@
     "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c": "libwebp-PATENTS-cc3273e0694e.txt",
     "c034b607ee9fea51e663e8bea25dbb19d2b2243388b59f1b1d22a99dbddb3f92": "color_quant-NeuQuant-c034b607ee9f.txt",
     "52232c2cee3bb7d8cabe47ef367f1bf8bb607c22bdfca0219d6156cb7f446e9d": "sha1_smol-simd-MIT-52232c2cee3b.txt",
-    "bda7f252e40545542a742aaf774bd661645463868dd8ffad6cbfbc16f5d095e7": "qoi-reference-MIT-bda7f252e405.txt"
+    "bda7f252e40545542a742aaf774bd661645463868dd8ffad6cbfbc16f5d095e7": "qoi-reference-MIT-bda7f252e405.txt",
+    "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad": "Go-BSD-3-Clause-911f8f578293.txt",
+    "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc": "Go-PATENTS-96f408bfae65.txt"
   },
   "packages": {
     "pkg:cargo/aes@0.9.4": {
@@ -68,6 +70,12 @@
       "source": "LICENSE",
       "integrity": "e7178fe5f7d460b13895ebb9dcb28a3a6216d2df2574a0806cb51b555d297f38",
       "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/bitstream-io@4.10.0": {
+      "attribution": "Package authors: Brian Langenberger <bjl@usa.net>",
+      "source": "Cargo.toml (authors)",
+      "integrity": "7eff00be299a18769011411c9def0d827e8f2d7bf0c3dbf53633147a8867fd1f",
+      "license": "MIT/Apache-2.0"
     },
     "pkg:cargo/built@0.8.1": {
       "attribution": "Copyright (c) Lukas Lueg <lukas.lueg@gmail.com>",
@@ -195,6 +203,12 @@
       "integrity": "2f9ed6b3789237c8a0c1c505af1c7eb2c560df6186f01b098c3a1064ea532f38",
       "license": "MIT OR Apache-2.0"
     },
+    "pkg:cargo/etagere@0.2.15": {
+      "attribution": "Package authors: Nicolas Silva <nical@fastmail.com>",
+      "source": "Cargo.toml (authors)",
+      "integrity": "fc89bf99e5dc15954a60f707c1e09d7540e5cd9af85fa75caa0b510bc08c5342",
+      "license": "MIT/Apache-2.0"
+    },
     "pkg:cargo/euclid@0.22.14": {
       "attribution": "Copyright 2013 The Servo Project Developers\nCopyright 2018 The Servo Project Developers\nCopyright 2014 The Servo Project Developers",
       "source": "src/angle.rs, src/homogen.rs, src/length.rs",
@@ -212,6 +226,26 @@
       "source": "src/eq.rs",
       "integrity": "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4",
       "license": "MIT"
+    },
+    "pkg:cargo/flume@0.12.0": {
+      "attribution": "Package authors: Joshua Barretto <joshua.s.barretto@gmail.com>\nCopyright 2013-2014 The Rust Project Developers\nCopyright (c) 2009 The Go Authors",
+      "source": "Cargo.toml (authors), tests/mpsc.rs, tests/golang.rs (commented tests). Comparison texts from Rust 1.63.0 and Go.",
+      "integrity": "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be",
+      "license": "Apache-2.0/MIT",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/4b91a6ea7258a947e59c6522cd5898e7c0a6a88f/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/golang/go/203c30e5a71d9c7be4c271af79364a1120c6c541/LICENSE",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/golang/go/203c30e5a71d9c7be4c271af79364a1120c6c541/PATENTS",
+          "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+        }
+      ]
     },
     "pkg:cargo/half@2.7.1": {
       "attribution": "Copyright: Kathryn Long <squeeself@gmail.com>\nCopyright: 2021 Kathryn Long <squeeself@gmail.com>",
@@ -310,6 +344,22 @@
         {
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
           "source": "https://raw.githubusercontent.com/dtolnay/async-trait/82e7e9edd60f622294373a23c0ce9c0077ad0263/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/num-bigint-dig@0.9.1": {
+      "attribution": "Copyright 2018 Stichting Organism\nCopyright 2018 Friedel Ziegelmayer\nCopyright 2013-2014 The Rust Project Developers\nCopyright 2009 The Go Authors.",
+      "source": "src/lib.rs, src/algorithms/gcd.rs (unversioned Go reference, comparison revision in document links)",
+      "integrity": "a7f9a86e097b0d187ad0e65667c2f58b9254671e86e7dbb78036b16692eae099",
+      "license": "MIT/Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/golang/go/203c30e5a71d9c7be4c271af79364a1120c6c541/LICENSE",
+          "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/golang/go/203c30e5a71d9c7be4c271af79364a1120c6c541/PATENTS",
+          "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
         }
       ]
     },
@@ -444,6 +494,24 @@
       "source": "Cargo.toml (repository)",
       "integrity": "40d213455a5f1dc59214213c7330e074ddf8114c9a42411eb890c767357ce135",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/rustc-demangle@0.1.28": {
+      "attribution": "The Rust Project Contributors (https://thanks.rust-lang.org)",
+      "source": "src/lib.rs (ASCII character ranges), Rust 1.63.0 library/core/src/char/methods.rs comparison",
+      "integrity": "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb",
+      "license": "MIT/Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/4b91a6ea7258a947e59c6522cd5898e7c0a6a88f/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    "pkg:cargo/rustc-hash@1.1.0": {
+      "attribution": "Copyright 2015 The Rust Project Developers.",
+      "source": "src/lib.rs",
+      "integrity": "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2",
+      "license": "Apache-2.0/MIT"
     },
     "pkg:cargo/schemars_derive@1.2.3": {
       "attribution": "Package authors (syn): David Tolnay <dtolnay@gmail.com>\nPackage authors (serde_derive): Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
@@ -730,6 +798,12 @@
       "source": "license-apache-2.0",
       "integrity": "9babd3a767a4c1aef6900409f85f5d53ce2544ccdfaa86dad48c91782c6d6893",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/wio@0.2.2": {
+      "attribution": "Copyright © 2016, Peter Atashian",
+      "source": "src/ums.rs, src/lib.rs (comparison revision df42a7da00d053a9afc4e1e2413f086cd1edafe2)",
+      "integrity": "5d129932f4644ac2396cb456385cbf9e63b5b30c6e8dc4820bdca4eb082037a5",
+      "license": "MIT/Apache-2.0"
     },
     "pkg:cargo/yeslogic-fontconfig-sys@6.0.2": {
       "attribution": "Copyright 2013 The Servo Project Developers",

@@ -131,6 +131,25 @@ test("project credits must match the authors, upstream links or REUSE fields in 
   }
 });
 
+test("archive choices require the exact verified grant file and an explicit alternative", async () => {
+  const { checkArchiveChoice } = await import("./notices.mjs");
+  const source =
+    "Licensed under either of Apache License, Version 2.0 or MIT license, at your option.";
+  const digest = (s) => createHash("sha256").update(s).digest("hex");
+  const choice = { choiceSource: "README.md", choiceSHA256: digest(source) };
+  checkArchiveChoice(id, choice, source);
+  assert.throws(
+    () => checkArchiveChoice(id, choice, source + " changed"),
+    /grant/,
+  );
+  const slash = "MIT/Apache-2.0";
+  assert.throws(
+    () =>
+      checkArchiveChoice(id, { ...choice, choiceSHA256: digest(slash) }, slash),
+    /grant/,
+  );
+});
+
 test("MPL staging checks for a changed declaration even when the cache omits MPL", (t) => {
   const { packages, archive } = fixture(t, { license: "MPL-2.0" });
   const pkg = packages[0];

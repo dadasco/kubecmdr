@@ -139,6 +139,32 @@ test("retaining both grants requires the exact package, both text hashes and no 
   assert.throws(() => check({}, "pkg:cargo/qoi@0.4.2"), /Invalid GPUI/);
 });
 
+test("a slash expression requires the reviewed archive source and digest", () => {
+  const id = "pkg:cargo/etagere@0.2.15";
+  const base = { allowed: ["MIT/Apache-2.0"], approvals: {} };
+  const entry = {
+    ...reviewed,
+    license: base.allowed[0],
+    selected: "MIT",
+    choiceSource: "README.md",
+    choiceSHA256: "c".repeat(64),
+  };
+  const check = (patch, key = id) =>
+    intakeApprovals(base, {
+      allowed: base.allowed,
+      approvals: { [key]: { ...entry, ...patch } },
+    });
+  assert.equal(check({})[id].choiceSource, "README.md");
+  for (const patch of [
+    { choiceSource: "../README.md" },
+    { choiceSource: "src/lib.rs" },
+    { selected: "Apache-2.0" },
+    { choiceSHA256: undefined },
+  ])
+    assert.throws(() => check(patch), /Invalid GPUI/);
+  assert.throws(() => check({}, "pkg:cargo/etagere@0.2.16"), /Invalid GPUI/);
+});
+
 test("preview records cannot replace main, grant restricted use or invent alternatives", () => {
   const base = {
     allowed: ["MIT", "MIT OR Apache-2.0"],

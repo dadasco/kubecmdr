@@ -88,7 +88,24 @@ function checkProjectCredit(id, dir, manifest, credit) {
     throw Error("Archive credit mismatch for " + id);
 }
 
-function archiveComponent(id, pkg, bytes, credit) {
+// A slash in the manifest is insufficient. Verify the whole reviewed file
+// and the explicit alternative in the locked archive.
+export function checkArchiveChoice(id, approval, source) {
+  const grant = source.replaceAll("// ", "").replace(/\s+/g, " ").toLowerCase();
+  if (
+    createHash("sha256").update(source).digest("hex") !==
+      approval.choiceSHA256 ||
+    !grant.includes("apache license") ||
+    !grant.includes("mit license") ||
+    !(
+      grant.includes("licensed under either") ||
+      (grant.includes("or the mit license") && grant.includes("at your option"))
+    )
+  )
+    throw Error("Archive grant mismatch for " + id);
+}
+
+function archiveComponent(id, pkg, bytes, credit, approval) {
   // Read the same bytes we hashed, independently of Cargo's unpacked cache.
   if (createHash("sha256").update(bytes).digest("hex") !== pkg.checksum)
     throw Error("Archive checksum mismatch for " + id);
@@ -101,6 +118,12 @@ function archiveComponent(id, pkg, bytes, credit) {
       readFileSync(join(dir, "Cargo.toml"), "utf8"),
     ).package;
     checkProjectCredit(id, dir, manifest, credit);
+    if (approval.choiceSource)
+      checkArchiveChoice(
+        id,
+        approval,
+        readFileSync(join(dir, approval.choiceSource), "utf8"),
+      );
     const row = component(id, dir, pkg, () => manifest);
     row.extra = extraNotices(dir);
     return row;
@@ -121,7 +144,13 @@ export function previewNotices({ packages, policy, catalog, archive }) {
     if (!Object.hasOwn(policy.approvals, id)) continue;
     if (!pending.delete(id) || pkg.checksum !== policy.approvals[id].integrity)
       throw Error("Inconsistent preview lock entry " + id);
-    const row = archiveComponent(id, pkg, archive(pkg), credits[id]);
+    const row = archiveComponent(
+      id,
+      pkg,
+      archive(pkg),
+      credits[id],
+      policy.approvals[id],
+    );
     // Catalog evidence may provide license text, never the declaration itself.
     if (row.license !== policy.approvals[id].license)
       throw Error("Archive declaration mismatch for " + id);
