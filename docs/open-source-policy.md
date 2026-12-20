@@ -171,6 +171,8 @@ The 277 exact package versions include 226 MIT, 25 Apache-2.0, 9 BSD-3-Clause, f
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
+The [GPUI SDK holds](../policy/gpui-intake/sdk-holds.json) record declarations and credits separately from approvals. At `5dfd0b5` the maintainer authorized this limited record for 13 Objective-C binding archives. Nine declare MIT. Four declare Zlib OR Apache-2.0 OR MIT. Preserve the upstream SDK caveat, license texts and project credits without selecting terms. The diagnostic checks the locked bytes, manifest, source revision and path. A hold blocks clearance for compilation, use and distribution.
+
 These decisions apply only to GPUI intake. They leave the application policy, Apple holds, compiler restrictions and release gates unchanged. Keep packages with separate embedded terms or unresolved provenance under review. A distribution still requires a trusted scan of the preview lock and the actual payload.
 
 ### Cargo inventory restrictions

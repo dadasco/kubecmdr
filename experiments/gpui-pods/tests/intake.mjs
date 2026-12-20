@@ -97,7 +97,10 @@ export function reviewGraph(packages, graph, approvals) {
   for (const id of [...active.keys()].sort()) {
     if (macosDistributionHolds.includes(id)) result.held.push(id);
     else if (scopes.has(id)) result.restricted.push(id);
-    else if (!approvals[id]) result.missing.push(id);
+    else if (sdkHolds[id]) {
+      if (sdkHolds[id].integrity !== active.get(id)) result.mismatch.push(id);
+      else result.held.push(id);
+    } else if (!approvals[id]) result.missing.push(id);
     else if (
       approvals[id].integrity !== active.get(id) ||
       (id === "pkg:cargo/vte@0.15.0" && unreviewedVte)
@@ -125,6 +128,8 @@ export function reviewGraph(packages, graph, approvals) {
 export const cwd = new URL("../", import.meta.url);
 const policy = (path) =>
   JSON.parse(readFileSync(new URL("../../policy/" + path, cwd)));
+
+export const sdkHolds = policy("gpui-intake/sdk-holds.json").packages;
 
 // Only these exact preview versions may use declarations outside the main
 // allowlist. The archive and lock checks bind the decision to its checksum.
@@ -250,6 +255,10 @@ export function intakeApprovals(
   preview = policy("gpui-intake/dependencies.json"),
 ) {
   const approvals = { ...base.approvals };
+  for (const id of Object.keys(sdkHolds)) {
+    if (Object.hasOwn(approvals, id) || Object.hasOwn(preview.approvals, id))
+      throw Error("Invalid GPUI intake record under SDK hold " + id);
+  }
   for (const [id, entry] of Object.entries(preview.approvals)) {
     const { license, integrity } = entry;
     if (

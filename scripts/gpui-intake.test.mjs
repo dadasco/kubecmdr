@@ -301,3 +301,45 @@ test("GPUI supplements match their exact archive and preserve every referenced d
     /Pathfinder Project Developers/,
   );
 });
+
+test("SDK evidence cannot approve a package or hide archive drift", () => {
+  const catalog = json("policy/gpui-intake/sdk-holds.json");
+  assert.equal(
+    createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
+    "24c98401a4ef390820ef22a637b571bbb50169bf4e49be181f83ba5e20f430fa",
+  );
+  const entries = Object.entries(loadAttributions(catalog));
+  assert.equal(entries.length, 13);
+  const packages = parse(
+    readFileSync("experiments/gpui-pods/Cargo.lock", "utf8"),
+  ).package;
+  const used = new Set();
+  const approvals = intakeApprovals();
+  for (const [id, entry] of entries) {
+    const [name, version] = id.slice(10).split("@");
+    const pkg = packages.find((p) => p.name === name && p.version === version);
+    assert.equal(pkg.checksum, entry.integrity);
+    assert.equal(approvals[id], undefined);
+    assert.ok(!scopes.has(id) && !macosDistributionHolds.includes(id));
+    assert.equal(entry.selected, undefined);
+    assert.ok(entry.hold.trim());
+    for (const document of entry.documents ?? []) used.add(document.sha256);
+    const graph = "gpui-pods v1\n" + name + " v" + version;
+    const check = (p) =>
+      reviewGraph([{ name: "gpui-pods", version: "1" }, p], graph, {
+        [id]: entry,
+      });
+    assert.deepEqual(check(pkg).held, [id]);
+    assert.deepEqual(check({ ...pkg, checksum: "0".repeat(64) }).mismatch, [
+      id,
+    ]);
+    const forged = {
+      ...preview,
+      approvals: {
+        [id]: { license: "MIT", selected: "MIT", integrity: pkg.checksum },
+      },
+    };
+    assert.throws(() => intakeApprovals(root, forged), /Invalid GPUI intake/);
+  }
+  assert.deepEqual(used, new Set(Object.keys(catalog.documents)));
+});

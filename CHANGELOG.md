@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The GPUI report now verifies the declarations of 13 additional Objective-C bindings and keeps them under SDK hold.
+
 - The inactive `libfuzzer-sys` record keeps the full declared conjunction and separate LLVM terms. Both are checked before producing notices.
 
 - The inactive `khronos-egl` record now requires the exact Apache-2.0 offer in its README.

@@ -12,7 +12,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { verifyDeclaration } from "./inventory.mjs";
-import { decodeExtraNotice, previewNotices } from "./notices.mjs";
+import {
+  decodeExtraNotice,
+  previewNotices,
+  sdkHoldNotices,
+} from "./notices.mjs";
 
 test("only the reviewed rav1e patent file uses Windows-1252", () => {
   const pkg = "pkg:cargo/rav1e@0.8.1";
@@ -84,6 +88,10 @@ function fixture(t, { license = "MIT", root = true } = {}) {
     join(dir, "Cargo.toml"),
     `[package]\nname="example"\nversion="1.2.3+test"\nauthors=["Example"]\nrepository="https://example.org/pkg"\n` +
       (license ? `license="${license}"\n` : ""),
+  );
+  writeFileSync(
+    join(dir, ".cargo_vcs_info.json"),
+    JSON.stringify({ git: { sha1: "a".repeat(40) }, path_in_vcs: "crate" }),
   );
   if (root) writeFileSync(join(dir, "LICENSE"), "Example license");
   writeFileSync(join(dir, "nested", "NOTICE"), "Embedded credit");
@@ -225,4 +233,37 @@ test("MPL staging checks for a changed declaration even when the cache omits MPL
       () => verifyDeclaration(pkg, bytes, license),
       /declaration mismatch/,
     );
+});
+
+test("held notices require matching provenance and never select terms", (t) => {
+  const input = fixture(t);
+  const entry = input.catalog.packages[id];
+  Object.assign(entry, {
+    revision: "a".repeat(40),
+    path: "crate",
+    hold: "SDK review",
+    source: "Cargo.toml (authors)",
+  });
+  const report = sdkHoldNotices(input);
+  assert.match(report, /SDK review/);
+  assert.match(report, /Example license/);
+  for (const change of [
+    { revision: "b".repeat(40) },
+    { path: "other" },
+    { selected: "MIT" },
+    { license: "Apache-2.0" },
+    { attribution: "Changed" },
+    { hold: "" },
+  ]) {
+    const catalog = {
+      documents: {},
+      packages: { [id]: { ...entry, ...change } },
+    };
+    assert.throws(() => sdkHoldNotices({ ...input, catalog }));
+  }
+  assert.throws(() => sdkHoldNotices({ ...input, packages: [] }), /Missing/);
+  assert.throws(
+    () => sdkHoldNotices({ ...input, archive: () => Buffer.from("other") }),
+    /checksum/,
+  );
 });

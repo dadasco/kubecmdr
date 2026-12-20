@@ -17,6 +17,7 @@ import {
   isPreviewInventoryOnly,
   cwd,
   registryId,
+  sdkHolds,
   targets,
 } from "./intake.mjs";
 
@@ -25,11 +26,11 @@ const holds = JSON.parse(
 );
 
 function status(id, checksum, license, approvals) {
-  const record = holds[id] ?? approvals[id];
+  const record = holds[id] ?? sdkHolds[id] ?? approvals[id];
   if (!record) return "missing";
   if (!license || record.license !== license || record.integrity !== checksum)
     return "mismatch";
-  if (holds[id]) return "held";
+  if (holds[id] || sdkHolds[id]) return "held";
   if (libraryRule(id))
     return record.scope === "gpui-library" &&
       libraryRule(id).integrity === checksum

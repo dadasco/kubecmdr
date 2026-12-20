@@ -137,6 +137,17 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
       readFileSync(join(dir, "Cargo.toml"), "utf8"),
     ).package;
     checkProjectCredit(id, dir, manifest, credit);
+    if (credit?.revision) {
+      const vcs = JSON.parse(
+        readFileSync(join(dir, ".cargo_vcs_info.json"), "utf8"),
+      );
+      if (
+        vcs.git?.dirty ||
+        vcs.git?.sha1 !== credit.revision ||
+        vcs.path_in_vcs !== credit.path
+      )
+        throw Error("Archive provenance mismatch for " + id);
+    }
     if (id === "pkg:cargo/libfuzzer-sys@0.4.13") {
       const required = [
         "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
@@ -289,18 +300,69 @@ export function previewNotices({ packages, policy, catalog, archive }) {
     .join("\n\n");
 }
 
+// Held declarations have no selected license and never enter the approvals map.
+export function sdkHoldNotices({ packages, catalog, archive }) {
+  const credits = loadAttributions(catalog);
+  const pending = new Set(Object.keys(credits));
+  const rows = ["SDK holds. No clearance for use or distribution."];
+  for (const pkg of packages) {
+    const id = registryId(pkg);
+    const credit = credits[id];
+    if (!credit) continue;
+    if (
+      !pending.delete(id) ||
+      credit.integrity !== pkg.checksum ||
+      !credit.hold?.trim() ||
+      "selected" in credit ||
+      !/^[a-f0-9]{40}$/.test(credit.revision) ||
+      typeof credit.path !== "string" ||
+      !["Cargo.toml (authors)", "Cargo.toml (repository)"].includes(
+        credit.source,
+      )
+    )
+      throw Error("Invalid SDK hold " + id);
+    const row = archiveComponent(id, pkg, archive(pkg), credit, {});
+    if (row.license !== credit.license || row.coverage)
+      throw Error("Held declaration mismatch for " + id);
+    supplement(row, credit);
+    if (!row.notice?.trim() || !row.attribution?.trim() || row.coverage)
+      throw Error("Incomplete held evidence for " + id);
+    rows.push(
+      [
+        id,
+        row.license,
+        credit.hold,
+        row.attribution,
+        row.notice,
+        ...row.extra,
+      ].join("\n"),
+    );
+  }
+  if (pending.size) throw Error("Missing SDK holds " + [...pending].join(", "));
+  return rows.join("\n\n");
+}
+
 if (import.meta.main) {
   const cache = join(
     cargoOptions().env.CARGO_HOME,
     "registry/cache/index.crates.io-1949cf8c6b5b557f",
   );
-  const report = previewNotices({
+  const input = {
     packages: parse(readFileSync(new URL("Cargo.lock", cwd), "utf8")).package,
-    policy: readPolicy("gpui-intake/dependencies.json"),
-    catalog: readPolicy("gpui-intake/attributions.json"),
     archive: ({ name, version }) =>
       readFileSync(join(cache, name + "-" + version + ".crate")),
-  });
+  };
+  const report =
+    previewNotices({
+      ...input,
+      policy: readPolicy("gpui-intake/dependencies.json"),
+      catalog: readPolicy("gpui-intake/attributions.json"),
+    }) +
+    "\n\n" +
+    sdkHoldNotices({
+      ...input,
+      catalog: readPolicy("gpui-intake/sdk-holds.json"),
+    });
   mkdirSync("target", { recursive: true });
   const output = "target/gpui-preview-notices.txt";
   const stage = mkdtempSync("target/gpui-report-");
@@ -308,7 +370,7 @@ if (import.meta.main) {
     const file = join(stage, "notices.txt");
     writeFileSync(
       file,
-      "GPUI preview decisions only. Private review. Incomplete for distribution.\n\n" +
+      "GPUI preview decisions and SDK holds. Private review. Incomplete for distribution.\n\n" +
         report +
         "\n",
       { encoding: "utf8", mode: 0o600 },
