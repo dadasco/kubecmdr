@@ -49,7 +49,46 @@ function extraNotices(dir) {
   return parts.sort();
 }
 
-function archiveComponent(id, pkg, bytes) {
+// Source labels for the approved project credits refer to the original
+// archive, not Cargo's mutable extraction directory.
+function checkProjectCredit(id, dir, manifest, credit) {
+  if (!credit) return;
+  const { attribution, source } = credit;
+  const authors = "Package authors: " + manifest.authors?.join(", ");
+  let expected;
+  switch (source) {
+    case "Cargo.toml (authors)":
+      if (manifest.authors?.length) expected = authors;
+      break;
+    case "Cargo.toml (repository)":
+      if (manifest.repository)
+        expected = "Upstream project: " + manifest.repository;
+      break;
+    case "Cargo.toml (authors), README.md": {
+      const url = attribution
+        .split("\n")[1]
+        ?.match(/^Upstream project: (https:\/\/\S+)$/)?.[1];
+      const links = readFileSync(join(dir, "README.md"), "utf8").match(
+        /https:\/\/[^\s"'<>()]+/g,
+      );
+      if (manifest.authors?.length && url && links?.includes(url))
+        expected = authors + "\nUpstream project: " + url;
+      break;
+    }
+    case ".reuse/dep5":
+      expected = readFileSync(join(dir, source), "utf8")
+        .split(/\r?\n/)
+        .filter((line) => line.startsWith("Copyright: "))
+        .join("\n");
+      break;
+    default:
+      return;
+  }
+  if (expected !== attribution)
+    throw Error("Archive credit mismatch for " + id);
+}
+
+function archiveComponent(id, pkg, bytes, credit) {
   // Read the same bytes we hashed, independently of Cargo's unpacked cache.
   if (createHash("sha256").update(bytes).digest("hex") !== pkg.checksum)
     throw Error("Archive checksum mismatch for " + id);
@@ -58,12 +97,11 @@ function archiveComponent(id, pkg, bytes) {
     const name = pkg.name + "-" + pkg.version;
     execFileSync("tar", ["-xzf", "-", "-C", temp, name], { input: bytes });
     const dir = join(temp, name);
-    const row = component(
-      id,
-      dir,
-      pkg,
-      () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
-    );
+    const manifest = parse(
+      readFileSync(join(dir, "Cargo.toml"), "utf8"),
+    ).package;
+    checkProjectCredit(id, dir, manifest, credit);
+    const row = component(id, dir, pkg, () => manifest);
     row.extra = extraNotices(dir);
     return row;
   } finally {
@@ -83,7 +121,7 @@ export function previewNotices({ packages, policy, catalog, archive }) {
     if (!Object.hasOwn(policy.approvals, id)) continue;
     if (!pending.delete(id) || pkg.checksum !== policy.approvals[id].integrity)
       throw Error("Inconsistent preview lock entry " + id);
-    const row = archiveComponent(id, pkg, archive(pkg));
+    const row = archiveComponent(id, pkg, archive(pkg), credits[id]);
     // Catalog evidence may provide license text, never the declaration itself.
     if (row.license !== policy.approvals[id].license)
       throw Error("Archive declaration mismatch for " + id);

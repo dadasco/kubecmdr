@@ -17,7 +17,7 @@ function fixture(t, { license = "MIT", root = true } = {}) {
   mkdirSync(join(dir, "nested"), { recursive: true });
   writeFileSync(
     join(dir, "Cargo.toml"),
-    `[package]\nname="example"\nversion="1.2.3+test"\n` +
+    `[package]\nname="example"\nversion="1.2.3+test"\nauthors=["Example"]\nrepository="https://example.org/pkg"\n` +
       (license ? `license="${license}"\n` : ""),
   );
   if (root) writeFileSync(join(dir, "LICENSE"), "Example license");
@@ -27,6 +27,12 @@ function fixture(t, { license = "MIT", root = true } = {}) {
   writeFileSync(join(dir, "UNLICENSE"), "Alternate grant");
   writeFileSync(join(dir, "nested", "CREDITS.md"), "Additional authors");
   writeFileSync(join(dir, "nested", "CREDITS.rs"), "Not a notice");
+  writeFileSync(join(dir, "README.md"), "Based on https://example.org/source");
+  mkdirSync(join(dir, ".reuse"));
+  writeFileSync(
+    join(dir, ".reuse/dep5"),
+    "Copyright: Example\r\nLicense: MIT\r\n",
+  );
   const bytes = execFileSync("tar", ["-czf", "-", "-C", temp, name]);
   const integrity = createHash("sha256").update(bytes).digest("hex");
   const pkg = {
@@ -104,6 +110,25 @@ test("a nested notice cannot replace the package license or mask declaration dri
       () => previewNotices(fixture(t, { license })),
       /declaration mismatch/,
     );
+});
+
+test("project credits must match the authors, upstream links or REUSE fields in the archive", (t) => {
+  const input = fixture(t);
+  const entry = input.catalog.packages[id];
+  for (const [source, attribution] of [
+    ["Cargo.toml (authors)", "Package authors: Example"],
+    ["Cargo.toml (repository)", "Upstream project: https://example.org/pkg"],
+    [
+      "Cargo.toml (authors), README.md",
+      "Package authors: Example\nUpstream project: https://example.org/source",
+    ],
+    [".reuse/dep5", "Copyright: Example"],
+  ]) {
+    Object.assign(entry, { source, attribution });
+    assert.ok(previewNotices(input).includes(attribution));
+    entry.attribution += "-wrong";
+    assert.throws(() => previewNotices(input), /credit mismatch/);
+  }
 });
 
 test("MPL staging checks for a changed declaration even when the cache omits MPL", (t) => {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The offline GPUI notice check verifies project credits against the original manifest, README and REUSE copyright records.
+
 - Recorded 14 more MIT selections for [GPUI intake](docs/open-source-policy.md#gpui-preview-intake), with the original project and author credits. Distribution remains on hold.
 
 - Removed obsolete npm credits and notices from the active catalog. The catalog check flags entries left behind when packages are removed.
