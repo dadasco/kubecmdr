@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The GPUI inventory now records the primary MIT terms for `zbus` and `zgvariant` and blocks both while the GLib excerpts remain open.
+
 - The GPUI build check restricts `winnow` 0.7.15 to the verified library configuration and excludes its documentation examples.
 
 - Desktop and browser builds now reject inventory-only packages before compilation. The `nom` 8.0.0 MIT record leaves the adapted parser example on hold.

@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "ef2dd074ed5ec4ad95d291da3a39e578c3292cad",
+  "reviewedRevision": "70cedfc452721504bd0487b34c3abd29f9b53f8b",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -1348,6 +1348,12 @@
       "selected": "MIT",
       "integrity": "b2232035104db97d8ded0e24a20d6ba61a0f904e5830d437f411d9a499336224"
     },
+    "pkg:cargo/zbus@6.7.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "scope": "gpui-inventory",
+      "integrity": "2a8c461d636f331358562cc0c05910b6d63ab7303b60924a0700519c8897b12e"
+    },
     "pkg:cargo/zbus_macros@6.7.0": {
       "license": "MIT",
       "selected": "MIT",
@@ -1377,6 +1383,12 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328"
+    },
+    "pkg:cargo/zgvariant@2.0.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "scope": "gpui-inventory",
+      "integrity": "5576e785f58266b3c26ef3b35d5914991981226733376d8ce34d185c0fccb240"
     },
     "pkg:cargo/zgvariant_derive@2.0.0": {
       "license": "MIT",

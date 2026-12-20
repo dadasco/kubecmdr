@@ -1739,11 +1739,23 @@
       "integrity": "b2232035104db97d8ded0e24a20d6ba61a0f904e5830d437f411d9a499336224",
       "license": "MIT"
     },
+    "pkg:cargo/zbus@6.7.0": {
+      "attribution": "Package authors: Zeeshan Ali Khan <zeeshanak@gnome.org>\nInventory only. The primary MIT grant credits Zeeshan Ali Khan and zbus contributors. src/wire/variant.rs cites GLib gvariant.c at e1d47f0. Resolve the matching comments and LGPL-2.1-or-later terms separately. Compilation, use and distribution remain blocked.",
+      "source": "Cargo.toml (authors) and reviewed source references",
+      "integrity": "2a8c461d636f331358562cc0c05910b6d63ab7303b60924a0700519c8897b12e",
+      "license": "MIT"
+    },
     "pkg:cargo/zed-font-kit@0.3.0": {
       "attribution": "Copyright © 2018 The Pathfinder Project Developers.\nCopyright © 2020 The Pathfinder Project Developers.",
       "source": "src/canvas.rs, src/outline.rs",
       "integrity": "45d338313a83b800bcf8a90080799024d0dcab5785127b2f2c28e5863c908c74",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/zgvariant@2.0.0": {
+      "attribution": "Package authors: Zeeshan Ali Khan <zeeshanak@gnome.org>\nInventory only. The primary MIT grant credits Zeeshan Ali Khan and zgvariant contributors. src/variant.rs cites GLib gvariant.c at e1d47f0. Resolve the matching comments and LGPL-2.1-or-later terms separately. Compilation, use and distribution remain blocked.",
+      "source": "Cargo.toml (authors) and reviewed source references",
+      "integrity": "5576e785f58266b3c26ef3b35d5914991981226733376d8ce34d185c0fccb240",
+      "license": "MIT"
     },
     "pkg:cargo/zlib-rs@0.6.10": {
       "attribution": "zlib-rs (C) 2024 Trifecta Tech Foundation. The Rust implementation adapts zlib and zlib-ng by Jean-loup Gailly, Mark Adler and contributors. Preserve the upstream Zlib notices with the modified code.\nThe zlib-ng sources credit Intel Corporation (2013, 2017), Marian Beermann (2016), Yang Zhang (2016), 12Sided Technology, LLC (2016), ARM Holdings Inc. (2017), Hans Kristian Rosbach (2017), Mika T. Lindqvist (2017–2020), Konstantin Nosov (2014–2021), Nathan Moinvaziri (2020–2022), Adam Stylinski (2022) and Cameron Cawley (2023). Additional authors include Adenilson Cavalcanti, Arjan van de Ven, Brian Bockelman, Erdinc Ozturk, Jim Guilford, Jim Kukunas, Jun He, Phil Vachon, Vinodh Gopal and Wajdi Feghali.\nThe AVX2 horizontal sum adapts Adam Stylinski's zlib-ng implementation, which credits Agner Fog's Vector Class Library. Copyright 2012–2021 Agner Fog. Apache License version 2.0 or later.\nThe WebAssembly implementation adapts simd-adler32 by Marvin Countryman (MIT). SymBuf adapts the ReadBuf declaration by Tokio Contributors (MIT) and references Rust RFC 2930.\nThe test fixture paper-100k.pdf is an excerpt (bytes 92160–194559) of Federico Comoglio and Renato Paro, “Combinatorial Modeling of Chromatin Features Quantitatively Predicts DNA Replication Timing in Drosophila”, PLOS Computational Biology 10(1), e1003419. © 2014 Comoglio, Paro. https://doi.org/10.1371/journal.pcbi.1003419. CC BY 4.0, https://creativecommons.org/licenses/by/4.0/. The excerpt retains the original bytes.",
