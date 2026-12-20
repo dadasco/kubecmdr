@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "01bc7af5f982c8f6c26cac52c487ef9299c88e5e",
+  "reviewedRevision": "8e3e2e860f6727ea52549a9600545c5bb0696d75",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -336,6 +336,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+    },
+    "pkg:cargo/gimli@0.34.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "2b83c778dfa203a4d6e56e6669997027f9ff599f84068cb77b1384f4f2a6628b"
     },
     "pkg:cargo/glutin_wgl_sys@0.6.1": {
       "license": "Apache-2.0",
@@ -901,6 +906,11 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e"
+    },
+    "pkg:cargo/swash@0.2.11": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "e6f621388fa1ef631c2d6e6349da3c850ef3a06df6b8c883b4ae7073046cde8e"
     },
     "pkg:cargo/sys-locale@0.3.2": {
       "license": "MIT OR Apache-2.0",

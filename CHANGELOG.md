@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify the GPUI shaping and case tables and retain the LLVM test fixture notice.
+
 - Keep the Android, browser and Persian font configuration credits in the GPUI dependency notices.
 
 - Retain the inherited layout code and font fixture notices for the GPUI TrueType parser.

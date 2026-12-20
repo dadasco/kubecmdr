@@ -38,7 +38,10 @@
     "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383": "FontTools-MIT-6787208f83f6.txt",
     "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30": "COLR-Apache-cfc7749b96f6.txt",
     "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397": "js-sys-MIT-378f5840b258.txt",
-    "f3b23d7c19897ca503f4a78e3a1f0576c3d2937f8ea71df36f8e3fdee97cf285": "FarsiWeb-Persian-fonts-f3b23d7c1989.txt"
+    "f3b23d7c19897ca503f4a78e3a1f0576c3d2937f8ea71df36f8e3fdee97cf285": "FarsiWeb-Persian-fonts-f3b23d7c1989.txt",
+    "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2": "ICU4X-Unicode-f367c1b8e1aa.txt",
+    "989cae1e2d424d8fefab6913e80a6771585ae6f1e0ee329536c46f44f11ce793": "HarfBuzz-Arabic-989cae1e2d42.txt",
+    "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7": "LLVM-LICENSE-3340babe8ac7.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -400,6 +403,22 @@
         {
           "source": "https://raw.githubusercontent.com/rust-lang/rust/cb75ad5db02783e8b0222fee363c5f63f7e2cf5b/LICENSE-MIT",
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    "pkg:cargo/gimli@0.34.1": {
+      "attribution": "Copyright (c) 2015 The Rust Project Developers\nsrc/constants.rs from https://github.com/philipc/rust-dwarf/ (Apache-2.0). Copyright 2016 The rust-dwarf Developers\nCaseFolding-17.0.0.txt © 2025 Unicode®, Inc.\nTest-only case folding fixture adapted from LLVM DJBTest.cpp (Apache-2.0 WITH LLVM-exception).",
+      "source": "LICENSE-MIT, src/constants.rs, src/case_fold_data.rs, https://www.unicode.org/Public/17.0.0/ucd/CaseFolding.txt, src/case_fold.rs, https://github.com/llvm/llvm-project/blob/llvmorg-20.1.0/llvm/unittests/Support/DJBTest.cpp#L91-L97",
+      "integrity": "2b83c778dfa203a4d6e56e6669997027f9ff599f84068cb77b1384f4f2a6628b",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://www.unicode.org/license.txt",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-20.1.0/llvm/LICENSE.TXT",
+          "sha256": "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7"
         }
       ]
     },
@@ -912,6 +931,30 @@
       "source": "src/angle.rs, src/color.rs, src/directional_position.rs, src/font.rs, src/paint_order.rs",
       "integrity": "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e",
       "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/swash@0.2.11": {
+      "attribution": "Copyright (c) 2020 Chad Brokaw\nUnicode Character Database © 2020 Unicode®, Inc.\nIncludes search code by the Rust Project Developers, HarfBuzz Arabic joining states and ICU4X line breaking classes.",
+      "source": "LICENSE-MIT, src/text/unicode_data.rs, src/internal/parse.rs, src/shape/buffer.rs, src/text/analyze.rs, https://www.unicode.org/Public/13.0.0/ucd/ReadMe.txt",
+      "integrity": "e6f621388fa1ef631c2d6e6349da3c850ef3a06df6b8c883b4ae7073046cde8e",
+      "license": "Apache-2.0 OR MIT",
+      "documents": [
+        {
+          "source": "https://www.unicode.org/license.txt",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/unicode-org/icu4x/1e27279/LICENSE",
+          "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/13.0.0/src/hb-ot-shaper-arabic.cc#L1-L25",
+          "sha256": "989cae1e2d424d8fefab6913e80a6771585ae6f1e0ee329536c46f44f11ce793"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/cb75ad5db02783e8b0222fee363c5f63f7e2cf5b/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
     },
     "pkg:cargo/sys-locale@0.3.2": {
       "attribution": "Copyright (c) 2021 1Password\nAndroid locale lookup adapted from AndroidRuntime.cpp. Copyright (C) 2006 The Android Open Source Project (Apache-2.0).\nBrowser global lookup adapted from js-sys.",
