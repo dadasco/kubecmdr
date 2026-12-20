@@ -2,6 +2,8 @@
 // This diagnostic cannot approve packages or supply release evidence.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
 import { parse } from "smol-toml";
 import {
   macosDistributionHolds,
@@ -9,13 +11,35 @@ import {
 } from "../../../scripts/restrictions.mjs";
 
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
-const targets = [
+export const targets = [
   "aarch64-apple-darwin",
   "x86_64-pc-windows-msvc",
   "wasm32-unknown-unknown",
 ];
 
-export function reviewGraph(packages, graph, approvals) {
+const local = new Set([
+  "gpui-pods",
+  "kubecmdr-cluster",
+  "kubecmdr-core",
+  "kubecmdr-engine",
+  "kubecmdr-google",
+  "kubecmdr-local",
+  "kubecmdr-model",
+]);
+
+export function registryId(pkg) {
+  if (!pkg.source && local.has(pkg.name)) return null;
+  if (
+    pkg.source !== registry ||
+    !/^[0-9a-f]{64}$/.test(pkg.checksum ?? "") ||
+    !/^[a-zA-Z0-9_-]+$/.test(pkg.name) ||
+    !/^[0-9][0-9A-Za-z.+-]*$/.test(pkg.version)
+  )
+    throw Error("Unsupported GPUI package " + pkg.name);
+  return "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
+}
+
+export function activePackages(packages, graph) {
   const locked = new Map();
   for (const pkg of packages) {
     const key = pkg.name + " v" + pkg.version;
@@ -29,17 +53,15 @@ export function reviewGraph(packages, graph, approvals) {
     const key = line.split(" ", 2).join(" ");
     const pkg = locked.get(key);
     if (!pkg) throw Error("Graph entry missing from GPUI lock");
-    if (
-      !pkg.source &&
-      (pkg.name === "gpui-pods" || pkg.name.startsWith("kubecmdr-"))
-    )
-      continue;
-    if (pkg.source !== registry || !/^[0-9a-f]{64}$/.test(pkg.checksum ?? ""))
-      throw Error("Unsupported GPUI package " + key);
-    const id = "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
-    active.set(id, pkg.checksum);
+    const id = registryId(pkg);
+    if (id) active.set(id, pkg.checksum);
   }
   if (!active.size) throw Error("Empty GPUI dependency graph");
+  return active;
+}
+
+export function reviewGraph(packages, graph, approvals) {
+  const active = activePackages(packages, graph);
   const result = {
     registryPackages: active.size,
     missing: [],
@@ -57,8 +79,40 @@ export function reviewGraph(packages, graph, approvals) {
   return result;
 }
 
+export const cwd = new URL("../", import.meta.url);
+// Resolve relative overrides before switching Cargo to the preview directory.
+export function cargoOptions(env = process.env) {
+  const home = resolve(env.CARGO_HOME || resolve(homedir(), ".cargo"));
+  return {
+    cwd,
+    env: { ...env, CARGO_HOME: home },
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  };
+}
+
+export function cargoGraph(target, edges = "normal,build") {
+  return execFileSync(
+    "cargo",
+    [
+      "tree",
+      "--locked",
+      "--offline",
+      "--all-features",
+      "--target",
+      target,
+      "--edges",
+      edges,
+      "--prefix",
+      "none",
+      "--format",
+      "{p}",
+    ],
+    cargoOptions(),
+  );
+}
+
 if (import.meta.main) {
-  const cwd = new URL("../", import.meta.url);
   const packages = parse(
     readFileSync(new URL("Cargo.lock", cwd), "utf8"),
   ).package;
@@ -67,24 +121,7 @@ if (import.meta.main) {
   );
   const reports = {};
   for (const target of targets) {
-    const output = execFileSync(
-      "cargo",
-      [
-        "tree",
-        "--locked",
-        "--offline",
-        "--all-features",
-        "--target",
-        target,
-        "--edges",
-        "normal,build",
-        "--prefix",
-        "none",
-        "--format",
-        "{p}",
-      ],
-      { cwd, encoding: "utf8" },
-    );
+    const output = cargoGraph(target);
     const report = reviewGraph(packages, output, approvals);
     reports[target] = report;
     const { registryPackages, ...issues } = report;

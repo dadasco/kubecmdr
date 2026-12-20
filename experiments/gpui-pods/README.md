@@ -61,11 +61,24 @@ Use these local packages for development only. The command removes release OAuth
 After installing npm dependencies, run the following from the repository root. Populate an empty Cargo cache first with `cargo fetch --manifest-path experiments/gpui-pods/Cargo.toml --locked`.
 
 ```sh
-node --test experiments/gpui-pods/tests/intake.test.mjs
+node --test experiments/gpui-pods/tests/intake.test.mjs experiments/gpui-pods/tests/inventory.test.mjs
 node experiments/gpui-pods/tests/intake.mjs
 ```
 
 The second command reads the locked normal and build graphs offline for Apple Silicon, Windows x64 and browser WebAssembly with all preview features. It prints a JSON list of active package versions missing from the repository policy, checksum mismatches, restricted scopes and Apple holds. Any finding sets exit status 1. See [current findings](tests/parity.md#distribution-checks). The report excludes unused lock entries and development-only edges. Release review still requires complete inventories, notices, compiler and payload scans under the [open source policy](../../docs/open-source-policy.md).
+
+### Review the full dependency inventory
+
+From the repository root, run the [inventory generator](tests/inventory.mjs) with the default crates.io cache populated for the entire preview lockfile. Keep the output private.
+
+```sh
+node -e "require('node:fs').mkdirSync('target', {recursive:true})"
+node experiments/gpui-pods/tests/inventory.mjs > target/gpui.cdx.json
+```
+
+This offline command reconciles Cargo metadata with every locked identity and checks the SHA-256 of every registry archive. Missing or inconsistent inputs stop generation. Each CycloneDX component includes its declared license when available and a `kubecmdr:intake` property. A matching record covers the version, checksum, declaration and scope only. Check the records against trusted main. Keep missing or mismatched records, Apple holds and scope restrictions open for review.
+
+Target properties distinguish normal edges excluding host proc macros from entries found only when including build dependencies and proc macros. A crate can have both roles and will then show as normal. A missing target property means the package was absent from that graph. A declared build script can exist in either group. Use the private inventory with the [pinned advisory scanner](../../docs/open-source-policy.md#maintain-the-attribution-catalog). Inspect notices and embedded assets inside the verified archives separately. Successful generation grants no distribution approval.
 
 ### Combined development build
 
