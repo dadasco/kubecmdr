@@ -32,7 +32,9 @@
     "ddea4e94a1c35ed9826e54e13a5b50b8f81b21665a00ca07c8861f1859e56b6b": "ego-tree-ISC-ddea4e94a1c3.txt",
     "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96": "Unicode-license-e7a93b009565.txt",
     "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64": "HarfBuzz-COPYING-ba8f810f2455.txt",
-    "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2": "HarfRust-MIT-3a7c3f0b887a.txt"
+    "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2": "HarfRust-MIT-3a7c3f0b887a.txt",
+    "b84fdd2c3da5db56385cdbb639795e90aa3e035c53bc3591135f18df3331451f": "Tuffy-font-b84fdd2c3da5.txt",
+    "bb7d16c928ad39fd073ae51d636ef8b62ec893ccea4058a0b5829bec76ad1fca": "ttf-parser-MIT-bb7d16c928ad.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -342,6 +344,46 @@
         {
           "source": "https://raw.githubusercontent.com/golang/go/203c30e5a71d9c7be4c271af79364a1120c6c541/PATENTS",
           "sha256": "96f408bfae65bf137fc2525d3ecb030271c50c1e90799f87abf8846d8dd505cc"
+        }
+      ]
+    },
+    "pkg:cargo/fontdb@0.23.0": {
+      "attribution": "Copyright (c) 2020 Yevhenii Reizner\nFont matching based on Servo font-kit. Copyright © 2018 The Pathfinder Project Developers.",
+      "source": "LICENSE, src/lib.rs, https://github.com/servo/font-kit/blob/ab6bb2eb87e8ebcd7aa3a88442d8a079bce66200/src/matching.rs",
+      "integrity": "457e789b3d1202543297a350643cf459f836cade38934e7a4cf6a39e7cde2905",
+      "license": "MIT",
+      "documents": [
+        {
+          "source": "https://github.com/servo/font-kit/blob/ab6bb2eb87e8ebcd7aa3a88442d8a079bce66200/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://github.com/RazrFalcon/fontdb/blob/62cfd96671eba4debe73eeecf541b1a3a051d223/tests/fonts/LICENSE.txt",
+          "sha256": "b84fdd2c3da5db56385cdbb639795e90aa3e035c53bc3591135f18df3331451f"
+        }
+      ]
+    },
+    "pkg:cargo/fontdb@0.24.0": {
+      "attribution": "Copyright (c) 2020 Yevhenii Reizner\nFont matching based on Servo font-kit. Copyright © 2018 The Pathfinder Project Developers.\nIncludes parts of ttf-parser 0.25.1 and binary search based on Rust standard library code by the Rust Project Developers.",
+      "source": "LICENSE, src/lib.rs, https://github.com/servo/font-kit/blob/ab6bb2eb87e8ebcd7aa3a88442d8a079bce66200/src/matching.rs, src/ttf_parser/mod.rs, src/ttf_parser/parser.rs",
+      "integrity": "2660c5e9157bf76d2db1294e4a9feba604ef610819a3b591088d0d8392a3290f",
+      "license": "MIT",
+      "documents": [
+        {
+          "source": "https://github.com/servo/font-kit/blob/ab6bb2eb87e8ebcd7aa3a88442d8a079bce66200/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://github.com/RazrFalcon/fontdb/blob/ecb707e6096b59146b750f66a32c125a43515192/tests/fonts/LICENSE.txt",
+          "sha256": "b84fdd2c3da5db56385cdbb639795e90aa3e035c53bc3591135f18df3331451f"
+        },
+        {
+          "source": "https://github.com/harfbuzz/ttf-parser/blob/56c33b910b03ca152f78363ec471c5dfd97c3069/LICENSE-MIT",
+          "sha256": "bb7d16c928ad39fd073ae51d636ef8b62ec893ccea4058a0b5829bec76ad1fca"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/cb75ad5db02783e8b0222fee363c5f63f7e2cf5b/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },

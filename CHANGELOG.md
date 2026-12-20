@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve font matching, parser and test font notices for both GPUI font database versions.
+
 - Record the GPUI macOS header generator and verify the private MPL source archive.
 
 - Check the terminal parser features on each GPUI target and retain the separate Alacritty credit.

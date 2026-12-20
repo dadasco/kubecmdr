@@ -83,7 +83,9 @@ The `vte` 0.15.0 decision at `66c1f96` covers the default and standard library f
 
 The `cbindgen` 0.28.0 review at `f8f7e07` covers a macOS build tool. Both generated `scene.h` copies matched. All 38 named types trace to GPUI inputs and the header contains no function bodies. The private source archive matches the lock. Source delivery and Apple distribution remain separate checks.
 
-The 227 exact package versions include 191 MIT, 17 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+Both `fontdb` versions reviewed at `60eb014` credit the Servo font matcher and keep the Tuffy fixture grant. No complete Tuffy file appeared in the inspected macOS or browser builds. Version 0.24.0 also includes a subset of `ttf-parser` 0.25.1 and binary search adapted from Rust.
+
+The 229 exact package versions include 193 MIT, 17 Apache-2.0, 8 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
