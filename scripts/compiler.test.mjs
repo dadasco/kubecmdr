@@ -325,3 +325,25 @@ test("the pre-build check refuses normal, repeated and build-only inventory pack
     assert.throws(() => checkInventoryEdges(root + entry), /Inventory-only/);
   assert.throws(() => checkInventoryEdges(""), /graph/);
 });
+
+test("winnow documentation and test units remain outside build intake", () => {
+  const id = "pkg:cargo/winnow@0.7.15";
+  const lib = {
+    profile: { test: false },
+    target: { kind: ["lib"] },
+    features: ["alloc", "default", "std"],
+  };
+  checkLibraryUnit(id, lib);
+  assert.throws(
+    () =>
+      checkLibraryUnit(id, {
+        ...lib,
+        features: [...lib.features, "unstable-doc"],
+      }),
+    /library scope/,
+  );
+  assert.throws(
+    () => checkLibraryUnit(id, { ...lib, profile: { test: true } }),
+    /library scope/,
+  );
+});

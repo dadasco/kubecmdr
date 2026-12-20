@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "3cc7af4cd186c18ffe5aafde5ecd504c65449a47",
+  "reviewedRevision": "ef2dd074ed5ec4ad95d291da3a39e578c3292cad",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -1304,6 +1304,12 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "9babd3a767a4c1aef6900409f85f5d53ce2544ccdfaa86dad48c91782c6d6893"
+    },
+    "pkg:cargo/winnow@0.7.15": {
+      "license": "MIT",
+      "selected": "MIT",
+      "scope": "gpui-library",
+      "integrity": "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945"
     },
     "pkg:cargo/wio@0.2.2": {
       "license": "MIT/Apache-2.0",

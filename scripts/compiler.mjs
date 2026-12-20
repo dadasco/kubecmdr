@@ -105,6 +105,16 @@ const libraryRules = new Map([
       features: "std",
     },
   ],
+  [
+    "pkg:cargo/winnow@0.7.15",
+    {
+      license: "MIT",
+      selected: "MIT",
+      features: "alloc,default,std",
+      integrity:
+        "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945",
+    },
+  ],
 ]);
 export function libraryRule(id) {
   return libraryRules.get(id);

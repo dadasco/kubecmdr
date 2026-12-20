@@ -85,7 +85,8 @@
     "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552": "zlib-tokio-license-253cd04c6714.txt",
     "8f71071a05d477e7b844146fd5ef926e0fcd917eac4b6b04882022c705660d4c": "seahash-mit-8f71071a05d4.txt",
     "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1": "svg-fmt-mit-7e98bed7f100.txt",
-    "c85f2b0da9de3e0a96cb42594708d19f7696945bb185cfd98c262f8f2d6f3aa7": "adobe-glyph-list-c85f2b0da9de.txt"
+    "c85f2b0da9de3e0a96cb42594708d19f7696945bb185cfd98c262f8f2d6f3aa7": "adobe-glyph-list-c85f2b0da9de.txt",
+    "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0": "nom-mit-4dbda0434445.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1697,6 +1698,18 @@
       "source": "license-apache-2.0",
       "integrity": "9babd3a767a4c1aef6900409f85f5d53ce2544ccdfaa86dad48c91782c6d6893",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/winnow@0.7.15": {
+      "attribution": "The winnow contributors. The README credits Geoffroy Couprie (Geal) for nom. The supplemental MIT text is from nom 8.0.0. Build library only. Excludes the unstable-doc module, including the example derived from Valentin Lorentz’s Python parser, and all tests and documentation.",
+      "source": "Cargo.toml (repository), README.md, src/lib.rs and src/_topic/language.rs",
+      "integrity": "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945",
+      "license": "MIT",
+      "documents": [
+        {
+          "source": "https://static.crates.io/crates/nom/nom-8.0.0.crate#nom-8.0.0/LICENSE",
+          "sha256": "4dbda04344456f09a7a588140455413a9ac59b6b26a1ef7cdf9c800c012d87f0"
+        }
+      ]
     },
     "pkg:cargo/wio@0.2.2": {
       "attribution": "Copyright © 2016, Peter Atashian",

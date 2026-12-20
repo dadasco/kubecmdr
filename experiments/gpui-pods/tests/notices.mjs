@@ -171,6 +171,13 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
       )
         throw Error("Missing font library notices for " + id);
     }
+    if (
+      id === "pkg:cargo/winnow@0.7.15" &&
+      !readFileSync(join(dir, "src/lib.rs"), "utf8").includes(
+        '#[cfg(feature = "unstable-doc")]\npub mod _topic;',
+      )
+    )
+      throw Error("Unverified winnow documentation exclusion");
     if (id === "pkg:cargo/gpui@0.3.0") {
       // The pinned archive refers to the unverified animation only from two examples.
       const refs = readdirSync(dir, { recursive: true })

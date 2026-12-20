@@ -30,7 +30,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "3cc7af4cd186c18ffe5aafde5ecd504c65449a47",
+    "ef2dd074ed5ec4ad95d291da3a39e578c3292cad",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -38,7 +38,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "7c156be2ffe8aa611071a96dcef1e25d876305eab5a78a44c376672546dd5ddd",
+    "5fb14cbc6b627afb07634e3c5620b84b8291ccf5eaae37ad0ec454df134fae0b",
   );
   intakeApprovals(root, preview);
   const counts = {};
@@ -56,6 +56,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
       assert.ok(
         [
           "pkg:cargo/gpui@0.3.0",
+          "pkg:cargo/winnow@0.7.15",
           "pkg:cargo/read-fonts@0.41.0",
           "pkg:cargo/read-fonts@0.47.0",
           "pkg:cargo/read-fonts@0.37.0",
@@ -89,7 +90,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
-    MIT: 218,
+    MIT: 219,
     "Apache-2.0": 22,
     "BSD-3-Clause": 9,
     "BSD-2-Clause": 4,
@@ -216,10 +217,10 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "65e04683cc7895e4587ed9db8b25eb7142e9dfbb015c2ee6fe050b80b578971f",
+    "901503093b36ac4cf1b0a42851d2224ec74ca81f141dcb698dc2a2d4725559a8",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 161);
+  assert.equal(Object.keys(credits).length, 162);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];
