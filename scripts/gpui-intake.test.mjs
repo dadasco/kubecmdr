@@ -29,7 +29,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "030a2c9320eccb365799b94d535143340f41b81c",
+    "cde22c24263e1050a98afc63e5812b88362af379",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -37,7 +37,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "fa5128c0da16dab3d487000df4f24ca9cb07e3a7843a795928ddc347527b022f",
+    "049973bffb039d67e44d8a7c82355fec368ba008332fe51ea051f381affcb081",
   );
   intakeApprovals(root, preview);
   const counts = {};
@@ -70,7 +70,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
-    MIT: 206,
+    MIT: 207,
     "Apache-2.0": 20,
     "BSD-3-Clause": 9,
     "BSD-2-Clause": 1,
@@ -119,10 +119,10 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "2a898283f6e71d10f6ef5a6ab182514d954d5747c8578620cf4791cefa8f83d4",
+    "4e4d1b7791bd91d9ddd8ab80ff1a35af2d4d872fd2245bc4b90f5e98b23bae63",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 143);
+  assert.equal(Object.keys(credits).length, 144);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];

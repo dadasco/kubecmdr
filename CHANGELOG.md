@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify the heapless queue, build probe and conduct document credits.
+
 - Preserve the port, example and font conversion credits for kurbo 0.13.2.
 
 - Record the GPUI build macro and both proptest documentation notices.

@@ -58,7 +58,9 @@
     "e32fbd428b915bc6bf2ed6a59c2ca56b25c0cdd7e05ec941127259e62485e3da": "proptest-mit-e32fbd428b91.txt",
     "adf157330f722fe7cfd5964a2a6974eff851b718228c6735724a11706e6f4dec": "vello-mit-adf157330f72.txt",
     "536189e9b8d0a7af4fd00a54682f56d41d0dbfc6b6fa55267810a4de6166cb58": "vello-388-mit-536189e9b8d0.txt",
-    "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd": "skia-bsd-5f787c1dee3c.txt"
+    "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd": "skia-bsd-5f787c1dee3c.txt",
+    "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76": "cc-by-3-e6bc9e9c4747.txt",
+    "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94": "cc-by-4-9e5f1b3c610b.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -584,6 +586,34 @@
         {
           "source": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/13.0.0/COPYING",
           "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64"
+        }
+      ]
+    },
+    "pkg:cargo/heapless@0.9.4": {
+      "attribution": "Jorge Aparicio, Per Lindgren and Emil Fresk. The build probe adapts anyhow by David Tolnay. Arc adapts the Rust Project Developers’ implementation. The SPSC queue references KjellKod.cc’s 2009 CodeProject article 43510, dedicated to the public domain. The separate conduct document modifies the Rust and Rust Embedded Working Group policies for the Libs team. It adapts Isaac Z. Schlueter’s Node.js Policy on Trolling (http://blog.izs.me/post/30036893703/policy-on-trolling, CC BY 3.0) and Coraline Ada Ehmke’s Contributor Covenant v1.3.0 (https://www.contributor-covenant.org/version/1/3/0/, CC BY 4.0).",
+      "source": "Cargo.toml (authors), build.rs, src/pool/arc.rs, src/spsc.rs and CODE_OF_CONDUCT.md",
+      "integrity": "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://static.crates.io/crates/anyhow/anyhow-1.0.63.crate#LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/4b91a6ea7258a947e59c6522cd5898e7c0a6a88f/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/rust-lang/rust-www/7db8add1e8e182b3b4522427e2330172ea0f8282/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        },
+        {
+          "source": "https://creativecommons.org/licenses/by/3.0/legalcode.txt",
+          "sha256": "e6bc9e9c474700b708f568bac9e5a8a9bcb2b1dad53442f5ba449fcb848b8e76"
+        },
+        {
+          "source": "https://creativecommons.org/licenses/by/4.0/legalcode.txt",
+          "sha256": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94"
         }
       ]
     },
