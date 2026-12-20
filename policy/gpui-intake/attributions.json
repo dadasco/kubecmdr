@@ -44,7 +44,9 @@
     "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7": "LLVM-LICENSE-3340babe8ac7.txt",
     "96edbe52ad48e33f07bf4a492a6a7a265a9ec89f044b8651d6115d4d1ff1a74b": "SPIRV-Headers-MIT-96edbe52ad48.txt",
     "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151": "phosphorus-Zlib-84b34dd7608f.txt",
-    "c43b9a9b1387ed53d2c49263838261129a010e280e3a174a792242c3e2c98db9": "wide-Zlib-c43b9a9b1387.txt"
+    "c43b9a9b1387ed53d2c49263838261129a010e280e3a174a792242c3e2c98db9": "wide-Zlib-c43b9a9b1387.txt",
+    "c791da525733040e622ed257c7b096b8f5191b332604ead0c6bc2b54cbd8e0d1": "IJG-9a-README-c791da525733.txt",
+    "7a9b7dd9d68943a39bbf3ea97f37b3c7b257168ecbaa9e00606f64e6ff61fe35": "doc-comment-MIT-7a9b7dd9d689.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -570,6 +572,26 @@
         {
           "source": "https://raw.githubusercontent.com/webmproject/libwebp/e4f7a9f0c7c9fbfae1568bc7fa5c94b989b50872/PATENTS, https://raw.githubusercontent.com/webmproject/libwebp/8534f53960befac04c9631e6e50d21dcb42dfeaf/PATENTS",
           "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+        }
+      ]
+    },
+    "pkg:cargo/image@0.25.10": {
+      "attribution": "Package authors: The image-rs Developers\nThis software is based in part on the work of the Independent JPEG Group.\nThe JPEG forward transform is a Rust translation of jfdctint.c from libjpeg 9a.\nIncludes an adaptation of doc-comment by Guillaume Gomez and material from the Rust standard library by the Rust Project Developers.",
+      "source": "Cargo.toml (authors), src/codecs/jpeg/transform.rs, src/lib.rs, src/traits.rs",
+      "integrity": "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://www.ijg.org/files/jpegsr9a.zip#jpeg-9a/README",
+          "sha256": "c791da525733040e622ed257c7b096b8f5191b332604ead0c6bc2b54cbd8e0d1"
+        },
+        {
+          "source": "https://github.com/GuillaumeGomez/doc-comment/blob/c978310dc3554a834bc3cdc9f555a5df036507b1/LICENSE",
+          "sha256": "7a9b7dd9d68943a39bbf3ea97f37b3c7b257168ecbaa9e00606f64e6ff61fe35"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/4b91a6ea7258a947e59c6522cd5898e7c0a6a88f/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
     },

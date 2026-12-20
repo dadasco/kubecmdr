@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve the Independent JPEG Group README and acknowledgment for the Rust image encoder.
+
 - Verify the explicit MIT grant for the exact float-ord 0.3.2 archive without changing the application allowlist.
 
 - Preserve Skia, Android and wide notices for the GPUI vector renderer.
