@@ -137,9 +137,9 @@ See the [connected verification guide](../README.md#verify-connected-behavior) f
 
 ## Distribution checks
 
-The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 256 GPUI-specific versions, including five restricted to lockfile inventory. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 682 have matching records, 38 lack decisions, eight are held and ten have restricted scopes. No archive or declaration mismatches were found.
+The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 257 GPUI-specific versions, including five restricted to lockfile inventory. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 683 have matching records, 37 lack decisions, eight are held and ten have restricted scopes. No archive or declaration mismatches were found.
 
-The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 19 distinct versions without decisions. The other 19 missing entries occur outside these graphs. The four restricted media packages and the `mac-notification-sys` wrapper are absent from all three graphs. The checker flags any future build or runtime use of those versions.
+The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 19 distinct versions without decisions. The other 18 missing entries occur outside these graphs. The new `zlib-rs` 0.6.10 record covers an inactive dependency, so the active totals are unchanged. The four restricted media packages and the `mac-notification-sys` wrapper are absent from all three graphs. The checker flags any future build or runtime use of those versions.
 
 | Target | Active registry entries | Missing | Restricted | Apple holds |
 | --- | ---: | ---: | ---: | ---: |
