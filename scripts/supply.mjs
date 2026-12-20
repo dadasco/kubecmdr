@@ -114,6 +114,22 @@ export function reviewedFloatOrd(id, entry) {
   );
 }
 
+// The upstream grant is outside this one crate. The GPUI notice check
+// also verifies the archived revision, path and original manifest.
+export function reviewedSvgFmt(id, entry) {
+  return (
+    id === "pkg:cargo/svg_fmt@0.4.5" &&
+    entry.license === "MIT/Apache-2.0" &&
+    entry.selected === "MIT" &&
+    entry.choiceSource === "repository-root/LICENSE" &&
+    entry.choiceSHA256 ===
+      "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1" &&
+    entry.integrity ===
+      "0193cc4331cfd2f3d2011ef287590868599a2f33c3e69bc22c1a3d3acf9e02fb" &&
+    Object.keys(entry).length === 5
+  );
+}
+
 function validSelection(row, approval) {
   const {
     id,
@@ -167,6 +183,15 @@ function validSelection(row, approval) {
     );
   }
   if (expression === "MIT / Apache-2.0") return reviewedFloatOrd(id, approval);
+  if (
+    id === "pkg:cargo/svg_fmt@0.4.5" ||
+    choiceSource === "repository-root/LICENSE"
+  )
+    return (
+      reviewedSvgFmt(id, approval) &&
+      text(notice) &&
+      sha(notice) === approval.choiceSHA256
+    );
   if (choiceSource === "repository-root/README.md")
     return (
       repositoryVerified === true &&

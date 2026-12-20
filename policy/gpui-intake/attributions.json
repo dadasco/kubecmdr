@@ -83,7 +83,8 @@
     "022b65eb096fbacd90d3eafd9bf145865f1c38868e18fac1e04ed10931b51c5b": "zlib-vec-license-022b65eb096f.txt",
     "42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d": "zlib-simd-license-42a35170233e.txt",
     "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552": "zlib-tokio-license-253cd04c6714.txt",
-    "8f71071a05d477e7b844146fd5ef926e0fcd917eac4b6b04882022c705660d4c": "seahash-mit-8f71071a05d4.txt"
+    "8f71071a05d477e7b844146fd5ef926e0fcd917eac4b6b04882022c705660d4c": "seahash-mit-8f71071a05d4.txt",
+    "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1": "svg-fmt-mit-7e98bed7f100.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1271,6 +1272,18 @@
         {
           "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/vulkan-sdk-1.4.341.0/LICENSE#L1-L26",
           "sha256": "96edbe52ad48e33f07bf4a492a6a7a265a9ec89f044b8651d6115d4d1ff1a74b"
+        }
+      ]
+    },
+    "pkg:cargo/svg_fmt@0.4.5": {
+      "attribution": "Package authors: Nicolas Silva <nical@fastmail.com>",
+      "source": "Cargo.toml (authors)",
+      "integrity": "0193cc4331cfd2f3d2011ef287590868599a2f33c3e69bc22c1a3d3acf9e02fb",
+      "license": "MIT/Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/nical/rust_debug/93f414cd572b5c2781df93dbdc068ed13443d05a/LICENSE",
+          "sha256": "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1"
         }
       ]
     },

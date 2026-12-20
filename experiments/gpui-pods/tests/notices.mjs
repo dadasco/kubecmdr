@@ -137,7 +137,27 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
       readFileSync(join(dir, "Cargo.toml"), "utf8"),
     ).package;
     checkProjectCredit(id, dir, manifest, credit);
-    if (approval.choiceSource)
+    if (approval.choiceSource === "repository-root/LICENSE") {
+      const vcs = JSON.parse(readFileSync(join(dir, ".cargo_vcs_info.json")));
+      const revision = "93f414cd572b5c2781df93dbdc068ed13443d05a";
+      const source =
+        "https://raw.githubusercontent.com/nical/rust_debug/" +
+        revision +
+        "/LICENSE";
+      const original = readFileSync(join(dir, "Cargo.toml.orig"));
+      if (
+        vcs.git?.sha1 !== revision ||
+        vcs.git.dirty ||
+        vcs.path_in_vcs !== "svg_fmt" ||
+        createHash("sha256").update(original).digest("hex") !==
+          "1ec9c98196c4e873d78f2e07c0803679266835efb6ecd223f0bc67a4ae39ed29" ||
+        !credit?.documents?.some(
+          (doc) =>
+            doc.source === source && doc.sha256 === approval.choiceSHA256,
+        )
+      )
+        throw Error("Repository grant mismatch for " + id);
+    } else if (approval.choiceSource)
       checkArchiveChoice(
         id,
         approval,

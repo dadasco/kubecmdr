@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "cc147bd4b330737ac70f7bde1bf634355be29852",
+  "reviewedRevision": "224530299ec265e323cae0159ced9bf732f8ffe9",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -993,6 +993,13 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "ab85eea0270ee17587ed4156089e10b9e6880ee688791d45a905f5b1ca36f664"
+    },
+    "pkg:cargo/svg_fmt@0.4.5": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "choiceSource": "repository-root/LICENSE",
+      "choiceSHA256": "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1",
+      "integrity": "0193cc4331cfd2f3d2011ef287590868599a2f33c3e69bc22c1a3d3acf9e02fb"
     },
     "pkg:cargo/svgtypes@0.16.2": {
       "license": "Apache-2.0 OR MIT",

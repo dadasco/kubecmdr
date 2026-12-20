@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The `svg_fmt` 0.4.5 GPUI intake check now verifies the upstream repository license for this exact archive.
+
 - The GPUI review now includes SeaHash 4.1.0 and its verified upstream MIT notice.
 
 - The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.

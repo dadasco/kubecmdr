@@ -29,7 +29,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "cc147bd4b330737ac70f7bde1bf634355be29852",
+    "224530299ec265e323cae0159ced9bf732f8ffe9",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -37,7 +37,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "cba48797b22c6de8462fe7271e385ce9ca14301a0291ef3774ab1c860863dd96",
+    "b3729bcc7622b6ff5e1fc707ae1e8d0e01e05b48a967c920f9230638a4fdb9f1",
   );
   intakeApprovals(root, preview);
   const counts = {};
@@ -53,7 +53,9 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     }
     if (entry.choiceSource) {
       assert.equal(entry.selected, "MIT");
-      assert.ok(["README.md", "src/lib.rs"].includes(entry.choiceSource));
+      if (id === "pkg:cargo/svg_fmt@0.4.5")
+        assert.equal(entry.choiceSource, "repository-root/LICENSE");
+      else assert.ok(["README.md", "src/lib.rs"].includes(entry.choiceSource));
       counts.MIT = (counts.MIT ?? 0) + 1;
       continue;
     }
@@ -70,7 +72,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
-    MIT: 213,
+    MIT: 214,
     "Apache-2.0": 21,
     "BSD-3-Clause": 9,
     "BSD-2-Clause": 4,
@@ -79,6 +81,39 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     "MPL-2.0": 1,
     both: 4,
   });
+});
+
+test("the svg_fmt exception requires the exact package and repository MIT notice", () => {
+  const id = "pkg:cargo/svg_fmt@0.4.5";
+  const entry = preview.approvals[id];
+  const credit = loadAttributions(catalog)[id];
+  assert.equal(root.approvals[id], undefined);
+  const errors = (key, record, notice = credit.notice) =>
+    findings(
+      [{ ...credit, id: key, integrity: record.integrity, notice }],
+      [],
+      { ...preview, approvals: { [key]: record } },
+      preview.reviewedOn,
+    );
+  assert.deepEqual(errors(id, entry), []);
+  assert.match(
+    errors(id, entry, "unverified notice").join(" "),
+    /mismatched package approval/,
+  );
+  for (const [key, patch] of [
+    ["pkg:cargo/svg_fmt@0.4.6", {}],
+    [id, { choiceSource: "README.md" }],
+    [id, { choiceSHA256: "b".repeat(64) }],
+    [id, { integrity: "a".repeat(64) }],
+    [id, { selected: "Apache-2.0" }],
+  ]) {
+    const record = { ...entry, ...patch };
+    assert.throws(
+      () => intakeApprovals(root, { ...preview, approvals: { [key]: record } }),
+      /Invalid GPUI/,
+    );
+    assert.match(errors(key, record).join(" "), /mismatched package approval/);
+  }
 });
 
 test("only the exact float-ord archive and its README support the spaced alternative", () => {
@@ -119,10 +154,10 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "5b3dfe58dd1b41eaa9194dcfcd00c1e81893f8dfc093fd8a8e20603320ae0aa9",
+    "a470813a92a25369b12614fdfa7fde198542bbb3730c3bb4811c833512093042",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 155);
+  assert.equal(Object.keys(credits).length, 156);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];
