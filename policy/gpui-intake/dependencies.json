@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "cc212af6c96e00da3c2238868ff3c1f6163c11bf",
+  "reviewedRevision": "91567b9e88c3b2ef1e9dea58093270131bae8d43",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -22,6 +22,21 @@
     "Zlib OR Apache-2.0 OR MIT"
   ],
   "approvals": {
+    "pkg:cargo/accesskit@0.24.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "d3b7f7f85a7e5f68090000ed7622545829afd484d210358702ae4cb97dd0c320"
+    },
+    "pkg:cargo/accesskit_consumer@0.38.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "5d10a236f96f87d70732e44520046785431ef01d5bcd6b041317bfadd2f88245"
+    },
+    "pkg:cargo/accesskit_windows@0.34.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "106c2b961215864d1c2e703ee63269c25c4e80a577ffb2c1017b9c17dcdf83a1"
+    },
     "pkg:cargo/addr2line@0.27.1": {
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",

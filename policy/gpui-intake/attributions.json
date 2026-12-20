@@ -22,9 +22,89 @@
     "ad0cf28f3381ca9bb0bf101d127402d44c17bfa0991e1a00bff7ae6679e9dada": "Microsoft-Terminal-MIT-ad0cf28f3381.txt",
     "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383": "windows-rs-MIT-c2cfccb812fe.txt",
     "3645a237b872306e4955bc2ce75783537bd7123bcb57332f8819e4cfbcf50b45": "microsoft-samples-MIT-3645a237b872.txt",
-    "9480271317925265e806a9a196aaa33410a962fa9d4d1e248a4a5187bc8c9df9": "vscode-MIT-948027131792.txt"
+    "9480271317925265e806a9a196aaa33410a962fa9d4d1e248a4a5187bc8c9df9": "vscode-MIT-948027131792.txt",
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a": "AccessKit-LICENSE-APACHE-62c7a1e35f56.txt",
+    "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502": "AccessKit-AUTHORS-3bab8c36f6a8.txt",
+    "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308": "AccessKit-LICENSE.chromium-845022e0c1db.txt",
+    "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e": "kurbo-MIT-23c23145f6ea.txt"
   },
   "packages": {
+    "pkg:cargo/accesskit@0.24.1": {
+      "attribution": "Copyright 2018 The Chromium Authors. All rights reserved.\nCopyright 2018 The kurbo Authors.\nCopyright 2021 The AccessKit Authors. All rights reserved.\nCopyright 2023 The AccessKit Authors. All rights reserved.",
+      "source": "src/geometry.rs, src/lib.rs",
+      "integrity": "d3b7f7f85a7e5f68090000ed7622545829afd484d210358702ae4cb97dd0c320",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/AUTHORS",
+          "sha256": "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969/LICENSE.chromium",
+          "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+        },
+        {
+          "source": "kurbo 0.13.2 LICENSE-MIT (comparison for src/geometry.rs)",
+          "sha256": "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e"
+        }
+      ]
+    },
+    "pkg:cargo/accesskit_consumer@0.38.0": {
+      "attribution": "Copyright 2018 The Chromium Authors. All rights reserved.\nCopyright 2021 The AccessKit Authors. All rights reserved.\nCopyright 2021 The Chromium Authors. All rights reserved.\nCopyright 2022 The AccessKit Authors. All rights reserved.\nCopyright 2023 The AccessKit Authors. All rights reserved.",
+      "source": "src/filters.rs, src/iterators.rs, src/lib.rs, src/node.rs, src/text.rs, src/tree.rs",
+      "integrity": "5d10a236f96f87d70732e44520046785431ef01d5bcd6b041317bfadd2f88245",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/AUTHORS",
+          "sha256": "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE.chromium",
+          "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+        }
+      ]
+    },
+    "pkg:cargo/accesskit_windows@0.34.0": {
+      "attribution": "Copyright 2021 The AccessKit Authors. All rights reserved.\nCopyright 2021 The Chromium Authors. All rights reserved.\nCopyright 2022 The AccessKit Authors. All rights reserved.\nCopyright 2023 The AccessKit Authors. All rights reserved.\nCopyright 2024 The AccessKit Authors. All rights reserved.",
+      "source": "src/adapter.rs, src/context.rs, src/filters.rs, src/lib.rs, src/node.rs, src/subclass.rs, src/tests/mod.rs, src/tests/simple.rs, src/tests/subclassed.rs, src/text.rs, src/util.rs, src/window_handle.rs",
+      "integrity": "106c2b961215864d1c2e703ee63269c25c4e80a577ffb2c1017b9c17dcdf83a1",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/AUTHORS",
+          "sha256": "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE.chromium",
+          "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+        }
+      ]
+    },
     "pkg:cargo/aes@0.9.4": {
       "attribution": "Original C code author: Alexandre Adomnicai, Nanyang Technological University, Singapore <alexandre.adomnicai@ntu.edu.sg>",
       "source": "src/backends/fixslice/mod.rs",

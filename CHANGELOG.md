@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recorded three AccessKit dependencies with Chromium and geometry notices. The macOS adapter remains separate.
+
 - Recorded the Windows and WebGPU renderer dependencies with the original shader and Windows destination list notices.
 
 - Verified seven explicit MIT alternatives inside GPUI dependency archives and added checks for changed grant files.
