@@ -492,8 +492,23 @@ export function vendoredInventory(files, locked, root = process.cwd()) {
   });
 }
 
+// These static icons have a pinned upstream archive and notice. No npm
+// installation is needed to verify the two reviewed files in the checkout.
+export function artworkSource(root = process.cwd()) {
+  const { id, integrity, license, assets } = json(
+    new URL("../policy/lucide-source.json", import.meta.url),
+  );
+  const source = { id, integrity, license, npmDev: false };
+  const copies = vendoredInventory(assets, [source], root);
+  if (copies.length !== 2 || copies.some((copy) => copy.coverage))
+    throw Error("Unverified GPUI artwork");
+  const notice = readFileSync(join(root, assets[1].path), "utf8");
+  const attribution = notice.match(/^Copyright .+$/m)?.[0];
+  return { ...source, notice, attribution };
+}
+
 export function inventoryFromLocks(evidence = {}) {
-  const rows = [];
+  const rows = [artworkSource()];
   for (const [path, pkg] of Object.entries(
     json("package-lock.json").packages,
   )) {

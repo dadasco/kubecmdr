@@ -45,7 +45,7 @@ The [license](LICENSE) permits non-production use and includes a personal-use gr
 
 ## Build the Mac app
 
-Use macOS 13 or later with Apple Command Line Tools, stable Rust and Cargo, Node.js LTS and npm. For a local app, run `npm ci` and `npm run tauri build -- --bundles app` from the repository root. You can [import your own Google client](docs/guides/google.md#configure-a-desktop-client) in the app.
+Use macOS 13 or later with Apple Command Line Tools, stable Rust and Cargo, Node.js LTS and npm. For a local app, run `npm ci` and `npm run bundle:gpui -- --full` from the repository root. You can [import your own Google client](docs/guides/google.md#configure-a-desktop-client) in the app.
 
 For a local DMG with your own Desktop OAuth client, run the following commands. Keep the installer private while the [Mac distribution review](docs/open-source-policy.md) is open.
 
@@ -470,12 +470,14 @@ If you cannot list namespaces, type an exact namespace name and press Enter. Up 
 
 ## Develop
 
-After `npm ci`, run `npm run tauri dev`. This starts Vite on loopback port 1420 and opens the native development window. The release build runs `npm run build:desktop` automatically to produce `dist/desktop`. Native Rust tests run independently of the browser build. The Explorer UI tests use the shared WebAssembly model. [Install the WASM tools](#build-the-browser-ui) before running them on a fresh checkout.
+For a clean native Windows build, follow the [PowerShell instructions](docs/guides/windows.md#build-and-verification). The Cargo path needs no browser assets or npm packages.
+
+After `npm ci`, use `npm run dev` to build and launch the native GPUI app. The desktop and browser builds enable the same six workflows. The host still checks permissions and capabilities for each operation. See the [GPUI guide](experiments/gpui-pods/README.md#connected-preview) for a read-only build and feature switches. Local builds are for development while [dependency review](docs/open-source-policy.md#gpui-preview-intake) continues.
 
 ```sh
-cargo test --locked -p kubecmdr-desktop
-node scripts/build-wasm.mjs
-npm test -- --run src/desktop.test.ts src/Connections.test.tsx src/Explorer.test.tsx
+npm run build:desktop
+npm run test:gpui
+npm test -- --run
 npm run typecheck
 ```
 
@@ -501,7 +503,14 @@ With `npm ci` complete, bootstrap the web tools once from the repository root on
 cargo install wasm-bindgen-cli --version '=0.2.130' --locked --root target/tools --bin wasm-bindgen
 ```
 
-Build and test from the root. The web build prefers those local tools and otherwise uses Cargo with the WASM target and the same CLI version on PATH. It generates bindings in `crates/wasm/pkg` before bundling `dist/web`. Run the build before the full JavaScript suite so parity tests load the current module.
+For a local Apple Silicon toolchain, run these exports from the repository root in each new shell before building. Skip them when using a system toolchain with the WASM target and matching CLI already on PATH.
+
+```sh
+export RUSTUP_HOME="$PWD/target/tools/rustup"
+export PATH="$PWD/target/tools/cargo/bin:$PWD/target/tools/bin:$PATH"
+```
+
+Build from the root. The browser bundles the GPUI view and Rust model in one WebAssembly module under `dist/gpui`. Rebuild the server after changing the web assets.
 
 ```sh
 cargo test --locked -p kubecmdr-model --test parity

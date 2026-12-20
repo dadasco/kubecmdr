@@ -3,7 +3,7 @@ import subprocess, sys
 
 
 kind = sys.argv[1]
-binary = {"lab": "target/lab/release/pod-lab", "ref": "target/reference/release/pod-reference"}[kind]
+binary = {"lab": "target/lab/release/pod-lab"}[kind]
 for count in sys.argv[2:]:
     print(kind, count, flush=True)
     job = subprocess.Popen(["/usr/bin/time", "-l", binary, count, "--bench"],

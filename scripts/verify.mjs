@@ -28,14 +28,9 @@ export function verify(execute = run) {
   check("workspace", "cargo test --workspace --locked", ["desktop", "web"]);
   check("typescript", "npm run typecheck", ["web"]);
   check("vitest", "npm test -- --run", ["web"]);
-  check("bundle", "npm run tauri build -- --bundles app -- --locked", [
-    "desktop",
-  ]);
-  check(
-    "signature",
-    "codesign --verify --deep --strict target/release/bundle/macos/kubecmdr.app",
-    ["bundle"],
-  );
+  check("gpui", "npm run test:gpui", ["desktop"]);
+  // The bundler verifies the staged app signature and executable architecture.
+  check("bundle", "npm run bundle:gpui -- --full", ["desktop"]);
   check("server", "cargo build --locked --release -p kubecmdr-server", ["web"]);
   checks.docker = execute("docker version") ? "pass" : "blocked";
   check("image", "docker build -t kubecmdr:test .", ["docker"]);

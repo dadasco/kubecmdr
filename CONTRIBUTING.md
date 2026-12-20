@@ -32,7 +32,7 @@ Review updates to the tracked hook before updating your installed copy. Local ho
 
 ## Prepare a workstation
 
-Use Node 24.2 or newer with npm, stable Rust and Cargo with rustfmt. For native development use macOS 13+ with Apple Command Line Tools or [Windows x64](docs/guides/windows.md) with MSVC build tools, Windows SDK and WebView2. For browser parity install the [matching WASM toolchain](README.md#build-the-browser-ui). The [combined verification](README.md#verify-the-three-builds) also needs Apple Silicon, OpenSSL 3+ and a Linux Docker engine.
+Use Node 24.2 or newer with npm, stable Rust and Cargo with rustfmt. For native development use macOS 13+ with Apple Command Line Tools or [Windows x64](docs/guides/windows.md) with MSVC build tools, and Windows SDK. For browser parity install the [matching WASM toolchain](README.md#build-the-browser-ui). The [combined verification](README.md#verify-the-three-builds) also needs Apple Silicon, OpenSSL 3+ and a Linux Docker engine.
 
 ```sh
 npm ci
@@ -46,7 +46,7 @@ cargo test --workspace --lib --locked
 npm test -- --run
 ```
 
-The PR checks build web assets once for the Rust server library and the WASM tests. Use `npm run tauri dev` for native iteration. For a documentation change pass additional changed Markdown paths to `node scripts/docs.mjs`. Inspect accuracy, navigation and examples manually.
+The PR checks build web assets once for the Rust server library and the WASM tests. Use `npm run dev` for native iteration and `npm run test:gpui` to run the GPUI suites. For a documentation change pass additional changed Markdown paths to `node scripts/docs.mjs`. Inspect accuracy, navigation and examples manually.
 
 The [private laptop checks](docs/guides/review-operations.md#laptop-check-migration) run script tests, formatting, docs, release structure, type checking, Vitest and Rust library tests. The workflow also runs the [dependency comparison](docs/open-source-policy.md#run-and-interpret-the-checks). Signed maintainer work runs natively. External PRs run web builds and portable checks in a disposable Linux VM on the laptop. The guest excludes the desktop crate. Hosted macOS builds for external PRs are paused. Only the signed maintainer path can qualify for merging. If the laptop is asleep, the queue resumes after wake. Allow time for the policy App to refresh after the job finishes.
 

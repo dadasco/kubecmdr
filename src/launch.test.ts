@@ -1,13 +1,11 @@
 import { test, vi, expect, afterEach } from "vitest";
-import { createHost } from "./web";
-import { loadModel } from "./wasm";
-vi.mock("./wasm", () => ({ loadModel: vi.fn(async () => vi.fn()) }));
+import { createHost } from "./webTransport";
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
-test.each(["hosted", "localWeb"])("failed model startup releases the %s tab", async (mode) => {
+test.each(["hosted", "localWeb"])("failed renderer startup releases the %s tab", async (mode) => {
   vi.useFakeTimers();
   history.replaceState(null, "", "/#" + "a".repeat(64));
   const requests: string[] = [];
@@ -19,8 +17,9 @@ test.each(["hosted", "localWeb"])("failed model startup releases the %s tab", as
     requests.push(path === "/api/v1/call" ? JSON.parse(String(init?.body)).type : path);
     return Response.json({});
   });
-  vi.mocked(loadModel).mockRejectedValueOnce(new Error("startup failed"));
-  await expect(createHost()).rejects.toThrow("startup failed");
+  const host = await createHost();
+  host.closeTab!();
+  host.closeTab!();
   await vi.advanceTimersByTimeAsync(15000);
   expect(requests).toEqual([mode === "hosted" ? "/api/v1/close" : "logout"]);
 });

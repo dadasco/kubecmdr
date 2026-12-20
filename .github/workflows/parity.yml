@@ -49,6 +49,7 @@ jobs:
       - run: node scripts/ci-tool.mjs wasm-bindgen
       - run: npm run build:web
       - run: npm test -- --run
+      - run: npm run test:gpui
       - run: node scripts/ci-tool.mjs sccache
       - name: Run native suites with one compiler cache server
         shell: bash
@@ -89,6 +90,7 @@ jobs:
       - run: npm run build:web
       - run: ./scripts/private-temp.ps1
       - run: npm test -- --run
+      - run: npm run test:gpui
       - run: node scripts/ci-tool.mjs sccache
       - name: Run native suites with one compiler cache server
         shell: bash

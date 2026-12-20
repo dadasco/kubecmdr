@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync } from "node:fs";
+import { copyFileSync, existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 const options = {
@@ -33,6 +33,16 @@ export function profile(args, env) {
     else if (value !== "0") throw Error("Expected 0 or 1 for " + key);
   }
   return { target: target ?? "both", features: features.join(",") };
+}
+
+// CI installs the pinned tool before GITHUB_PATH reaches the next step.
+export function bindgenCli(platform = process.platform, exists = existsSync) {
+  const local = resolve(
+    import.meta.dirname,
+    "../target/tools/bin",
+    platform === "win32" ? "wasm-bindgen.exe" : "wasm-bindgen",
+  );
+  return exists(local) ? local : "wasm-bindgen";
 }
 
 export function webInputs(packages, cli) {
@@ -120,10 +130,8 @@ function build({ target, features }) {
       ...common,
     ]),
   );
-  const { fonts } = webInputs(
-    packages,
-    read("wasm-bindgen", ["--version"]).trim(),
-  );
+  const cli = bindgenCli();
+  const { fonts } = webInputs(packages, read(cli, ["--version"]).trim());
   run("cargo", [...binaryArgs(features), "--target", wasm], {
     ...process.env,
     POD_FONT: join(fonts, "Inter-Regular.ttf"),
@@ -137,7 +145,7 @@ function build({ target, features }) {
   ]);
   run(process.execPath, ["bundle.mjs", features]);
   const assets = resolve(cwd, "../../dist/gpui/assets");
-  run("wasm-bindgen", [
+  run(cli, [
     "--out-name",
     "gpui-pods",
     "--target",

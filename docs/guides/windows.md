@@ -84,14 +84,17 @@ $sig.SignerCertificate.Subject
 
 ## Build and verification
 
-Install Node.js 24.2 or newer, npm, stable Rust for MSVC, Visual Studio C++ Build Tools, the Windows SDK and WebView2 Runtime. In PowerShell, run these commands from the repository root.
+Use Windows x64, stable Rust for MSVC, Visual Studio C++ Build Tools with **Desktop development with C++**, and the Windows SDK. Include the SDK shader and resource compilers (`fxc.exe` and `rc.exe`). Start a Developer PowerShell for Visual Studio at the repository root. The native executable builds directly from the checked-in Rust sources and artwork. It needs no npm installation, web build or WebView2 runtime.
 
 ```powershell
-npm ci
-npm run tauri build -- --no-bundle -- --locked
+cargo build --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --all-features --bin kubecmdr-gpui
+cargo test --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --all-features --test windows_desktop
+.\experiments\gpui-pods\target\release\kubecmdr-gpui.exe
 ```
 
-The local executable is `target\release\kubecmdr.exe`. It has no release signature.
+If you set `CARGO_TARGET_DIR`, find the executable in its `release` directory. The Windows tests inspect the GUI subsystem and embedded icon without opening a desktop profile. Launching the executable uses the normal Desktop profile.
+
+For the npm shortcuts and local packaging, install Node.js 24.2 or newer and run `npm ci`. Use `npm run build:desktop` to print the executable path, `npm run dev` to launch it or `npm run bundle:gpui -- --full` for the portable executable and installer. Local outputs have no release signature.
 
 ### Maintainer builds
 

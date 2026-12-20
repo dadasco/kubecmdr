@@ -1,6 +1,6 @@
 # GPUI resource explorer
 
-React remains the supported default on desktop, local web and hosted web until full application parity is demonstrated and approved. This directory has two separate executables. Only `kubecmdr-gpui` connects to a profile. The `gpui-pods` benchmark uses synthetic data exclusively.
+GPUI is the desktop, local web and hosted web client. Use `npm run dev` to start the full desktop app or `npm run build:web` for the full browser build. This directory has two separate executables. Only `kubecmdr-gpui` connects to a profile. The `gpui-pods` benchmark uses synthetic data exclusively.
 
 ## Connected preview
 
@@ -20,28 +20,18 @@ cargo run --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --
 
 The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. Use the [cluster menu](#cluster-menu) to save or switch connections. Choose **Disconnect** to return to the chooser.
 
-For a standalone browser build, the server can embed only GPUI. This development configuration serves the same client at `/`, `/index.html` and `/assets/gpui.html`. It works without `dist/web`. It preserves the same authentication and host permissions.
-
-```sh
-npm run build:gpui -- web
-cargo run --locked -p kubecmdr-server --features gpui-only -- local
-```
-
-Use the [hosted image checks](../../docs/guides/hosted.md#test-the-standalone-gpui-image) to exercise the same standalone client in a Linux container with a synthetic HTTPS proxy.
-
-For side-by-side testing with React at the root, build both clients and select GPUI for the local launch link.
+Build the browser assets before running the server. It serves the same client at `/`, `/index.html` and `/assets/gpui.html`.
 
 ```sh
 npm run build:web
-bash experiments/gpui-pods/build-live.sh web
-KUBECMDR_GPUI=1 cargo run --locked -p kubecmdr-server --features gpui-ui -- local
+cargo run --locked -p kubecmdr-server -- local
 ```
 
-Open the private, single-use link printed in the terminal. The local server uses its separate profile. In a dual build, omitting the environment variable issues regular React links. Without the Cargo feature the server embeds only the regular web build. Rebuild the preview and restart the feature-enabled server after changes.
+Open the private, single-use link printed in the terminal. The local server uses its separate profile. Use the [hosted image checks](../../docs/guides/hosted.md#test-the-standalone-gpui-image) for a synthetic HTTPS proxy.
 
 If the renderer fails to load, the browser releases its tab and displays a startup error. Fix the build and open a fresh link. Use `node tests/connected.mjs --startup-failure` in this directory to simulate a failed initialization.
 
-On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in started in GPUI returns to the GPUI explorer. The standard client continues to return to the root. The browser shares session and transport code with React. GPUI links the model directly, so the browser loads a single WebAssembly module. The GPUI bundle can be built before the React client. Never publish private launch links, captures of real workloads or credentials.
+Open the hosted server at its root URL. Hosted sign-in started in GPUI returns to the GPUI explorer. GPUI links the model directly, so the browser loads a single WebAssembly module. Never publish private launch links, captures of real workloads or credentials.
 
 The standalone preview uses the same desktop icon as the main app. On macOS, look for kubecmdr in the Dock while the preview is running. On Windows, check the taskbar and window icon.
 
@@ -49,7 +39,7 @@ The main desktop window opens at 1200 × 800 with a 740 × 540 minimum. On macOS
 
 ### Local desktop packages
 
-Run `npm run bundle:gpui -- --full` from the repository root after `npm ci`. Omit `--full` for the read-only defaults. The script prints a new path under `target/gpui-preview-*` on each build. It uses the Tauri CLI to package the native GPUI executable without running the React build. The preview has its own app identifier and **still uses the Desktop profile**. Test with an isolated account when checking startup or credentials.
+Run `npm run bundle:gpui -- --full` from the repository root after `npm ci`. Omit `--full` for the read-only defaults. The script prints a new path under `target/gpui-preview-*` on each build. It uses the Tauri CLI to package the native GPUI executable. The preview has its own app identifier and **still uses the Desktop profile**. Test with an isolated account when checking startup or credentials.
 
 - On Apple Silicon the output is an ad hoc signed **kubecmdr GPUI.app**. The script checks its signature, architecture, files and linked libraries.
 - On Windows x64 the command builds a portable executable and an NSIS installer with SHA-256 files. It runs the GUI subsystem and icon checks. The installer skips the WebView2 runtime because the GPUI window is native.
@@ -146,7 +136,7 @@ For **Google Kubernetes Engine**, select a project or type its ID and choose **F
 
 Press **Down** from the project field to browse suggestions. Use **Tab** to reach the cluster list, **Up** and **Down** to move, **Home** or **End** to jump and **Enter** or **Space** to select. A checkmark identifies the selected result. If you scroll past the keyboard cursor, focus follows the nearest fully visible row. Hover over a shortened name to see the full text.
 
-Desktop and local web use separate profiles. Changes here apply to the same profile in React.
+Desktop and local web use separate profiles. Each profile keeps its own changes.
 
 - Expand **Google Sign-In** to start or cancel authorization. If your browser keeps the Google tab open after cancellation, close it. On desktop, open **Advanced** to import a Google Desktop OAuth client JSON or switch back to a built-in client when available.
 - Expand **Application Default Credentials (ADC)** and check the displayed file before choosing **Use ADC**. Desktop can select an `authorized_user` JSON file or a trusted kubeconfig using native file dialogs.
@@ -198,7 +188,7 @@ Choose **Graph** on a Kustomization or HelmRelease, or press G on its tree row. 
 
 Search by name or namespace and filter by kind and status. Enter in the search field advances to a match, including inside collapsed groups. Shift+Enter goes back. On the canvas, arrow keys move between matches, Enter inspects and Space expands or collapses a group or release. Drag the background to pan, scroll to zoom, or select a position on the minimap. Plus and minus change zoom. Zero fits the overview down to the minimum readable scale. Use **Back** to return to the tree.
 
-Graph refresh runs every 30 seconds while the tree is paused. Partial results may omit live resources. The inspector stays bound to its original UID until removal, replacement or a complete result excludes it. The preview limits combined release inventories to 64,000 nodes, 128,000 links and 64,000 issues. It renders visible cards and up to 2,048 connections touching those cards. Large overviews sample the minimap. The layout and group boundaries differ from the React graph.
+Graph refresh runs every 30 seconds while the tree is paused. Partial results may omit live resources. The inspector stays bound to its original UID until removal, replacement or a complete result excludes it. The preview limits combined release inventories to 64,000 nodes, 128,000 links and 64,000 issues. It renders visible cards and up to 2,048 connections touching those cards. Large overviews sample the minimap.
 
 Open **CronJobs** and choose **Calendar** for a local Monday-to-Sunday view of planned starts. The calendar uses the list's namespace and name filters. Choose a week and select an hour for individual starts and frequent jobs. Use arrow keys in the grid, Enter to inspect and Escape to close the hour. Tab reaches scrollable lists. The heatmap excludes regular intervals of 15 minutes or less. Suspended jobs are skipped. Actual run times can differ from the schedule.
 
@@ -230,7 +220,7 @@ Drag across text to select it in Logs, YAML, the YAML draft or a file preview. P
 
 While following logs, Select All stops at the last byte received when you select. Copy promptly because a selection clears when older output leaves the retained log buffer.
 
-In YAML and Logs, press **Cmd+F** or **Ctrl+F** to search for up to 4,096 UTF-8 bytes of literal text. **Find** highlights literal matches and keeps the surrounding lines visible. Press **Enter** or **Shift+Enter** to move between results, use **Aa** to match case and **Escape** to clear. **Filter** shows only matching lines. YAML keeps the original line numbers, including when a long line spans several rows of up to 4,096 characters. Keys, values and comments use the same colors as in React. Large or densely formatted documents switch to plain text and retain search highlighting. **Copy YAML** always copies the complete host document, including lines hidden by the filter.
+In YAML and Logs, press **Cmd+F** or **Ctrl+F** to search for up to 4,096 UTF-8 bytes of literal text. **Find** highlights literal matches and keeps the surrounding lines visible. Press **Enter** or **Shift+Enter** to move between results, use **Aa** to match case and **Escape** to clear. **Filter** shows only matching lines. YAML keeps the original line numbers, including when a long line spans several rows of up to 4,096 characters. Keys, values and comments have distinct syntax colors. Large or densely formatted documents switch to plain text and retain search highlighting. **Copy YAML** always copies the complete host document, including lines hidden by the filter.
 
 The YAML tab shows **Edit YAML** when editing is available and **Copy YAML** beside it. In a narrow window, look for the pencil and copy icons. If your browser blocks clipboard access, the viewer selects the YAML. Press **Cmd+C** or **Ctrl+C** while the selection is highlighted. **Escape**, moving focus, changing tabs or refreshing clears the selection. The manifest may contain sensitive values and the clipboard can retain them after the panel closes.
 
@@ -270,11 +260,11 @@ Open Metrics for a selected Pod to see millicores and memory working set per con
 
 On Google connections, Cluster Info and Pod Metrics request an hour of Cloud Monitoring history in one-minute intervals. Cluster charts show ready nodes, CPU cores and GiB of memory. Choose Live to cancel history reads and display local readings. Missing history falls back to live data. The per-container table always uses the Metrics API. If access is denied, use Refresh after resolving permissions.
 
-Use React for supported YAML editing, resource operations, routing and account recovery. An identity check failure returns to the chooser. The live target ignores fixture parameters and has no benchmark telemetry.
+An identity check failure returns to the chooser. The live target ignores fixture parameters and has no benchmark telemetry.
 
 ### Panel settings
 
-The local web preview reads sidebar visibility, both sidebar widths and the details height from the [same server profile](../../docs/guides/local-web.md#choose-a-connection) as React. Changes apply to new tabs on either client, including after a server restart on another port. Existing tabs keep their own layout. A drag saves on release or when the sidebar switches between docked and overlay modes. The two widths stay independent. Double-clicking a divider resets that panel. A failed save leaves the current tab usable.
+The local web preview reads sidebar visibility, both sidebar widths and the details height from the [same server profile](../../docs/guides/local-web.md#choose-a-connection) for this browser. Changes apply to new tabs on either client, including after a server restart on another port. Existing tabs keep their own layout. A drag saves on release or when the sidebar switches between docked and overlay modes. The two widths stay independent. Double-clicking a divider resets that panel. A failed save leaves the current tab usable.
 
 Desktop uses the separate `.kubecmdr-gpui-layout` file. Hosted web and browser log wrapping use `kubecmdr-gpui-layout` in browser storage. Run `node tests/connected.mjs --layout` to check a local profile, resizing, resets, changes from another tab and a fresh launch.
 
@@ -399,7 +389,7 @@ From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/buil
 - Drag the top edge of the dock or focus it and use Up and Down. Home sets the minimum height and End sets the maximum. Maximize keeps the cluster header visible. Collapse shows the session count. A collapsed or background shell remains connected while you browse other resources.
 - Close each tab when done. A connection change or loss of identity drops sessions. The client never reconnects a shell automatically. Closing the stream cannot guarantee that remote processes exit.
 
-The Rust terminal keeps 2,000 scrollback rows per tab. Programs that request focus reporting receive the current state and changes when you enter or leave their terminal. It reports mouse buttons, movement and wheel events in cells or logical pixels according to the mode requested by the program. Hold Shift to select text locally. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement all xterm escape sequences or terminal search. Keep using React for the supported terminal.
+The Rust terminal keeps 2,000 scrollback rows per tab. Programs that request focus reporting receive the current state and changes when you enter or leave their terminal. It reports mouse buttons, movement and wheel events in cells or logical pixels according to the mode requested by the program. Hold Shift to select text locally. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement all xterm escape sequences or terminal search.
 
 From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the standard bundle. Both use a synthetic host.
 
@@ -531,4 +521,4 @@ The Firefox test process uses a disposable home directory. WebKit captures read 
 
 ## Dependencies and notices
 
-The separate [lockfile](Cargo.lock) records source checksums. The regex crate provides Unicode case matching for escaped literals. [GPUI and gpui_platform](https://github.com/zed-industries/gpui) 0.3.0 provide rendering and windowing. The web build embeds Inter Regular from cosmic-text 0.19.0 under the SIL Open Font License. The [54 Lucide icons](assets/lucide.json) are static SVGs rendered from the locked lucide-react 1.91.0 package with black strokes at width 1.75. Cargo embeds the same strings in desktop and web without loading Node or React. Keep the [Lucide and Feather notices](assets/Lucide-LICENSE) with the artwork and check both digests in the [dependency inventory](../../policy/dependencies.json). The connected app includes the notice in About. The native synthetic executable prints it with `--icon-license`. The web builds also copy it alongside the Inter license. A GPUI-enabled server serves the notices at `/assets/gpui-Lucide-LICENSE.txt`, `/assets/gpui-Inter-LICENSE.txt` and `/assets/gpui-FiraMono-LICENSE.txt`. The desktop and browser Pod shell builds add [vt100 0.16.2](https://github.com/doy/vt100-rust) (MIT) and its parser [vte 0.15.0](https://github.com/alacritty/vte) (Apache-2.0 or MIT) to the preview lockfile. They reuse [base64 0.22.1](https://github.com/marshallpierce/rust-base64) (MIT or Apache-2.0) for shell frames. The browser build also embeds Fira Mono Medium from cosmic-text and copies its SIL Open Font License. The wheel is the project's own artwork. Complete the [intake and distribution review](../../docs/open-source-policy.md) before adoption, including transitive dependencies, native notices, compatibility and advisories.
+The separate [lockfile](Cargo.lock) records source checksums. The regex crate provides Unicode case matching for escaped literals. [GPUI and gpui_platform](https://github.com/zed-industries/gpui) 0.3.0 provide rendering and windowing. The web build embeds Inter Regular from cosmic-text 0.19.0 under the SIL Open Font License. The [54 Lucide icons](assets/lucide.json) are static SVGs rendered from the locked lucide-react 1.91.0 package with black strokes at width 1.75. Cargo embeds the same strings in desktop and web without a JavaScript icon library. Keep the [Lucide and Feather notices](assets/Lucide-LICENSE) with the artwork and check both digests in the [dependency inventory](../../policy/dependencies.json). The connected app includes the notice in About. The native synthetic executable prints it with `--icon-license`. The web builds also copy it alongside the Inter license. A GPUI-enabled server serves the notices at `/assets/gpui-Lucide-LICENSE.txt`, `/assets/gpui-Inter-LICENSE.txt` and `/assets/gpui-FiraMono-LICENSE.txt`. The desktop and browser Pod shell builds add [vt100 0.16.2](https://github.com/doy/vt100-rust) (MIT) and its parser [vte 0.15.0](https://github.com/alacritty/vte) (Apache-2.0 or MIT) to the preview lockfile. They reuse [base64 0.22.1](https://github.com/marshallpierce/rust-base64) (MIT or Apache-2.0) for shell frames. The browser build also embeds Fira Mono Medium from cosmic-text and copies its SIL Open Font License. The wheel is the project's own artwork. Complete the [intake and distribution review](../../docs/open-source-policy.md) before adoption, including transitive dependencies, native notices, compatibility and advisories.

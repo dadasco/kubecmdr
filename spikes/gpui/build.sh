@@ -15,11 +15,3 @@ cargo build --release --locked --manifest-path "$manifest" --target wasm32-unkno
 wasm-bindgen --target web --out-dir target/site/lab target/lab/wasm32-unknown-unknown/release/pod-lab.wasm
 cp "$dir"/{index.html,lab.css,start.js} target/site/lab/
 cp "${fonts[0]}/Inter-LICENSE" target/site/lab/
-if [[ "${1:-}" == "--reference" ]]; then
-    cargo build --locked --target-dir target/ref --target wasm32-unknown-unknown -p kubecmdr-wasm --release
-    wasm-bindgen --target web --out-dir crates/wasm/pkg target/ref/wasm32-unknown-unknown/release/kubecmdr_wasm.wasm
-    node "$dir/reference/build.mjs"
-    mkdir -p "$dir/reference/icons"
-    cp src-tauri/icons/icon.png "$dir/reference/icons/"
-    cargo build --manifest-path "$dir/reference/Cargo.toml" --locked --release --target-dir target/reference
-fi

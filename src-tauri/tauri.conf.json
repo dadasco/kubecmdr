@@ -3,10 +3,8 @@
   "version": "0.3.3",
   "identifier": "app.kubecmdr.desktop",
   "build": {
-    "beforeDevCommand": "npm run dev -- --host 127.0.0.1 --port 1420",
-    "devUrl": "http://127.0.0.1:1420",
-    "beforeBuildCommand": "npm run build:desktop",
-    "frontendDist": "../dist/desktop"
+    "beforeDevCommand": "node scripts/retired-webview.mjs",
+    "beforeBuildCommand": "node scripts/retired-webview.mjs"
   },
   "app": {
     "windows": [

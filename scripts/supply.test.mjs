@@ -18,6 +18,7 @@ import {
   findings,
   inventoryFromLocks,
   vendoredInventory,
+  artworkSource,
   loadAttributions,
   supplement,
   isDistribution,
@@ -139,7 +140,8 @@ test("both lockfiles contribute packages even if files are unavailable", () => {
   assert.ok(
     rows.some(
       (row) =>
-        row.id.startsWith("pkg:npm/react@") && row.notice.includes("Copyright"),
+        row.id.startsWith("pkg:npm/typescript@") &&
+        row.notice.includes("Copyright"),
     ),
   );
 });
@@ -408,78 +410,45 @@ test("license selection preserves AND clauses and WITH exceptions", () => {
     [],
   );
 });
-test("Flux graph approvals match the reviewed archives and terms", () => {
-  const graph = JSON.parse(readFileSync("package-lock.json", "utf8")).packages;
-  const proposal = JSON.parse(
-    readFileSync("policy/flux-graph-intake/proposal.json", "utf8"),
+test("GPUI artwork retains its reviewed source independently of npm installs", (t) => {
+  const source = artworkSource();
+  const policy = JSON.parse(readFileSync("policy/dependencies.json"));
+  const lock = JSON.parse(readFileSync("policy/lucide-source.json"));
+  assert.deepEqual(lock.assets, policy.vendored);
+  assert.equal(
+    lock.archive,
+    "https://registry.npmjs.org/lucide-react/-/lucide-react-1.91.0.tgz",
   );
-  const credits = loadAttributions();
-  const { approvals } = JSON.parse(
-    readFileSync("policy/dependencies.json", "utf8"),
-  );
-  assert.equal(proposal.status, "approved");
-  assert.equal(graph["node_modules/@xyflow/react"].version, "13.1.0");
-  assert.equal(graph["node_modules/elkjs"].version, "0.12.2");
-  assert.equal(proposal.packages.length, 21);
-  const names = new Set(proposal.packages.map((p) => p.name));
-  assert.equal(names.size, 21);
-  for (const { name, version, declared, proposedTerms } of proposal.packages) {
-    const pkg = graph["node_modules/" + name];
-    assert.equal(pkg.version, version, name);
-    assert.equal(
-      pkg.resolved,
-      "https://registry.npmjs.org/" +
-        name +
-        "/-/" +
-        name.split("/").at(-1) +
-        "-" +
-        version +
-        ".tgz",
-    );
-    assert.match(pkg.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
-    assert.equal(declared, pkg.license, name);
-    assert.ok(declared.split(" OR ").includes(proposedTerms), name);
-    const id = "pkg:npm/" + name.replace("@", "%40") + "@" + version;
-    assert.deepEqual(
-      approvals[id],
-      { license: declared, selected: proposedTerms, integrity: pkg.integrity },
-      id,
-    );
-    if (
-      name.startsWith("@types/") ||
-      ["elkjs", "classcat", "react-compiler-runtime"].includes(name)
-    ) {
-      assert.equal(credits[id]?.integrity, pkg.integrity, id);
-      assert.equal(credits[id].license, declared);
-      assert.ok(credits[id].attribution);
-      if (name === "react-compiler-runtime")
-        assert.match(credits[id].notice, /MIT License/);
-    }
+  assert.equal(source.id, "pkg:npm/lucide-react@1.91.0");
+  assert.equal(source.integrity, policy.approvals[source.id].integrity);
+  assert.match(source.notice, /Lucide Icons and Contributors/);
+  assert.match(source.notice, /Feather/);
+  const dir = mkdtempSync(join(tmpdir(), "gpui-artwork-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const { path } of policy.vendored) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), readFileSync(path));
+  }
+  assert.deepEqual(artworkSource(dir), source);
+  for (const { path } of policy.vendored) {
+    writeFileSync(join(dir, path), "changed");
+    assert.throws(() => artworkSource(dir), /Unverified GPUI artwork/);
+    writeFileSync(join(dir, path), readFileSync(path));
   }
 });
 
-test("the distributed layout worker carries its EPL terms and both source revisions", () => {
-  const id = "pkg:npm/elkjs@0.12.2";
-  const evidence = loadAttributions()[id];
-  const row = inventoryFromLocks().find((r) => r.id === id);
-  supplement(row, evidence);
-  assert.match(row.notice, /Eclipse Public License - v 2.0/);
-  assert.match(row.notice, /Notices for Eclipse Layout Kernel/);
-  assert.match(
-    row.notice,
-    /https:\/\/github.com\/kieler\/elkjs\/tree\/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d/,
+test("the browser toolchain installs no frontend runtime or retired layout packages", () => {
+  const graph = JSON.parse(readFileSync("package-lock.json")).packages;
+  const retired = JSON.parse(
+    readFileSync("policy/flux-graph-intake/proposal.json"),
   );
-  assert.match(
-    row.notice,
-    /https:\/\/github.com\/eclipse-elk\/elk\/tree\/cd287dc28adc79628ebaaee93d4e47b9e54f4622/,
-  );
-  assert.ok(row.notice.includes("npm run build"));
-  assert.equal(
-    createHash("sha256")
-      .update(readFileSync("node_modules/elkjs/lib/elk.bundled.js"))
-      .digest("hex"),
-    "f17e0d78eb2b7262907c4503376399f75a4c6e78cfbc6ad677c94a3def5cd54c",
-  );
+  for (const [path, entry] of Object.entries(graph)) {
+    if (!path) continue;
+    assert.equal(entry.dev, true, path);
+    const name = path.split("node_modules/").at(-1);
+    assert.doesNotMatch(name, /react|^@xterm\/|^elkjs$/i);
+    assert.ok(!retired.packages.some((pkg) => pkg.name === name), path);
+  }
 });
 
 test("recorded package approvals match the lockfiles and allowed terms", () => {
