@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify the explicit MIT grant for the exact float-ord 0.3.2 archive without changing the application allowlist.
+
 - Preserve Skia, Android and wide notices for the GPUI vector renderer.
 
 - Check the OpenGL bindings against Khronos registry data and retain the generator notice.

@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { parse } from "smol-toml";
+import { reviewedFloatOrd } from "../../../scripts/supply.mjs";
 import {
   macosDistributionHolds,
   scopes,
@@ -140,6 +141,7 @@ const archiveGrants = new Map([
 
 function validTerms(id, entry, allowed) {
   const { license, selected, treatment, obligations, noticeSHA256 } = entry;
+  if (license === "MIT / Apache-2.0") return reviewedFloatOrd(id, entry);
   if (archiveGrants.has(id)) {
     const [expression, source] = archiveGrants.get(id);
     return (

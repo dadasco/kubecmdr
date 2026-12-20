@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "a7a9c77064abb13dec9d05784e32c53325b20b5c",
+  "reviewedRevision": "f01f0a0611c82202c57794836705c29687e5976f",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -13,6 +13,7 @@
     "BSD-3-Clause OR Apache-2.0",
     "CC0-1.0 OR Apache-2.0",
     "MIT",
+    "MIT / Apache-2.0",
     "MIT OR Apache-2.0",
     "MIT OR Apache-2.0 OR Zlib",
     "MIT/Apache-2.0",
@@ -304,6 +305,13 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
+    },
+    "pkg:cargo/float-ord@0.3.2": {
+      "license": "MIT / Apache-2.0",
+      "selected": "MIT",
+      "choiceSource": "README.md",
+      "choiceSHA256": "60d6c57914383a8c25da2db22023ec8d6fb600424f2af4b46ce37df2f55badca",
+      "integrity": "8ce81f49ae8a0482e4c55ea62ebbd7e5a686af544c00b9d090bba3ff9be97b3d"
     },
     "pkg:cargo/flume@0.12.0": {
       "license": "Apache-2.0/MIT",

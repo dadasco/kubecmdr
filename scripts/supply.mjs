@@ -98,6 +98,22 @@ function validEmbedded(row, approval, terms) {
   );
 }
 
+// This declaration is outside the application allowlist. Check the exact
+// GPUI decision without treating whitespace around a slash as an OR.
+export function reviewedFloatOrd(id, entry) {
+  return (
+    id === "pkg:cargo/float-ord@0.3.2" &&
+    entry.license === "MIT / Apache-2.0" &&
+    entry.selected === "MIT" &&
+    entry.choiceSource === "README.md" &&
+    entry.choiceSHA256 ===
+      "60d6c57914383a8c25da2db22023ec8d6fb600424f2af4b46ce37df2f55badca" &&
+    entry.integrity ===
+      "8ce81f49ae8a0482e4c55ea62ebbd7e5a686af544c00b9d090bba3ff9be97b3d" &&
+    Object.keys(entry).length === 5
+  );
+}
+
 function validSelection(row, approval) {
   const {
     id,
@@ -150,6 +166,7 @@ function validSelection(row, approval) {
       })
     );
   }
+  if (expression === "MIT / Apache-2.0") return reviewedFloatOrd(id, approval);
   if (choiceSource === "repository-root/README.md")
     return (
       repositoryVerified === true &&

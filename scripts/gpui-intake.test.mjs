@@ -29,7 +29,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "a7a9c77064abb13dec9d05784e32c53325b20b5c",
+    "f01f0a0611c82202c57794836705c29687e5976f",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -37,7 +37,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "2509b459510a3ae87e19a28a061ebe2fbbe2fb04f8351f00b4de9a0cb47f535a",
+    "1c4ac91ed7d68c10e68b6f52c145dc658bc667ede1e191c0263ee164f4dd41af",
   );
   intakeApprovals(root, preview);
   const counts = {};
@@ -70,7 +70,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   }
   assert.deepEqual(preview.allowed, [...declarations].sort());
   assert.deepEqual(counts, {
-    MIT: 201,
+    MIT: 202,
     "Apache-2.0": 19,
     "BSD-3-Clause": 9,
     "BSD-2-Clause": 1,
@@ -81,14 +81,48 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   });
 });
 
+test("only the exact float-ord archive and its README support the spaced alternative", () => {
+  const id = "pkg:cargo/float-ord@0.3.2";
+  const entry = preview.approvals[id];
+  assert.equal(entry.license, "MIT / Apache-2.0");
+  assert.ok(!root.allowed.includes(entry.license));
+  assert.equal(root.approvals[id], undefined);
+  const check = (key, patch) => {
+    const record = { ...entry, ...patch };
+    const policy = { ...preview, approvals: { [key]: record } };
+    const row = {
+      ...record,
+      id: key,
+      attribution: "Example",
+      notice: "Example notice",
+    };
+    return {
+      intake: () => intakeApprovals(root, policy),
+      errors: findings([row], [], policy, preview.reviewedOn),
+    };
+  };
+  assert.deepEqual(check(id, {}).errors, []);
+  for (const [key, patch] of [
+    ["pkg:cargo/float-ord@0.3.3", {}],
+    [id, { choiceSource: "src/lib.rs" }],
+    [id, { choiceSHA256: "a".repeat(64) }],
+    [id, { integrity: "b".repeat(64) }],
+    [id, { selected: "Apache-2.0" }],
+  ]) {
+    const { intake, errors } = check(key, patch);
+    assert.throws(intake, /Invalid GPUI/);
+    assert.match(errors.join(" "), /mismatched package approval/);
+  }
+});
+
 test("GPUI supplements match their exact archive and preserve every referenced document", () => {
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "6ce85c26716e1ec196852442edd4188a8b0468bdce838462e0488c872d8ac992",
+    "4b00718800e283921da2f457a91a3245917884230260d45d106cec920bcc8f8e",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 137);
+  assert.equal(Object.keys(credits).length, 138);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];
