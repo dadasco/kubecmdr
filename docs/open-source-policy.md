@@ -141,7 +141,9 @@ For `svg_fmt` 0.4.5 the maintainer approved a single GPUI exception at `2245302`
 
 The GPUI 0.3.0 decision at `398d2d1` covers Apache-2.0 library builds and the required build script only. Retain the Microsoft Terminal notice for `src/platform.rs`. The two references to `black-cat-typing.gif` are in `examples/gif_viewer.rs` and `examples/opacity.rs`. All examples, test fonts and test fixtures remain excluded. The library scope does not authorize distribution.
 
-The 260 exact package versions include 214 MIT, 22 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `read-fonts` 0.41.0 review at `f6bff90` covers the MIT library with `experimental_font_api,std`. Keep the [Adobe glyph list terms](../policy/notices/adobe-glyph-list-c85f2b0da9de.txt) and FontTools notice. The archived AAT, feat, ltag and trak examples occur in `#[cfg(test)]` modules. The scope excludes those modules, embedded font samples and other test fixtures. Distribution remains blocked.
+
+The 261 exact package versions include 215 MIT, 22 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

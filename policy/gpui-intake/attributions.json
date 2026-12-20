@@ -84,7 +84,8 @@
     "42a35170233e83e18856792e748de4c1ce4a63b2afce9a370c89ef3fe23f9f2d": "zlib-simd-license-42a35170233e.txt",
     "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552": "zlib-tokio-license-253cd04c6714.txt",
     "8f71071a05d477e7b844146fd5ef926e0fcd917eac4b6b04882022c705660d4c": "seahash-mit-8f71071a05d4.txt",
-    "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1": "svg-fmt-mit-7e98bed7f100.txt"
+    "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1": "svg-fmt-mit-7e98bed7f100.txt",
+    "c85f2b0da9de3e0a96cb42594708d19f7696945bb185cfd98c262f8f2d6f3aa7": "adobe-glyph-list-c85f2b0da9de.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1118,6 +1119,22 @@
       "source": "Cargo.toml (repository)",
       "integrity": "40d213455a5f1dc59214213c7330e074ddf8114c9a42411eb890c767357ce135",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/read-fonts@0.41.0": {
+      "attribution": "Copyright (c) 2019 Fontations Developers. FontTools portions copyright (c) 2017 Just van Rossum. Glyph data copyright 2002-2019 Adobe. Library only. Excludes tests and fixtures, including Apple TrueType Reference Manual examples and embedded font samples.",
+      "source": "LICENSE-MIT and src/tables/variations.rs, data/glyphlist.txt",
+      "integrity": "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/fonttools/fonttools/5e6b12d12fa08abafbeb7570f47707fbedf69a45/LICENSE",
+          "sha256": "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/googlefonts/fontations/cd4aaef57887dd1d8a5875e38c406843e66c9cab/read-fonts/data/glyphlist.txt#L2-L33",
+          "sha256": "c85f2b0da9de3e0a96cb42594708d19f7696945bb185cfd98c262f8f2d6f3aa7"
+        }
+      ]
     },
     "pkg:cargo/resvg@0.49.0": {
       "attribution": "The Resvg Authors. Box blur adapts fastblur by Felix Schütt. Rounding uses the arithmetic identity discussed by RHER WOLF at https://stackoverflow.com/a/42386149 (CC BY-SA 4.0). IIR blur adapts Pascal Getreuer’s Gaussian convolution under the simplified BSD license (Copyright (c) 2011–2013, Pascal Getreuer. All rights reserved). The Ferris example credits Karen Rustad Tölva, https://rustacean.net/ (CC0 1.0).",

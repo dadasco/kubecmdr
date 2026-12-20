@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The `read-fonts` 0.41.0 check verifies the MIT library scope, the exclusion of manual examples and the Adobe and FontTools notices.
+
 - GPUI 0.3.0 intake is limited to the reviewed library and its build script. The desktop and web build checks reject examples, test units and changed feature sets.
 
 - The `svg_fmt` 0.4.5 GPUI intake check now verifies the upstream repository license for this exact archive.

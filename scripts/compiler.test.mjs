@@ -285,3 +285,26 @@ test("the compiler trace requires a registry GPUI library and checks every unit"
     /Unexpected source/,
   );
 });
+
+test("read-fonts library checks exclude tests, build scripts and fixture features", () => {
+  for (const [id, features] of [
+    ["pkg:cargo/read-fonts@0.41.0", ["experimental_font_api", "std"]],
+  ]) {
+    const unit = {
+      profile: { test: false },
+      target: { kind: ["lib"] },
+      features,
+    };
+    checkLibraryUnit(id, unit);
+    for (const patch of [
+      { profile: { test: true } },
+      { target: { kind: ["custom-build"] } },
+      { features: [...features, "codegen_test"] },
+      { features: [...features, "scaler_test"] },
+    ])
+      assert.throws(
+        () => checkLibraryUnit(id, { ...unit, ...patch }),
+        /library scope/,
+      );
+  }
+});

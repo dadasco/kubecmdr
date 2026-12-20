@@ -137,6 +137,40 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
       readFileSync(join(dir, "Cargo.toml"), "utf8"),
     ).package;
     checkProjectCredit(id, dir, manifest, credit);
+    if (approval.scope === "gpui-library" && pkg.name === "read-fonts") {
+      for (const [table, count] of [
+        ["aat", 3],
+        ["feat", 1],
+        ["ltag", 1],
+        ["trak", 1],
+      ]) {
+        const code = readFileSync(
+          join(dir, "src", "tables", table + ".rs"),
+          "utf8",
+        );
+        const parts = code.split("#[cfg(test)]\nmod tests {");
+        if (
+          parts.length !== 2 ||
+          parts[1].split("TrueType-Reference-Manual").length !== count + 1
+        )
+          throw Error(
+            "Manual fixture exclusion changed for " + id + " in " + table,
+          );
+      }
+      const required = [
+        "6787208f83f659ccbc2223b2fde952ffa6f7e8aca62f1a8a2bf5bc51bb1b2383",
+      ];
+      if (pkg.version !== "0.37.0")
+        required.push(
+          "c85f2b0da9de3e0a96cb42594708d19f7696945bb185cfd98c262f8f2d6f3aa7",
+        );
+      if (
+        required.some(
+          (hash) => !credit?.documents?.some((d) => d.sha256 === hash),
+        )
+      )
+        throw Error("Missing font library notices for " + id);
+    }
     if (id === "pkg:cargo/gpui@0.3.0") {
       // The pinned archive refers to the unverified animation only from two examples.
       const refs = readdirSync(dir, { recursive: true })

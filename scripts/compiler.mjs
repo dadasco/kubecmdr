@@ -33,6 +33,16 @@ const libraryRules = new Map([
       buildScript: true,
     },
   ],
+  [
+    "pkg:cargo/read-fonts@0.41.0",
+    {
+      integrity:
+        "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709",
+      license: "MIT OR Apache-2.0",
+      selected: "MIT",
+      features: "experimental_font_api,std",
+    },
+  ],
 ]);
 export function libraryRule(id) {
   return libraryRules.get(id);
