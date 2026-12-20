@@ -46,7 +46,13 @@
     "84b34dd7608f7fb9b17bd588a6bf392bf7de504e2716f024a77d89f1b145a151": "phosphorus-Zlib-84b34dd7608f.txt",
     "c43b9a9b1387ed53d2c49263838261129a010e280e3a174a792242c3e2c98db9": "wide-Zlib-c43b9a9b1387.txt",
     "c791da525733040e622ed257c7b096b8f5191b332604ead0c6bc2b54cbd8e0d1": "IJG-9a-README-c791da525733.txt",
-    "7a9b7dd9d68943a39bbf3ea97f37b3c7b257168ecbaa9e00606f64e6ff61fe35": "doc-comment-MIT-7a9b7dd9d689.txt"
+    "7a9b7dd9d68943a39bbf3ea97f37b3c7b257168ecbaa9e00606f64e6ff61fe35": "doc-comment-MIT-7a9b7dd9d689.txt",
+    "eb36e45c704dd0b59730115523e089b051852625b4db0a6fe76c991900af20e7": "stb-LICENSE-eb36e45c704d.txt",
+    "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430": "libjpeg-turbo-LICENSE-96f5b328adbb.txt",
+    "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6": "libjpeg-turbo-README-75815e3bf648.txt",
+    "aaddecc7f3329b6b721e192da824237ac9d870868d9c31ae45214ff398179c9a": "libjpeg-turbo-Neon-aaddecc7f332.txt",
+    "bdbfda35c5812d03c3622b3acf6b91a5177dc091d5fff823c6b74a59e5550499": "libjpeg-turbo-Huffman-bdbfda35c581.txt",
+    "3d7691564c93c70371705cf095e58b8740a37ba254ff65f2d1869b853f376784": "libjpeg-turbo-Huffman-3d7691564c93.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1362,6 +1368,38 @@
       "source": "LICENSE-MIT",
       "integrity": "486bacec05a987e052652dcf937e695b83e3920e19c02e01836b2d2dc561eac9",
       "license": "MIT OR Apache-2.0 OR Zlib"
+    },
+    "pkg:cargo/zune-jpeg@0.5.17": {
+      "attribution": "Copyright (c) zune-image developers\nThis software is based in part on the work of the Independent JPEG Group.\nThe Rust decoder includes modified techniques from stb_image (Sean Barrett and Fabian Giesen) and libjpeg-turbo (bitstream refills and Arm Neon IDCT).",
+      "source": "LICENSE-MIT, src/bitstream.rs, src/mcu.rs, src/worker.rs, src/idct/neon.rs, https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image.h",
+      "integrity": "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165",
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/LICENSE",
+          "sha256": "eb36e45c704dd0b59730115523e089b051852625b4db0a6fe76c991900af20e7"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/3.1.0/LICENSE.md",
+          "sha256": "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/3.1.0/README.ijg",
+          "sha256": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/3.1.0/simd/arm/jidctint-neon.c",
+          "sha256": "aaddecc7f3329b6b721e192da824237ac9d870868d9c31ae45214ff398179c9a"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/3.1.0/src/jdhuff.c",
+          "sha256": "bdbfda35c5812d03c3622b3acf6b91a5177dc091d5fff823c6b74a59e5550499"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/3.1.0/src/jdhuff.h",
+          "sha256": "3d7691564c93c70371705cf095e58b8740a37ba254ff65f2d1869b853f376784"
+        }
+      ]
     }
   }
 }

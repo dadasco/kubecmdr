@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "3caf4e21678056a985626df9818e358d8ca2559b",
+  "reviewedRevision": "181c448027cbce869facafba1d8ec2144d80e5ea",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -1285,6 +1285,11 @@
       "license": "MIT OR Apache-2.0 OR Zlib",
       "selected": "MIT",
       "integrity": "486bacec05a987e052652dcf937e695b83e3920e19c02e01836b2d2dc561eac9"
+    },
+    "pkg:cargo/zune-jpeg@0.5.17": {
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "selected": "MIT",
+      "integrity": "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165"
     }
   }
 }

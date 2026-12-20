@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Retain the upstream decoder notices and check the external JPEG fixture references.
+
 - Preserve the Independent JPEG Group README and acknowledgment for the Rust image encoder.
 
 - Verify the explicit MIT grant for the exact float-ord 0.3.2 archive without changing the application allowlist.
