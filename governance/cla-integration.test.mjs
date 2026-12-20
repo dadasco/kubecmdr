@@ -1120,6 +1120,17 @@ test("require all three protected approvals on the exact first run", async () =>
       target,
     );
   await validate({ run, approval, env });
+  const { checkExternalRun } = await import("./cla-coordinator.mjs");
+  const branch = { protected: true, commit: { sha: main } };
+  const waiting = { ...run, status: "waiting" };
+  checkExternalRun(waiting, branch, "1", source, target, "waiting");
+  assert.throws(() =>
+    checkExternalRun(run, branch, "1", source, target, "waiting"),
+  );
+  assert.throws(() =>
+    checkExternalRun(waiting, branch, "2", source, target, "waiting"),
+  );
+  await assert.rejects(validate({ run: waiting, approval, env }));
   for (const change of [
     (f) => f.run.run_attempt++,
     (f) => (f.run.head_sha = source.headSha),
@@ -1190,4 +1201,309 @@ test("only fresh double coverage can sign a run-bound reader response", async ()
     rows[0].revoked = true;
   };
   await assert.rejects(readerResponse(io, privateKey, challenge, window));
+});
+
+test("reply worker discovers two fresh challenges, never signs a replay or retries a lost reply", async () => {
+  const { replyWorker, relay } = await import("./cla-relay.mjs");
+  const { io, evidence } = ordering();
+  const opts = { ...evidence, run: "5", commitment: "1".repeat(64) };
+  const sender = relay(io.store, opts, io.provider.now);
+  let count = 0;
+  const sign = async (pending) => {
+    assert.equal(pending.relay.round, ++count);
+    assert.equal(pending.relay.answer, null);
+    return Buffer.alloc(64, count);
+  };
+  const respond = replyWorker(io.store, opts, sign, io.provider.now);
+  const one = await sender.ask(await sender.read(), 1, "a".repeat(64), () =>
+    respond(),
+  );
+  await assert.rejects(replyWorker(io.store, opts, sign, io.provider.now)());
+  const two = await sender.ask(one, 2, "b".repeat(64), () => respond());
+  assert.equal(two.relay.answer, Buffer.alloc(64, 2).toString("base64url"));
+  await assert.rejects(respond());
+  assert.equal(count, 2);
+});
+test("reply worker stops after withdrawal, cross-run evidence, a lost write or expiry", async () => {
+  const { replyWorker } = await import("./cla-relay.mjs");
+  for (const fault of ["withdraw", "run", "lost", "expiry", "skip", "busy"]) {
+    const opts = {
+      binding: "1".repeat(64),
+      run: "3",
+      expiresAt: 50000,
+      commitment: "a".repeat(64),
+    };
+    const { binding, ...fields } = opts;
+    let row = {
+      binding,
+      status: "open",
+      decision: null,
+      relay: { ...fields, round: 1, challenge: "b".repeat(64), answer: null },
+    };
+    if (fault === "run") row.relay.run = "4";
+    if (fault === "skip") row.relay.round = 2;
+    let time = 1,
+      writes = 0,
+      signs = 0;
+    const store = {
+      read: async () => structuredClone(row),
+      replace: async (old, next) => {
+        writes++;
+        if (!isDeepStrictEqual(row, old)) return false;
+        row = next;
+        if (fault === "lost") throw Error("uncertain");
+        return true;
+      },
+    };
+    const respond = replyWorker(
+      store,
+      opts,
+      async () => {
+        signs++;
+        if (fault === "expiry") time = 50000;
+        if (fault === "withdraw")
+          row = { binding, status: "suspended", decision: null };
+        return Buffer.alloc(64);
+      },
+      () => time,
+    );
+    const attempt = respond();
+    if (fault === "busy") {
+      await assert.rejects(respond());
+      await attempt;
+    } else await assert.rejects(attempt);
+    if (fault !== "busy") await assert.rejects(respond());
+    assert.equal(signs, ["run", "skip"].includes(fault) ? 0 : 1);
+    assert.equal(writes, ["lost", "withdraw", "busy"].includes(fault) ? 1 : 0);
+    if (fault === "withdraw") assert.equal(row.status, "suspended");
+  }
+});
+
+test("the reply transport only answers observed challenges with a scoped session", async () => {
+  const { serveReplies } = await import("./cla-coordinator.mjs");
+  const { issueOrderSession } = await import("./cla-order-session.mjs");
+  const { withStorage } = await import("./cla-storage.mjs");
+  const { readFile, writeFile } = await import("node:fs/promises");
+  const R2_ACCOUNT_ID = "a".repeat(32);
+  const credentials = {
+    R2_ACCOUNT_ID,
+    R2_ACCESS_KEY_ID: "b".repeat(32),
+    R2_SECRET_ACCESS_KEY: "c".repeat(64),
+  };
+  const session = {
+    R2_ACCOUNT_ID,
+    CLA_ORDER_SESSION: issueOrderSession(credentials),
+  };
+  const binding = "1".repeat(64);
+  const fields = {
+    run: "5",
+    expiresAt: Date.now() + 60000,
+    commitment: "2".repeat(64),
+  };
+  const opts = { binding, ...fields };
+  const pending = (round) => ({
+    binding,
+    status: "open",
+    decision: null,
+    relay: {
+      ...fields,
+      round,
+      challenge: String(round).repeat(64),
+      answer: null,
+    },
+  });
+  let row = pending(1),
+    writes = 0;
+  const run = async (cmd, args, { env }) => {
+    assert.equal(args[args.indexOf("--key") + 1], "v1/order/current");
+    const tag = '"' + String(writes + 1).repeat(32) + '"';
+    if (args[1] === "get-object") {
+      await writeFile(args.at(-1), JSON.stringify(row));
+      return { stdout: JSON.stringify({ ETag: tag }) };
+    }
+    assert.equal(args[1], "put-object");
+    assert.ok(env.AWS_SESSION_TOKEN);
+    assert.equal(args[args.indexOf("--if-match") + 1], tag);
+    const next = JSON.parse(await readFile(args.at(-1), "utf8"));
+    assert.deepEqual(next, {
+      ...row,
+      relay: {
+        ...row.relay,
+        answer: Buffer.alloc(64, row.relay.round).toString("base64url"),
+      },
+    });
+    writes++;
+    row = writes === 1 ? pending(2) : next;
+    return {
+      stdout: JSON.stringify({
+        ETag: '"' + String(writes + 1).repeat(32) + '"',
+      }),
+    };
+  };
+  const request = async function (observed) {
+    assert.equal(arguments.length, 1);
+    assert.deepEqual(observed, pending(writes + 1));
+    await withStorage(
+      "reader",
+      credentials,
+      async (_, __, check) => {
+        assert.equal(await check(binding, observed), true);
+        await assert.rejects(check(binding, pending(writes === 0 ? 2 : 1)));
+      },
+      run,
+    );
+    const bytes = Buffer.alloc(64, observed.relay.round);
+    observed.relay.run = "6";
+    return bytes;
+  };
+  await assert.rejects(
+    serveReplies({ ...session, ...credentials }, opts, request, run),
+  );
+  await withStorage(
+    "reply",
+    session,
+    async (store) => {
+      const old = await store.read();
+      await assert.rejects(
+        store.replace(old, {
+          binding,
+          status: "consumed",
+          decision: "d".repeat(64),
+        }),
+      );
+      await assert.rejects(store.replace(old, pending(2)));
+    },
+    run,
+  );
+  await withStorage(
+    "merge",
+    session,
+    async (store) => {
+      const old = await store.read();
+      await assert.rejects(
+        store.replace(old, {
+          ...old,
+          relay: {
+            ...old.relay,
+            answer: Buffer.alloc(64).toString("base64url"),
+          },
+        }),
+      );
+    },
+    run,
+  );
+  assert.equal(writes, 0);
+  await serveReplies(session, opts, request, run);
+  assert.equal(writes, 2);
+});
+
+test("an independently polling reply worker can start before either challenge", async () => {
+  const { replyWorker, relay } = await import("./cla-relay.mjs");
+  const { io, evidence } = ordering();
+  const opts = { ...evidence, run: "5", commitment: "1".repeat(64) };
+  const sender = relay(io.store, opts, io.provider.now);
+  const respond = replyWorker(
+    io.store,
+    opts,
+    async (pending) => Buffer.alloc(64, pending.relay.round),
+    io.provider.now,
+  );
+  const answering = (async () => {
+    await respond();
+    await respond();
+  })();
+  const one = await sender.ask(await sender.read(), 1, "a".repeat(64));
+  const two = await sender.ask(one, 2, "b".repeat(64));
+  await answering;
+  assert.equal(two.relay.answer, Buffer.alloc(64, 2).toString("base64url"));
+});
+
+test("external evidence binds the run, both revisions, source review, guest job and live rules", async () => {
+  const { externalStatement, verifyExternalRules } =
+    await import("./cla-external-proof.mjs");
+  const { authorityPreview } = await import("./cla-merge-audit.mjs");
+  const { data, evidence, io } = ordering();
+  const now = io.provider.now();
+  data.approval.reviewId = 121;
+  const plan = authorityPreview({
+    main: 29527607,
+    authority: 30037113,
+    policy: 6214250,
+    release: 6214253,
+    merger: 6296080,
+    bot: 371003947,
+  });
+  const rows = [];
+  const rules = {};
+  for (const [name, id] of [
+    ["main", 29527607],
+    ["authority", 30037113],
+  ]) {
+    rules["rulesets/" + id] = {
+      ...plan[name],
+      id,
+      source_type: "Repository",
+      source: "dadasco/kubecmdr",
+      updated_at: new Date(now - 1000).toISOString(),
+    };
+    rows.push(
+      ...plan[name].rules.map(({ type }) => ({
+        type,
+        ruleset_id: id,
+        ruleset_source_type: "Repository",
+      })),
+    );
+  }
+  rules["rules/branches/main?per_page=100"] = rows;
+  const api = async (p) => structuredClone(rules[p]);
+  const context = { run: "45", data, guest: evidence.guest, issued: now };
+  const expected = await externalStatement(api, context, () => now);
+  const verify = async (message) => message === expected;
+  const main = rules["rulesets/29527607"],
+    update = rules["rulesets/30037113"];
+  delete main.bypass_actors;
+  delete update.bypass_actors;
+  await assert.rejects(externalStatement(api, context, () => now));
+  const check = (ctx = context, t = now, fn = verify) =>
+    verifyExternalRules(api, ctx, fn, () => t);
+  assert.deepEqual(
+    (await check()).authority.bypass_actors,
+    plan.authority.bypass_actors,
+  );
+  for (const change of [
+    (c) => (c.run = "46"),
+    (c) => (c.run = "045"),
+    (c) => c.issued--,
+    (c) => c.data.approval.reviewId++,
+    (c) => (c.data.source.headSha = "f".repeat(40)),
+    (c) => c.data.target.prNumber++,
+    (c) => c.guest.forEach((x) => x.runId++),
+    (c) => c.guest[0].jobId++,
+    (c) => (c.guest[0].external = false),
+    (c) => (c.guest[0].controller = "f".repeat(64)),
+    (c) => c.guest.pop(),
+    (c) => (c.guest[0].verified = false),
+  ]) {
+    const bad = structuredClone(context);
+    change(bad);
+    await assert.rejects(check(bad));
+  }
+  await assert.rejects(check(context, now - 1));
+  await assert.rejects(check(context, now + 900000));
+  await assert.rejects(check(context, now, async () => false));
+  await assert.rejects(
+    check(context, now, async () => {
+      update.updated_at = new Date(now - 1).toISOString();
+      return true;
+    }),
+  );
+  update.updated_at = main.updated_at;
+  update.bypass_actors = [];
+  await assert.rejects(check());
+  delete update.bypass_actors;
+  main.bypass_actors = [{ actor_type: "OrganizationAdmin" }];
+  await assert.rejects(check());
+  delete main.bypass_actors;
+  rows.pop();
+  await assert.rejects(check());
 });

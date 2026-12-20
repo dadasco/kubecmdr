@@ -1,4 +1,4 @@
-import { relay } from "./cla-relay.mjs";
+import { relay, replyWorker } from "./cla-relay.mjs";
 import {
   createHash,
   createPublicKey,
@@ -10,8 +10,9 @@ import { isDeepStrictEqual } from "node:util";
 import { approved } from "./cla-activation.mjs";
 import { coveragePin } from "./cla-signing.mjs";
 import { integrationProvenance, snapshot } from "./cla-integration.mjs";
-import { integrationDecision } from "./cla-order.mjs";
-import { authorityState } from "./cla-rule-proof.mjs";
+import { integrationDecision, slot } from "./cla-order.mjs";
+import { authorityState, verifySignature } from "./cla-rule-proof.mjs";
+import { verifyExternalRules } from "./cla-external-proof.mjs";
 import { mergeWithApp } from "./cla-merge-access.mjs";
 import { id, revision } from "./github.mjs";
 import { laptopEvidence } from "./laptop.mjs";
@@ -314,7 +315,15 @@ export async function coordinate(
     return { ...build, binding, tip, expiresAt };
   };
   const expected = await control();
-  const rules = () => readRules(services.admin);
+  const { issued, signature } = services.proof;
+  const keys = await services.call("/users/astachowiak/gpg_keys");
+  const rules = () =>
+    verifyExternalRules(
+      services.admin,
+      { run, data: first, guest: expected.guest, issued },
+      (message) => verifySignature(message, signature, keys),
+    );
+
   await rules();
   check(isDeepStrictEqual(first, await read()));
   const io = {
@@ -354,6 +363,38 @@ function buildCommitment({ native, checks, guest }) {
     .digest("hex");
 }
 
+export function checkExternalRun(r, branch, run, source, target, status) {
+  check(
+    id(Number(run)) &&
+      String(Number(run)) === run &&
+      source.baseSha === target.baseSha &&
+      ["waiting", "in_progress"].includes(status),
+  );
+  check(
+    r.id === Number(run) &&
+      r.repository.id === 1493706001 &&
+      r.head_repository.id === 1493706001 &&
+      r.head_sha === target.baseSha &&
+      r.head_branch === "main" &&
+      r.event === "workflow_dispatch" &&
+      r.actor.id === 152498 &&
+      r.run_attempt === 1 &&
+      r.path === ".github/workflows/cla-external.yml" &&
+      r.status === status &&
+      r.display_title ===
+        "External PR #" +
+          source.prNumber +
+          " at " +
+          source.headSha +
+          " via #" +
+          target.prNumber +
+          " at " +
+          target.headSha &&
+      branch.protected === true &&
+      branch.commit.sha === target.baseSha,
+  );
+}
+
 // Do not infer deployment approval from the actor or a successful job.
 export async function inspectExternalDeployment(api, env, source, target) {
   const name = ".github/workflows/cla-external.yml";
@@ -381,29 +422,7 @@ export async function inspectExternalDeployment(api, env, source, target) {
     api(path + "/approvals"),
     api("branches/main"),
   ]);
-  check(
-    r.id === Number(run) &&
-      r.repository.id === 1493706001 &&
-      r.head_repository.id === 1493706001 &&
-      r.head_sha === env.GITHUB_SHA &&
-      r.head_branch === "main" &&
-      r.event === "workflow_dispatch" &&
-      r.actor.id === 152498 &&
-      r.run_attempt === 1 &&
-      r.path === name &&
-      r.status === "in_progress" &&
-      r.display_title ===
-        "External PR #" +
-          source.prNumber +
-          " at " +
-          source.headSha +
-          " via #" +
-          target.prNumber +
-          " at " +
-          target.headSha &&
-      branch.protected === true &&
-      branch.commit.sha === env.GITHUB_SHA,
-  );
+  checkExternalRun(r, branch, run, source, target, "in_progress");
   const required = new Map([
     ["cla-reader", 31202630341],
     ["cla-intake", 31202628643],
@@ -424,10 +443,29 @@ export async function inspectExternalDeployment(api, env, source, target) {
   check(required.size === 0);
 }
 
-// A separate order-only session can write a reply to the observed challenge.
-// Keep it out of the reader storage adapter and never copy its credentials
-// into the reader environment. A failed token revocation yields no reply.
-export async function answerChallenge(env, call, link, pending) {
+// The protected transport supplies the independently bound run, build digest
+// and order session. Never pass the reader an R2 writer or an App token.
+export async function serveReplies(session, options, requestSignature, run) {
+  const { withStorage } = await import("./cla-storage.mjs");
+  check(
+    Object.keys(session).sort().join() === "CLA_ORDER_SESSION,R2_ACCOUNT_ID",
+  );
+  await withStorage(
+    "reply",
+    session,
+    async (store) => {
+      const respond = replyWorker(store, options, requestSignature);
+      await respond();
+      await respond();
+    },
+    run,
+  );
+}
+
+// Only a detached signature can leave the private reader. Its read-only
+// storage must see this exact pending row before and after verification.
+export async function answerChallenge(env, call, row) {
+  const pending = slot(row);
   const { privateInput } = await import("./cla-approval-job.mjs");
   const { liveSource } = await import("./cla-live-source.mjs");
   const { verifyPrivateApproval } = await import("./cla-access.mjs");
@@ -436,7 +474,10 @@ export async function answerChallenge(env, call, link, pending) {
     env.GITHUB_JOB === "reader" &&
       !env.CLA_MERGE_APP_KEY &&
       !env.CLA_HANDOFF_KEY &&
+      !env.CLA_ORDER_SESSION &&
+      !env.CLA_SEALED_SESSION &&
       !env.POLICY_PRIVATE_KEY &&
+      pending.relay?.answer === null &&
       pending.relay.run === env.GITHUB_RUN_ID,
   );
   const read = liveSource(call, source, target);
@@ -447,22 +488,22 @@ export async function answerChallenge(env, call, link, pending) {
       source,
       target,
     );
-  return link.answer(pending, async (challenge) => {
-    await checkJob();
-    const { run, commitment, expiresAt } = pending.relay;
-    const signature = await verifyPrivateApproval(env, {
-      source,
-      target,
-      proof,
-      read,
-      call,
-      challenge: {
-        run,
-        challenge,
-        control: { binding: pending.binding, commitment, expiresAt },
-      },
-    });
-    await checkJob();
-    return signature;
+  await checkJob();
+  const { run, commitment, expiresAt, challenge } = pending.relay;
+  const signature = await verifyPrivateApproval(env, {
+    source,
+    target,
+    proof,
+    read,
+    call,
+    challenge: {
+      run,
+      challenge,
+      pending,
+      control: { binding: pending.binding, commitment, expiresAt },
+    },
   });
+  await checkJob();
+  check(Date.now() < expiresAt);
+  return signature;
 }
