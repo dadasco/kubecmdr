@@ -22,6 +22,12 @@
 
 - Added a [private dependency inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) for the GPUI preview. It checks every locked registry archive and distinguishes desktop and browser build dependencies. The [macOS guide](experiments/gpui-pods/README.md#trace-macos-platform-dependencies) shows how to trace the bindings required for rendering and notifications.
 
+- Activated [App-only updates to main](docs/guides/cla-review.md#enforce-app-only-updates) and documented how to verify the first merge and recover from a failed deployment. All six checks remain mandatory.
+
+- Added [protected CLA verification](docs/guides/cla-review.md#protected-approval-verification) with a suspended test, signed source checks and run-specific proof validation. The reader cannot authorize merges.
+
+- Extended [protected App merges](docs/guides/cla-review.md#enforce-app-only-updates) to signed maintainer changes with a separate deployment approval and six mandatory checks. External merges stay on hold.
+
 - Bind [private CLA approval verification](docs/guides/cla-review.md#verify-one-private-approval) to the current recovery cutoff and require independent merge readback. External merges remain blocked.
 
 - Enlarged the wheel and terminal prompt in the Windows and macOS app icons by 14% to make them easier to see at small sizes.
@@ -38,7 +44,7 @@
 
 - Exercise the decision withdrawal adapter in the [isolated CLA rehearsal](docs/guides/cla-review.md#private-storage-rehearsal) and verify that repeat requests preserve the original marker.
 
-- Added a [protected maintainer merge pilot](docs/guides/cla-review.md#protected-maintainer-pilot) with separate deployment approval and six required checks.
+- Added a [protected maintainer merge pilot](docs/guides/cla-review.md#protected-maintainer-merges) with separate deployment approval and six required checks.
 
 - Added [decision withdrawal checks](docs/guides/cla-review.md#decision-withdrawal) that preserve earlier merge authorizations and verify the withdrawal marker before confirmation.
 

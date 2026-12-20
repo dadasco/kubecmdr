@@ -350,13 +350,27 @@ Run **Read-only CLA maintainer deployment** immediately after a protected merge.
 
 This diagnostic grants no authority. A separate rollout must verify the protected dispatcher, rejection cases and recovery before changing the main rule.
 
-## Protected maintainer pilot
+## Protected maintainer merges
 
-Use the [merge pilot](../../.github/workflows/cla-pilot.yml) only for the signed withdrawal safeguards on `codex/cla-withdrawal-1219`. Freeze retargeting, branch updates, other merges and rule edits from inspection through readback. GitHub pins the head in its merge request but does not accept a base SHA precondition. Do not rely on this pilot for exclusive merge authority.
+Use the [protected maintainer workflow](../../.github/workflows/cla-pilot.yml) only for signed maintainer changes. The workflow rejects forks and integration branches. Freeze retargeting, branch updates, other merges and rule edits from inspection through readback. GitHub pins the head in its merge request but does not accept a base SHA precondition. Only the merge App may update main through a PR.
 
-From a clean checkout of protected main, verify the approved PR number, base and full head, resolved conversations, six checks and successful policy refresh. Run `node governance/cla-rule-local.mjs NUMBER --dispatch-pilot` once. The administrator signs a separate merge statement valid for 15 minutes. Confirm the trusted main revision and exact PR and head in **Protected maintainer merge pilot** before approving the first deployment to `cla-merge`. Never approve a duplicate. The workflow loads only main, rechecks provenance and checks, and requests a single repository-scoped App merge. No CLA records are read.
+From a clean checkout of protected main, verify the approved PR number, base and full head, resolved conversations, six checks and successful policy refresh. Run `node governance/cla-rule-local.mjs NUMBER --dispatch-merge FULL_HEAD_SHA` once. The administrator signs a separate merge statement valid for 15 minutes. Confirm the trusted main revision and exact PR and head in **Protected maintainer merge** before approving the first deployment to `cla-merge`. Never approve a duplicate. The workflow loads only main, rechecks provenance and checks, and requests a single repository-scoped App merge. No CLA records are read.
 
-Require successful revocation, matching bot, parents, tree, verified merge signature and unchanged rules. Independently check the active rules and rule suite with administrator access. On error or cancellation, hold further writes, reconcile GitHub history and audit the installation token until revocation or expiry. Do not retry an uncertain submission. Keep the separate update restriction off until the general maintainer path and recovery have been tested. Intake and external merges remain closed.
+Require successful revocation, matching bot, parents, tree, verified merge signature and unchanged rules. Independently check the active rules and rule suite with administrator access. On error or cancellation, hold further writes, reconcile GitHub history and audit the installation token until revocation or expiry. Do not retry an uncertain submission. External merges remain closed.
+
+### Enforce App-only updates
+
+On 20 December 2026 the [protected deployment](https://github.com/dadasco/kubecmdr/actions/runs/50608586192) merged [PR #176](https://github.com/dadasco/kubecmdr/pull/176) while the update rule was disabled. The resulting commit `55f5d7624f5f23947e640c9a4d574787422513cd` is the baseline for the first merge under active enforcement.
+
+Dadasco then activated [rule 30037113](https://github.com/dadasco/kubecmdr/rules/30037113) for updates to main. It permits only App 6296080 through a PR. [Rule 29527607](https://github.com/dadasco/kubecmdr/rules/29527607) still requires all six checks with no exceptions. The maintainer signature binds the branch, both commits, PR, main protection and rollout phase. A staging signature expires at cutover even if its 15 minutes have not elapsed.
+
+For the first merge after activation and after any recovery, verify the following before resuming other writes.
+
+1. Read the PR and merge commit independently. Confirm bot account 371003947, the approved head and a verified signature. The first parent must be the recorded main baseline and the second the reviewed head. The merge tree must equal the reviewed tree.
+2. Read the matching GitHub rule suite for `refs/heads/main` by its before and after SHAs. Use the [merge audit](../../governance/cla-merge-audit.mjs) with current administrator reads of both rules. Expect an overall `bypass` only for the PR-only update exception. The single `update` evaluation must show `fail` under 30037113 and every evaluation under 29527607 must show `pass`.
+3. Check token revocation, the post-merge policy refresh and unchanged tag rules. Stop on missing, unexpected or contradictory evidence. Keep external merges blocked pending separate CLA authorization.
+
+If the App cannot merge, freeze submissions. Check the PR, main, suite and revocation before recovery. With separate administrator approval, return only the authority rule to disabled and verify main protection and tag rules against the saved baseline. Rehearse again before reactivation.
 
 ## Signed ruleset rehearsal
 
@@ -507,7 +521,7 @@ or credentials in a variable.
 
 The [first deployment](https://github.com/dadasco/kubecmdr/actions/runs/50525329353) started after the signed statement expired. That check precedes App token issuance. A fresh signature and [new deployment approval](https://github.com/dadasco/kubecmdr/actions/runs/50531978012) were required. The App merged [the withdrawal safeguards](https://github.com/dadasco/kubecmdr/pull/166) with all six checks passing. The signed merge matched the reviewed tree and both expected parents. GitHub recorded a pass for every main rule. The workflow confirmed token revocation.
 
-This establishes the one-branch pilot only. Keep the general update restriction off until the protected maintainer workflow supports ordinary changes and recovery. No contributor decision was consumed.
+That pilot covered one branch. The [general maintainer workflow](#protected-maintainer-merges) followed in [PR #175](https://github.com/dadasco/kubecmdr/pull/175). No contributor decision was consumed.
 
 ## Decision withdrawal
 
@@ -521,11 +535,23 @@ On missing evidence, unexpected reopening or uncertain storage results, keep iss
 
 The [protected comparison](https://github.com/dadasco/kubecmdr/actions/runs/50590868374) confirmed that intake and merge agreed on the account and handoff key for that run. It did not issue an approval. Keep the independent window suspended until a genuine eligible fork has verified confirmations and the production coordinator is reviewed.
 
-The [reader adapter](../../governance/cla-access.mjs) has no workflow entry point. Supply authenticated source and integration revisions and an independent detached proof only inside the protected reader. Never put a proof, decision or contributor data in workflow inputs, outputs, artifacts or logs.
+The [reader adapter](../../governance/cla-access.mjs) runs only through [protected approval verification](#protected-approval-verification). Supply authenticated source and integration revisions and an independent detached proof only inside the protected reader. Never put a proof, decision or contributor data in workflow inputs, outputs, artifacts or logs.
 
 - Verify the signed private key tree and the live recovery cutoff before using the custodian proof. A change to either the cutoff value or its update time requires a reviewed pin update after independent recovery verification.
 - Use one live window for both coverage challenges and check the R2 order before and after signing. The reader returns no transferable approval. An expired window, withdrawal or token revocation failure stops verification.
 - For an authorized external merge, the coordinator must supply fresh GitHub evidence for the PR, reviewed head, signed merge, current main and matching rule suite. The [merge adapter](../../governance/cla-integration.mjs) rereads both rules and the consumed order. Confirm that the merge App used only its PR update exception and every main rule passed.
 - A missing suite, late suspension or unexpected tree after submission leaves the outcome unconfirmed. Stop and reconcile privately before any further attempt. Never repeat the merge request to resolve read lag.
 
-This does not open the production order, deploy the coordinator or enable the general App restriction. Keep external merges on hold pending those steps and verification with a genuine contribution.
+The active update restriction also covers integration branches targeting main. Keep external merges on hold until the protected coordinator can verify a genuine contribution and consume its authorization.
+
+## Protected approval verification
+
+Use [Private CLA verification](../../.github/workflows/cla-approval.yml) only on current protected main, on the first attempt, with a separate maintainer deployment approval for `cla-reader`. The workflow runs trusted verification code with read-only repository access. It never checks out contributor code, uploads an artifact, opens an R2 order or calls the merge App. A successful job cannot authorize a merge.
+
+- Select **suspended** before first use. Check the trusted SHA and run title before approving. Leave the private proof unset. The test checks the coverage key, both reader Apps, the recovery pins and the initial suspended order with no decision. It cannot verify a bucket that has already processed an authorization. Do not reset a used order to run the test.
+- Reserve **verify** for a genuine contribution with verified confirmations, an independent maintainer approval on the exact source head and a signed integration. Keep the production window suspended until the separate ordering and withdrawal procedure is ready. Refuse retargeting, force pushes, incomplete review history and unverified ownership. The operator must independently verify each company grant.
+- When authorized, dispatch once and record the pending run ID privately. Use the [local signer](../../governance/cla-local-signer.mjs) on a trusted device. Pass the original revision, fresh decision evidence and the exact run ID string and integration revision to `preparePrivateInput`. The custodian signature binds the private decision, current window, integration revision and run. The decision key binds the source and both documents.
+- The proposed handoff requires separate approval before use. Stage only the short-lived result as `CLA_PRIVATE_PROOF` in the protected reader environment for that run. Never send the passphrase, signing key, proof or ownership data in a workflow input, artifact, log or PR. Approve only that deployment and discard the temporary proof after the attempt, including failures and cancellations. Keep permanent and rehearsal credentials intact.
+- A missed 60-second window, withdrawal, change to either revision or failure to revoke a token stops verification. Suspend issuance, reconcile privately and obtain fresh evidence. Never extend the window or retry a stale signature. No genuine proof was used during setup.
+
+A separate protected coordinator must still check live coverage and all six checks at merge time, order the decision against withdrawals and audit the result. Keep external merges blocked until this succeeds.
