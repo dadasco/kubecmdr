@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added notice checks and credits for the GPUI fonts, image conversion libraries and the SIMD module in `sha1_smol`.
+
 - Verified four additional GPUI packages and preserved the original mime and Serde credits alongside the parser code.
 
 - The offline GPUI notice check verifies project credits against the original manifest, README and REUSE copyright records.

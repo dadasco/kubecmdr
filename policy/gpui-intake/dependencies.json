@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "53c27b83474c415b09e25aa46bf52a6a70a846a2",
+  "reviewedRevision": "cd418cd5e506e905c00e93a7807b5eab6c52e56e",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR MIT",
@@ -146,6 +146,11 @@
       "selected": "Apache-2.0",
       "integrity": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681"
     },
+    "pkg:cargo/color_quant@1.1.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+    },
     "pkg:cargo/convert_case@0.10.0": {
       "license": "MIT",
       "selected": "MIT",
@@ -165,6 +170,11 @@
       "license": "MIT",
       "selected": "MIT",
       "integrity": "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30"
+    },
+    "pkg:cargo/cosmic-text@0.19.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "be17b688510d934ce13f48a2beba700e11583e281e0fda99c22bb256a14eda73"
     },
     "pkg:cargo/crossbeam-deque@0.8.8": {
       "license": "MIT OR Apache-2.0",
@@ -355,6 +365,11 @@
       "license": "Unicode-3.0",
       "selected": "Unicode-3.0",
       "integrity": "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
+    },
+    "pkg:cargo/image-webp@0.2.5": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
     },
     "pkg:cargo/imagesize@0.15.0": {
       "license": "MIT",
@@ -605,6 +620,11 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "bf41e0cfaf7226dca15e8197172c295a782857fcb97fad1808a166870dee75a3"
+    },
+    "pkg:cargo/sha1_smol@1.0.1": {
+      "license": "BSD-3-Clause",
+      "selected": "BSD-3-Clause",
+      "integrity": "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
     },
     "pkg:cargo/simd_helpers@0.1.1": {
       "license": "MIT",

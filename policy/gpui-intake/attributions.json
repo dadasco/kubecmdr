@@ -9,7 +9,11 @@
     "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb": "num-traits-MIT-6485b8ed310d.txt",
     "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1": "rust-LICENSE-MIT-b71bd43a069c.txt",
     "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab": "crossbeam-utils-MIT-5734ed989dfc.txt",
-    "8b87502eddb2d7fa23d54ed2caf5681ab5fbbdc8eb553e8ade710240842f9097": "mime-MIT-8b87502eddb2.txt"
+    "8b87502eddb2d7fa23d54ed2caf5681ab5fbbdc8eb553e8ade710240842f9097": "mime-MIT-8b87502eddb2.txt",
+    "e293d1dddc9785200b1f58a4f5293543cf8566d9e0b8a3c02fad955035b19f42": "libwebp-COPYING-e293d1dddc97.txt",
+    "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c": "libwebp-PATENTS-cc3273e0694e.txt",
+    "c034b607ee9fea51e663e8bea25dbb19d2b2243388b59f1b1d22a99dbddb3f92": "color_quant-NeuQuant-c034b607ee9f.txt",
+    "52232c2cee3bb7d8cabe47ef367f1bf8bb607c22bdfca0219d6156cb7f446e9d": "sha1_smol-simd-MIT-52232c2cee3b.txt"
   },
   "packages": {
     "pkg:cargo/aes@0.9.4": {
@@ -100,6 +104,18 @@
       "integrity": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681",
       "license": "Apache-2.0"
     },
+    "pkg:cargo/color_quant@1.1.0": {
+      "attribution": "Copyright (c) 2014 The Piston Developers\nCopyright (c) 1994 Anthony Dekker",
+      "source": "src/lib.rs",
+      "integrity": "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b",
+      "license": "MIT",
+      "documents": [
+        {
+          "source": "src/lib.rs (first comment)",
+          "sha256": "c034b607ee9fea51e663e8bea25dbb19d2b2243388b59f1b1d22a99dbddb3f92"
+        }
+      ]
+    },
     "pkg:cargo/core-graphics@0.24.0": {
       "attribution": "Copyright 2013 The Servo Project Developers\nCopyright 2015 The Servo Project Developers\nCopyright 2017 The Servo Project Developers\nCopyright 2016 The Servo Project Developers\nCopyright 2018 The Servo Project Developers",
       "source": "src/base.rs, src/color_space.rs, src/path.rs, src/private.rs, src/window.rs",
@@ -123,6 +139,12 @@
           "source": "https://raw.githubusercontent.com/rust-lang/rust/5680fa18feaa87f3ff04063800aec256c3d4b4be/LICENSE-MIT"
         }
       ]
+    },
+    "pkg:cargo/cosmic-text@0.19.0": {
+      "attribution": "Digitized data copyright (c) 2012-2015, The Mozilla Foundation and Telefonica S.A.\nCopyright 2020 The Inter Project Authors (https://github.com/rsms/inter)\nCopyright 2012 Google Inc. All Rights Reserved.",
+      "source": "fonts/FiraMono-LICENSE, fonts/Inter-LICENSE, fonts/NotoSans-LICENSE",
+      "integrity": "be17b688510d934ce13f48a2beba700e11583e281e0fda99c22bb256a14eda73",
+      "license": "MIT OR Apache-2.0"
     },
     "pkg:cargo/crossbeam-epoch@0.9.21": {
       "attribution": "Copyrights in the Rust project are retained by their contributors.",
@@ -189,6 +211,22 @@
       "source": ".reuse/dep5",
       "integrity": "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/image-webp@0.2.5": {
+      "attribution": "Upstream project: https://github.com/image-rs/image-webp\nCopyright (c) 2010, Google Inc. All rights reserved.",
+      "source": "Cargo.toml (repository), src/alpha_blending.rs, src/lossy/yuv.rs",
+      "integrity": "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/webmproject/libwebp/e4f7a9f0c7c9fbfae1568bc7fa5c94b989b50872/COPYING, https://raw.githubusercontent.com/webmproject/libwebp/8534f53960befac04c9631e6e50d21dcb42dfeaf/COPYING",
+          "sha256": "e293d1dddc9785200b1f58a4f5293543cf8566d9e0b8a3c02fad955035b19f42"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/webmproject/libwebp/e4f7a9f0c7c9fbfae1568bc7fa5c94b989b50872/PATENTS, https://raw.githubusercontent.com/webmproject/libwebp/8534f53960befac04c9631e6e50d21dcb42dfeaf/PATENTS",
+          "sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c"
+        }
+      ]
     },
     "pkg:cargo/linebender_resource_handle@0.1.1": {
       "attribution": "Copyright 2022 the Raw Resource Handle Authors\nCopyright 2024 the Raw Resource Handle Authors",
@@ -375,6 +413,18 @@
       "source": "LICENSE-MIT",
       "integrity": "bf41e0cfaf7226dca15e8197172c295a782857fcb97fad1808a166870dee75a3",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/sha1_smol@1.0.1": {
+      "attribution": "Copyright (c) 2006-2009 Graydon Hoare\nCopyright (c) 2009-2013 Mozilla Foundation",
+      "source": "src/simd.rs, AUTHORS",
+      "integrity": "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d",
+      "license": "BSD-3-Clause",
+      "documents": [
+        {
+          "source": "src/simd.rs lines 1-26",
+          "sha256": "52232c2cee3bb7d8cabe47ef367f1bf8bb607c22bdfca0219d6156cb7f446e9d"
+        }
+      ]
     },
     "pkg:cargo/simd_helpers@0.1.1": {
       "attribution": "Copyright (c) 2019 Luca Barbato",
