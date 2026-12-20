@@ -80,6 +80,18 @@ This offline command reconciles Cargo metadata with every locked identity and ch
 
 Target properties distinguish normal edges excluding host proc macros from entries found only when including build dependencies and proc macros. A crate can have both roles and will then show as normal. A missing target property means the package was absent from that graph. A declared build script can exist in either group. Use the private inventory with the [pinned advisory scanner](../../docs/open-source-policy.md#maintain-the-attribution-catalog). Inspect notices and embedded assets inside the verified archives separately. Successful generation grants no distribution approval.
 
+### Trace macOS platform dependencies
+
+After a GPUI upgrade, check which backend requests each [restricted binding](../../docs/open-source-policy.md#cargo-inventory-restrictions). Run this from the repository root with the preview cache populated. Use the versions from the [preview lockfile](Cargo.lock) if they change.
+
+```sh
+cargo tree --manifest-path experiments/gpui-pods/Cargo.toml --locked --offline --all-features --target aarch64-apple-darwin --edges normal,build --invert objc2-core-graphics@0.3.2 --invert objc2-core-text@0.3.2 --invert objc2-user-notifications@0.3.2
+```
+
+In GPUI 0.3.0 the window and Metal renderer use Core Graphics. The macOS backend compiles the User Notifications bindings even when the app never sends a notification. Both dependencies remain in the graph without the preview's direct AppKit dependencies. Core Text comes through `font-kit`. Keep that feature enabled because the macOS backend otherwise uses `NoopTextSystem` and renders no text.
+
+For any proposed backend change, compare the full graphs on all three targets and the native compiler records. Verify that text still renders in Connections, the explorer and the console. Check Apple holds separately from binding restrictions. Keep the notice and credit comparison private and retain the distribution block until the [policy review](../../docs/open-source-policy.md#record-a-license-decision) covers the actual compiled inputs.
+
 ### Combined development build
 
 For parity testing, build all six optional workflows together. This includes YAML editing, workload restart, scaling and deletion, Pod shells, port forwarding, Pod files and persistent volume browsing. **These features can change live resources.** Use synthetic profiles for verification. The existing permission checks and confirmation dialogs still apply. The normal build keeps these options off.
