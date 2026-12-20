@@ -796,9 +796,11 @@ test("Docker context includes the brand SVG and nested Rust sources", () => {
     .filter((line) => line.startsWith("!"))
     .map((line) => line.slice(1));
   assert.ok(included.includes("src/port-side.svg"));
-  const sources = readdirSync("crates", { recursive: true })
-    .map((path) => "crates/" + path.replaceAll("\\", "/"))
-    .filter((path) => /^crates\/[^/]+\/src\/.*\.rs$/.test(path));
+  const sources = ["crates", "experiments/gpui-pods/src"].flatMap((base) =>
+    readdirSync(base, { recursive: true })
+      .map((path) => base + "/" + path.replaceAll("\\", "/"))
+      .filter((path) => /\/src\/.*\.rs$/.test(path)),
+  );
   assert.deepEqual(
     sources.filter((path) => !included.includes(posix.dirname(path) + "/*.rs")),
     [],

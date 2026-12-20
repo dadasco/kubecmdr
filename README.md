@@ -542,7 +542,7 @@ npm ci
 npm run verify
 ```
 
-This runs the automated checks with synthetic data, rebuilds both frontends, the Mac app and the server, and replaces the local `kubecmdr:test` image. It exits successfully when all automated checks pass. A failure or blocked automated check returns a nonzero exit code. Record interactive checks and authorized live tests separately in the [acceptance record](docs/guides/acceptance.md). A successful automated run alone leaves `liveGke` blocked and `releaseVerified` false.
+This runs the automated checks with synthetic data, rebuilds the native GPUI app, web client and server, and replaces the local `kubecmdr:test` image. It exits successfully when all automated checks pass. A failure or blocked automated check returns a nonzero exit code. Record interactive checks and authorized live tests separately in the [acceptance record](docs/guides/acceptance.md). A successful automated run alone leaves `liveGke` blocked and `releaseVerified` false.
 
 ## Contributor handbook
 

@@ -129,7 +129,29 @@ test("only approved, dated and precisely scoped exceptions apply", () => {
   ])
     assert.ok(attempt(delta).length);
 });
-test("both lockfiles contribute packages even if files are unavailable", () => {
+test("the two Cargo locks contribute each registry archive exactly once", () => {
+  const versions = new Map();
+  for (const path of ["Cargo.lock", "experiments/gpui-pods/Cargo.lock"]) {
+    for (const pkg of parse(readFileSync(path, "utf8")).package) {
+      if (!pkg.source) continue;
+      const id =
+        "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
+      if (versions.has(id)) assert.equal(versions.get(id), pkg.checksum);
+      versions.set(id, pkg.checksum);
+    }
+  }
+  const cargo = inventoryFromLocks().filter((row) =>
+    row.id.startsWith("pkg:cargo/"),
+  );
+  assert.equal(cargo.length, versions.size);
+  assert.deepEqual(
+    new Map(cargo.map((row) => [row.id, row.integrity])),
+    versions,
+  );
+  assert.ok(versions.has("pkg:cargo/gpui@0.3.0"));
+});
+
+test("npm and Cargo contribute packages even if files are unavailable", () => {
   const rows = inventoryFromLocks();
   assert.ok(
     rows.some((row) => row.id === "pkg:cargo/serde_yaml@0.9.34%2Bdeprecated"),

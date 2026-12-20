@@ -18,23 +18,40 @@ const lock = hash(readFileSync("Cargo.lock"));
 const lib = (name) => ({ name, kind: "lib", features: [], version: "1.0.0" });
 function fixture(target, sha256 = hash("binary")) {
   const name = targets.get(target);
-  const kind = name.split("-")[1];
-  const features = kind === "desktop" ? ["custom-protocol"] : [];
+  const kind =
+    target === "wasm32-unknown-unknown" ? "wasm" : name.split("-")[1];
+  const features =
+    kind === "desktop"
+      ? ["custom-protocol"]
+      : kind === "wasm"
+        ? [
+            "live",
+            "pod-files",
+            "pod-shells",
+            "port-forwards",
+            "volume-browser",
+            "workload-actions",
+            "yaml-edits",
+          ]
+        : [];
   const required = {
     desktop: ["tauri", "kubecmdr-core"],
     server: ["kubecmdr-core", "kubecmdr-engine"],
-    wasm: ["wasm-bindgen", "kubecmdr-model"],
+    wasm: ["wasm-bindgen", "kubecmdr-model", "gpui", "gpui_platform_web"],
   };
   return {
     kind,
     target,
     sha256,
-    lockSHA256: lock,
+    lockSHA256:
+      kind === "wasm"
+        ? hash(readFileSync("experiments/gpui-pods/Cargo.lock"))
+        : lock,
     features,
     units: [
       {
         name,
-        kind: kind === "wasm" ? "cdylib" : "bin",
+        kind: "bin",
         features,
         version: "0.1.0",
       },
@@ -149,17 +166,22 @@ test("Windows finish compares packaged code and binds final signed bytes", (t) =
 test("Alpine Cargo messages identify the actual release server and WASM asset", (t) => {
   const dir = temp(t);
   const release = join(dir, "target/release");
-  const assets = join(dir, "dist/web/assets");
+  const assets = join(dir, "dist/gpui/assets");
   mkdirSync(release, { recursive: true });
   mkdirSync(assets, { recursive: true });
   const module = Buffer.from("0061736d01000000000100", "hex");
   const bytes = Buffer.concat([Buffer.from("server"), module]);
   const executable = join(release, "kubecmdr-server");
   writeFileSync(executable, bytes);
-  writeFileSync(join(assets, "module.wasm"), module);
+  writeFileSync(join(assets, "gpui-pods_bg.wasm"), module);
   const wasm = fixture("wasm32-unknown-unknown", hash(module));
   writeFileSync(join(dir, "target/wasm-evidence.json"), JSON.stringify(wasm));
   writeFileSync(join(dir, "Cargo.lock"), readFileSync("Cargo.lock"));
+  mkdirSync(join(dir, "experiments/gpui-pods"), { recursive: true });
+  writeFileSync(
+    join(dir, "experiments/gpui-pods/Cargo.lock"),
+    readFileSync("experiments/gpui-pods/Cargo.lock"),
+  );
   const server = fixture("x86_64-unknown-linux-musl", hash(bytes));
   writeFileSync(join(dir, "server-host.txt"), "host: " + server.target + "\n");
   const messages = server.units.map((u) => ({
@@ -187,4 +209,22 @@ test("Alpine Cargo messages identify the actual release server and WASM asset", 
     readFileSync(join(dir, "target/server-evidence.json")),
   );
   verifyEmbeddedWasm(bytes, result, wasm);
+});
+
+test("the hosted module requires the full GPUI feature set and its own lock", () => {
+  const wasm = fixture("wasm32-unknown-unknown");
+  const check = (patch) =>
+    verifyCompiler({ ...wasm, ...patch }, "wasm", wasm.sha256);
+  assert.throws(() => check({ lockSHA256: lock }), /lockfile/);
+  const [root, ...rest] = wasm.units;
+  for (const patch of [{ name: "kubecmdr-wasm" }, { kind: "cdylib" }])
+    assert.throws(
+      () => check({ units: [{ ...root, ...patch }, ...rest] }),
+      /Cargo root/,
+    );
+  const features = ["live"];
+  assert.throws(
+    () => check({ features, units: [{ ...root, features }, ...rest] }),
+    /features/,
+  );
 });

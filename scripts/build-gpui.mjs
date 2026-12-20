@@ -1,3 +1,4 @@
+import { captureWasm } from "./compiler.mjs";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -109,9 +110,11 @@ function build({ target, features }) {
   const cwd = resolve(import.meta.dirname, "../experiments/gpui-pods");
   const run = (tool, args, env = process.env) =>
     execFileSync(tool, args, { cwd, env, stdio: "inherit" });
-  const read = (tool, args) =>
+  const read = (tool, args, env = process.env) =>
     execFileSync(tool, args, {
       cwd,
+      env,
+      stdio: ["ignore", "pipe", "inherit"],
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     });
@@ -132,11 +135,16 @@ function build({ target, features }) {
   );
   const cli = bindgenCli();
   const { fonts } = webInputs(packages, read(cli, ["--version"]).trim());
-  run("cargo", [...binaryArgs(features), "--target", wasm], {
+  const evidence = process.env.GPUI_COMPILER_EVIDENCE === "1";
+  const args = [...binaryArgs(features), "--target", wasm];
+  const env = {
     ...process.env,
     POD_FONT: join(fonts, "Inter-Regular.ttf"),
     POD_MONO_FONT: join(fonts, "FiraMono-Medium.ttf"),
-  });
+  };
+  const log = evidence
+    ? read("cargo", [...args, "--message-format=json-render-diagnostics"], env)
+    : run("cargo", args, env);
   run(process.execPath, [
     "../../node_modules/typescript/bin/tsc",
     "--noEmit",
@@ -155,6 +163,7 @@ function build({ target, features }) {
     assets,
     join(target_directory, wasm, "release", "kubecmdr-gpui.wasm"),
   ]);
+  if (evidence) captureWasm(log, "target/wasm-evidence.json");
   for (const file of [
     join(fonts, "FiraMono-LICENSE"),
     join(fonts, "Inter-LICENSE"),

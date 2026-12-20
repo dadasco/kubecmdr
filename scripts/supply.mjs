@@ -371,7 +371,7 @@ const internal = new Set(
     .package.filter(
       (p) =>
         !p.source &&
-        /^kubecmdr-(cluster|core|desktop|engine|google|local|model|server|wasm)$/.test(
+        /^kubecmdr-(cluster|core|desktop|engine|google|local|model|server)$/.test(
           p.name,
         ),
     )
@@ -550,29 +550,51 @@ export function inventoryFromLocks(evidence = {}) {
     rows.push(row);
   }
   const home = process.env.CARGO_HOME || join(homedir(), ".cargo");
-  for (const pkg of parse(readFileSync("Cargo.lock", "utf8")).package) {
-    const id = "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
-    if (!pkg.source && internal.has(id)) continue;
-    if (
-      pkg.source !== "registry+https://github.com/rust-lang/crates.io-index" ||
-      !pkg.checksum
-    ) {
-      rows.push({ id, coverage: "unsupported Cargo source" });
-      continue;
+  const seen = new Map();
+  const gpui = "experiments/gpui-pods/Cargo.lock";
+  const client = parse(
+    readFileSync("experiments/gpui-pods/Cargo.toml", "utf8"),
+  ).package;
+  for (const file of ["Cargo.lock", gpui]) {
+    for (const pkg of parse(readFileSync(file, "utf8")).package) {
+      const id =
+        "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
+      if (!pkg.source && internal.has(id)) continue;
+      if (
+        file === gpui &&
+        !pkg.source &&
+        pkg.name === "gpui-pods" &&
+        pkg.version === client.version
+      )
+        continue;
+      if (
+        pkg.source !==
+          "registry+https://github.com/rust-lang/crates.io-index" ||
+        !pkg.checksum
+      ) {
+        rows.push({ id, coverage: "unsupported Cargo source" });
+        continue;
+      }
+      if (seen.has(id)) {
+        if (seen.get(id) !== pkg.checksum)
+          throw Error("Conflicting Cargo archive checksums for " + id);
+        continue;
+      }
+      seen.set(id, pkg.checksum);
+      const dir = join(
+        home,
+        "registry/src/index.crates.io-1949cf8c6b5b557f",
+        pkg.name + "-" + pkg.version,
+      );
+      rows.push(
+        component(
+          id,
+          dir,
+          pkg,
+          () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
+        ),
+      );
     }
-    const dir = join(
-      home,
-      "registry/src/index.crates.io-1949cf8c6b5b557f",
-      pkg.name + "-" + pkg.version,
-    );
-    rows.push(
-      component(
-        id,
-        dir,
-        pkg,
-        () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
-      ),
-    );
   }
   for (const kind of ["npm", "cargo"])
     if (!rows.some((row) => row.id.startsWith("pkg:" + kind + "/")))
