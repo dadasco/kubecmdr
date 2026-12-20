@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify the generated Unicode line breaking table against Unicode 15 data and retain its notice.
+
 - Preserve font matching, parser and test font notices for both GPUI font database versions.
 
 - Record the GPUI macOS header generator and verify the private MPL source archive.
