@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve the XCB protocol and binding notices in the GPUI inventory.
+
 - Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 250 exact versions, including 79 additional decisions. Five of the nine outstanding Windows entries now have verified records. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
 - Updated the [performance check](experiments/gpui-pods/tests/parity.md#reproduce) to run the four-size GPUI matrix without the removed React client.
 

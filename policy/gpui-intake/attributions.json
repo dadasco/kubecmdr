@@ -67,7 +67,9 @@
     "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2": "LICENSE-APACHE-a60eea817514.txt",
     "f35468024534e0f4f16bb94cd0e88c87fbd1314f919c2645a07d350fb77b40c0": "arboard-mit-f35468024534.txt",
     "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae": "winit-apache-a8ad31b1c3f4.txt",
-    "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b": "chromium-bsd-368cca1106be.txt"
+    "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b": "chromium-bsd-368cca1106be.txt",
+    "bba4e95261f77233c00c934151aba4c8ec7e73d087187d7ebb622949f58a0b1c": "xcb-headers-bba4e95261f7.txt",
+    "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd": "xcb-proto-copying-c5ffbfeaa501.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -1511,6 +1513,22 @@
       "source": "src/ums.rs, src/lib.rs (comparison revision df42a7da00d053a9afc4e1e2413f086cd1edafe2)",
       "integrity": "5d129932f4644ac2396cb456385cbf9e63b5b30c6e8dc4820bdca4eb082037a5",
       "license": "MIT/Apache-2.0"
+    },
+    "pkg:cargo/xcb@1.7.1": {
+      "attribution": "James Miller, Rémi Thebault and contributors. The Rust bindings use modified XCB protocol definitions. Keep the individual XML, schema and Rust header credits together with the XCB protocol COPYING text, including for Render, Sync and XC-MISC.",
+      "source": "LICENSE, src/lib.rs, src/ffi, build/main.rs and xml/",
+      "integrity": "a6c2ad15e0e922856ee89afe862b8992334bbe7953adad56cd1199358cb30566",
+      "license": "MIT",
+      "documents": [
+        {
+          "source": "https://codeload.github.com/rust-x-bindings/rust-xcb/tar.gz/ad8cd4c07a769148a16ddec509f5f341f5058f00#xml-and-rust-headers",
+          "sha256": "bba4e95261f77233c00c934151aba4c8ec7e73d087187d7ebb622949f58a0b1c"
+        },
+        {
+          "source": "https://xcb.freedesktop.org/dist/xcb-proto-1.14.tar.gz#COPYING",
+          "sha256": "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd"
+        }
+      ]
     },
     "pkg:cargo/yeslogic-fontconfig-sys@6.0.2": {
       "attribution": "Copyright 2013 The Servo Project Developers",

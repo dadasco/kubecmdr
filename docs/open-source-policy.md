@@ -121,7 +121,9 @@ The `pathfinder_geometry` 0.5.1 review at `4aaee0a` confirmed the explicit MIT o
 
 The `gpui_platform_linux` 0.3.0 review at `7ae3cd5` confirmed the winit 0.29.11 monitor and hint sources, Arboard clipboard grant and GTK double-click defaults. The Chromium cursor revision `d3069cf` also contains the X11 edge mapping. The separately cited X11 revision was unavailable. Preserve all three code notices. This entry is outside the three active graphs.
 
-The 250 exact package versions include 209 MIT, 21 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `xcb` 1.7.1 review at `51351a4` matched the original manifest and source files to tag `v1.7.1`. The tag’s 31 upstream protocol files match [xcb-proto 1.14](https://xcb.freedesktop.org/dist/xcb-proto-1.14.tar.gz). The generator uses modified XML files with the same license headers. Keep the protocol COPYING text, the schema and XML headers and the four Rust file notices with generated bindings.
+
+The 251 exact package versions include 210 MIT, 21 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
