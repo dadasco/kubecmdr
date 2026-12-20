@@ -2,55 +2,8 @@
 
 ## Unreleased
 
-- Retain the upstream decoder notices and check the external JPEG fixture references.
-
-- Preserve the Independent JPEG Group README and acknowledgment for the Rust image encoder.
-
-- Verify the explicit MIT grant for the exact float-ord 0.3.2 archive without changing the application allowlist.
-
-- Preserve Skia, Android and wide notices for the GPUI vector renderer.
-
-- Check the OpenGL bindings against Khronos registry data and retain the generator notice.
-
-- Verify the SPIR-V opcode data and preserve Rust library credits for two additional GPUI lockfile entries.
-
-- Match the vendored WebGPU modules with web-sys and carry its MIT notice.
-
-- Verify the GPUI shaping and case tables and retain the LLVM test fixture notice.
-
-- Keep the Android, browser and Persian font configuration credits in the GPUI dependency notices.
-
-- Retain the inherited layout code and font fixture notices for the GPUI TrueType parser.
-
-- Verify the generated Unicode line breaking table against Unicode 15 data and retain its notice.
-
-- Preserve font matching, parser and test font notices for both GPUI font database versions.
-
-- Record the GPUI macOS header generator and verify the private MPL source archive.
-
-- Check the terminal parser features on each GPUI target and retain the separate Alacritty credit.
-
-- Retain the Unicode and HarfBuzz notices for four GPUI text dependencies.
-
-- Retained five additional GPUI source credits, including the ISC text for ego-tree and the 0BSD text for hexf.
-
-- Recorded three AccessKit dependencies with Chromium and geometry notices. The macOS adapter remains separate.
-
-- Recorded the Windows and WebGPU renderer dependencies with the original shader and Windows destination list notices.
-
-- Verified seven explicit MIT alternatives inside GPUI dependency archives and added checks for changed grant files.
-
-- Pinned both license texts for four GPUI dependencies and retained the QOI reference implementation credit.
-
-- Recorded six version-specific GPUI license choices for the macro, color, image and storage dependencies. The main release allowlist is unchanged.
-
-- Added notice checks and credits for the GPUI fonts, image conversion libraries and the SIMD module in `sha1_smol`.
-
-- Verified four additional GPUI packages and preserved the original mime and Serde credits alongside the parser code.
-
-- The offline GPUI notice check verifies project credits against the original manifest, README and REUSE copyright records.
-
-- Recorded 14 more MIT selections for [GPUI intake](docs/open-source-policy.md#gpui-preview-intake), with the original project and author credits. Distribution remains on hold.
+- Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 243 exact versions, including 72 additional decisions. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
+- Updated the [performance check](experiments/gpui-pods/tests/parity.md#reproduce) to run the four-size GPUI matrix without the removed React client.
 
 - Removed obsolete npm credits and notices from the active catalog. The catalog check flags entries left behind when packages are removed.
 
@@ -65,8 +18,6 @@
 - The [GPUI inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) can now verify archive declarations and collect the original MPL-2.0 sources for private review.
 
 - Added an [offline notice check](experiments/gpui-pods/README.md#inspect-preview-notices) for reviewed GPUI crates. It reads the verified archives directly and includes author lists, asset licenses, supplemental credits and nested notices.
-
-- Recorded [license selections and supplemental credits](docs/open-source-policy.md#gpui-preview-intake) for 171 exact GPUI preview dependencies, including inherited Rust standard library and third-party credits. The [intake checks](experiments/gpui-pods/README.md#check-dependency-intake) now apply those decisions to desktop and browser inventories. Distribution remains on hold.
 
 - Include the shared runtime dependency policy when building the hosted web client in Docker.
 

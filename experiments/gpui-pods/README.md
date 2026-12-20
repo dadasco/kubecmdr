@@ -57,7 +57,7 @@ node experiments/gpui-pods/tests/intake.mjs
 
 Both the intake check and the full inventory read the application policy and the [separate GPUI decisions](../../docs/open-source-policy.md#gpui-preview-intake). The checker limits additional license alternatives to explicitly reviewed package versions. Preview records cannot replace application approvals or override Apple holds or restricted scopes.
 
-The second command reads the locked normal and build graphs offline for Apple Silicon, Windows x64 and browser WebAssembly with all preview features. It prints a JSON list of active package versions missing from the repository policy, checksum mismatches, restricted scopes and Apple holds. Any finding sets exit status 1. See [current findings](tests/parity.md#distribution-checks). The report excludes unused lock entries and development-only edges. Release review still requires complete inventories, notices, compiler and payload scans under the [open source policy](../../docs/open-source-policy.md).
+The second command reads the locked normal and build graphs offline for Apple Silicon, Windows x64 and browser WebAssembly with all preview features. It prints a JSON list of active package versions missing from the repository policy, checksum or feature mismatches, restricted scopes and Apple holds. For `vte` 0.15.0 each occurrence must report the reviewed `default,std` features. Enabling the separately licensed ANSI module requires another review. Any finding sets exit status 1. See [current findings](tests/parity.md#distribution-checks). The report excludes unused lock entries and development-only edges. Release review still requires complete inventories, notices, compiler and payload scans under the [open source policy](../../docs/open-source-policy.md).
 
 ### Inspect preview notices
 
@@ -485,7 +485,7 @@ node tests/browser.mjs
 node tests/benchmark.mjs
 ```
 
-For fresh performance trials, follow the [four-size check](tests/parity.md#search-and-scroll-check-at-e4cc764). Rebuild the synthetic executable after running with the live feature. Keep the desktop unlocked during native trials.
+For fresh performance trials, follow the [four-size check](tests/parity.md#reproduce). Rebuild the synthetic executable after running with the live feature. Keep the desktop unlocked during native trials.
 
 The interaction suite needs the preview server above and Chrome. It writes screenshots to the repository's ignored target directory. The benchmark check evaluates recorded GPUI timings. See [measurements and remaining checks](tests/parity.md) for reproduction and limits. For additional engine checks install Firefox and WebKit with the matching Playwright CLI and run `node tests/engines.mjs`.
 

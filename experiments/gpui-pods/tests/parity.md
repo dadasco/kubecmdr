@@ -1,6 +1,6 @@
 # Pods preview evidence
 
-Local development runs on an M5 Pro, 19 December 2026. **No cutover or parity decision.** The current React desktop and browser builds remain the defaults.
+These local measurements date from 19 December 2026 on an M5 Pro. They compare the synthetic GPUI preview with the former React client. GPUI now runs on desktop and in the browser. The historical timings do not establish feature parity or release readiness.
 
 ## Search and scroll check at e4cc764
 
@@ -82,29 +82,17 @@ GPUI completed 1k, 50k and 100k on both platforms. At 100k, first list took 438 
 
 ## Reproduce
 
-From the [preview directory](../README.md), follow the build instructions and start the GPUI server. Build the production web assets from the repository root with `npm run build:web` first. The commands below assume an absolute CARGO_TARGET_DIR and macOS. Run the server in a separate terminal. Finish generating fixtures before navigating to the reference.
+Follow the [synthetic build instructions](../README.md#synthetic-pods-preview) and [Playwright setup](../README.md#verify-synthetic-behavior). Serve the synthetic web build on port 4173. From the preview directory on an unlocked Mac, use the same absolute `CARGO_TARGET_DIR` as the build and capture fresh GPUI measurements.
 
 ```sh
-bash tests/reference/build.sh 1000 10000 50000 100000
-python3 -m http.server 4191 --bind 127.0.0.1 --directory "$CARGO_TARGET_DIR/pods-ref"
-node tests/record.mjs Chrome gpui 10000 10000 10000 1000 50000 100000
-node tests/record.mjs macOS gpui 10000 10000 10000 1000 50000 100000
-node tests/record.mjs Chrome react 10000 10000 10000 1000 50000
-node tests/record.mjs Chrome react 100000
+trials=$(mktemp "$CARGO_TARGET_DIR/gpui-trials.XXXXXX")
+node tests/record.mjs Chrome gpui 10000 10000 10000 1000 50000 100000 > "$trials"
+node tests/record.mjs macOS gpui 10000 10000 10000 1000 50000 100000 >> "$trials"
+node tests/benchmark.mjs "$trials" --matrix
 cargo test --release --locked --test inventory -- --nocapture
 ```
 
-For the native React trial use the existing isolated spike shell. Stop the reference server before rebuilding the smaller fixture set. The example uses a target directory relative to this experiment, as in the preview guide.
-
-```sh
-bash tests/reference/build.sh 1000 10000
-mkdir -p ../../spikes/gpui/reference/icons
-cp ../../src-tauri/icons/icon.png ../../spikes/gpui/reference/icons/
-TAURI_CONFIG='{"build":{"frontendDist":"../../../experiments/gpui-pods/target/pods-ref"}}' cargo build --manifest-path ../../spikes/gpui/reference/Cargo.toml --release --locked --target-dir ../../target/reference
-node tests/record.mjs macOS react 10000 10000 10000 1000
-```
-
-Save the JSON lines to a new file and pass it to `node tests/benchmark.mjs FILE`. The assertions require three revised GPUI trials with the final change visible on each platform, check timing and bound the rendered row count. The original measurements remain in the file to preserve the comparison.
+The matrix checks all four sizes on both platforms, including three 10,000-Pod trials per platform. Use `node tests/benchmark.mjs` to check the saved historical measurements separately.
 
 ## Workflow evidence and outstanding checks
 
@@ -115,7 +103,7 @@ Save the JSON lines to a new file and pass it to `node tests/benchmark.mjs FILE`
 
 ## Connected preview coverage
 
-The [opt-in explorer](../README.md#connected-preview) uses a shared Rust view on desktop and in WebAssembly. The browser still uses TypeScript for host access. The following checks use generated data, isolated profiles and local services.
+The [connected explorer](../README.md#connected-preview) uses a shared Rust view on desktop and in WebAssembly. The browser still uses TypeScript for host access. The following checks use generated data, isolated profiles and local services.
 
 | Workflow | Evidence | Limits |
 | --- | --- | --- |
@@ -149,18 +137,20 @@ See the [connected verification guide](../README.md#verify-connected-behavior) f
 
 ## Distribution checks
 
-After the [standard dependency review](../../../docs/open-source-policy.md#gpui-preview-intake), the [GPUI intake check](../README.md#check-dependency-intake) found 85 distinct registry package versions without an approval entry across the three active graphs. The full preview lock has another 38 missing entries outside these graphs. Counts overlap between targets. No checksum mismatches were found among unrestricted entries with matching records.
+The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 243 GPUI-specific versions. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 674 have matching records, 51 lack decisions, eight are held and five have restricted scopes. No archive or declaration mismatches were found.
+
+The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 25 distinct versions without decisions. The other 26 missing entries occur outside these graphs.
 
 | Target | Active registry entries | Missing | Restricted | Apple holds |
 | --- | ---: | ---: | ---: | ---: |
-| Apple Silicon | 443 | 60 | 3 | 8 |
-| Windows x64 | 410 | 44 | 0 | 0 |
-| Browser WebAssembly | 294 | 61 | 0 | 0 |
+| Apple Silicon | 443 | 23 | 3 | 8 |
+| Windows x64 | 410 | 9 | 0 | 0 |
+| Browser WebAssembly | 294 | 11 | 0 | 0 |
 
 The Apple Silicon compiler trace includes libraries for objc2-core-graphics, objc2-core-text and objc2-user-notifications 0.3.2. The [scope rules](../../../docs/open-source-policy.md) exclude those compiler artifacts. The eight held packages also occur in that trace. Changing the release checks to accept these packages would require a separate policy review. The dependency check performs no compilation and does not change approvals.
 
-The [separate hosted image](../../../docs/guides/hosted.md#test-the-standalone-gpui-image) and the standard image passed the local HTTPS checks. The GPUI-only authenticated fixture verified the sign-in callback, a paged snapshot, user isolation, watch updates and logout. The local macOS package passed its ad hoc signature and architecture checks. Its interactive launch remains unverified in an unlocked session. Windows execution and installer verification still require a Windows host.
+The [hosted image](../../../docs/guides/hosted.md#test-the-standalone-gpui-image) now serves GPUI at the root. Local HTTPS checks passed during migration. The GPUI-only authenticated fixture verified the sign-in callback, a paged snapshot, user isolation, watch updates and logout. The local macOS package passed its ad hoc signature and architecture checks. Its interactive launch remains unverified in an unlocked session. Windows execution and installer verification still require a Windows host.
 
 The connected resource table exposes a bounded set of accessible rows in Chromium, Firefox and WebKit. Checks covered a single row, sorting, a newly inserted row, selection, clipping and modal dismissal. The 10,000-Pod paging check kept fewer than 50 rows in the browser accessibility view. This covers the table semantics only. Manual screen reader checks and Safari on a supported Mac remain open.
 
-React remains the supported application for account setup and recovery, file access, terminals, forwarding, editing YAML, mutations, updates and release packaging. Real-cluster validation, accessibility and platform coverage remain open. Follow the [approved migration gates](../../../docs/superpowers/specs/2026-12-19-gpui-pods-explorer-design.md) before considering any change.
+GPUI is the current client. Real-cluster validation, accessibility and platform coverage remain open. Dependency intake and local smoke tests do not authorize packaging or distribution. Follow the [release checks](../../../docs/releasing.md) for any proposed release.
