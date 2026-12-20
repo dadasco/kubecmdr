@@ -90,7 +90,9 @@
     "bf4da21bd20bcfb5b60b7ecc67fa864a79be049e21d6178076887f178dd6c71a": "angle-bsd-bf4da21bd20b.txt",
     "4218bae5cfa9b867c7143da8c40addfd116eef9e24b33e7c4ecfc72d7d04bc2c": "khronos-webgl-idl-4218bae5cfa9.txt",
     "57e82cd23897012a9b304f9b34b6e941e3616a3bafab03d8e4d4da2728e9c0fb": "khronos-egl-registry-57e82cd23897.txt",
-    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5": "MPL-2.0-1f256ecad192.txt"
+    "1f256ecad192880510e84ad60474eab7589218784b9a50bc7ceee34c2b91f1d5": "MPL-2.0-1f256ecad192.txt",
+    "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d": "compiler-rt-LICENSE-1a8f1058753f.txt",
+    "a9901f47a089da41e4690682d00ce4cedaa2baf41fedbe79beee366d43ac2461": "compiler-rt-CREDITS-a9901f47a089.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -858,6 +860,22 @@
         {
           "source": "https://raw.githubusercontent.com/google/skia/0d4d11451c4f4e184305cbdbd67f6b3edfa4b0e3/LICENSE",
           "sha256": "5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd"
+        }
+      ]
+    },
+    "pkg:cargo/libfuzzer-sys@0.4.13": {
+      "attribution": "The rust-fuzz Project Developers and the LLVM Project contributors. Inventory only. Preserve MIT AND NCSA as declared, together with the Apache-2.0 WITH LLVM-exception headers in all 55 libfuzzer sources. The inconsistent terms block compilation, use and distribution.",
+      "source": "Cargo.toml (authors), README.md, libfuzzer source headers and compiler-rt credits",
+      "integrity": "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2",
+      "license": "(MIT OR Apache-2.0) AND NCSA",
+      "documents": [
+        {
+          "source": "https://github.com/llvm/llvm-project/blob/a47b42eb9f9b302167b4fc413e6c92798d65dd0b/compiler-rt/LICENSE.TXT",
+          "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d"
+        },
+        {
+          "source": "https://github.com/llvm/llvm-project/blob/a47b42eb9f9b302167b4fc413e6c92798d65dd0b/compiler-rt/CREDITS.TXT",
+          "sha256": "a9901f47a089da41e4690682d00ce4cedaa2baf41fedbe79beee366d43ac2461"
         }
       ]
     },

@@ -9,7 +9,11 @@ import {
   intakeChoice,
   intakeApprovals,
 } from "../experiments/gpui-pods/tests/intake.mjs";
-import { findings, loadAttributions } from "./supply.mjs";
+import {
+  findings,
+  previewNoticeFindings,
+  loadAttributions,
+} from "./supply.mjs";
 
 const json = (path) => JSON.parse(readFileSync(path));
 const root = json("policy/dependencies.json");
@@ -30,7 +34,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
   );
   assert.equal(
     preview.reviewedRevision,
-    "45a1da92f7e4977c449014a6ad8f68cba7e87a25",
+    "a1b017e18da1dcd9520ead81611ba802a9a1e3e8",
   );
   assert.equal(preview.reviewedOn, "2026-12-20");
   // Catch a substitution that preserves the totals but changes the reviewed set.
@@ -38,7 +42,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     createHash("sha256")
       .update(JSON.stringify(preview.approvals))
       .digest("hex"),
-    "4d51625959a41f1e4bcc1cf577f723674e566fed96ca1d1dba1483f35eb47a24",
+    "d936ca313c2b4dbb93636d10f7d9124bc0663748ebb9579f2aa8c6ab2352e74b",
   );
   intakeApprovals(root, preview);
   const counts = {};
@@ -97,6 +101,7 @@ test("GPUI intake is limited to the reviewed preview archives and explicit terms
     "Unicode-3.0": 4,
     Zlib: 2,
     "MPL-2.0": 2,
+    "MIT AND NCSA": 1,
     both: 4,
   });
 });
@@ -143,6 +148,22 @@ test("inventory decisions cannot be promoted by removing or changing their scope
           intakeApprovals(root, { ...preview, approvals: { [id]: record } }),
         /Invalid GPUI/,
       );
+  }
+});
+
+test("the libfuzzer inventory preserves both declared terms and the LLVM exception", () => {
+  const id = "pkg:cargo/libfuzzer-sys@0.4.13";
+  const entry = preview.approvals[id];
+  assert.equal(root.approvals[id], undefined);
+  for (const omit of entry.obligations) {
+    const record = {
+      ...entry,
+      obligations: entry.obligations.filter((x) => x !== omit),
+    };
+    assert.throws(
+      () => intakeApprovals(root, { ...preview, approvals: { [id]: record } }),
+      /Invalid GPUI/,
+    );
   }
 });
 
@@ -236,10 +257,10 @@ test("GPUI supplements match their exact archive and preserve every referenced d
   // Bind the credits and upstream revisions as well as the document bytes.
   assert.equal(
     createHash("sha256").update(JSON.stringify(catalog)).digest("hex"),
-    "32447537d2b72a1e63314f3e41db12e05adae6add16359fe3464c95f8c16f208",
+    "84e85e1f67a48478925457f618c25657e11c53425185ba2ef00aff464f4458f4",
   );
   const credits = loadAttributions(catalog);
-  assert.equal(Object.keys(credits).length, 173);
+  assert.equal(Object.keys(credits).length, 174);
   const documents = new Set();
   for (const [id, row] of Object.entries(credits)) {
     const approval = preview.approvals[id];
@@ -247,6 +268,12 @@ test("GPUI supplements match their exact archive and preserve every referenced d
     assert.equal(row.license, approval.license, id);
     for (const doc of row.documents ?? []) documents.add(doc.sha256);
     if (approval.scope) {
+      if (row.notice)
+        assert.deepEqual(
+          previewNoticeFindings([{ id, ...row }], preview, preview.reviewedOn),
+          [],
+          id,
+        );
       assert.match(
         findings([{ id, ...row }], [], preview, preview.reviewedOn).join(" "),
         /mismatched package approval/,

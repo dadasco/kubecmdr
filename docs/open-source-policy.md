@@ -165,7 +165,9 @@ At `a1371a0` the maintainer approved `dwrote` 0.11.5 under MPL-2.0 for inventory
 
 The `khronos-egl` 6.0.0 decision at `45a1da9` uses Apache-2.0 for inventory only. The archived README explicitly offers that choice. The checksum-matched `egl` 0.2.7 manifest also declares Apache-2.0. The fork’s statement about relicensing inherited code remains outside this decision.
 
-The 276 exact package versions include 226 MIT, 25 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool and one inactive archive use MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `libfuzzer-sys` 0.4.13 inventory review at `a1b017e` confirmed the crate’s NCSA statement alongside `Apache-2.0 WITH LLVM-exception` in 55 source files. Retain the MIT wrapper license, the NCSA terms, the LLVM exceptions and compiler-rt credits. The conflicting notices remain unresolved and this version cannot be activated.
+
+The 277 exact package versions include 226 MIT, 25 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool and one inactive archive use MPL-2.0. Four further records require both MIT and Apache-2.0. One inventory record preserves MIT AND NCSA and the LLVM exception. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

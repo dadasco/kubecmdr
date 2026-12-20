@@ -27,6 +27,7 @@ const inventorySelections = new Map([
   ["pkg:cargo/gl_generator@0.14.0", "Apache-2.0"],
   ["pkg:cargo/khronos-egl@6.0.0", "Apache-2.0"],
   ["pkg:cargo/khronos_api@3.1.0", "Apache-2.0"],
+  ["pkg:cargo/libfuzzer-sys@0.4.13", "MIT AND NCSA"],
   ["pkg:cargo/nom@8.0.0", "MIT"],
   ["pkg:cargo/ntapi@0.4.3", "MIT"],
   ["pkg:cargo/smol@2.0.2", "MIT"],

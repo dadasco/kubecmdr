@@ -1,8 +1,9 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "45a1da92f7e4977c449014a6ad8f68cba7e87a25",
+  "reviewedRevision": "a1b017e18da1dcd9520ead81611ba802a9a1e3e8",
   "allowed": [
+    "(MIT OR Apache-2.0) AND NCSA",
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
     "Apache-2.0 OR MIT",
@@ -602,6 +603,17 @@
       "license": "BSD-3-Clause",
       "selected": "BSD-3-Clause",
       "integrity": "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
+    },
+    "pkg:cargo/libfuzzer-sys@0.4.13": {
+      "license": "(MIT OR Apache-2.0) AND NCSA",
+      "selected": "MIT AND NCSA",
+      "scope": "gpui-inventory",
+      "obligations": [
+        "MIT",
+        "NCSA",
+        "Apache-2.0 WITH LLVM-exception"
+      ],
+      "integrity": "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2"
     },
     "pkg:cargo/linebender_resource_handle@0.1.1": {
       "license": "Apache-2.0 OR MIT",

@@ -145,6 +145,20 @@ export function reviewedEgl(id, entry) {
   );
 }
 
+export function reviewedFuzzer(id, entry) {
+  return (
+    id === "pkg:cargo/libfuzzer-sys@0.4.13" &&
+    entry.scope === "gpui-inventory" &&
+    entry.license === "(MIT OR Apache-2.0) AND NCSA" &&
+    entry.selected === "MIT AND NCSA" &&
+    entry.integrity ===
+      "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2" &&
+    JSON.stringify(entry.obligations) ===
+      JSON.stringify(["MIT", "NCSA", "Apache-2.0 WITH LLVM-exception"]) &&
+    Object.keys(entry).length === 5
+  );
+}
+
 function validSelection(row, approval) {
   const {
     id,
@@ -164,6 +178,8 @@ function validSelection(row, approval) {
     approval.supplementalSHA256 !== undefined
   )
     return false;
+  if (id === "pkg:cargo/libfuzzer-sys@0.4.13")
+    return reviewedFuzzer(id, approval);
   // Package-specific retention decision. Do not reinterpret slash syntax.
   if (
     treatment !== undefined ||

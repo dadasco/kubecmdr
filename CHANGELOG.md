@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The inactive `libfuzzer-sys` record keeps the full declared conjunction and separate LLVM terms. Both are checked before producing notices.
+
 - The inactive `khronos-egl` record now requires the exact Apache-2.0 offer in its README.
 
 - The inactive `dwrote` 0.11.5 record is limited to MPL source inventory and remains blocked in builds.

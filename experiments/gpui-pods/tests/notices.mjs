@@ -137,6 +137,18 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
       readFileSync(join(dir, "Cargo.toml"), "utf8"),
     ).package;
     checkProjectCredit(id, dir, manifest, credit);
+    if (id === "pkg:cargo/libfuzzer-sys@0.4.13") {
+      const required = [
+        "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+        "a9901f47a089da41e4690682d00ce4cedaa2baf41fedbe79beee366d43ac2461",
+      ];
+      if (
+        required.some(
+          (hash) => !credit?.documents?.some((d) => d.sha256 === hash),
+        )
+      )
+        throw Error("Missing compiler-rt terms or credits for " + id);
+    }
     if (approval.scope === "gpui-library" && pkg.name === "read-fonts") {
       for (const [table, count] of [
         ["aat", 3],
