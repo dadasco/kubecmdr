@@ -121,6 +121,8 @@ const archiveGrants = new Map([
   ["pkg:cargo/num-bigint-dig@0.9.1", ["MIT/Apache-2.0", "src/lib.rs"]],
   ["pkg:cargo/rustc-demangle@0.1.28", ["MIT/Apache-2.0", "README.md"]],
   ["pkg:cargo/rustc-hash@1.1.0", ["Apache-2.0/MIT", "src/lib.rs"]],
+  ["pkg:cargo/unicode-properties@0.1.3", ["MIT/Apache-2.0", "src/lib.rs"]],
+  ["pkg:cargo/unicode-vo@0.1.0", ["MIT/Apache-2.0", "README.md"]],
   ["pkg:cargo/wio@0.2.2", ["MIT/Apache-2.0", "src/lib.rs"]],
 ]);
 

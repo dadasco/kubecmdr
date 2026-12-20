@@ -29,7 +29,10 @@
     "23c23145f6eac25c28cdcc03d38506a5712a9a8cffb5bd5301457f6173ea696e": "kurbo-MIT-23c23145f6ea.txt",
     "2c6fc9268c3b765da5bf34fe4909425437f61be05674c2516c7f8cf1251c20aa": "assert-impl-MIT-2c6fc9268c3b.txt",
     "3662a9adfe6feddb077f96dfad3cb30408540a2a3eae5a656b7ff4375e622be0": "hexf-0BSD-3662a9adfe6f.txt",
-    "ddea4e94a1c35ed9826e54e13a5b50b8f81b21665a00ca07c8861f1859e56b6b": "ego-tree-ISC-ddea4e94a1c3.txt"
+    "ddea4e94a1c35ed9826e54e13a5b50b8f81b21665a00ca07c8861f1859e56b6b": "ego-tree-ISC-ddea4e94a1c3.txt",
+    "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96": "Unicode-license-e7a93b009565.txt",
+    "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64": "HarfBuzz-COPYING-ba8f810f2455.txt",
+    "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2": "HarfRust-MIT-3a7c3f0b887a.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -401,6 +404,42 @@
       "source": ".reuse/dep5",
       "integrity": "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/harfrust@0.12.0": {
+      "attribution": "Copyright (c) HarfBuzz developers\nCopyright (c) 2020 Yevhenii Reizner\nEmoji Data © 2025 Unicode®, Inc.",
+      "source": "LICENSE, src/hb/unicode_emoji_table.rs",
+      "integrity": "c03d949a14aa089bbb282f7dd76a498a7f684428e4257202efc119ec010376f9",
+      "license": "MIT",
+      "documents": [
+        {
+          "source": "https://www.unicode.org/license.txt",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/13.0.0/COPYING",
+          "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64"
+        }
+      ]
+    },
+    "pkg:cargo/harfrust@0.5.2": {
+      "attribution": "Copyright (c) HarfBuzz developers\nCopyright (c) 2020 Yevhenii Reizner\nEmoji Data © 2025 Unicode®, Inc.",
+      "source": "https://raw.githubusercontent.com/harfbuzz/harfrust/efdae3142ab76a2f1524d72cff9e3dfdc5afd7ca/LICENSE, src/hb/unicode_emoji_table.rs",
+      "integrity": "9da2e5ae821f6e96664977bf974d6d6a2d6682f9ccee23e62ec1d134246845f9",
+      "license": "MIT",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/harfbuzz/harfrust/efdae3142ab76a2f1524d72cff9e3dfdc5afd7ca/LICENSE",
+          "sha256": "3a7c3f0b887abb7c638faf022d29257418458614c6724b120ceeffb279f9c7d2"
+        },
+        {
+          "source": "https://www.unicode.org/license.txt",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/13.0.0/COPYING",
+          "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64"
+        }
+      ]
     },
     "pkg:cargo/image-webp@0.2.5": {
       "attribution": "Upstream project: https://github.com/image-rs/image-webp\nCopyright (c) 2010, Google Inc. All rights reserved.",
@@ -874,11 +913,35 @@
       "integrity": "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5",
       "license": "MIT OR Apache-2.0"
     },
+    "pkg:cargo/unicode-properties@0.1.3": {
+      "attribution": "Copyright 2012-2015 The Rust Project Developers.\nUnicode Character Database © 2024 Unicode®, Inc.",
+      "source": "src/lib.rs, https://www.unicode.org/Public/16.0.0/ucd/ReadMe.txt",
+      "integrity": "e70f2a8b45122e719eb623c01822704c4e0907e7e426a05927e1a1cfff5b75d0",
+      "license": "MIT/Apache-2.0",
+      "documents": [
+        {
+          "source": "https://www.unicode.org/license.txt",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        }
+      ]
+    },
     "pkg:cargo/unicode-script@0.5.9": {
       "attribution": "Copyright 2012-2018 The Rust Project Developers\nCopyright 2011-2015 The Rust Project Developers",
       "source": "src/tables.rs, scripts/unicode.py",
       "integrity": "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf",
       "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/unicode-vo@0.1.0": {
+      "attribution": "Package authors: Evgeniy Reizner <razrfalcon@gmail.com>\nVerticalOrientation-17.txt © 2016 Unicode®, Inc.",
+      "source": "Cargo.toml (authors), https://www.unicode.org/Public/vertical/revision-17/VerticalOrientation-17.txt",
+      "integrity": "b1d386ff53b415b7fe27b50bb44679e2cc4660272694b7b6f3326d8480823a94",
+      "license": "MIT/Apache-2.0",
+      "documents": [
+        {
+          "source": "https://www.unicode.org/license.txt",
+          "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96"
+        }
+      ]
     },
     "pkg:cargo/unicode-width@0.2.3": {
       "attribution": "Copyright 2012-2025 The Rust Project Developers\nCopyright 2012-2026 The Rust Project Developers",
