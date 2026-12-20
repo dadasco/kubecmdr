@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify the archived MIT option and matrix implementation credit for Pathfinder.
+
 - Preserve resvg filter notices and the separate Ferris example credit.
 
 - Verify the heapless queue, build probe and conduct document credits.

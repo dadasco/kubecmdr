@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI dependency intake approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "8d7bd1355785601c6392d8e43be24ef034eaa6d1",
+  "reviewedRevision": "4aaee0abf2e102f16e07c6b12641c0c73c0e4a59",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR GPL-2.0-only",
@@ -711,6 +711,13 @@
       "license": "MIT OR Apache-2.0",
       "selected": "MIT",
       "integrity": "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
+    },
+    "pkg:cargo/pathfinder_geometry@0.5.1": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "choiceSource": "src/lib.rs",
+      "choiceSHA256": "cedfb2d85e682e9b9e327a169347bf0cebecd52668e1ed91a3af05ec91b42090",
+      "integrity": "0b7b7e7b4ea703700ce73ebf128e1450eb69c3a8329199ffbfb9b2a0418e5ad3"
     },
     "pkg:cargo/pathfinder_simd@0.5.7": {
       "license": "MIT OR Apache-2.0",
