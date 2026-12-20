@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Record GPUI Linux platform notices for the full dependency inventory.
+
 - Verify the archived MIT option and matrix implementation credit for Pathfinder.
 
 - Preserve resvg filter notices and the separate Ferris example credit.

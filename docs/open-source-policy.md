@@ -119,7 +119,9 @@ The `resvg` 0.49.0 review at `8d7bd13` confirmed the [Getreuer grant](https://we
 
 The `pathfinder_geometry` 0.5.1 review at `4aaee0a` confirmed the explicit MIT option in all nine archived Rust modules. The recorded upstream revision was unavailable. The original manifest and all nine modules matched `servo/pathfinder` at `1cd5966`, which supplies both license texts. The matrix code uses column operations in Rust and cites the SSE discussion.
 
-The 249 exact package versions include 209 MIT, 20 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The `gpui_platform_linux` 0.3.0 review at `7ae3cd5` confirmed the winit 0.29.11 monitor and hint sources, Arboard clipboard grant and GTK double-click defaults. The Chromium cursor revision `d3069cf` also contains the X11 edge mapping. The separately cited X11 revision was unavailable. Preserve all three code notices. This entry is outside the three active graphs.
+
+The 250 exact package versions include 209 MIT, 21 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. One build tool uses MPL-2.0. Four further records require both MIT and Apache-2.0. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

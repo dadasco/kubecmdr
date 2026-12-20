@@ -64,7 +64,10 @@
     "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1": "LICENSE-MIT-508a77d2e7b5.txt",
     "9b43b7619db4689b223ecd931b4f15189b6b021ed02b490421a56b5d8a6aa9e2": "getreuer-bsd-9b43b7619db4.txt",
     "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499": "cc-zero-a2010f343487.txt",
-    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2": "LICENSE-APACHE-a60eea817514.txt"
+    "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2": "LICENSE-APACHE-a60eea817514.txt",
+    "f35468024534e0f4f16bb94cd0e88c87fbd1314f919c2645a07d350fb77b40c0": "arboard-mit-f35468024534.txt",
+    "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae": "winit-apache-a8ad31b1c3f4.txt",
+    "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b": "chromium-bsd-368cca1106be.txt"
   },
   "packages": {
     "pkg:cargo/accesskit@0.24.1": {
@@ -488,6 +491,26 @@
         {
           "source": "https://raw.githubusercontent.com/proptest-rs/proptest/3dca198a8fef1b32e3a66f1e1897c955b4dc5b5b/LICENSE-MIT",
           "sha256": "e32fbd428b915bc6bf2ed6a59c2ca56b25c0cdd7e05ec941127259e62485e3da"
+        }
+      ]
+    },
+    "pkg:cargo/gpui_platform_linux@0.3.0": {
+      "attribution": "Zed Industries, Inc. The X11 clipboard adapts Arboard (Copyright 2022 The Arboard contributors). The refresh calculation and Motif hints adapt winit 0.29.11 (Apache-2.0). Cursor names and X11 edge mapping reference Chromium (Copyright 2014 The Chromium Authors). The 400 millisecond and 5 pixel double-click defaults reference GTK.",
+      "source": "src/linux/platform.rs and src/linux/x11/{client,clipboard,window}.rs",
+      "integrity": "661f1ddbc3dd778f083f4bdffc931dfc13ad02c6d4c1b6b434c4b85dbcf12f51",
+      "license": "Apache-2.0",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/1Password/arboard/9fec917c093bb361dd8a0e905823959b4a86558f/LICENSE-MIT.txt",
+          "sha256": "f35468024534e0f4f16bb94cd0e88c87fbd1314f919c2645a07d350fb77b40c0"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/rust-windowing/winit/8b6c8ef323e8a7a41bb6541c6f000b2ec34ccca4/LICENSE",
+          "sha256": "a8ad31b1c3f40dca5a84119351b8fa8ddc868edd77fad8a8ebf6d8f2d16fa4ae"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/chromium/chromium/d3069cf9c973dc3627fa75f64085c6a86c8f41bf/LICENSE",
+          "sha256": "368cca1106be99d39ecd32a38d8305585d802a475effb66380b91ffc9bcf709b"
         }
       ]
     },
