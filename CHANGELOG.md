@@ -2,13 +2,8 @@
 
 ## Unreleased
 
-- The desktop check now flags intact GPUI example images and test fonts in the executable and verifies their source archive before scanning.
-
-- The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon.
-
-- The GPUI inventory now records the inactive `mac-notification-sys` wrapper and flags any build that activates it for SDK review.
-
-- Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 255 exact versions, including 84 additional decisions. Five of the nine outstanding Windows entries now have verified records. The review also covers the XCB protocol sources and restricts four media packages to lockfile inventory. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
+- The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.
+- Verified [GPUI intake records](docs/open-source-policy.md#gpui-preview-intake) for 256 exact versions, including 85 additional decisions. Five of the nine outstanding Windows entries now have verified records. The review also covers the XCB protocol sources and restricts four media packages and the inactive `mac-notification-sys` wrapper to lockfile inventory. The [checks](experiments/gpui-pods/README.md#check-dependency-intake) verify the original license files, explicit alternatives, author credits and terminal parser features. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining holds and incomplete reviews.
 - The GPUI notice generator requires the AOM patent text for all four media packages. It preserves punctuation in the Windows-1252 patent file from `rav1e` 0.8.1 and rejects malformed UTF-8 in other supplemental notices.
 - Updated the [performance check](experiments/gpui-pods/tests/parity.md#reproduce) to run the four-size GPUI matrix without the removed React client.
 

@@ -137,9 +137,9 @@ See the [connected verification guide](../README.md#verify-connected-behavior) f
 
 ## Distribution checks
 
-The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 255 GPUI-specific versions, including four restricted to lockfile inventory. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 682 have matching records, 39 lack decisions, eight are held and nine have restricted scopes. No archive or declaration mismatches were found.
+The 20 December 2026 [intake review](../../../docs/open-source-policy.md#gpui-preview-intake) covers 256 GPUI-specific versions, including five restricted to lockfile inventory. Across 738 registry entries in the [full inventory](../README.md#review-the-full-dependency-inventory), 682 have matching records, 38 lack decisions, eight are held and ten have restricted scopes. No archive or declaration mismatches were found.
 
-The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 19 distinct versions without decisions. The other 20 missing entries occur outside these graphs. The four newly restricted media packages are absent from all three graphs. The checker flags any future build or runtime use of those versions.
+The [active graph check](../README.md#check-dependency-intake) still exits with status 1. Its three graphs share dependencies. Together they contain 19 distinct versions without decisions. The other 19 missing entries occur outside these graphs. The four restricted media packages and the `mac-notification-sys` wrapper are absent from all three graphs. The checker flags any future build or runtime use of those versions.
 
 | Target | Active registry entries | Missing | Restricted | Apple holds |
 | --- | ---: | ---: | ---: | ---: |
@@ -148,6 +148,8 @@ The [active graph check](../README.md#check-dependency-intake) still exits with 
 | Browser WebAssembly | 294 | 6 | 0 | 0 |
 
 Windows has matching records for 406 of 410 registry entries. The four remaining versions also occur in both other graphs. The review still needs decisions on the SeaHash 4.1.0 and `svg_fmt` 0.4.5 grants, provenance for the GPUI 0.3.0 animated example and terms for the manual examples in `read-fonts` 0.41.0.
+
+The [desktop build check](../README.md#check-a-native-desktop-build) matched 522 registry compiler artifacts to the 443 active registry versions on Apple Silicon. None of the seven complete GPUI example images and test font files appeared verbatim in that executable. The comparison cannot exclude partial or transformed content. Windows requires a separate native run.
 
 The Apple Silicon compiler trace includes libraries for objc2-core-graphics, objc2-core-text and objc2-user-notifications 0.3.2. The [scope rules](../../../docs/open-source-policy.md) exclude those compiler artifacts. The eight held packages also occur in that trace. Changing the release checks to accept these packages would require a separate policy review. The dependency check performs no compilation and does not change approvals.
 
