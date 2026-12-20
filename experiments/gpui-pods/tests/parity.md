@@ -149,13 +149,13 @@ See the [connected verification guide](../README.md#verify-connected-behavior) f
 
 ## Distribution checks
 
-After the [standard dependency review](../../../docs/open-source-policy.md#gpui-preview-intake), the [GPUI intake check](../README.md#check-dependency-intake) found 86 distinct registry package versions without an approval entry across the three active graphs. The full preview lock has another 40 missing entries outside these graphs. Counts overlap between targets. No checksum mismatches were found among unrestricted entries with matching records.
+After the [standard dependency review](../../../docs/open-source-policy.md#gpui-preview-intake), the [GPUI intake check](../README.md#check-dependency-intake) found 85 distinct registry package versions without an approval entry across the three active graphs. The full preview lock has another 39 missing entries outside these graphs. Counts overlap between targets. No checksum mismatches were found among unrestricted entries with matching records.
 
 | Target | Active registry entries | Missing | Restricted | Apple holds |
 | --- | ---: | ---: | ---: | ---: |
-| Apple Silicon | 443 | 61 | 3 | 8 |
-| Windows x64 | 410 | 45 | 0 | 0 |
-| Browser WebAssembly | 294 | 62 | 0 | 0 |
+| Apple Silicon | 443 | 60 | 3 | 8 |
+| Windows x64 | 410 | 44 | 0 | 0 |
+| Browser WebAssembly | 294 | 61 | 0 | 0 |
 
 The Apple Silicon compiler trace includes libraries for objc2-core-graphics, objc2-core-text and objc2-user-notifications 0.3.2. The [scope rules](../../../docs/open-source-policy.md) exclude those compiler artifacts. The eight held packages also occur in that trace. Changing the release checks to accept these packages would require a separate policy review. The dependency check performs no compilation and does not change approvals.
 

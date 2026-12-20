@@ -53,7 +53,9 @@ For the layout worker, [elkjs 0.12.2](https://github.com/kieler/elkjs/releases/t
 
 On 20 December 2026 the maintainer approved the [standard GPUI entries](../policy/gpui-intake/dependencies.json) for the separate [preview lockfile](../experiments/gpui-pods/Cargo.lock) at revision `d60db03`. A follow-up at `6561449` verified the Rust standard library sources cited by `core_maths` and `crossbeam-epoch`. Preserve the [Rust MIT text](../policy/notices/rust-MIT-23f18e03dc49.txt) and contributor credit alongside both crates’ notices. At `3e0e98d` the review verified seven more MIT selections with inherited credits. When the original source revision was unspecified, the catalog identifies the version used for comparison.
 
-The 168 exact package versions include 146 MIT, 11 Apache-2.0, five BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The review at `156e2c8` confirmed the original author credit and MIT grant in `aes`. It also verified that the only image in the `tiff` archive matches its synthetic test pattern. The third-party benchmark images were excluded. Keep the fixture credits with the original notice.
+
+The 170 exact package versions include 148 MIT, 11 Apache-2.0, five BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

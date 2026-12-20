@@ -1,7 +1,7 @@
 {
   "reviewedBy": "Adrian Stachowiak via explicit GPUI standard dependency approval",
   "reviewedOn": "2026-12-20",
-  "reviewedRevision": "3e0e98d6155bcaf00ce5f9e0faeecd8ee65ff40b",
+  "reviewedRevision": "156e2c81e294865fe2bcf2c030545fbedc431c56",
   "allowed": [
     "Apache-2.0",
     "Apache-2.0 OR MIT",
@@ -20,6 +20,11 @@
       "license": "Apache-2.0 OR MIT",
       "selected": "MIT",
       "integrity": "e567177890eb1617b1f774005b66b26b2377afd138a2ca37aae7d8f0c81429d4"
+    },
+    "pkg:cargo/aes@0.9.4": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1"
     },
     "pkg:cargo/aligned-vec@0.6.4": {
       "license": "MIT",
@@ -590,6 +595,11 @@
       "license": "Unlicense OR MIT",
       "selected": "MIT",
       "integrity": "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
+    },
+    "pkg:cargo/tiff@0.11.3": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52"
     },
     "pkg:cargo/tiny-skia-path@0.12.0": {
       "license": "BSD-3-Clause",

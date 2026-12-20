@@ -11,6 +11,12 @@
     "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab": "crossbeam-utils-MIT-5734ed989dfc.txt"
   },
   "packages": {
+    "pkg:cargo/aes@0.9.4": {
+      "attribution": "Original C code author: Alexandre Adomnicai, Nanyang Technological University, Singapore <alexandre.adomnicai@ntu.edu.sg>",
+      "source": "src/backends/fixslice/mod.rs",
+      "integrity": "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1",
+      "license": "MIT OR Apache-2.0"
+    },
     "pkg:cargo/aligned-vec@0.6.4": {
       "attribution": "Copyrights in the Rust project are retained by their contributors.\nCopyright (c) 2019 The Crossbeam Project Developers",
       "source": "src/lib.rs, crossbeam-utils 0.8.23 comparison src/cache_padded.rs, Rust 1.72 library/alloc/src/vec/mod.rs comparison, https://raw.githubusercontent.com/rust-lang/rust/5680fa18feaa87f3ff04063800aec256c3d4b4be/COPYRIGHT",
@@ -306,6 +312,12 @@
           "source": "https://raw.githubusercontent.com/rust-num/num-traits/7ec3d41d39b28190ec1d42db38021107b3951f3a/LICENSE-MIT"
         }
       ]
+    },
+    "pkg:cargo/tiff@0.11.3": {
+      "attribution": "Benchmark images excluded from the crate archive\nCopyrights:\n\nkodim*.png: Eastman Kodak Company, released for unrestricted use\nTransparency.png: Public Domain, according to Wikimedia",
+      "source": "tests/benches/README.md",
+      "integrity": "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52",
+      "license": "MIT"
     },
     "pkg:cargo/tiny-skia-path@0.12.0": {
       "attribution": "Copyright 2014 Google Inc.\nCopyright 2020 Yevhenii Reizner\nCopyright 2006 The Android Open Source Project\nCopyright 2008 The Android Open Source Project",
