@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { rehearseRelay, relayTransition } from "./cla-relay.mjs";
 // Shared transport. Only the synthetic mode can delete objects.
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import { decisionKey } from "./cla-custodian.mjs";
 import { slot, suspendAuthorizations } from "./cla-order.mjs";
 import {
+  openLab,
   orderCredentials,
   rehearsalCredentials,
 } from "./cla-order-session.mjs";
@@ -34,7 +35,16 @@ export async function withStorage(
   ].includes(mode);
   const withdrawing = mode === "withdrawal";
   const scoped = mode === "merge" || mode === "reply";
-  const synthetic = mode === "rehearsal";
+  const peer = mode === "relay-scoped";
+  const exchange = peer || mode === "relay-reader" || mode === "relay-merge";
+  const synthetic = mode === "rehearsal" || exchange;
+  if (exchange)
+    check(
+      env.CLA_REHEARSAL_BUCKET === "kubecmdr-cla-rehearsal" &&
+        typeof env.binding === "string" &&
+        /^[0-9a-f]{64}$/.test(env.binding) &&
+        !lab,
+    );
   check(
     initializing ||
       withdrawing ||
@@ -44,20 +54,24 @@ export async function withStorage(
       mode === "challenge" ||
       scoped,
   );
+  const limited = peer ? openLab(env) : null;
   const session = scoped ? orderCredentials(env) : null;
   const dir = await mkdtemp(join(tmpdir(), "cla-test-"));
   const temporary = () => join(dir, randomBytes(16).toString("hex"));
   const prefix = synthetic
-    ? "rehearsal/" + randomBytes(16).toString("hex") + "/"
+    ? "rehearsal/" +
+      (exchange ? env.binding.slice(0, 32) : randomBytes(16).toString("hex")) +
+      "/"
     : "";
   const created = new Map();
   let stage = "Verification failed.";
   let attemptedWrite = false;
   let uncertainWrite = false;
-  const credentials = session ?? {
-    accessKeyId: env.R2_ACCESS_KEY_ID,
-    secretAccessKey: env.R2_SECRET_ACCESS_KEY,
-  };
+  const credentials = limited ??
+    session ?? {
+      accessKeyId: env.R2_ACCESS_KEY_ID,
+      secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+    };
   // Use the runner's installed AWS CLI. Never install packages in the secret step.
   function readErrorCode(error) {
     if (
@@ -92,6 +106,15 @@ export async function withStorage(
       this.endpoint = endpoint;
     }
     async call(operation, Key, ...args) {
+      if (peer)
+        check(
+          Key === "v1/order/" + env.binding &&
+            (operation === "get-object" ||
+              (operation === "put-object" && args[0] === "--if-match")) &&
+            openLab(env).sessionToken === limited.sessionToken,
+        );
+      if (mode === "relay-reader")
+        check(operation === "get-object" && Key === "v1/order/" + env.binding);
       if (mode === "challenge")
         check(operation === "get-object" && Key === "v1/order/current");
       if (initializing)
@@ -334,7 +357,7 @@ export async function withStorage(
     // advance the two relay rounds and consume one open grant. Each operation has its own observed versions.
     function orderStore(Key, replyOnly = mode === "reply") {
       const tags = new Map();
-      async function read() {
+      async function read(receipt) {
         const file = temporary();
         try {
           const reply = await client.call(
@@ -349,11 +372,29 @@ export async function withStorage(
           check(
             typeof tag === "string" &&
               /^"[0-9a-f]{32}"$/.test(tag) &&
-              (!synthetic || tag === created.get(Key)) &&
+              (peer ||
+              mode === "relay-reader" ||
+              (mode === "relay-merge" && receipt)
+                ? !tags.has(raw) || tags.get(raw) === tag
+                : !synthetic || tag === created.get(Key)) &&
               Buffer.byteLength(raw) < 2048,
           );
           const row = slot(JSON.parse(raw));
           check(JSON.stringify(row) === raw);
+          if (mode === "relay-merge" && receipt) {
+            check(
+              row.binding === env.binding &&
+                row.relay?.round === 2 &&
+                row.relay.answer !== null &&
+                row.relay.run === env.GITHUB_RUN_ID &&
+                row.relay.expiresAt > Date.now() &&
+                receipt ===
+                  tag.slice(1, -1) +
+                    "." +
+                    createHash("sha256").update(raw).digest("hex"),
+            );
+            created.set(Key, tag);
+          }
           tags.set(raw, tag);
           return row;
         } finally {
@@ -366,6 +407,12 @@ export async function withStorage(
           check(
             slot(previous).relay?.answer === null &&
               relayTransition(previous, slot(next)),
+          );
+          tags.delete(JSON.stringify(previous));
+        } else if (peer) {
+          check(
+            slot(next).relay?.answer === null &&
+              relayTransition(slot(previous), next),
           );
           tags.delete(JSON.stringify(previous));
         } else if (scoped) {
@@ -470,6 +517,17 @@ export async function withStorage(
         await confirmed();
       });
     }
+    if (peer) {
+      const Key = "v1/order/" + env.binding;
+      return await work(orderStore(Key), orderStore(Key, true), () =>
+        created.get(Key).slice(1, -1),
+      );
+    }
+    if (mode === "relay-reader") {
+      const Key = "v1/order/" + env.binding;
+      trial = rehearsalCredentials(env, prefix + Key);
+      return await work(orderStore(Key).read);
+    }
     if (withdrawing)
       return await work((target, policy) =>
         withdrawDecision(current(), target, policy),
@@ -497,8 +555,10 @@ export async function withStorage(
     let clean = true;
     let passed = false;
     try {
-      await work(store);
-      check(created.size === 2);
+      if (!exchange) {
+        await work(store);
+        check(created.size === 2);
+      }
       stage = "Decision test failed.";
       const target = {
         repoId: 1493706001,
@@ -522,8 +582,10 @@ export async function withStorage(
       check(Buffer.isBuffer(initial) && initial.equals(Buffer.from(body)));
       stage = "Order test failed.";
       let other;
-      for (const withdrawalFirst of [true, false]) {
-        const binding = randomBytes(32).toString("hex");
+      for (const withdrawalFirst of exchange ? [true] : [true, false]) {
+        const binding = exchange
+          ? env.binding
+          : randomBytes(32).toString("hex");
         const Key = "v1/order/" + binding;
         const open = { binding, status: "open", decision: null };
         await client.putObject({
@@ -564,6 +626,20 @@ export async function withStorage(
           stage = "Order test failed.";
         }
         await lab?.ready();
+        let candidate = open;
+        if (exchange) {
+          stage = "Authenticated rounds failed.";
+          trial = rehearsalCredentials(env, prefix + Key);
+          const receipt = await work({ read, replace }, orderStore(Key, true));
+          candidate = await read(receipt);
+          check(
+            candidate.relay?.round === 2 &&
+              candidate.relay.answer !== null &&
+              candidate.relay.expiresAt > Date.now(),
+          );
+          trial = undefined;
+          stage = "Final withdrawal failed.";
+        }
         if (withdrawalFirst) {
           const order = { read, replace };
           await requireOpen(order, binding);
@@ -572,7 +648,7 @@ export async function withStorage(
           const during = await decision(digest, () =>
             withdrawDecision(order, target, policy),
           );
-          check(during === withdrawn && created.size === 5);
+          check(during === withdrawn && created.size === (exchange ? 3 : 5));
           // Repeating a withdrawal must verify the same bytes without another write.
           await withdrawDecision(order, target, policy);
           check((await decision(digest)) === withdrawn);
@@ -584,7 +660,7 @@ export async function withStorage(
               orderStore(Key, true),
               { read: orderStore(Key).read },
             )
-          : open;
+          : candidate;
         const granted = await replace(currentRow, consumed);
         check(granted === !withdrawalFirst);
         // Reject a competing writer using the original version before dispatch.
@@ -605,7 +681,7 @@ export async function withStorage(
             JSON.stringify({ ...winner, status: "suspended" }),
         );
       }
-      check(created.size === 6);
+      check(created.size === (exchange ? 3 : 6));
       passed = true;
     } finally {
       trial = undefined;

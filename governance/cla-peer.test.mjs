@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { githubPeers } from "./cla-peer.mjs";
+import { githubPeers, rehearsalPeers } from "./cla-peer.mjs";
 
 // Exercise policy after verification. The injected test double never accepts
 // real credentials, reads the network or tests the provider's signature.
-function fixture() {
+function fixture(live = false) {
   const scope = {
     base: "a".repeat(40),
     run: "321",
     reader: "4",
+    ...(live ? { intake: "6" } : {}),
     merge: "5",
     expiresAt: Date.now() + 45000,
   };
@@ -34,7 +35,9 @@ function fixture() {
       const role = options.audience.split(":").at(-1);
       assert.equal(
         options.audience,
-        "urn:kubecmdr:cla:private-link:v1:321:" + role,
+        (live
+          ? "urn:kubecmdr:cla:coordinate:v1:321:"
+          : "urn:kubecmdr:cla:private-link:v1:321:") + role,
       );
       assert.equal(
         options.subject,
@@ -63,8 +66,9 @@ function fixture() {
           ref_type: "branch",
           sha: scope.base,
           workflow_sha: scope.base,
-          workflow_ref:
-            "dadasco/kubecmdr/.github/workflows/cla-external.yml@refs/heads/main",
+          workflow_ref: live
+            ? "dadasco/kubecmdr/.github/workflows/cla-coordinate.yml@refs/heads/main"
+            : "dadasco/kubecmdr/.github/workflows/cla-external.yml@refs/heads/main",
         },
       };
     },
@@ -215,5 +219,73 @@ test("failed pairing, invalid frames and lost responses stop delivery", async ()
       await assert.rejects(exchange("b".repeat(64)), error);
     }
     assert.equal(calls, ["auth", "request"].includes(fault) ? 0 : 1);
+  }
+});
+
+test("synthetic peers have a separate workflow, audience and environment", async () => {
+  const { runtime, scope, consume, reservations } = fixture();
+  const lab = {
+    ...runtime,
+    async jwtVerify(token, keys, options) {
+      const role = options.audience.split(":").at(-1);
+      assert.equal(
+        options.audience,
+        "urn:kubecmdr:cla:relay-lab:v1:321:" + role,
+      );
+      assert.equal(
+        options.subject,
+        "repo:dadasco@206176390/kubecmdr@1493706001:environment:cla-rehearsal",
+      );
+      const result = await runtime.jwtVerify(token, keys, {
+        ...options,
+        audience: options.audience.replace("relay-lab", "private-link"),
+        subject: options.subject.replace("rehearsal", role),
+      });
+      result.payload.aud = options.audience;
+      result.payload.environment = "cla-rehearsal";
+      result.payload.workflow_ref = result.payload.workflow_ref.replace(
+        "cla-external",
+        "cla-relay-test",
+      );
+      return result;
+    },
+  };
+  const data = await lab.jwtVerify("synthetic", "fixed", {
+    algorithms: ["RS256"],
+    issuer: "https://token.actions.githubusercontent.com",
+    maxTokenAge: 60,
+    requiredClaims: ["iat", "nbf", "exp", "jti"],
+    audience: "urn:kubecmdr:cla:relay-lab:v1:321:reader",
+    subject:
+      "repo:dadasco@206176390/kubecmdr@1493706001:environment:cla-rehearsal",
+  });
+  const replay = { ...runtime, jwtVerify: async () => data };
+  await assert.rejects(
+    githubPeers(replay, consume)("synthetic", scope, "reader"),
+  );
+  await assert.rejects(
+    rehearsalPeers(replay, consume)("synthetic", scope, "merge"),
+  );
+  assert.equal(reservations.size, 0);
+  for (const role of ["reader", "merge"])
+    await rehearsalPeers(lab, consume)("synthetic", scope, role);
+  assert.equal(reservations.size, 2);
+});
+
+test("three different coordinator jobs reserve once and cannot use lab or diagnostic credentials", async () => {
+  const { scope, runtime, consume } = fixture(true);
+  for (const role of ["reader", "merge", "intake"]) {
+    const auth = githubPeers(runtime, consume);
+    await assert.rejects(
+      rehearsalPeers(runtime, consume)("synthetic", scope, role),
+    );
+    await assert.rejects(
+      auth("synthetic", { ...scope, intake: scope.reader }, role),
+    );
+    await assert.rejects(
+      githubPeers(fixture().runtime, consume)("synthetic", scope, role),
+    );
+    await auth("synthetic", scope, role);
+    await assert.rejects(auth("synthetic", scope, role));
   }
 });
