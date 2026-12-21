@@ -315,6 +315,7 @@ fn condition_values_survive_projection_and_override_label_colors() {
         assert_eq!(status.tone(), tone);
         let value = if value.is_empty() { "Unknown" } else { value };
         assert_eq!(status.description(), Some(format!("{label}: {value}")));
+        assert!(row.row_label().ends_with(&format!(", {label}: {value}")));
     }
 }
 

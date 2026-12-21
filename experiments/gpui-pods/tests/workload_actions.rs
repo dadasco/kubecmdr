@@ -73,6 +73,9 @@ fn scale_requires_current_version_and_distinct_valid_count() {
     assert!(s.submit("4").is_none());
     s.finish(json!({"type":"statefulSetScaled"}));
     assert_eq!(s.stage, Stage::Done(Scale));
+    let notice = s.notification().unwrap();
+    assert!(!notice.error);
+    assert_eq!(notice.text, "Scale requested for default/api.");
 }
 #[test]
 fn exact_name_required_and_stale_dialog_cannot_write() {
@@ -88,7 +91,11 @@ fn exact_name_required_and_stale_dialog_cannot_write() {
     assert_eq!(s.submit("api").unwrap()["type"], "deleteDeployment");
     assert!(s.submit("api").is_none());
     s.finish(json!({"type":"statefulSetDeleted"}));
-    assert_eq!(s.stage, Stage::Unknown);
+    assert_eq!(s.stage, Stage::Unknown(Delete));
+    assert_eq!(
+        s.notification().unwrap().text,
+        "Could not confirm delete for default/api. Check live status before retrying."
+    );
     let mut s = start("StatefulSet");
     s.checked(
         Restart,
@@ -108,11 +115,12 @@ fn exact_name_required_and_stale_dialog_cannot_write() {
 fn separate_rejected_writes_from_unknown_outcomes() {
     for (code, expected) in [
         ("forbidden", Stage::Denied),
-        ("rejected", Stage::Rejected),
-        ("notFound", Stage::Rejected),
-        ("network", Stage::Unknown),
-        ("timeout", Stage::Unknown),
-        ("", Stage::Unknown),
+        ("rejected", Stage::Rejected(Restart)),
+        ("notFound", Stage::Rejected(Restart)),
+        ("invalidResource", Stage::Rejected(Restart)),
+        ("network", Stage::Unknown(Restart)),
+        ("timeout", Stage::Unknown(Restart)),
+        ("", Stage::Unknown(Restart)),
     ] {
         let mut s = start("Deployment");
         s.checked(
@@ -121,9 +129,64 @@ fn separate_rejected_writes_from_unknown_outcomes() {
         );
         s.choose(Restart);
         s.submit("").unwrap();
+        assert!(s.notification().is_none());
         s.failed(code);
         assert_eq!(s.stage, expected);
+        let notice = s.notification().unwrap();
+        assert!(notice.error);
+        assert_eq!(
+            notice.text,
+            match expected {
+                Stage::Denied => "Access denied for default/api.",
+                Stage::Rejected(_) =>
+                    "Restart rejected for default/api. Refresh and check the deployment.",
+                _ =>
+                    "Could not confirm restart for default/api. Check live status before retrying.",
+            }
+        );
         assert!(s.submit("").is_none());
+    }
+}
+
+#[test]
+fn read_failure_and_stateful_delete_notices() {
+    let mut s = start("Deployment");
+    s.checked(
+        Scale,
+        json!({"type":"deploymentScaleAccess","allowed":true}),
+    );
+    s.choose(Scale);
+    s.read_scale(json!({"message":"private host details"}));
+    let notice = s.notification().unwrap();
+    assert!(notice.error);
+    assert_eq!(
+        notice.text,
+        "Could not read replicas for default/api. Refresh and try again."
+    );
+
+    for success in [true, false] {
+        let mut s = start("StatefulSet");
+        s.checked(
+            Delete,
+            json!({"type":"statefulSetDeleteAccess","allowed":true}),
+        );
+        s.choose(Delete);
+        s.submit("api").unwrap();
+        if success {
+            s.finish(json!({"type":"statefulSetDeleted"}));
+        } else {
+            s.failed("rejected");
+        }
+        let notice = s.notification().unwrap();
+        assert_eq!(notice.error, !success);
+        assert_eq!(
+            notice.text,
+            if success {
+                "Deletion requested for default/api."
+            } else {
+                "Delete rejected for default/api. Refresh and check the StatefulSet."
+            }
+        );
     }
 }
 

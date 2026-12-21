@@ -35,11 +35,25 @@ pub struct Inspection {
 }
 impl Inspection {
     pub fn selected(inv: &Inventory, connection: &str, generation: u64) -> Option<Self> {
+        let slot = inv.selected()?;
+        Self::visible(inv, slot, &inv.entry(slot).row.uid, connection, generation)
+    }
+    /// A table action can refer to a different workload from the open inspector.
+    pub fn visible(
+        inv: &Inventory,
+        slot: usize,
+        uid: &str,
+        connection: &str,
+        generation: u64,
+    ) -> Option<Self> {
+        if !inv.visible_uid(slot, uid) {
+            return None;
+        }
         let kind = inv.kind.as_ref()?;
         if kind.group.is_empty() && (kind.kind == "Secret" || kind.plural == "secrets") {
             return None;
         }
-        let row = &inv.entry(inv.selected()?).row;
+        let row = &inv.entry(slot).row;
         let mut request = subscription(connection, kind, inv.scope(), generation);
         let target = json!({"view":request["view"].take(),"uid":row.uid,"name":row.name,"namespace":row.namespace});
         Some(Self {
@@ -51,16 +65,28 @@ impl Inspection {
         })
     }
     pub fn matches(&self, inv: &Inventory, connection: &str, generation: u64) -> bool {
-        let Some(slot) = inv.selected() else {
+        inv.selected()
+            .is_some_and(|slot| self.matches_row(inv, slot, connection, generation))
+    }
+    pub fn matches_row(
+        &self,
+        inv: &Inventory,
+        slot: usize,
+        connection: &str,
+        generation: u64,
+    ) -> bool {
+        if !self.target["uid"]
+            .as_str()
+            .is_some_and(|uid| inv.visible_uid(slot, uid))
+        {
             return false;
-        };
+        }
         let row = &inv.entry(slot).row;
         let view = &self.target["view"];
         view["connection"] == connection
             && view["generation"] == generation
             && self.scope == inv.scope()
             && inv.kind.as_ref().is_some_and(|k| k.id == self.kind.id)
-            && self.target["uid"] == row.uid
             && self.target["name"] == row.name
             && self.target["namespace"].as_str() == row.namespace.as_deref()
     }

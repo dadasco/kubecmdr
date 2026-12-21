@@ -16,7 +16,7 @@ COPY src-tauri src-tauri
 COPY scripts scripts
 COPY policy/dependencies.json policy/dependencies.json
 COPY src src
-COPY index.html vite.config.ts tsconfig.json LICENSE ./
+COPY index.html vite.config.ts vite.config.runtime.ts tsconfig.json LICENSE ./
 RUN npm run build:web
 
 # Build the hosted binary against musl so the runtime needs no shared C libraries.

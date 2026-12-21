@@ -47,6 +47,8 @@ pub struct Explorer {
     brand_focus: FocusHandle,
     #[cfg(all(feature = "live", target_family = "wasm"))]
     about: Option<Entity<crate::about::About>>,
+    #[cfg(all(feature = "live", target_family = "wasm"))]
+    pub(crate) web_table: Option<crate::table::web::Table>,
     #[cfg(all(feature = "live", not(target_family = "wasm")))]
     pub(crate) opening_about: Option<Task<()>>,
     menu: Option<Menu>,
@@ -506,7 +508,7 @@ impl Explorer {
             .id("about")
             .track_focus(&self.brand_focus)
             .role(accesskit::Role::Button)
-            .aria_label(crate::about::TITLE)
+            .focus_label(crate::about::TITLE, "button")
             .cursor_pointer()
             .rounded_md()
             .focus_visible(|el| el.bg(rgb(RAISED)));
@@ -535,7 +537,7 @@ impl Explorer {
         cx.notify();
     }
 
-    fn header(&self, cx: &mut Context<Self>) -> Div {
+    fn header(&self, header: crate::WindowHeader, cx: &mut Context<Self>) -> Div {
         #[cfg(feature = "live")]
         let cluster = self.cluster_label();
         #[cfg(not(feature = "live"))]
@@ -544,35 +546,54 @@ impl Explorer {
         } else {
             "synthetic-local"
         };
+        let web = cfg!(target_family = "wasm");
+        let compact = web && self.width <= 500.;
         let brand = line()
-            .w(px(if self.width < 600. { 135. } else { 202. }))
+            .w(px(if !web {
+                header.cluster_left() - header.inset() - 6.
+            } else if compact {
+                54.
+            } else if web && self.width <= 680. {
+                174.
+            } else {
+                202.
+            }))
+            .when(compact, |el| el.flex_col().gap_0().line_height(px(13.)))
             .child(img(self.logo.clone()).w(px(23.)).h(px(25.)))
-            .child(
-                div()
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::BOLD)
-                    .child("kubecmdr"),
-            )
-            .when(self.width >= 600., |el| {
-                el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child({
-                    #[cfg(feature = "live")]
-                    let mode = self.cluster_mode();
-                    #[cfg(not(feature = "live"))]
-                    let mode = if cfg!(target_family = "wasm") {
-                        "Local web"
-                    } else {
-                        "Desktop"
-                    };
-                    mode
-                }))
+            .when(!compact, |el| {
+                el.child(
+                    div()
+                        .text_size(px(if web { 16. } else { 15. }))
+                        .font_weight(FontWeight::BOLD)
+                        .child("kubecmdr"),
+                )
+            })
+            .when(web, |el| {
+                el.child(
+                    div()
+                        .text_size(px(if compact { 11. } else { 12. }))
+                        .text_color(rgb(0xcebfb8))
+                        .child({
+                            #[cfg(feature = "live")]
+                            let mode = self.cluster_mode();
+                            #[cfg(not(feature = "live"))]
+                            let mode = if cfg!(target_family = "wasm") {
+                                "Local web"
+                            } else {
+                                "Desktop"
+                            };
+                            mode
+                        }),
+                )
             });
         #[cfg(feature = "live")]
         let brand = self.about_button(brand, cx);
         line()
-            .h(px(44.))
+            .h(px(crate::HEADER_HEIGHT))
             .bg(rgb(CHROME))
             .text_color(rgb(LIGHT))
-            .px(px(12.))
+            .pl(px(header.inset()))
+            .pr(px(12.))
             .child(brand)
             .child(
                 line()
@@ -589,7 +610,9 @@ impl Explorer {
                     .rounded(px(6.))
                     .bg(rgb(RAISED))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .max_w(px((self.width - 270.).max(130.)))
+                    .flex_shrink_1()
+                    .min_w_0()
+                    .max_w(px((self.width * 0.45).min(520.)))
                     .child(
                         div()
                             .min_w_0()
@@ -612,15 +635,36 @@ impl Explorer {
                     })
                     .map(|b| self.menu_trigger(b, Menu::Cluster, cx)),
             )
-            .child(div().flex_1())
-            .child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
-            .when(self.width >= 680., |el| {
-                el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
-                    #[cfg(feature = "live")]
-                    self.permissions_label(),
-                    #[cfg(not(feature = "live"))]
-                    "Synthetic data · Read only",
-                ))
+            .child(header.titlebar_space())
+            .child({
+                #[cfg(feature = "live")]
+                let status = if self.state.editable {
+                    "YAML editing available"
+                } else {
+                    "YAML editing disabled"
+                };
+                #[cfg(not(feature = "live"))]
+                let status = "Synthetic data · Read only";
+                let guard = line()
+                    .text_size(px(12.))
+                    .text_color(rgb(0xcebfb8))
+                    .child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
+                    .when(self.width > 380., |el| el.child(status));
+                #[cfg(feature = "live")]
+                let guard = {
+                    let description = format!("{status}\n{}", self.permissions_label());
+                    guard
+                        .id("permissions")
+                        .role(accesskit::Role::Label)
+                        .aria_label(description.clone())
+                        .tooltip(move |_, cx| cx.new(|_| Tip(description.clone())).into())
+                };
+                guard
+            })
+            .map(|bar| {
+                #[cfg(feature = "live")]
+                let bar = bar.children(self.sign_out_button(cx));
+                bar.children(header.exit_button())
             })
     }
     fn toolbar(&self, cx: &mut Context<Self>) -> Div {
@@ -886,20 +930,26 @@ impl Explorer {
             .child(menu)
             .child(self.divider(false, cx))
     }
-    fn popup(&self, menu: Menu, cx: &mut Context<Self>) -> impl IntoElement {
+    fn popup(
+        &self,
+        menu: Menu,
+        header: crate::WindowHeader,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         #[cfg(feature = "live")]
         if menu == Menu::Cluster {
-            return self.cluster_menu(cx);
+            return self.cluster_menu(header, cx);
         }
         let left = if menu == Menu::Cluster {
-            220.
+            header.cluster_left()
         } else {
             self.sidebar_width() + if menu == Menu::Namespace { 98. } else { 12. }
         };
         let mut panel = column()
             .id("popup")
-            .absolute()
-            .top(px(if menu == Menu::Cluster { 40. } else { 81. }))
+            .when(menu == Menu::Cluster, |el| {
+                el.absolute().top(px(crate::HEADER_HEIGHT - 4.))
+            })
             .left(px(left.min((self.width - 265.).max(0.))))
             .w(px(255.))
             .max_h(px((self.height - 100.).clamp(80., 415.)))
@@ -951,6 +1001,12 @@ impl Explorer {
                 } else {
                     left.min(self.width - width - 12.)
                 };
+                #[cfg(target_family = "wasm")]
+                let panel = panel.on_action(cx.listener(
+                    |this, query: &crate::web_focus::DescribeFocus, _, _| {
+                        this.namespace_focus(query)
+                    },
+                ));
                 return panel
                     .role(accesskit::Role::Dialog)
                     .aria_label("Choose namespaces")
@@ -1039,6 +1095,33 @@ impl Explorer {
             self.layout.sidebar(self.width)
         }
     }
+    fn move_divider(&mut self, event: &MouseMoveEvent, _w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(feature = "pod-shells")]
+        self.drag_dock(event, _w, cx);
+        if let Some((details, offset)) = self.drag {
+            if event.pressed_button != Some(MouseButton::Left) {
+                self.drag = None;
+                self.save();
+                return;
+            }
+            let position = if details {
+                -f32::from(event.position.y)
+            } else {
+                f32::from(event.position.x)
+            };
+            self.resize(details, Some(offset + position));
+            cx.notify()
+        }
+    }
+
+    fn release_divider(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
+        #[cfg(feature = "pod-shells")]
+        self.finish_dock_drag();
+        if self.drag.take().is_some() {
+            self.save();
+        }
+    }
+
     fn resize(&mut self, details: bool, value: Option<f32>) {
         if details {
             self.layout.height = value.map(|v| v.clamp(160., (self.height - 204.).max(160.)))
@@ -1064,7 +1147,7 @@ impl Explorer {
             }
             #[cfg(not(feature = "live"))]
             {
-                self.layout.details(self.height - 44.)
+                self.layout.details(self.height - crate::HEADER_HEIGHT)
             }
         } else {
             self.layout.sidebar(self.width)
@@ -1126,12 +1209,27 @@ impl Explorer {
 }
 impl Render for Explorer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        {
+            crate::web_focus::after_render(w, cx);
+            self.web_table = None;
+            cx.defer_in(w, |this, _, _| {
+                if let Some(table) = &mut this.web_table {
+                    table.publish(&this.inv);
+                } else {
+                    crate::table::web::clear();
+                }
+            });
+        }
         self.width = w.viewport_size().width.into();
         self.height = w.viewport_size().height.into();
+        let header = crate::WindowHeader::new(
+            !cfg!(target_family = "wasm") && (w.is_fullscreen() || w.is_simple_fullscreen()),
+        );
         #[cfg(feature = "live")]
         if self.show_connections() {
             self.ages = Default::default();
-            let root = self.connections(cx);
+            let root = self.connections(header, cx);
             #[cfg(target_family = "wasm")]
             let root = root.relative().children(self.about.clone());
             return root.into_any_element();
@@ -1142,7 +1240,7 @@ impl Render for Explorer {
             return self.forward_area(cx).into_any_element();
         }
         #[cfg(feature = "live")]
-        if self.state.actions.is_some() {
+        if self.state.actions.is_some() && !self.show_row_actions() {
             self.ages = Default::default();
             return self.actions_area(w, cx).into_any_element();
         }
@@ -1157,7 +1255,14 @@ impl Render for Explorer {
         let maximized = self.dock_maximized();
         #[cfg(not(feature = "pod-shells"))]
         let maximized = false;
-        self.narrow = self.width <= 910.;
+        let narrow = self.width <= 910.;
+        // The docked sidebar and overlay have independent resize handles.
+        // Finish the old drag before a move can resize the other panel.
+        if narrow != self.narrow && matches!(self.drag, Some((false, _))) {
+            self.drag = None;
+            self.save();
+        }
+        self.narrow = narrow;
         if !self.narrow {
             self.overlay = false
         }
@@ -1253,56 +1358,57 @@ impl Render for Explorer {
             .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
-            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _w, cx| {
-                #[cfg(feature = "pod-shells")]
-                this.drag_dock(e, _w, cx);
-                if let Some((details, offset)) = this.drag {
-                    if e.pressed_button != Some(MouseButton::Left) {
-                        this.drag = None;
-                        this.save();
-                        return;
-                    }
-                    this.resize(
-                        details,
-                        Some(
-                            offset
-                                + if details {
-                                    -f32::from(e.position.y)
-                                } else {
-                                    f32::from(e.position.x)
-                                },
-                        ),
-                    );
-                    cx.notify()
-                }
-            }))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, _, _| {
-                    #[cfg(feature = "pod-shells")]
-                    this.finish_dock_drag();
-                    if this.drag.take().is_some() {
-                        this.save()
-                    }
-                }),
-            )
-            .child(self.header(cx));
+            .on_mouse_move(cx.listener(Self::move_divider))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::release_divider))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release_divider))
+            .child(self.header(header, cx));
         #[cfg(feature = "live")]
         let root = root.children(self.identity_notice(cx));
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        let root = root.on_action(cx.listener(
+            |this, query: &crate::web_focus::DescribeFocus, w, _| {
+                if !this.focus.is_focused(w) {
+                    return;
+                }
+                let inv = &this.inv;
+                if let Some(id) = inv.selected() {
+                    let kind = inv.kind.as_ref().map_or("Pod", |k| k.kind.as_str());
+                    if let Some(position) = inv.position(id) {
+                        query.label(
+                            &format!(
+                                "{kind} {}, {} of {}",
+                                inv.entry(id).row_label(),
+                                position + 1,
+                                inv.visible.len()
+                            ),
+                            "",
+                        );
+                    }
+                }
+            },
+        ));
         #[cfg(feature = "volume-browser")]
         let root = root.children(self.volume_notices(cx));
-        let root = root.when(!maximized, |el| el.child(body));
+        #[cfg(feature = "port-forwards")]
+        let root = root.children(self.forward_alerts(w, cx));
+        // Anchor the sidebar and toolbar pickers below any connection alerts.
+        let workspace = column()
+            .relative()
+            .flex_1()
+            .when(!maximized, |el| el.child(body));
         #[cfg(feature = "pod-shells")]
-        let root = root.when_some(dock, |el, dock| el.child(dock));
-        let root = root
+        let workspace = workspace.when_some(dock, |el, dock| el.child(dock));
+        let workspace = workspace
             .when(self.overlay, |el| {
                 el.child(
                     div()
                         .absolute()
-                        .top(px(85.))
+                        .top(px(41.))
                         .bottom_0()
                         .left_0()
                         .occlude()
+                        // The overlay masks the root when dragging its edge inward.
+                        .on_mouse_move(cx.listener(Self::move_divider))
                         .shadow_lg()
                         .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                             this.overlay = false;
@@ -1311,13 +1417,52 @@ impl Render for Explorer {
                         .child(self.nav(cx)),
                 )
             })
-            .when_some(self.menu.filter(|_| !about_open), |el, m| {
-                el.child(self.popup(m, cx))
+            .when_some(
+                self.menu.filter(|m| !about_open && *m != Menu::Cluster),
+                |el, m| {
+                    // Let the picker list shrink to the space below the toolbar,
+                    // including when alerts wrap or appear while it is open.
+                    el.child(
+                        column()
+                            .absolute()
+                            .top(px(37.))
+                            .bottom(px(10.))
+                            .left_0()
+                            .right_0()
+                            .items_start()
+                            .child(self.popup(m, header, cx)),
+                    )
+                },
+            );
+        let root = root
+            .child(workspace)
+            .when(!about_open && self.menu == Some(Menu::Cluster), |el| {
+                el.child(self.popup(Menu::Cluster, header, cx))
             });
         #[cfg(feature = "live")]
-        let root = root.children(self.cluster_dialog(cx));
+        let root = root.children(self.row_action_menu(w, cx));
+        #[cfg(feature = "live")]
+        let cluster_dialog = self.cluster_dialog(cx);
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        if cluster_dialog.is_some()
+            || self.show_row_actions()
+            || self.menu.is_some()
+            || self.overlay
+            || about_open
+        {
+            self.web_table = None;
+        }
+        #[cfg(feature = "live")]
+        let root = root.children(cluster_dialog);
         #[cfg(feature = "volume-browser")]
-        let root = root.children(self.volume_overlay(cx));
+        let root = {
+            let overlay = self.volume_overlay(cx);
+            #[cfg(target_family = "wasm")]
+            if overlay.is_some() {
+                self.web_table = None;
+            }
+            root.children(overlay)
+        };
         #[cfg(all(feature = "live", target_family = "wasm"))]
         let root = root.children(self.about.clone());
         root.into_any_element()

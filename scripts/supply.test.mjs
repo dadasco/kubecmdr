@@ -17,6 +17,7 @@ import {
   consolidate,
   findings,
   inventoryFromLocks,
+  vendoredInventory,
   loadAttributions,
   supplement,
   isDistribution,
@@ -59,6 +60,39 @@ const check = (item = {}, advisory = [], overrides = {}) =>
     { ...policy, ...overrides },
     today,
   );
+test("vendored assets require both verified bytes and a reviewed runtime source", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "vendored-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "icons.json"), "icons");
+  const asset = {
+    id,
+    path: "icons.json",
+    changes: "static SVGs",
+    digest: createHash("sha256").update("icons").digest("hex"),
+  };
+  const rows = (patch, source = [sample]) =>
+    vendoredInventory(
+      [{ ...asset, ...patch }],
+      source.map((row) => ({ npmDev: false, ...row })),
+      dir,
+    );
+  assert.deepEqual(findings(rows({}), [], policy, today), []);
+  for (const invalid of [
+    rows({ digest: "wrong" }),
+    rows({ changes: " " }),
+    rows({ path: "../icons.json" }),
+    rows({}, []),
+    rows({}, [{ ...sample, npmDev: true }]),
+    rows({}, [{ ...sample, coverage: "unverified" }]),
+    rows({}, [{ ...sample, integrity: "wrong" }]),
+    rows({}, [{ ...sample, notice: "" }]),
+  ]) {
+    assert.ok(findings(invalid, [], policy, today).length);
+  }
+  writeFileSync(join(dir, "icons.json"), "changed");
+  assert.ok(findings(rows({}), [], policy, today).length);
+});
+
 test("reviewed package passes with lower severity", () =>
   assert.deepEqual(check({}, [{ ...high, severity: "Medium" }]), []));
 for (const license of ["", "UNKNOWN", "GPL-3.0-only", "MIT OR GPL-3.0-only"])

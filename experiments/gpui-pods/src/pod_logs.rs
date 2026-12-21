@@ -49,6 +49,18 @@ impl Tail {
             .map(|(id, _)| self.lines[id - self.first].raw())
             .collect()
     }
+    /// Absolute start of the retained tail. Eviction invalidates display coordinates.
+    pub fn offset(&self) -> u64 {
+        self.received - self.bytes as u64
+    }
+    pub fn raw_row(&self, pos: usize) -> Option<&str> {
+        let (i, mut span) = self.row_span(pos)?;
+        let line = &self.lines[i];
+        if span.end == line.visible().len() {
+            span.end = line.raw().len();
+        }
+        line.raw().get(span)
+    }
     pub fn row(&self, pos: usize) -> Option<&str> {
         let (i, span) = self.row_span(pos)?;
         Some(&self.lines[i].visible()[span])

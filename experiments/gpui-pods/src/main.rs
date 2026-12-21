@@ -13,6 +13,13 @@ fn main() {
 }
 #[cfg(all(not(feature = "live"), not(target_family = "wasm")))]
 fn main() {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--icon-license")
+    {
+        print!("{}", include_str!("../assets/Lucide-LICENSE"));
+        return;
+    }
     launch(
         gpui_platform::application(),
         std::env::args()

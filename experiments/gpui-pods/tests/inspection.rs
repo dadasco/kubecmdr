@@ -372,3 +372,48 @@ fn syntax_limit_counts_utf16_units_like_react() {
     let large = with_yaml(&(doc + "🌱"));
     assert!(colors(&large, 0).is_empty());
 }
+
+#[test]
+fn copy_yaml_selection_retains_raw_breaks_and_original_indent() {
+    use gpui_pods::selection::Span;
+    let mut doc = with_yaml("one: 界\r\nother: 2\n  one: next\n");
+    doc.search("one", false, true);
+    let copy = |s: Span| s.text(doc.len(), |row| doc.raw_row(row));
+    assert_eq!(
+        copy(Span::all(doc.len(), |row| doc.raw_row(row)).unwrap()).unwrap(),
+        "one: 界\r\n  one: next\n"
+    );
+    assert_eq!(copy(Span::new((0, 5), (1, 5))).unwrap(), "界\r\n  one");
+}
+
+#[test]
+fn row_target_is_independent_of_inspector_selection_and_rejects_reuse() {
+    let mut inv = selected(false);
+    let slot = inv.selected().unwrap();
+    inv.deselect();
+    let target = Inspection::visible(&inv, slot, "u", "c", 7).unwrap();
+    assert!(target.matches_row(&inv, slot, "c", 7));
+    assert!(!target.matches(&inv, "c", 7));
+    assert!(!target.matches_row(&inv, slot, "other", 7));
+    assert!(!target.matches_row(&inv, slot, "c", 8));
+    assert!(!target.matches_row(&inv, usize::MAX, "c", 7));
+    assert!(Inspection::visible(&inv, slot, "old", "c", 7).is_none());
+    assert!(Inspection::visible(&selected(true), slot, "u", "c", 7).is_none());
+    inv.set_scope(vec!["red".into()]);
+    assert!(!target.matches_row(&inv, slot, "c", 7));
+    assert!(Inspection::visible(&inv, slot, "u", "c", 7).is_none());
+    inv.set_scope(vec!["blue".into(), "red".into()]);
+    let mut other = pod();
+    other["metadata"]["uid"] = "replacement".into();
+    inv.apply(
+        2,
+        Change::Snapshot {
+            generation: 7,
+            resource_version: "2".into(),
+            objects: vec![other],
+        },
+    );
+    assert!(inv.selected().is_none());
+    assert!(!target.matches_row(&inv, slot, "c", 7));
+    assert!(Inspection::visible(&inv, slot, "u", "c", 7).is_none());
+}

@@ -80,3 +80,18 @@ fn hiding_entries_leaves_hidden_subtrees_and_counts_visible_bytes() {
     assert_eq!(list.visible(false).summary, (0, 1, 10));
     assert_eq!(list.visible(true).summary, (0, 2, 52));
 }
+
+#[cfg(feature = "port-forwards")]
+#[test]
+fn forward_alerts_have_distinct_ids_for_dismissal() {
+    use gpui_pods::forwarding::Snapshot;
+    let snapshot = |ids: &[&str]| {
+        Snapshot::parse(json!({
+            "type":"forwards", "items":[],
+            "failures": ids.iter().map(|id| json!({"id":id,"message":"Listener stopped."})).collect::<Vec<_>>(),
+        }))
+    };
+    assert!(snapshot(&["one", "two"]).is_some());
+    assert!(snapshot(&["one", "one"]).is_none());
+    assert!(snapshot(&[""]).is_none());
+}

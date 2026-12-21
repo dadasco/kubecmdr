@@ -36,22 +36,26 @@ fn subtitle(title: &'static str) -> Div {
 }
 
 impl Explorer {
-    pub(in crate::workspace) fn cluster_menu(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(in crate::workspace) fn cluster_menu(
+        &self,
+        header: crate::WindowHeader,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let c = &self.state.clusters;
         let save = matches!(c.panel, Panel::Save);
         let width = (if save { 300_f32 } else { 346_f32 }).min((self.width - 24.).max(120.));
         let height = (self.height - 56.).clamp(90., 540.);
-        let left = if self.width < 600. {
+        let left = if self.width <= 680. {
             12.
         } else {
-            220_f32.min(self.width - width - 12.)
+            header.cluster_left().min(self.width - width - 12.)
         };
-        let panel = column()
+        let mut panel = column()
             .id("cluster-popup")
             .track_focus(&c.focus)
             .absolute()
             .left(px(left))
-            .top(px(42.))
+            .top(px(crate::HEADER_HEIGHT - 2.))
             .w(px(width))
             .max_h(px(height))
             .bg(rgb(WHITE))
@@ -78,7 +82,7 @@ impl Explorer {
             }
             return panel
                 .role(accesskit::Role::Dialog)
-                .aria_label("Save connection")
+                .focus_label("Save connection", "dialog")
                 .p(px(10.))
                 .overflow_y_scroll()
                 .child(self.form_footer(form, "Save connection", cx));
@@ -132,6 +136,9 @@ impl Explorer {
             let name = entry
                 .map(|e| format!("{} {}", e.title, e.detail))
                 .unwrap_or_else(|| label.to_owned());
+            if i == c.cursor {
+                panel = panel.focus_label(name.clone(), "menu item");
+            }
             let mut button = control(("cluster-item", i), name)
                 .w_full()
                 .border_0()
@@ -452,7 +459,7 @@ impl Explorer {
             Panel::Add => {
                 let body = column().flex_shrink_0();
                 if let Some(list) = &self.state.chooser.cloud {
-                    self.cloud_choices(body, list, cx)
+                    self.gke_form(body, list, cx)
                 } else {
                     self.directory(body, cx)
                 }

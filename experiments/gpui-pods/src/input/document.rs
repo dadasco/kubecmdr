@@ -6,16 +6,6 @@ use gpui_pods::{
 };
 use std::sync::Arc;
 
-const MONO: &str = if cfg!(target_family = "wasm") {
-    "Fira Mono"
-} else if cfg!(target_os = "macos") {
-    "Menlo"
-} else if cfg!(target_os = "windows") {
-    "Consolas"
-} else {
-    "monospace"
-};
-
 pub(super) struct Document {
     pub buffer: Buffer,
     pub view: DraftView,
@@ -223,6 +213,7 @@ impl Field {
         let active = self.focus.is_focused(w);
         let doc = self.document.as_mut().unwrap();
         let row = doc.buffer.line(self.head);
+        let gutter = console::gutter_width(doc.buffer.len());
         if active && std::mem::take(&mut doc.restore_caret) {
             doc.reveal(self.head);
         }
@@ -230,12 +221,15 @@ impl Field {
             let r = doc.buffer.range(doc.buffer.line(target.start));
             let text: SharedString = self.text[r.clone()].to_owned().into();
             let mut run = w.text_style().to_run(text.len());
-            run.font.family = MONO.into();
-            let line = w.text_system().shape_line(text, px(14.), &[run], None);
+            run.font.family = console::FONT.into();
+            let line = w
+                .text_system()
+                .shape_line(text, px(console::SIZE), &[run], None);
             let x = line.x_for_index(target.start - r.start);
             let end = line.x_for_index(target.end - r.start);
-            let width =
-                (doc.scroll.0.borrow().base_handle.bounds().size.width - px(94.)).max(px(40.));
+            let width = (doc.scroll.0.borrow().base_handle.bounds().size.width
+                - px(gutter + console::GAP + console::PAD))
+            .max(px(40.));
             doc.left = x.min(doc.left.max(end - width));
         }
         let left = doc.left;
@@ -259,10 +253,13 @@ impl Field {
                         // decoration proportional to the viewport even for a 1 MiB scalar.
                         let visible = if text.len() > 4096 && doc.view.active().is_some() {
                             let mut run = w.text_style().to_run(text.len());
-                            run.font.family = MONO.into();
-                            let shaped =
-                                w.text_system()
-                                    .shape_line(text.clone(), px(14.), &[run], None);
+                            run.font.family = console::FONT.into();
+                            let shaped = w.text_system().shape_line(
+                                text.clone(),
+                                px(console::SIZE),
+                                &[run],
+                                None,
+                            );
                             let start = shaped.closest_index_for_x(left - px(32.));
                             let end = shaped
                                 .closest_index_for_x(left + w.viewport_size().width + px(32.));
@@ -275,6 +272,26 @@ impl Field {
                         for (span, _) in &mut marks {
                             span.start += offset;
                             span.end += offset;
+                        }
+                        // Selection replaces the match background. Keep dark search ink
+                        // only on the unselected parts that still have a yellow background.
+                        if active
+                            && !selection.is_empty()
+                            && selection.start < r.end
+                            && selection.end > r.start
+                        {
+                            let from = selection.start.saturating_sub(r.start);
+                            let to = selection.end.saturating_sub(r.start);
+                            marks = marks
+                                .into_iter()
+                                .flat_map(|(hit, current)| {
+                                    [
+                                        (hit.start..hit.end.min(from), current),
+                                        (hit.start.max(to)..hit.end, current),
+                                    ]
+                                })
+                                .filter(|(span, _)| !span.is_empty())
+                                .collect();
                         }
                         let styles = paint_yaml(doc.view.syntax.row(r.clone()), marks);
                         let focus = this.focus.clone();
@@ -291,8 +308,8 @@ impl Field {
                                     );
                                 }
                                 let mut base = w.text_style();
-                                base.font_family = MONO.into();
-                                base.color = rgb(INK).into();
+                                base.font_family = console::FONT.into();
+                                base.color = rgb(console::FOREGROUND).into();
                                 let mut runs = Vec::with_capacity(styles.len() * 2 + 1);
                                 let mut offset = 0;
                                 for (span, style) in &styles {
@@ -306,6 +323,7 @@ impl Field {
                                             .to_run(span.len()),
                                         YamlStyle::Match(current) => {
                                             let mut run = base.to_run(span.len());
+                                            run.color = rgb(INK).into();
                                             run.background_color = Some(
                                                 rgb(if *current { 0xff953c } else { 0xffe486 })
                                                     .into(),
@@ -319,7 +337,12 @@ impl Field {
                                 if offset < text.len() || runs.is_empty() {
                                     runs.push(base.to_run(text.len() - offset));
                                 }
-                                let line = w.text_system().shape_line(text, px(14.), &runs, None);
+                                let line = w.text_system().shape_line(
+                                    text,
+                                    px(console::SIZE),
+                                    &runs,
+                                    None,
+                                );
                                 let mut b = bounds;
                                 b.origin.x -= left;
                                 let x = |at: usize| {
@@ -347,7 +370,7 @@ impl Field {
                                                 b.size.height,
                                             ),
                                         ),
-                                        rgb(0xffcf9a),
+                                        rgb(console::SELECTED),
                                     ));
                                 }
                                 if active && i == row {
@@ -356,7 +379,7 @@ impl Field {
                                             point(x(head), b.top()),
                                             size(px(1.), b.size.height),
                                         ),
-                                        rgb(ACCENT),
+                                        rgb(PEACH),
                                     ));
                                 }
                                 let _ = line.paint(
@@ -377,37 +400,37 @@ impl Field {
                         .size_full();
                         line()
                             .w_full()
-                            .h(px(23.))
+                            .h(px(console::ROW))
                             .gap_0()
                             .child(
                                 div()
-                                    .w(px(54.))
+                                    .w(px(gutter - 1.))
                                     .flex_shrink_0()
                                     .h_full()
-                                    .font_family(MONO)
-                                    .text_size(px(12.))
-                                    .line_height(px(23.))
-                                    .pr(px(13.))
+                                    .font_family(console::FONT)
+                                    .text_size(px(console::SIZE))
+                                    .line_height(px(console::ROW))
+                                    .pr(px(console::PAD - 1.))
                                     .text_right()
                                     .mr(px(1.))
-                                    .text_color(rgb(MUTED))
+                                    .text_color(rgb(console::GUTTER))
                                     .when(invalid, |el| {
                                         el.border_l(px(3.))
                                             .border_color(rgb(0xc94855))
-                                            .bg(rgb(0xfff0ef))
-                                            .text_color(rgb(0x97252c))
+                                            .bg(rgb(console::REMOVED))
+                                            .text_color(rgb(0xffadc0))
                                     })
                                     .when(dirty && !invalid, |el| {
                                         el.border_l(px(3.))
                                             .border_color(rgb(0x2eab76))
-                                            .bg(rgb(0xedf9f3))
-                                            .text_color(rgb(0x107155))
+                                            .bg(rgb(console::ADDED))
+                                            .text_color(rgb(0x84e3c2))
                                     })
                                     .child((i + 1).to_string()),
                             )
                             .child(
                                 div()
-                                    .ml(px(18.))
+                                    .ml(px(console::GAP))
                                     .min_w_0()
                                     .flex_1()
                                     .h_full()
@@ -420,22 +443,30 @@ impl Field {
         )
         .track_scroll(&scroll)
         .size_full();
-        column()
+        console::surface()
             .id("draft-editor")
             .relative()
-            .py(px(14.))
             .border_2()
-            .border_color(rgb(if active { 0xbf4b11 } else { WHITE }))
+            .border_color(rgb(if active { 0xbf4b11 } else { console::BACK }))
             .size_full()
-            .overflow_hidden()
             .cursor_text()
             .role(accesskit::Role::MultilineTextInput)
-            .aria_label("YAML draft")
+            .focus_label("YAML draft", "text editor")
             .when_some(doc.view.error(), |el, error| {
                 el.aria_description(error.to_string())
             })
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .map(|el| {
+                #[cfg(all(feature = "live", target_os = "macos"))]
+                let el = crate::mac_menu::edit_target(
+                    el,
+                    crate::mac_menu::Target::Document,
+                    Self::key,
+                    cx,
+                );
+                el
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, w, cx| {
@@ -449,7 +480,7 @@ impl Field {
                 }
             }))
             .on_scroll(cx.listener(|this, e: &ScrollEvent, _, cx| {
-                let dx = e.delta.pixel_delta(px(23.)).x;
+                let dx = e.delta.pixel_delta(px(console::ROW)).x;
                 if dx != px(0.) {
                     let d = this.document.as_mut().unwrap();
                     d.left = (d.left - dx).max(px(0.));
@@ -462,10 +493,12 @@ impl Field {
                     .left_0()
                     .top_0()
                     .bottom_0()
-                    .w(px(55.))
+                    .w(px(gutter))
+                    .rounded_tl(px(console::RADIUS - 2.))
+                    .rounded_bl(px(console::RADIUS - 2.))
                     .border_r_1()
-                    .border_color(rgb(LINE))
-                    .bg(rgb(BG)),
+                    .border_color(rgb(0x4c4554))
+                    .bg(rgb(CHROME)),
             )
             .child(list)
     }

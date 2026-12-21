@@ -1,4 +1,4 @@
-//! Encode cell positions for the mouse modes negotiated by the remote TTY.
+//! Encode cell or pixel positions for the mouse modes negotiated by the remote TTY.
 //! Each terminal owns its gestures. A drag from another pane must never become input.
 use super::{Phase, Terminal};
 use vt100::{MouseProtocolEncoding as Encoding, MouseProtocolMode as Mode};
@@ -37,20 +37,37 @@ impl Terminal {
         self.pointer = Pointer::default();
     }
 
-    /// The view supplies zero-based cells. Shift reserves the gesture for local selection.
+    /// Cell-only input cannot represent a position within the cell.
     pub fn mouse(&mut self, action: Mouse, col: u16, row: u16, ctrl: bool, alt: bool) {
+        if !self.modes.pixels {
+            self.mouse_at(action, (col, row), (0, 0), ctrl, alt);
+        }
+    }
+
+    /// The view supplies zero-based cells and logical pixels relative to the grid.
+    pub fn mouse_at(
+        &mut self,
+        action: Mouse,
+        cell: (u16, u16),
+        pixel: (u16, u16),
+        ctrl: bool,
+        alt: bool,
+    ) {
+        let (col, row) = cell;
         let (rows, cols) = self.screen().size();
         if !self.tracking_mouse() || row >= rows || col >= cols {
             return;
         }
         let mode = self.screen().mouse_protocol_mode();
-        let encoding = self.screen().mouse_protocol_encoding();
+        let encoding = self.modes.encoding;
         if mode == Mode::Press && !matches!(action, Mouse::Down(_)) {
             return;
         }
         // The default protocol only has one byte per coordinate. Never wrap
         // a click on a wide terminal onto a different column.
-        let (col, row) = if encoding == Encoding::Default && (col >= 223 || row >= 223) {
+        let (col, row) = if self.modes.pixels {
+            pixel
+        } else if encoding == Encoding::Default && (col >= 223 || row >= 223) {
             if !matches!(action, Mouse::Up(_)) {
                 return;
             }
@@ -104,7 +121,10 @@ impl Terminal {
                 } else {
                     'M'
                 };
-                self.enqueue(format!("\x1b[<{code};{};{}{suffix}", col + 1, row + 1).as_bytes())
+                let base = u16::from(!self.modes.pixels);
+                self.enqueue(
+                    format!("\x1b[<{code};{};{}{suffix}", col + base, row + base).as_bytes(),
+                )
             }
             Encoding::Default => {
                 self.enqueue(&[27, b'[', b'M', 32 + code, 33 + col as u8, 33 + row as u8])

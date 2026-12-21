@@ -1,0 +1,21 @@
+main {
+  box-sizing: border-box;
+  width: min(590px, 100%);
+  margin: clamp(20px, 4vh, 40px) auto;
+  padding: 0 16px 24px;
+  line-height: 1.4;
+}
+
+main a {
+  color: #ac400f;
+}
+
+#focus-label,
+#resource-table {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

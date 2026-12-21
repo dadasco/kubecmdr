@@ -164,7 +164,7 @@ impl Snapshot {
             s.index = (s.index + if previous { n - 1 } else { 1 }) % n;
         }
     }
-    fn span(&self, pos: usize) -> Option<(usize, Range<usize>)> {
+    fn raw_span(&self, pos: usize) -> Option<(usize, Range<usize>)> {
         let i = if let Some(rows) = &self.search.filtered {
             *rows.get(pos)?
         } else {
@@ -172,7 +172,16 @@ impl Snapshot {
         };
         let start = *self.starts.get(i)?;
         let end = self.starts.get(i + 1).copied().unwrap_or(self.yaml.len());
-        let visible = self.yaml[start..end].trim_end_matches(['\n', '\r']);
+        Some((i, start..end))
+    }
+    pub fn raw_row(&self, pos: usize) -> Option<&str> {
+        let (_, span) = self.raw_span(pos)?;
+        self.yaml.get(span)
+    }
+    fn span(&self, pos: usize) -> Option<(usize, Range<usize>)> {
+        let (i, span) = self.raw_span(pos)?;
+        let start = span.start;
+        let visible = self.yaml[span].trim_end_matches(['\n', '\r']);
         let line = i + 1 - self.continuations.partition_point(|&c| c <= i);
         Some((line, start..start + visible.len()))
     }

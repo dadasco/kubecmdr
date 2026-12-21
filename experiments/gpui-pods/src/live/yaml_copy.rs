@@ -49,15 +49,26 @@ impl Explorer {
                 .downcast::<Self>()
                 .expect("explorer window");
             let mut app = cx.to_async();
-            crate::adapter::observe_yaml_copy(move || {
+            crate::adapter::observe_copy(move || {
                 window
-                    .update(&mut app, |this, w, _| {
+                    .update(&mut app, |this, w, cx| {
                         let panel = this.state.panel.as_ref()?;
+                        if this.state.editor.is_some() {
+                            return None;
+                        }
+                        #[cfg(feature = "pod-files")]
+                        if panel.tab == "Files" {
+                            return panel.files.as_ref()?.read(cx).selected_text(w, cx);
+                        }
+                        #[cfg(not(feature = "pod-files"))]
+                        let _ = cx;
+                        if let Some(text) = this.selected_text(w) {
+                            return Some(text);
+                        }
                         if !panel.yaml_copy.selected()
                             || panel.tab != "YAML"
                             || !this.state.yaml_copy_focus.is_focused(w)
                             || !this.state.yaml_copy_focus.is_rendered(w)
-                            || this.state.editor.is_some()
                         {
                             return None;
                         }

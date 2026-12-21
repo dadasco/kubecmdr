@@ -106,8 +106,16 @@ impl Tab {
             }
         });
         let focus = cx.focus_handle().tab_index(0).tab_stop(true);
-        cx.on_blur(&focus, w, |this, _, _| this.term.reset_pointer())
+        cx.on_focus(&focus, w, |this, w, cx| {
+            this.focus_changed(w.is_window_active(), cx)
+        })
+        .detach();
+        cx.on_blur(&focus, w, |this, _, cx| this.focus_changed(false, cx))
             .detach();
+        cx.observe_window_activation(w, |this, w, cx| {
+            this.focus_changed(w.is_window_active() && this.focus.is_focused(w), cx);
+        })
+        .detach();
         Self {
             id,
             label: target.label(),
@@ -122,6 +130,10 @@ impl Tab {
             selection: None,
             marked: String::new(),
         }
+    }
+    fn focus_changed(&mut self, focused: bool, cx: &mut Context<Self>) {
+        self.term.set_focused(focused);
+        self.flush(cx);
     }
     fn flush(&mut self, cx: &mut Context<Self>) {
         let Some(cmd) = self.term.next_control() else {
@@ -377,10 +389,10 @@ impl Explorer {
         let height = if d.collapsed {
             47.
         } else if d.maximized {
-            (self.height - 44.).max(0.)
+            (self.height - crate::HEADER_HEIGHT).max(0.)
         } else {
             d.height
-                .unwrap_or(((self.height - 44.) * 0.35).round())
+                .unwrap_or(((self.height - crate::HEADER_HEIGHT) * 0.35).round())
                 .clamp(140., max)
         };
         if !d.maximized {
@@ -552,5 +564,5 @@ impl Explorer {
 }
 
 fn max_height(height: f32) -> f32 {
-    (height - 44. - 380.).max(140.)
+    (height - crate::HEADER_HEIGHT - 380.).max(140.)
 }

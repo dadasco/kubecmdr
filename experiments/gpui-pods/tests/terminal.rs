@@ -256,3 +256,86 @@ fn scrollback_is_local_and_preserves_the_live_prompt() {
     assert!(t.next_control().is_none());
     assert!(t.tracking_mouse());
 }
+
+#[test]
+fn focus_reports_are_negotiated_per_tab_and_reset_with_the_terminal() {
+    let mut t = ready();
+    let mut other = ready();
+    t.set_focused(true);
+    assert!(t.next_control().is_none());
+    t.accept(output(2, b"\x1b[?10"));
+    t.accept(output(3, b"04h\x1b[5n"));
+    assert_eq!(captured(&mut t), b"\x1b[I\x1b[0n");
+    t.set_focused(true);
+    t.set_focused(false);
+    t.set_focused(false);
+    other.set_focused(true);
+    assert_eq!(captured(&mut t), b"\x1b[O");
+    assert!(other.next_control().is_none());
+    t.accept(output(4, b"\x1b[?1004l"));
+    t.set_focused(true);
+    t.set_focused(false);
+    assert!(t.next_control().is_none());
+    t.accept(output(5, b"\x1b[?1004;1002h"));
+    assert_eq!(captured(&mut t), b"\x1b[O");
+    t.accept(output(6, b"\x1b"));
+    t.accept(output(7, b"c"));
+    t.set_focused(true);
+    assert!(t.next_control().is_none());
+    t.accept(output(8, b"\x1b[?1004h"));
+    t.accept(frame(9, json!({"type":"shellExit","code":0})));
+    t.set_focused(false);
+    assert!(t.next_control().is_none());
+}
+
+#[test]
+fn shell_keyboard_encodes_modifiers_and_reserves_local_history() {
+    for (name, ctrl, shift, expected) in [
+        ("backspace", true, false, "\x08"),
+        ("delete", true, false, "\x1b[3;5~"),
+        ("f2", false, true, "\x1b[1;2Q"),
+        ("f12", true, true, "\x1b[24;6~"),
+        ("f7", false, false, "\x1b[18~"),
+        ("pageup", true, false, "\x1b[5;5~"),
+        ("pagedown", true, false, "\x1b[6;5~"),
+        ("3", true, false, "\x1b"),
+        ("7", true, false, "\x1f"),
+        ("8", true, false, "\x7f"),
+    ] {
+        assert_eq!(
+            key(name, ctrl, shift, true).as_deref(),
+            Some(expected),
+            "{name}"
+        );
+    }
+    for name in ["pageup", "pagedown", "insert"] {
+        assert_eq!(key(name, false, true, false), None);
+    }
+    assert_eq!(key("insert", true, false, false), None);
+}
+
+#[test]
+fn pixel_mode_distinguishes_motion_inside_one_cell_and_resets() {
+    let mut t = ready();
+    t.accept(output(2, b"\x1b[?1002;1006h\x1b[?10"));
+    t.accept(output(3, b"16h\x1b[?1005l"));
+    t.mouse_at(Down(Left), (1, 0), (7, 0), false, false);
+    t.mouse_at(Move(Some(Left)), (1, 0), (8, 1), false, false);
+    t.mouse_at(Move(Some(Left)), (1, 0), (9, 1), false, false);
+    t.mouse_at(Move(Some(Left)), (1, 0), (9, 1), false, false);
+    t.mouse_at(Up(Left), (1, 0), (9, 1), false, false);
+    assert_eq!(
+        captured(&mut t),
+        b"\x1b[<0;7;0M\x1b[<32;8;1M\x1b[<32;9;1M\x1b[<0;9;1m"
+    );
+
+    t.accept(output(4, b"\x1b[?1006h\x1b[?1005l"));
+    t.mouse_at(Down(Left), (1, 0), (10, 0), false, false);
+    assert_eq!(captured(&mut t), b"\x1b[<0;2;1M");
+    t.accept(output(5, b"\x1b[?1016h"));
+    t.mouse_at(Up(Left), (1, 0), (10, 0), false, false);
+    assert!(t.next_control().is_none());
+    t.accept(output(6, b"\x1b[?1016l"));
+    t.mouse_at(Down(Left), (1, 0), (10, 0), false, false);
+    assert_eq!(captured(&mut t), b"\x1b[M\x20\x22\x21");
+}

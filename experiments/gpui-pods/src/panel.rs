@@ -166,7 +166,7 @@ impl Explorer {
             .bg(rgb(WHITE))
             .when(panel.expanded, |el| el.flex_1())
             .when(!panel.expanded, |el| {
-                el.h(px(self.layout.details(self.height - 44.)))
+                el.h(px(self.layout.details(self.height - crate::HEADER_HEIGHT)))
             })
             .child(heading)
             .when(width <= 820., |el| {

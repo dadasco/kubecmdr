@@ -7,10 +7,14 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'"
     />
+    <link rel="icon" type="image/svg+xml" href="../../../src/port-side.svg" />
     <link rel="stylesheet" href="../web/screen.css" />
+    <link rel="stylesheet" href="./session.css" />
     <title>kubecmdr · Resources</title>
   </head>
   <body>
+    <div id="focus-label" role="status" aria-atomic="true"></div>
+    <div id="resource-table"></div>
     <script type="module" src="./start.ts"></script>
   </body>
 </html>

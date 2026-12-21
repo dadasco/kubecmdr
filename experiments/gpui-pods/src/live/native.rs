@@ -141,7 +141,11 @@ impl Host {
     async fn invoke(&self, command: Value) -> Result<kubecmdr_core::Reply, String> {
         let request: Command = serde_json::from_value(command).map_err(|_| String::new())?;
         #[cfg(feature = "yaml-edits")]
-        let reviewing = matches!(request, Command::ReviewYaml { .. });
+        let validation = match request {
+            Command::ReviewYaml { .. } => Some(true),
+            Command::ApplyYaml { .. } => Some(false),
+            _ => None,
+        };
         let editing = cfg!(feature = "yaml-edits")
             && matches!(
                 request,
@@ -247,8 +251,8 @@ impl Host {
         let _cancel = Cancel(worker.abort_handle());
         worker.await.map_err(|_| String::new())?.map_err(|e| {
             #[cfg(feature = "yaml-edits")]
-            if reviewing && matches!(e.code.as_str(), "invalid_yaml" | "invalidFields") {
-                return gpui_pods::yaml_edit::review_error(&e.message);
+            if let Some(reviewing) = validation {
+                return gpui_pods::yaml_edit::edit_error(&e.code, &e.message, reviewing);
             }
             e.code
         })
@@ -574,8 +578,16 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
                 let mut value = pod("Running", "2");
                 value["apiVersion"] = "v1".into();
                 value["kind"] = "Pod".into();
+                let key = "kubecmdr.io/last-edited-at";
+                value["metadata"]["annotations"][key] = json!("2026-01-01T00:00:00Z");
                 if r.method=="PATCH" {
                     value["metadata"]["labels"]=json!({"app":"demo"});
+                    // Echo only the time actually sent in this dry run or live patch.
+                    if let Some(stamp) = r.body.as_array()?.iter().find(|op| {
+                        op["op"] == "add" && op["path"] == "/metadata/annotations"
+                    }) {
+                        value["metadata"]["annotations"] = stamp["value"].clone();
+                    }
                 }
                 value
             }
@@ -840,19 +852,34 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             let mut request=panel.command(Read::Details);
             request["type"]=json!("beginYaml");
             let Effect::Draft(yaml)=session.finish(Ok(host.operation(request).await.unwrap()),0) else {panic!("expected a draft")};
+            let key = "kubecmdr.io/last-edited-at";
+            assert!(!yaml.contains(key));
+            assert!(!session.baseline.contains(key));
             let invalid=session.request(Action::Review,"kind: Pod\nkind: Pod\n",1).unwrap();
             let Effect::Invalid(error)=session.finish(host.operation(invalid).await,1) else {panic!("expected a duplicate key")};
             assert_eq!(error.to_string(),"Duplicate mapping key (line 2, column 1).");
+            let reserved = yaml.replace("metadata:", &format!("metadata:\n  annotations:\n    {key}: manual"));
+            let invalid = session.request(Action::Review, &reserved, 1).unwrap();
+            let Effect::Invalid(error) = session.finish(host.operation(invalid).await, 1) else {
+                panic!("expected a protected annotation diagnostic")
+            };
+            assert_eq!(error.to_string(), "Remove kubecmdr.io/last-edited-at from the draft. kubecmdr sets it on Apply.");
             assert!(!api.trace.lock().unwrap().iter().any(|r| r.method=="PATCH"));
             let draft=yaml.replace("metadata:", "metadata:\n  labels:\n    app: demo");
             let review=session.request(Action::Review,&draft,1).unwrap();
             session.finish(Ok(host.operation(review).await.unwrap()),2);
             let patches=||api.trace.lock().unwrap().iter().filter(|r| r.method=="PATCH").map(|r|r.path.contains("dryRun=All")).collect::<Vec<_>>();
             assert_eq!(patches(),vec![true]);
+            let rows = &session.preview.as_ref().unwrap().rows;
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].path, "/metadata/labels");
             let apply=session.request(Action::Apply,&draft,3).unwrap();
             let Effect::Finished(result)=session.finish(Ok(host.operation(apply).await.unwrap()),4) else {panic!("expected an applied patch")};
             assert_eq!(result["written"],true);
             assert_eq!(result["object"]["metadata"]["labels"]["app"],"demo");
+            assert_eq!(result["object"]["metadata"]["annotations"][key], "2026-12-19T14:32:08Z");
+            assert!(result["yaml"].as_str().unwrap().contains(key));
+            assert_eq!(result["adjusted"], false);
             assert_eq!(patches(),vec![true,false]);
         }
         // A non-GKE fixture has no monitoring source. Preserve the engine retry

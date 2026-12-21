@@ -24,9 +24,10 @@ fn reveal_runs(
     w: &mut Window,
     runs: &[TextRun],
 ) {
+    let size = w.text_style().font_size.to_pixels(w.rem_size());
     let shaped = w
         .text_system()
-        .shape_line(text.to_owned().into(), px(13.), runs, None);
+        .shape_line(text.to_owned().into(), size, runs, None);
     let width = scroll.bounds().size.width;
     let x = shaped.x_for_index(span.start);
     let right = shaped.x_for_index(span.end) + px(left + 12.);
@@ -69,7 +70,7 @@ pub(super) fn yaml_line(
     pos: usize,
     text: &str,
     hits: Vec<Mark>,
-    reveal: Option<&ScrollHandle>,
+    reveal: Option<(&ScrollHandle, f32)>,
     w: &mut Window,
 ) -> StyledText {
     use gpui_pods::inspection::YamlStyle;
@@ -89,7 +90,7 @@ pub(super) fn yaml_line(
             (range, color)
         });
     let line = StyledText::new(text.to_owned());
-    let Some((scroll, span)) = active else {
+    let Some(((scroll, left), span)) = active else {
         return line.with_highlights(marks);
     };
     // Measure and render the selected line with the exact same font runs.
@@ -106,7 +107,7 @@ pub(super) fn yaml_line(
     if cursor < text.len() {
         runs.push(base.to_run(text.len() - cursor));
     }
-    reveal_runs(scroll, text, &span, 56., w, &runs);
+    reveal_runs(scroll, text, &span, left, w, &runs);
     line.with_runs(runs)
 }
 impl Explorer {

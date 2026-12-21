@@ -120,12 +120,6 @@ impl Explorer {
                         this.state.chooser = page;
                         this.refresh_cluster_label();
                     }
-                    Ok(Destination::Choices(choices)) => {
-                        if choices.is_empty() {
-                            this.state.notice = "No matches available for this account.";
-                        }
-                        this.state.chooser.cloud = Some(choices);
-                    }
                     _ => {
                         this.state.notice =
                             "Unable to open this source. Check access and try again."
@@ -200,7 +194,7 @@ impl Explorer {
         };
         button
             .track_focus(&c.trigger)
-            .aria_label(label)
+            .focus_label(label, "button")
             .when(self.menu != Some(Menu::Cluster), |el| {
                 el.tooltip(move |_, cx| cx.new(|_| Tip(tip.clone())).into())
             })

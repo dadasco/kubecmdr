@@ -4,10 +4,10 @@ use axum::{
 };
 const FILES: &[(&str, &str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 pub async fn asset(uri: Uri) -> Response {
-    let path = if uri.path() == "/" {
-        "/index.html"
-    } else {
-        uri.path()
+    let path = match uri.path() {
+        "/" | "/index.html" if cfg!(feature = "gpui-only") => "/assets/gpui.html",
+        "/" => "/index.html",
+        path => path,
     };
     match FILES.iter().find(|f| f.0 == path) {
         Some((_, mime, data)) => ([("content-type", *mime)], *data).into_response(),
@@ -16,13 +16,28 @@ pub async fn asset(uri: Uri) -> Response {
 }
 
 #[test]
-fn preview_assets_are_opt_in_and_leave_react_at_root() {
+fn browser_build_embeds_only_the_selected_clients() {
     let has = |path: &str| FILES.iter().any(|(name, _, _)| *name == path);
-    assert!(has("/index.html"));
+    assert_eq!(has("/index.html"), !cfg!(feature = "gpui-only"));
+    if cfg!(feature = "gpui-only") {
+        assert!(FILES
+            .iter()
+            .all(|(name, _, _)| name.starts_with("/assets/gpui")));
+        assert_eq!(
+            FILES
+                .iter()
+                .filter(|(_, mime, _)| *mime == "application/wasm")
+                .count(),
+            1
+        );
+    }
     for path in [
         "/assets/gpui.html",
         "/assets/gpui-pods.js",
         "/assets/gpui-pods_bg.wasm",
+        "/assets/gpui-Lucide-LICENSE.txt",
+        "/assets/gpui-Inter-LICENSE.txt",
+        "/assets/gpui-FiraMono-LICENSE.txt",
     ] {
         assert_eq!(has(path), cfg!(feature = "gpui-ui"));
     }

@@ -1,6 +1,6 @@
 //! Inspector for connected views. Commands share the list's connection and generation.
 use super::*;
-use crate::adapter::timestamp;
+use crate::{adapter::timestamp, console_selection::Selection};
 use gpui_pods::{
     inspection::{Inspection, Read, Snapshot},
     inventory::Column,
@@ -63,7 +63,9 @@ pub(super) struct Panel {
     metadata: Option<metadata::Metadata>,
     edit_result: Option<&'static str>,
     edit_trigger: FocusHandle,
+    action_trigger: FocusHandle,
     restore_edit_focus: bool,
+    yaml_selection: Selection,
     yaml_copy: CopyStatus,
     yaml_scroll: UniformListScrollHandle,
     yaml_sensitive: bool,
@@ -111,6 +113,7 @@ impl Panel {
         if let Some(s) = self.data.details.value.as_mut()
             && s.search(q, self.yaml_sensitive, self.yaml_filter)
         {
+            self.yaml_selection.clear();
             self.show_yaml_match()
         }
     }
@@ -198,7 +201,11 @@ fn format_timestamp(s: &str) -> String {
         .unwrap_or_else(|| s.to_owned())
 }
 // A transport timeout cannot establish whether a patch reached Kubernetes.
-async fn bounded(host: &Host, command: Value, deadline: Task<()>) -> Result<Value, String> {
+pub(super) async fn bounded(
+    host: &Host,
+    command: Value,
+    deadline: Task<()>,
+) -> Result<Value, String> {
     let mut request = std::pin::pin!(host.operation(command));
     let mut deadline = std::pin::pin!(deadline);
     std::future::poll_fn(|ctx| {
@@ -219,7 +226,7 @@ impl Explorer {
             self.state.gke.then_some((name, scope)),
         )
     }
-    fn current_target(&self, target: &Inspection) -> bool {
+    fn current_inventory(&self) -> bool {
         self.state.flux.is_none()
             && self.state.info.is_none()
             && self.state.routes.is_none()
@@ -227,6 +234,10 @@ impl Explorer {
                 self.state.watch.health,
                 Health::Loaded | Health::Live | Health::Manual
             )
+            && self.state.connection.is_some()
+    }
+    fn current_target(&self, target: &Inspection) -> bool {
+        self.current_inventory()
             && self
                 .state
                 .connection
@@ -250,6 +261,7 @@ impl Explorer {
         if let Some(meta) = &mut panel.metadata {
             meta.collapse();
         }
+        panel.yaml_selection.clear();
         panel.yaml_copy = CopyStatus::Idle;
         // Retain completed snapshots. Restart pending requests against the new view.
         let retry_details = panel.details.take().is_some();
@@ -333,7 +345,9 @@ impl Explorer {
             metadata: None,
             edit_result: None,
             edit_trigger: cx.focus_handle().tab_index(0).tab_stop(true),
+            action_trigger: cx.focus_handle().tab_index(0).tab_stop(true),
             restore_edit_focus: false,
+            yaml_selection: Selection::new(cx),
             yaml_copy: CopyStatus::Idle,
             yaml_scroll: UniformListScrollHandle::new(),
             yaml_sensitive: false,
@@ -351,6 +365,7 @@ impl Explorer {
             return;
         }
         if read == Read::Details {
+            panel.yaml_selection.clear();
             panel.yaml_copy = CopyStatus::Idle;
             #[cfg(feature = "pod-files")]
             {
@@ -384,6 +399,7 @@ impl Explorer {
                 }
                 *panel.request(read) = None;
                 if read == Read::Details {
+                    panel.yaml_selection.clear();
                     panel.yaml_copy = CopyStatus::Idle;
                 }
                 panel.data.finish(read, result);
@@ -450,6 +466,7 @@ impl Explorer {
             }
         }
         panel.target = target;
+        panel.yaml_selection.clear();
         panel.yaml_copy = CopyStatus::Idle;
         panel.tab = tab;
         #[cfg(feature = "pod-files")]
@@ -570,11 +587,23 @@ impl Explorer {
                     )
                 },
             )
-            .when(self.actions_available(), |el| {
+            .when_some(panel.filter(|_| self.workload_column()), |el, panel| {
+                // A submission refreshes the inventory. Keep the same focus
+                // handle mounted while waiting for the new generation.
+                let enabled = self.actions_available();
+                let label = if enabled {
+                    "Workload actions"
+                } else {
+                    "Workload actions unavailable"
+                };
                 el.child(
-                    control("workload-actions", "Workload actions")
+                    control("workload-actions", label)
+                        .track_focus(&panel.action_trigger)
                         .child("Actions")
-                        .on_click(cx.listener(|this, _, w, cx| this.open_actions(w, cx))),
+                        .when(!enabled, inactive)
+                        .when(enabled, |button| {
+                            button.on_click(cx.listener(|this, _, w, cx| this.open_actions(w, cx)))
+                        }),
                 )
             })
             .when(panel.is_some(), |el| {
@@ -868,49 +897,66 @@ impl Explorer {
             )
     }
 
+    fn selected_text(&self, w: &Window) -> Option<String> {
+        let panel = self.state.panel.as_ref()?;
+        if self.state.editor.is_some() {
+            return None;
+        }
+        match panel.tab {
+            "YAML" => {
+                let span = panel.yaml_selection.selected(w)?;
+                let snap = panel.data.details.value.as_ref()?;
+                span.text(snap.len(), |row| snap.raw_row(row))
+            }
+            "Logs" => {
+                let logs = panel.logs.as_ref()?;
+                let span = logs.selection.selected(w)?;
+                span.text(logs.tail.len(), |row| logs.tail.raw_row(row))
+            }
+            _ => None,
+        }
+    }
+
     fn yaml_view(&self, s: &Snapshot, p: &Panel, width: f32, cx: &mut Context<Self>) -> Div {
+        let last = s.line(s.len().saturating_sub(1)).map_or(0, |(n, _)| n);
+        let gutter = console::gutter_width(last);
+        let text_left = gutter + console::GAP;
         let list = uniform_list(
             "yaml-lines",
             s.len(),
-            cx.processor(|this, range: std::ops::Range<usize>, w, _| {
+            cx.processor(move |this, range: std::ops::Range<usize>, w, _| {
                 let Some(panel) = this.state.panel.as_mut() else {
                     return Vec::new();
                 };
                 let Some(snap) = panel.data.details.value.as_ref() else {
                     return Vec::new();
                 };
+                panel.yaml_selection.begin(
+                    w,
+                    gpui_pods::selection::Span::all(snap.len(), |row| snap.raw_row(row)),
+                );
                 range
                     .map(|pos| {
                         let (n, value) = snap.line(pos).unwrap_or_default();
-                        line()
-                            .h(px(21.))
-                            .whitespace_nowrap()
-                            .child(
-                                div()
-                                    .w(px(56.))
-                                    .pr_2()
-                                    .text_right()
-                                    .text_color(rgb(MUTED))
-                                    .child(n.to_string()),
-                            )
-                            .child(if panel.yaml_copy.selected() {
-                                StyledText::new(value.to_owned()).with_highlights([(
-                                    0..value.len(),
-                                    HighlightStyle {
-                                        background_color: Some(rgb(0xc9defc).into()),
-                                        ..Default::default()
-                                    },
-                                )])
+                        let content = if panel.yaml_copy.selected() {
+                            StyledText::new(value.to_owned()).with_highlights([(
+                                0..value.len(),
+                                HighlightStyle {
+                                    background_color: Some(rgb(console::SELECTED).into()),
+                                    ..Default::default()
+                                },
+                            )])
+                        } else {
+                            let hits = snap.highlights(pos);
+                            let reveal = if panel.yaml_reveal == Some(pos) {
+                                panel.yaml_reveal = None;
+                                Some((&panel.yaml_horizontal, text_left))
                             } else {
-                                let hits = snap.highlights(pos);
-                                let reveal = if panel.yaml_reveal == Some(pos) {
-                                    panel.yaml_reveal = None;
-                                    Some(&panel.yaml_horizontal)
-                                } else {
-                                    None
-                                };
-                                search::yaml_line(snap, pos, value, hits, reveal, w)
-                            })
+                                None
+                            };
+                            search::yaml_line(snap, pos, value, hits, reveal, w)
+                        };
+                        console::numbered(n, gutter).child(panel.yaml_selection.row(pos, content))
                     })
                     .collect()
             }),
@@ -928,15 +974,24 @@ impl Explorer {
                 el.child(div().p_3().child("No matches."))
             })
             .child(
-                column()
-                    .id("yaml-scroll")
-                    .track_scroll(&p.yaml_horizontal)
-                    .flex_1()
+                p.yaml_selection
+                    .bind(
+                        console::inspector()
+                            .id("yaml-scroll")
+                            .track_scroll(&p.yaml_horizontal),
+                        cx,
+                        |this| Some(&mut this.state.panel.as_mut()?.yaml_selection),
+                        Self::selected_text,
+                    )
                     .overflow_x_scroll()
                     .child(
                         div()
                             .h_full()
-                            .w(px(search::scroll_width(width, s.longest, 56.)))
+                            .w(px(search::scroll_width(
+                                width - 2. * console::MARGIN,
+                                s.longest,
+                                text_left,
+                            )))
                             .child(list),
                     ),
             )

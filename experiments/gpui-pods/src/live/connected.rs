@@ -3,7 +3,7 @@ use super::*;
 use crate::adapter::Host;
 use cloud::Target;
 use gpui_pods::{
-    live_protocol::{Choice, Health, Payload, Watch, cloud_choices, subscription},
+    live_protocol::{Choice, Health, Payload, Watch, subscription},
     navigation::{Catalog, Item, Matches},
     resources::{Kind, SECTIONS, discover},
 };
@@ -61,6 +61,8 @@ pub(super) struct Live {
     pub(super) routes: Option<routes::Browse>,
     calendar: Option<calendar::Calendar>,
     pub(super) actions: Option<Box<details::actions::Dialog>>,
+    action_trigger: Option<(String, FocusHandle)>,
+    action_notice: Option<gpui_pods::workload_actions::Notice>,
     pub(super) editor: Option<Box<details::edit::Editor>>,
     panel: Option<details::Panel>,
     secret: Option<secrets::Panel>,
@@ -107,7 +109,6 @@ enum Advisory {
 enum Destination {
     Recover(Recovery),
     Home(Chooser),
-    Choices(Vec<Choice>),
     Connected {
         connection: String,
         kinds: Vec<Kind>,
@@ -142,7 +143,6 @@ async fn resolve(host: Host, choice: &Choice, local: bool) -> Result<Destination
     };
     match result["type"].as_str() {
         Some("sources") => Chooser::load(host, result).await.map(Destination::Home),
-        Some("projects" | "clusters") => Ok(Destination::Choices(cloud_choices(command, &result))),
         Some("connected") => {
             let connection = result["connection"].as_str().ok_or(())?.to_owned();
             let namespace = result["namespace"].as_str().unwrap_or_default().to_owned();
@@ -361,8 +361,18 @@ impl Explorer {
                             if this.inv.totals_expired(now) {
                                 this.refresh_totals(cx);
                             }
-                            if expired || this.ages.due(now.div_euclid(1000)) {
+                            let seconds = now.div_euclid(1000);
+                            let redraw = expired || this.ages.due(seconds);
+                            if redraw {
                                 cx.notify()
+                            }
+                            // The accessible Age column can be scrolled off the canvas.
+                            #[cfg(target_family = "wasm")]
+                            if !redraw
+                                && let Some(table) = &mut this.web_table
+                                && table.ages.due(seconds)
+                            {
+                                table.publish(&this.inv);
                             }
                         }
                     })
@@ -383,6 +393,8 @@ impl Explorer {
                 shells: Default::default(),
                 editable: false,
                 actions: None,
+                action_trigger: None,
+                action_notice: None,
                 editor: None,
                 cluster_identity: Default::default(),
                 info: None,
@@ -438,6 +450,8 @@ impl Explorer {
             brand_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             #[cfg(target_family = "wasm")]
             about: None,
+            #[cfg(target_family = "wasm")]
+            web_table: None,
             #[cfg(not(target_family = "wasm"))]
             opening_about: None,
             logo: Arc::new(Image::from_bytes(
@@ -485,7 +499,9 @@ impl Explorer {
         }
     }
     fn choose(&mut self, choice: Choice, cx: &mut Context<Self>) {
-        if self.adding_cluster() && choice.command["type"] != "connect" {
+        if choice.command["type"] == "projects" {
+            self.open_gke(choice, cx);
+        } else if self.adding_cluster() && choice.command["type"] != "connect" {
             self.browse_clusters(choice, cx);
         } else {
             self.navigate(choice, None, cx)
@@ -531,12 +547,15 @@ impl Explorer {
             self.state.forwards = Default::default();
         }
         self.drop_actions(cx);
+        self.state.action_trigger = None;
+        self.state.action_notice = None;
         self.drop_editor(cx);
         self.close();
         let local = self.state.chooser.is_local();
         self.state.advisory = None;
         self.state.busy = true;
         self.state.notice = match choice.command["type"].as_str() {
+            Some("logout") => "Closing session…",
             Some("sources") => "Loading connections…",
             Some("connect") => "Connecting…",
             _ => "Loading…",
@@ -557,7 +576,11 @@ impl Explorer {
         self.state.catalog = Catalog::default();
         self.state.sidebar = Default::default();
         self.state.quick = Default::default();
-        if choice.command["type"] == "sources" {
+        let signing_out = choice.command["type"] == "logout";
+        if signing_out {
+            self.state.chooser.reset_panels();
+            self.state.chooser.directory = Default::default();
+        } else if choice.command["type"] == "sources" {
             // Keep tab-only entries across a failed reload and its retry.
             let saved = self.state.chooser.take_tab_saved();
             self.state.chooser = Chooser::default();
@@ -574,6 +597,33 @@ impl Explorer {
         let old = self.state.connection.take();
         cx.notify();
         cx.spawn(async move |weak, cx| {
+            if signing_out {
+                // Invalidate the connection before logout, including pending
+                // volume windows. Never retry a sign-out without a new click.
+                if let Some(id) = old {
+                    let _ = details::bounded(
+                        &host,
+                        json!({"type":"disconnect","connection":id}),
+                        cx.background_executor().timer(Duration::from_secs(5)),
+                    )
+                    .await;
+                }
+                let result = details::bounded(
+                    &host,
+                    choice.command,
+                    cx.background_executor().timer(Duration::from_secs(15)),
+                )
+                .await;
+                if !result.is_ok_and(|reply| reply["type"] == "loggedOut") {
+                    let _ = weak.update(cx, |this, cx| {
+                        this.state.busy = false;
+                        this.state.notice =
+                            "Could not confirm sign-out. Reopen kubecmdr to check the session.";
+                        cx.notify();
+                    });
+                }
+                return;
+            }
             if let Some(id) = old {
                 let _ = host
                     .call(json!({"type":"disconnect","connection":id}))
@@ -635,15 +685,6 @@ impl Explorer {
                         this.state.notice = "";
                         page.restore_tab_saved(this.state.chooser.take_tab_saved());
                         this.state.chooser = page;
-                    }
-                    Ok(Destination::Choices(list)) => {
-                        this.state.notice = if list.is_empty() {
-                            "No matches available for this account."
-                        } else {
-                            ""
-                        };
-                        this.state.chooser.cloud = Some(list);
-                        this.state.chooser.license = false;
                     }
                     Ok(Destination::Connected {
                         editable,
@@ -794,6 +835,7 @@ impl Explorer {
             // Drop old jobs before requesting any data in a new scope.
             self.state.calendar = Some(calendar::Calendar::new(cx));
         }
+        self.state.action_notice = None;
         self.state.scope = scope;
         if self.state.routes.is_some() {
             self.refresh_routes(cx)
@@ -1002,6 +1044,20 @@ impl Explorer {
         };
         if !notice.is_empty() {
             area = area.child(line().px_3().text_color(rgb(ACCENT)).child(notice))
+        }
+        if let Some(result) = &self.state.action_notice {
+            let dismiss = control("dismiss-action-notice", "Dismiss notification")
+                .tooltip(|_, cx| cx.new(|_| Tip("Dismiss notification".into())).into())
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.state.action_notice = None;
+                    cx.notify()
+                }));
+            area = area.child(notice_bar(
+                "action-notice".into(),
+                result.text.clone(),
+                result.error,
+                dismiss,
+            ));
         }
         if self.inv.kind.as_ref().is_some_and(Kind::cronjobs) && !self.state.expanded {
             area = area.child(self.cron_toggle(cx));
