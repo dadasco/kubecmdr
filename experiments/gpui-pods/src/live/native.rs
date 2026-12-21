@@ -574,8 +574,16 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
                 let mut value = pod("Running", "2");
                 value["apiVersion"] = "v1".into();
                 value["kind"] = "Pod".into();
+                let key = "kubecmdr.io/last-edited-at";
+                value["metadata"]["annotations"][key] = json!("2026-01-01T00:00:00Z");
                 if r.method=="PATCH" {
                     value["metadata"]["labels"]=json!({"app":"demo"});
+                    // Echo only the time actually sent in this dry run or live patch.
+                    if let Some(stamp) = r.body.as_array()?.iter().find(|op| {
+                        op["op"] == "add" && op["path"] == "/metadata/annotations"
+                    }) {
+                        value["metadata"]["annotations"] = stamp["value"].clone();
+                    }
                 }
                 value
             }
@@ -840,6 +848,9 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             let mut request=panel.command(Read::Details);
             request["type"]=json!("beginYaml");
             let Effect::Draft(yaml)=session.finish(Ok(host.operation(request).await.unwrap()),0) else {panic!("expected a draft")};
+            let key = "kubecmdr.io/last-edited-at";
+            assert!(!yaml.contains(key));
+            assert!(!session.baseline.contains(key));
             let invalid=session.request(Action::Review,"kind: Pod\nkind: Pod\n",1).unwrap();
             let Effect::Invalid(error)=session.finish(host.operation(invalid).await,1) else {panic!("expected a duplicate key")};
             assert_eq!(error.to_string(),"Duplicate mapping key (line 2, column 1).");
@@ -849,10 +860,16 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
             session.finish(Ok(host.operation(review).await.unwrap()),2);
             let patches=||api.trace.lock().unwrap().iter().filter(|r| r.method=="PATCH").map(|r|r.path.contains("dryRun=All")).collect::<Vec<_>>();
             assert_eq!(patches(),vec![true]);
+            let rows = &session.preview.as_ref().unwrap().rows;
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].path, "/metadata/labels");
             let apply=session.request(Action::Apply,&draft,3).unwrap();
             let Effect::Finished(result)=session.finish(Ok(host.operation(apply).await.unwrap()),4) else {panic!("expected an applied patch")};
             assert_eq!(result["written"],true);
             assert_eq!(result["object"]["metadata"]["labels"]["app"],"demo");
+            assert_eq!(result["object"]["metadata"]["annotations"][key], "2026-12-19T14:32:08Z");
+            assert!(result["yaml"].as_str().unwrap().contains(key));
+            assert_eq!(result["adjusted"], false);
             assert_eq!(patches(),vec![true,false]);
         }
         // A non-GKE fixture has no monitoring source. Preserve the engine retry
