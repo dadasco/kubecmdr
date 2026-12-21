@@ -1,23 +1,13 @@
 import { routesFrame,routesRequest } from "./fixtureHost.test-support";
-import { createElement } from "react";
 import { fixtureHost, fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
-import {
-  render,
-  screen,
-  cleanup,
-  act,
-  fireEvent,
-} from "@testing-library/react";
-import { App } from "./App";
 import { test, vi, expect, afterEach } from "vitest";
-import { createHost, webHost } from "./web";
-vi.mock("./wasm", () => ({ loadModel: async () => vi.fn() }));
+import { createHost, webHost } from "./webTransport";
+import { createHost as createTransport } from "./webTransport";
 afterEach(() => {
-  cleanup();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-test("hosted tabs clear displayed data and stop requests on sibling logout", async () => {
+test("hosted tabs abort the session and stop requests on sibling logout", async () => {
   vi.useFakeTimers();
   history.replaceState(null, "", "/#" + "b".repeat(64));
   const close = vi.fn();
@@ -37,30 +27,29 @@ test("hosted tabs clear displayed data and stop requests on sibling logout", asy
   });
   const host = await createHost();
   expect(host.openForward).toBeUndefined();
-  const fixture = fixtureHost();
-  await act(async () => {
-    render(createElement(App, { host: { ...host, ...fixture } }));
-  });
-  await act(async () => {
-    fireEvent.click(screen.getByText("old-cluster"));
-  });
-  expect(screen.getByText("api")).toBeTruthy();
-  expect(fixture.evaluate).toHaveBeenCalled();
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(5000);
-  });
-  expect(screen.queryByText("api")).toBeNull();
-  const calls = fixture.evaluate.mock.calls.length;
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(120000);
-  });
-  expect(fixture.evaluate).toHaveBeenCalledTimes(calls);
-  expect(fixture.signals.every((s) => s.aborted)).toBe(true);
-  fixture.release();
-  expect(screen.getByText("Reopen kubecmdr")).toBeTruthy();
+  expect(host.session?.signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(host.session?.signal.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(120000);
   expect(close.mock.calls).toEqual([[true]]);
   await expect(host.call({ type: "sources" })).rejects.toThrow("Session ended");
 });
+test("only the GPUI transport requests the fixed hosted return page", async () => {
+  history.replaceState(null, "", "/assets/gpui.html?next=ignored");
+  const fetch = vi.fn(async (path: string) => {
+    if (path === "/api/v1/mode") return Response.json("hosted");
+    if (path === "/api/v1/session") return new Response(null, { status: 401 });
+    return Response.json({ url: "https://accounts.google.com/o/oauth2/v2/auth" });
+  });
+  vi.stubGlobal("fetch", fetch);
+  for (const [client, path] of [[undefined, "/oauth/start"], ["gpui", "/oauth/start?ui=gpui"]] as const) {
+    const host = await createTransport(client);
+    await host.call({ type: "signInStart" });
+    expect(fetch.mock.calls.at(-1)?.[0]).toBe(path);
+  }
+  history.replaceState(null, "", "/");
+});
+
 test("signed-out hosted bootstrap exposes only delegated Google sign-in", async () => {
   const fetch = vi.fn(async (path: string) => {
     if (path.endsWith("mode")) return Response.json("hosted");
@@ -71,9 +60,6 @@ test("signed-out hosted bootstrap exposes only delegated Google sign-in", async 
   });
   vi.stubGlobal("fetch", fetch);
   const host = await createHost();
-  render(createElement(App, { host }));
-  await screen.findByText("Sign in with Google");
-  expect(screen.queryByText("Sign out")).toBeNull();
   expect(await host.call({ type: "capabilities" })).toEqual({
     type: "capabilities",
     mode: "hosted",
@@ -197,7 +183,7 @@ test("volume_window child accepts only its opener and scrubs access on lost chan
   vi.stubGlobal("opener", opener);
   const api = vi.fn();
   vi.stubGlobal("fetch", api);
-  const { receiveVolume } = await import("./web");
+  const { receiveVolume } = await import("./volumeWeb");
   const child = receiveVolume();
   const { port1, port2 } = new MessageChannel();
   const handshake = (source: unknown, origin: string) => {
@@ -305,6 +291,21 @@ test("volume_window failed claim settles before the error window closes", async 
     child.launch.close();
     child.port.close();
   }
+});
+
+test("volume_window releases the binding when the end request fails", async () => {
+  const host = await webHost();
+  vi.stubGlobal("fetch", async (_: string, init: RequestInit) =>
+    JSON.parse(String(init.body)).type === "claimVolume"
+      ? Response.json({ type: "volumeClaimed", handle: "bound" })
+      : Response.json({ code: "volumeExpired" }, { status: 403 }),
+  );
+  const { launch, port } = await launchVolume(host);
+  port.postMessage({ id: 2, command: { type: "endVolume", handle: "bound" } });
+  await expect(launch.cleanup).resolves.toBeUndefined();
+  expect(launch.closed.aborted).toBe(false);
+  launch.close();
+  port.close();
 });
 
 test("volume_window disconnect reports cleanup of a revoked handle", async () => {
@@ -635,3 +636,47 @@ test.each(["a", "b", "disconnect"])(
     }
   },
 );
+
+test("cancelling an inspector read leaves the web session active", async () => {
+  const expired = vi.fn();
+  const host = await webHost({ headers: {}, expired });
+  const pending = new AbortController();
+  const api = vi.fn(async (_: string, _init: RequestInit) =>
+    Response.json({ type: "events", events: [] }),
+  );
+  vi.stubGlobal("fetch", api);
+  const object = {
+    view: { connection: "c", resource: "p", generation: 1, namespace: "blue" },
+    name: "app", uid: "u", namespace: "blue",
+  };
+  await host.call({ type: "events", object }, pending.signal);
+  const signal = api.mock.calls[0][1].signal;
+  expect(signal?.aborted).toBe(false);
+  pending.abort();
+  expect(signal?.aborted).toBe(true);
+  await host.call({ type: "events", object });
+  expect(api.mock.calls[1][1].signal?.aborted).toBe(false);
+  expect(expired).not.toHaveBeenCalled();
+});
+
+test("cancelling GKE discovery leaves connection commands and the session active", async () => {
+  const expired = vi.fn();
+  const host = await webHost({ headers: {}, expired });
+  const api = vi.fn(async (_: string, _init: RequestInit) =>
+    Response.json({ type: "error", message: "fixture" }),
+  );
+  vi.stubGlobal("fetch", api);
+  const pending = new AbortController();
+  await host.call({ type: "projects", account: "g" }, pending.signal);
+  await host.call({ type: "clusters", account: "g", project: "team" }, pending.signal);
+  await host.call({
+    type: "connect",
+    selection: {
+      type: "google", account: "g", project: "team", location: "west", cluster: "demo", endpoint: "dns",
+    },
+  }, pending.signal);
+  pending.abort();
+  await host.call({ type: "projects", account: "g" });
+  expect(api.mock.calls.map(([, init]) => init.signal?.aborted)).toEqual([true, true, false, false]);
+  expect(expired).not.toHaveBeenCalled();
+});

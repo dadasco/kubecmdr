@@ -1,11 +1,29 @@
 import { test, vi, expect, afterEach } from "vitest";
-import { createHost } from "./web";
-vi.mock("./wasm", () => ({ loadModel: async () => vi.fn() }));
+import { createHost } from "./webTransport";
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
+test.each(["hosted", "localWeb"])("failed renderer startup releases the %s tab", async (mode) => {
+  vi.useFakeTimers();
+  history.replaceState(null, "", "/#" + "a".repeat(64));
+  const requests: string[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    expect(location.hash).toBe("");
+    if (path.endsWith("mode")) return Response.json(mode);
+    if (path.endsWith("launch")) return Response.json({ token: "t", csrf: "c" });
+    if (path.endsWith("session")) return Response.json({ tab: "tab", csrf: "c", remaining: 300 });
+    requests.push(path === "/api/v1/call" ? JSON.parse(String(init?.body)).type : path);
+    return Response.json({});
+  });
+  const host = await createHost();
+  host.closeTab!();
+  host.closeTab!();
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(requests).toEqual([mode === "hosted" ? "/api/v1/close" : "logout"]);
+});
+
 test("strips link before exchange and requires another on reload", async () => {
   vi.useFakeTimers();
   const link = "a".repeat(64);

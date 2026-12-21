@@ -190,13 +190,28 @@ async fn dispatch(web: Web, req: Request, review_route: bool) -> Result<Response
 }
 async fn subscribe(State(web): State<Web>, req: Request) -> Result<Response, Error> {
     let (id, life) = check(web.access.as_ref(), req.headers())?;
+    let pages = req
+        .headers()
+        .get("x-kubecmdr-snapshot")
+        .is_some_and(|h| h == "pages-v1");
     let Json(request) = Json::<Subscription>::from_request(req, &())
         .await
         .map_err(|_| invalid_request(StatusCode::BAD_REQUEST))?;
+    let open = async {
+        if pages
+            && matches!(
+                request,
+                Subscription::View { .. } | Subscription::Namespaces { .. }
+            )
+        {
+            return web.engine.subscribe_pages(id, request).await;
+        }
+        web.engine.subscribe(id, request).await
+    };
     let feed = tokio::select! {
         biased;
         _ = life.cancelled() => return Err(denied()),
-        r = web.engine.subscribe(id, request) => r.map_err(error)?,
+        r = open => r.map_err(error)?,
     };
     Ok(crate::stream::response(feed, life))
 }

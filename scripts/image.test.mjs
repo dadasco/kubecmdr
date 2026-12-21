@@ -54,3 +54,42 @@ test("image runs with no host credentials or desktop runtime", () => {
     podSpec.containers[0].ports[0].containerPort,
   );
 });
+
+test("the hosted image builds a single GPUI client and verifies the embedded module", () => {
+  const file = readFileSync("Dockerfile", "utf8");
+  const allow = readFileSync(".dockerignore", "utf8").split(/\r?\n/);
+  for (const path of [
+    "vite.config.runtime.ts",
+    "scripts/build-gpui.mjs",
+    "scripts/compiler.mjs",
+    "experiments/gpui-pods/Cargo.lock",
+    "experiments/gpui-pods/live-web/index.html",
+  ])
+    assert.ok(allow.includes("!" + path), path);
+  assert.match(
+    file,
+    /^COPY vite\.config\.runtime\.ts tsconfig\.json LICENSE \.\/$/m,
+  );
+  assert.match(file, /^COPY experiments\/gpui-pods experiments\/gpui-pods$/m);
+  assert.match(file, /^RUN GPUI_COMPILER_EVIDENCE=1 npm run build:web$/m);
+  assert.match(file, /^COPY --from=web \/app\/dist\/gpui dist\/gpui$/m);
+  assert.doesNotMatch(file, /dist\/web|COPY index\.html|build-wasm|\.tsx/);
+  assert.match(
+    file,
+    /cargo auditable build .*--message-format=json-render-diagnostics/,
+  );
+  assert.match(
+    file,
+    /FROM web AS server[\s\S]*RUN node scripts\/compiler.mjs server/,
+  );
+  for (const kind of ["server", "wasm"])
+    assert.ok(
+      file.includes(
+        "COPY --from=server /app/target/" +
+          kind +
+          "-evidence.json /" +
+          kind +
+          ".json",
+      ),
+    );
+});

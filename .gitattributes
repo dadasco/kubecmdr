@@ -1,5 +1,7 @@
 # The notice catalog and source kits pin the exact bytes delivered on all platforms.
 policy/notices/*.txt text eol=lf
+experiments/gpui-pods/assets/Lucide-LICENSE text eol=lf
+experiments/gpui-pods/assets/lucide.json text eol=lf
 
 # Verify the exact CLA and privacy notice bytes on every platform.
 CLA.md text eol=lf

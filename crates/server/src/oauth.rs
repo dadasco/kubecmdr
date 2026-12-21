@@ -81,11 +81,13 @@ pub(crate) struct Pending {
     nonce: String,
     verifier: String,
     expires: Instant,
+    gpui: bool,
 }
 const DENIED: StatusCode = StatusCode::FORBIDDEN;
 pub(crate) async fn start(
     State(host): State<Arc<Hosted>>,
     headers: HeaderMap,
+    uri: axum::http::Uri,
 ) -> Result<Response, StatusCode> {
     if cookie(&headers).is_some_and(|key| host.active(key)) {
         return Err(DENIED);
@@ -108,6 +110,8 @@ pub(crate) async fn start(
             nonce,
             verifier: auth.verifier,
             expires: now + Duration::from_secs(300),
+            // Bind a fixed client choice to this one-time attempt, never a return URL.
+            gpui: uri.query() == Some("ui=gpui"),
         },
     );
     let mut res = Json(json!({"url":url})).into_response();
@@ -199,7 +203,7 @@ pub(crate) async fn callback(
         },
     )
     .map_err(|_| DENIED)?;
-    let mut res = Redirect::to("/").into_response();
+    let mut res = Redirect::to(if p.gpui { "/assets/gpui.html" } else { "/" }).into_response();
     host.sign_in(provider, ttl, res.headers_mut())?;
     Ok(res)
 }

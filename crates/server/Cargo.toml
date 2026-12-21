@@ -4,6 +4,11 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 
+[features]
+gpui-only = ["gpui-ui"]
+# Compatibility aliases for existing build invocations.
+gpui-ui = []
+
 [dependencies]
 getrandom = "0.3"
 kubecmdr-google = { path = "../google" }
@@ -15,8 +20,8 @@ url = "2"
 async-trait = "0.1"
 axum = "0.8"
 futures-util = "0.3"
-kubecmdr-core = { path = "../core" }
-kubecmdr-engine = { path = "../engine" }
+kubecmdr-core = { path = "../core", features = ["snapshot-pages"] }
+kubecmdr-engine = { path = "../engine", features = ["snapshot-pages"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 tokio-util = "0.7"

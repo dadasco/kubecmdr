@@ -6,11 +6,11 @@ Run one Linux replica behind a private HTTPS reverse proxy. Each person signs in
 
 The Linux image runs a statically linked Rust server as UID and GID 65532. The build uses musl and embeds the Rust dependency inventory with cargo-auditable. The pinned Distroless Debian 13 static image supplies CA roots and timezone data. The [filtered runtime](../open-source-policy.md#exclude-media-types) omits media-types. The server embeds the HTML, JavaScript, CSS and WASM content types at build time. It has no shell or package manager. Use container logs and the external proxy test for diagnostics.
 
-When updating the runtime, select the multi-platform manifest digest for the nonroot variant, rebuild the image and scan the final payload as well as both lockfiles. Review the build toolchain separately, including the statically linked C library. Keep the synthetic authentication and Kubernetes tests in the verification run.
+When updating the runtime, select the multi-platform manifest digest for the nonroot variant, rebuild the image and scan the final payload as well as the npm lock and both Cargo locks. Review the build toolchain separately, including the statically linked C library. Keep the synthetic authentication and Kubernetes tests in the verification run.
 
 ## Build and verify locally
 
-Use Docker with a running Linux engine, Node 24 and OpenSSL 3 or newer. The separate Rust integration harness also needs the [local Rust and WASM build tools](../../README.md) and a built dist/web directory. From the repository root run
+Use Docker with a running Linux engine, Node 24 and OpenSSL 3 or newer. The separate Rust integration harness also needs the [local Rust and WASM build tools](../../README.md) and a built `dist/gpui` directory. From the repository root run
 
 ```sh
 docker version
@@ -24,6 +24,20 @@ node scripts/check-image.mjs kubecmdr:test
 The build produces the web bundle and embeds it in the Linux server. The check creates disposable containers with no published ports or external network access. It copies in synthetic settings, checks rejection of an alternate issuer and loads the release assets over a local verified TLS connection. It checks the Google authorization URL without following it. The release service must reject synthetic session cookies.
 
 The check then launches a separate Rust test build of the hosted router behind a loopback HTTPS proxy. A test-only signed OIDC exchange authenticates two users. A synthetic Kubernetes HTTPS server supplies discovery, list and watch responses. The harness verifies a real authenticated subscription, denial of the same handles to the other user and logout during streaming. Run `cargo test --locked -p kubecmdr-server --test hosted` for additional claim validation and expiry tests. These checks do not log in to Google or connect to a real cluster.
+
+### Test the standalone GPUI image
+
+Both local and hosted servers embed the GPUI client at `/`, `/index.html` and `/assets/gpui.html`. Build the web client before compiling the server. Paged snapshots are always available. The old `gpui-ui` and `gpui-only` feature flags remain compatible.
+
+The [root Dockerfile](../../Dockerfile) builds the full browser client. It checks the GPUI compiler trace against the [GPUI lockfile](../../experiments/gpui-pods/Cargo.lock), the server trace against the [workspace lockfile](../../Cargo.lock) and the exact WebAssembly bytes embedded in the server. Use the same image for the standalone HTTPS check. To run the authenticated stream test independently, build the local browser assets first.
+
+```sh
+node scripts/check-image.mjs --image-only kubecmdr:test
+npm run build:web
+node scripts/check-image.mjs --stream-only
+```
+
+The proxy checks the GPUI bindings, license files and WebAssembly. The stream check verifies the fixed sign-in redirect, a paged snapshot, cross-user denial, watch updates and logout. The Docker `evidence` target exports both compiler reports for the [dependency review](../open-source-policy.md#gpui-preview-intake). Passing these local checks does not authorize distribution.
 
 ## Configure access
 

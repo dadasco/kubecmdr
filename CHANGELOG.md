@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- Run the full GPUI suite inside the existing native PR checks on macOS and Windows. Keep the protected workflow definition unchanged.
+
+- Limit the Apple distribution exception to verified GPUI disk images for Apple Silicon. Skip Mac packaging when the release workflow is disabled or its status cannot be verified.
+
+- The direct DMG review accounts for eight compiled Apple dependencies and checks that WebKit and the Objective-C exception helper stay absent.
+
+- The [macOS release workflow](docs/releasing.md#release-environment) now builds GPUI with Cargo. It checks GitHub deployment protections and the full dependency inventory before credential use, separates Developer ID signing from notarization and verifies the mounted app against compiler output. Public packaging remains on hold.
+- The [Mac inventory check](docs/open-source-policy.md#direct-apple-silicon-dmg) checks all five platform graphs and verifies the application, GPUI and SDK records separately. It keeps distribution approvals unchanged.
+- The [private GPUI disk image check](docs/releasing.md#private-gpui-disk-image) builds an Apple Silicon app, checks its 385 runtime entries against the compiler, verifies the mounted app and scans both inventories for advisories. It stages the Lucide and Feather credits, package notices and matching MPL sources.
+- The [direct DMG review](docs/open-source-policy.md#direct-apple-silicon-dmg) records 23 compiled Apple dependencies, 104 GPUI runtime versions and 21 build-only versions. It also checks that 56 identifiers reported by Syft and 17 additional build identifiers stay out of both dependency graphs and all compiler units. Public release remains on hold.
+- The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.
+- The GPUI notice report now verifies shared Apple credits and preserves the platform code’s Chromium, Ghostty, Slug, display-link and keyboard inspector terms.
+- The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.
+- All 738 locked GPUI dependencies now have [intake records](docs/open-source-policy.md#gpui-preview-intake), including 277 GPUI-specific decisions and 17 separate SDK holds. Windows and browser have no missing entries. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining macOS blockers.
+- The [GPUI build checks](experiments/gpui-pods/README.md#check-dependency-intake) reject activation of the 18 GPUI inventory-only packages and feature changes to five library-only versions before compiling. The private report checks archived declarations, credits and supplemental notices, keeping held evidence separate from approvals.
+- The GPUI notice generator requires the AOM patent text for all four media packages. It preserves punctuation in the Windows-1252 patent file from `rav1e` 0.8.1 and rejects malformed UTF-8 in other supplemental notices.
+- Updated the [performance check](experiments/gpui-pods/tests/parity.md#reproduce) to run the four-size GPUI matrix without the removed React client.
+
+- Removed obsolete npm credits and notices from the active catalog. The catalog check flags entries left behind when packages are removed.
+
+- The dependency check now verifies the GPUI browser fonts, their original notices and the renamed Inter subset against the recorded source and file hashes.
+
+- The [hosted image](docs/guides/hosted.md#test-the-standalone-gpui-image) now embeds the full GPUI browser client. The root Dockerfile verifies the new compiler trace, the GPUI lock and the embedded module. The old model-only WebAssembly crate and separate preview Dockerfile have been removed.
+
+- GPUI replaces the React client on macOS, Windows and the web. Use `npm run dev` for native development and `npm run build:web` before starting the server. Both builds enable the full feature set. Removed the comparison applications and retained the static icon licenses.
+
+- The local and hosted servers now serve GPUI at the root and embed one browser module. Existing GPUI links and sign-in callbacks still work.
+
+- The [GPUI inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) can now verify archive declarations and collect the original MPL-2.0 sources for private review.
+
+- Added an [offline notice check](experiments/gpui-pods/README.md#inspect-preview-notices) for reviewed GPUI crates. It reads the verified archives directly and includes author lists, asset licenses, supplemental credits and nested notices.
+
+- Include the shared runtime dependency policy when building the hosted web client in Docker.
+
+- Added a [private dependency inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) for the GPUI preview. It checks every locked registry archive and distinguishes desktop and browser build dependencies. The [macOS guide](experiments/gpui-pods/README.md#trace-macos-platform-dependencies) shows how to trace the bindings required for rendering and notifications.
 - Connected [custodian withdrawals](docs/guides/cla-review.md#decision-withdrawal) and the [three-job merge coordinator](docs/guides/cla-review.md#protected-three-job-handoff). External merging remains disabled pending live verification.
 
 - Added a [protected production relay diagnostic](docs/guides/cla-review.md#test-the-production-relay) and a read-only check for the first contributor invitation. External merges remain suspended.
@@ -35,6 +70,8 @@
 - Added a protected [merge handoff comparison](docs/guides/cla-review.md#verify-the-merge-handoff) without issuing any storage or GitHub App tokens.
 
 - Scheduled [CLA collection](docs/cla-activation.md) for eligible new fork PRs from 19 December 2026 at 23:00 UTC. Confirm only when invited by the policy App. External merges remain blocked.
+
+- Check copied runtime assets against both their file digests and the [locked source package](docs/open-source-policy.md#run-and-interpret-the-checks).
 
 - Added [protected initialization](docs/guides/cla-review.md#initial-suspended-order) for a suspended CLA order with independent readback before activation.
 
@@ -72,6 +109,80 @@
 - Isolated [synthetic CLA rehearsals](docs/guides/cla-review.md#private-storage-rehearsal) in a separate private EU bucket with dedicated credentials.
 
 - Distinguished GitHub Actions retention, Cloudflare R2 deletion and provider backups from Dadasco’s retention schedule in the [privacy notice](docs/contributor-privacy.md#retention-schedule). CLA collection remains closed.
+
+- Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
+  - Find GKE clusters by project or enter a location, cluster name and endpoint manually in GPUI. Review partial results and choose when to connect. Failed connections keep the submitted details for retry. Navigate long lists with the keyboard, including after scrolling with the mouse or pressing End and Enter in quick succession.
+  - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
+  - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
+  - Reuse GPUI log row positions when long Unicode streams roll past the 1 MiB retention limit.
+  - Use the browser’s local fonts for supported Chinese, Japanese and Korean characters missing from the GPUI preview fonts.
+  - Wrap wide characters by their console width in GPUI Pod logs and keep the active search result in view as the window changes size.
+  - Close the active GPUI volume browser with Command-W on macOS and run the same session cleanup as the native close button.
+  - Read the highlighted cluster, namespace and Google picker choices during GPUI browser keyboard navigation.
+  - Open Restart, Scale and Delete directly from GPUI Deployment and StatefulSet rows when workload actions are enabled. Confirmation buttons announce the target and warnings.
+  - Expose visible GPUI resource rows, sort direction, container descriptions and selection to browser screen readers.
+  - Announce GPUI browser focus changes and selected resources through a single status region.
+  - Test a standalone [hosted GPUI image](docs/guides/hosted.md#test-the-standalone-gpui-image) with the existing HTTPS and authorization fixtures.
+  - Check active GPUI crate versions on macOS, Windows and WebAssembly against existing dependency approvals and distribution holds.
+  - Package a local native GPUI preview with `npm run bundle:gpui` in a separate directory from release builds.
+  - Build the GPUI desktop and browser previews from PowerShell or a Mac shell with `npm run build:gpui`.
+  - Read GPUI shell history with Shift+Page Up and Shift+Page Down. Forward modified function and editing keys to terminal programs.
+  - Report focus changes and pixel mouse positions to GPUI Pod shell programs that request them.
+  - Explain the [automatic edit timestamp](docs/guides/yaml-editing.md#latest-yaml-edit-time) in both server and local GPUI YAML reviews. The editor keeps the draft and explains failures caused by an invalid server date or a changed timestamp.
+  - Round the corners of GPUI YAML and file previews to match Logs and size the line-number gutter to fit the displayed numbers.
+  - Select and copy passages from GPUI logs, YAML and file previews on desktop and web. Select All respects filters and file pages.
+  - Match GPUI YAML, draft and review text and Pod and volume file previews to the dark 11 px monospace log console.
+  - Restore the dark console and 11 px monospace type in GPUI Pod logs on desktop and web, including filtered and empty output.
+  - Restore the kubecmdr, File, Edit, View, Window and Help menus in the GPUI macOS preview. Close and Quit keep the existing draft and pending write checks.
+  - Double-click the empty part of the GPUI title bar on macOS to maximize or restore the window.
+  - Scroll stacked GPUI port forward warnings to keep the focused dismiss button visible during keyboard navigation.
+  - Keep GPUI resource and namespace pickers within short windows when alerts appear above the toolbar.
+  - Align GPUI warning and confirmation banners so the table and dismiss button stay in place when the outcome changes.
+  - Show [workload action results](experiments/gpui-pods/README.md#optional-workload-actions) above the GPUI table. Scale, restart and delete requests now close the dialog and refresh the list automatically.
+  - Show [port forward failures](experiments/gpui-pods/README.md#optional-port-forwarding) above the GPUI workspace. Dismiss individual alerts without opening Port Forwards.
+  - Show the kubecmdr icon in the Dock and Windows taskbar when running the [GPUI desktop preview](experiments/gpui-pods/README.md#connected-preview).
+  - Reclaim the space beside the [GPUI logo](experiments/gpui-pods/README.md#connected-preview) in full screen and show an Exit Full Screen button.
+  - Preserve the [other sidebar width](experiments/gpui-pods/README.md#panel-settings) when the window changes size mid-drag.
+  - Launch the Windows [GPUI desktop preview](experiments/gpui-pods/README.md#connected-preview) without an extra console window in release builds.
+  - Restore [local web panel settings](experiments/gpui-pods/README.md#panel-settings) across React and GPUI tabs. Narrow sidebar drags now save on release.
+  - Match the [desktop explorer](experiments/gpui-pods/README.md#connected-preview) window limits and give macOS window controls space in the header.
+  - Keep the cluster picker and hosted Sign out visible in the [GPUI header](experiments/gpui-pods/README.md#cluster-menu) on small screens.
+  - Build all six optional GPUI workflows together with the [combined desktop and web build](experiments/gpui-pods/README.md#combined-development-build). They remain opt-in.
+  - Release the browser’s [volume window](experiments/gpui-pods/README.md#optional-volume-browser) channel and unused ticket when the child renderer fails to initialize.
+  - Sign out from the [hosted GPUI explorer](experiments/gpui-pods/README.md#cluster-menu) without first returning to Connections.
+  - Show mode-specific [session recovery instructions](experiments/gpui-pods/README.md#connections-screen) after sign-out or expiry without automatically opening a new tab session.
+  - Start hosted sign-in from the [GPUI Connections screen](experiments/gpui-pods/README.md#connections-screen) with the Google panel open.
+  - Return to GPUI after hosted Google sign-in when the user starts in the [GPUI browser explorer](experiments/gpui-pods/README.md#connected-preview).
+  - Release the browser tab’s session when either renderer fails to start. Hosted sessions in other tabs stay open.
+  - Use the [standalone browser build](experiments/gpui-pods/README.md#connected-preview) to run GPUI without building or embedding the React client.
+  - Load one WebAssembly module in the [GPUI browser explorer](experiments/gpui-pods/README.md#connected-preview). The desktop and web builds now share the embedded Rust model.
+  - Build the [GPUI desktop explorer](experiments/gpui-pods/README.md#connected-preview) with Cargo alone. About now includes the Lucide and Feather icon notices.
+  - Open [About kubecmdr](experiments/gpui-pods/README.md#about-kubecmdr) from the GPUI header to check the application version, license and third-party notices without interrupting the current connection.
+  - Expand folders in [Pod Files](experiments/gpui-pods/README.md#optional-pod-files) while keeping a file open. The GPUI preview now pages long files and highlights YAML on desktop and web.
+  - [Browse persistent volumes and claims](experiments/gpui-pods/README.md#optional-volume-browser) in a separate GPUI window. The optional preview uses a temporary Job for read-only access. Local sessions can also recover eligible released volumes with explicit approval.
+  - Reveal and copy one authorized [Secret key](experiments/gpui-pods/README.md#secret-details) in the GPUI preview. Values hide after 30 seconds or when the window loses focus.
+  - Save, rename, remove and switch clusters from the [GPUI cluster menu](experiments/gpui-pods/README.md#cluster-menu). Removing a saved entry keeps the current connection open. Hosted saves last for the current tab.
+  - Recover an expired OIDC session in the GPUI preview. Sign in through the browser, reload external credentials or retry saving without requesting another grant.
+  - Start from a centered Connections screen with saved clusters, accounts and expandable providers. Open Kubeconfig to see the file, context and namespace before connecting.
+  - Browse discovered resources, filter by namespace and watch changes. Large lists load in validated pages. The previous list stays visible during refresh. Compact rows and virtual scrolling reduce memory use for large inventories and catalogs. The preview skips timer-driven redraws while visible ages and usage stay unchanged.
+  - Refine a name search without sorting the entire inventory again on each keystroke.
+  - Keep your place in a scrolled resource table as watches add or remove rows above it. The Containers column shrinks when the widest Pod leaves the list.
+  - Explore Kustomization and HelmRelease dependency graphs in GPUI. Search for individual Pods in groups and expand release inventories in place.
+  - Trace FluxCD sources to managed resources across namespaces. Expand branches on demand, follow health and revisions, and inspect discovered resources from the tree.
+  - Try [port forwarding](experiments/gpui-pods/README.md#optional-port-forwarding) in the GPUI preview on Mac or local web. Select a TCP port in Pods or Services and manage listeners across namespaces.
+  - Browse [container files](experiments/gpui-pods/README.md#optional-pod-files) in a separately enabled GPUI preview. Review the connection-wide exec warning before listing directories, previewing text or calculating disk usage.
+  - Open [Pod shells](experiments/gpui-pods/README.md#optional-pod-shells) in a resizable GPUI dock on desktop or local web. Shells require a separate build switch and Kubernetes exec access. Use the keyboard to switch or close tabs and resize the dock. When terminal programs request mouse input, hold Shift to select or scroll locally. Hosted web and standard previews keep shells disabled.
+  - In builds with [workload actions](experiments/gpui-pods/README.md#optional-workload-actions), check permissions and confirm a Deployment or StatefulSet restart, replica change or deletion.
+  - Try [YAML editing](experiments/gpui-pods/README.md#optional-yaml-editor) in a separately enabled desktop or browser build. Search unsaved YAML without moving the caret. Syntax colors and green line numbers help identify changes. When validation reports a location, the editor marks the line in red and moves the cursor to the error. A discard prompt keeps the draft visible and focuses **Keep editing**. Confirming a desktop window close now closes the window. Review field changes with readable paths and a separate section for changes from Kubernetes. Compare original, current and draft values to resolve conflicts. Local reviews show a warning and require **Apply without preview**. Standard GPUI builds remain read-only.
+  - Switch CronJobs between List and Calendar. Inspect planned starts by local hour, including clock changes, frequent jobs and warnings for unknown schedules.
+  - Inspect Pod conditions and configuration, jump to scheduling events or failing containers and check dual-stack addresses, port bindings, volume mounts, devices and placement rules. Explore labels, annotations and read-only YAML. Secret summaries list key names only.
+  - Browse large event lists with the keyboard. GPUI renders nearby rows as you scroll, shows the newest Pod events first and preserves the server order for other resources.
+  - Search YAML and current or previous container logs with Find and Filter. Copy the full manifest or matching log lines. The YAML tab confirms copying and selects the document for keyboard copying if the browser blocks clipboard access. The log viewer remembers the wrapping preference.
+  - Inspect individual readings on GPUI Pod Metrics and Cluster Info charts. Both ends of the time range are labeled and gaps in the data interrupt the line and shading.
+  - Check readiness, capacity and workload counts in Cluster Info. Inspect resource usage for nodes, Pods, controllers, autoscalers, configuration and network resources. Network → Routes groups matches by hostname and shows destinations, listener evidence and usage. Cluster Info and Pod Metrics include interactive live charts and one-hour Cloud Monitoring charts for Google connections.
+  - GPUI performance checks now flag incomplete recordings and can verify visible updates from 1,000 through 100,000 Pods.
+  - The synthetic GPUI preview uses loopback port 4173 so WebKit can open it.
+- Single-namespace lists and watches now discard resources returned outside the selected namespace.
 
 - Clarified when a withdrawal blocks a merge in the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md). The [activation record](docs/cla-activation.md) keeps collection closed.
 

@@ -96,7 +96,26 @@ async fn foreign_handles_denied() {
 }
 #[tokio::test]
 async fn packaged_favicon_is_served_as_svg() {
-    let html = include_str!("../../../dist/web/index.html");
+    let html = include_str!("../../../dist/gpui/index.html");
+    for url in ["/", "/index.html", "/assets/gpui.html"] {
+        let response = app()
+            .oneshot(
+                Request::get(url)
+                    .header("host", "app.test")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            to_bytes(response.into_body(), 64 * 1024)
+                .await
+                .unwrap()
+                .as_ref(),
+            html.as_bytes()
+        );
+    }
     let path = html
         .split('"')
         .find(|part| part.starts_with("/assets/") && part.ends_with(".svg"))
@@ -118,7 +137,8 @@ async fn packaged_favicon_is_served_as_svg() {
 }
 #[tokio::test]
 async fn embedded_assets() {
-    for item in std::fs::read_dir("../../dist/web/assets").unwrap() {
+    let assets = "../../dist/gpui/assets";
+    for item in std::fs::read_dir(assets).unwrap() {
         let path = item.unwrap().path();
         if path.extension().unwrap() == "wasm" {
             let res = app()
@@ -138,7 +158,7 @@ async fn embedded_assets() {
                 .to_str()
                 .unwrap()
                 .contains("wasm-unsafe-eval"));
-            assert!(to_bytes(res.into_body(), 1024 * 1024 * 8)
+            assert!(to_bytes(res.into_body(), 1024 * 1024 * 32)
                 .await
                 .unwrap()
                 .starts_with(b"\0asm"));

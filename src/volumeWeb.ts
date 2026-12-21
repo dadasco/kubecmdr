@@ -56,11 +56,12 @@ type Response = {
 };
 
 export async function openWebVolume(
-  host: Host,
+  host: Pick<Host, "call" | "subscribe">,
   connection: AbortSignal,
+  gpui = false,
 ): Promise<VolumeLauncher> {
   if (connection.aborted) throw lost();
-  const child = window.open("/?volume", "_blank");
+  const child = window.open(gpui ? "/assets/gpui.html?volume" : "/?volume", "_blank");
   if (!child) throw new Error("Allow pop-ups to browse this volume.");
   const life = new AbortController();
   const closed = life.signal;
@@ -81,8 +82,12 @@ export async function openWebVolume(
     return (ending ??= host
       .call({ type: "endVolume", handle })
       .then((reply) => {
-        if (reply.type === "volumeEnded") finish(reply.cleanup);
+        finish(reply.type === "volumeEnded" ? reply.cleanup : undefined);
         return reply;
+      })
+      .catch((error) => {
+        finish();
+        throw error;
       }));
   }
   async function call(command: Command) {
@@ -233,7 +238,11 @@ export async function openWebVolume(
   };
 }
 
-export async function receiveVolume(): Promise<{ host: Host; ticket: string }> {
+export async function receiveVolume(): Promise<{
+  host: Host;
+  ticket: string;
+  release: () => void;
+}> {
   const parent: Window | null = window.opener;
   if (!parent || parent.closed || location.hash) throw lost();
   const life = new AbortController();
@@ -314,7 +323,7 @@ export async function receiveVolume(): Promise<{ host: Host; ticket: string }> {
         else if (data.ticket) {
           clearTimeout(timeout);
           host.volumeInfo = data.info;
-          resolve({ host, ticket: data.ticket });
+          resolve({ host, ticket: data.ticket, release: () => life.abort() });
         } else pending.get(data.id)?.(data);
       };
       port.postMessage({ ready: event.data.nonce });

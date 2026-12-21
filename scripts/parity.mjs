@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 
 export function verifyResults(output) {
   const lines = new Set(output.split(/\r?\n/));
@@ -51,12 +51,32 @@ export function verifyPrivateStore(output) {
     throw Error("Missing private store test");
 }
 
+// Both PR platforms use the default mode. Versioned builds run this suite
+// separately before their broader --workspace or --windows host selection.
+export function runGpuiParity(mode, privateStore, run = execFileSync) {
+  if (mode === undefined && !privateStore) {
+    run(
+      "cargo",
+      [
+        "test",
+        "--manifest-path",
+        "experiments/gpui-pods/Cargo.toml",
+        "--locked",
+        "--all-features",
+      ],
+      { stdio: "inherit" },
+    );
+  }
+}
+
 if (import.meta.main) {
   const [mode] = process.argv
     .slice(2)
     .filter((arg) => arg !== "--private-store");
   const privateStore = process.argv.includes("--private-store");
-  const result = spawn("cargo", testArgs(mode, privateStore), {
+  const args = testArgs(mode, privateStore);
+  runGpuiParity(mode, privateStore);
+  const result = spawn("cargo", args, {
     stdio: ["ignore", "pipe", "inherit"],
   });
   const closed = new Promise((resolve, reject) => {

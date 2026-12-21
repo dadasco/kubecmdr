@@ -2,6 +2,22 @@ use super::*;
 
 impl Engine {
     pub async fn subscribe(&self, id: SessionId, request: Subscription) -> KResult<Feed> {
+        self.open_subscription(id, request, false).await
+    }
+
+    /// The GPUI adapters opt in for resource lists only. All other streams
+    /// retain the same framing, ownership and permission checks.
+    #[cfg(feature = "snapshot-pages")]
+    pub async fn subscribe_pages(&self, id: SessionId, request: Subscription) -> KResult<Feed> {
+        self.open_subscription(id, request, true).await
+    }
+
+    async fn open_subscription(
+        &self,
+        id: SessionId,
+        request: Subscription,
+        _pages: bool,
+    ) -> KResult<Feed> {
         if let Subscription::PodShell { object, container } = request {
             return self.start_shell(id, object, container);
         }
@@ -97,6 +113,12 @@ impl Engine {
             Subscription::ClusterInfo { view } => Ok(cluster.cluster_info(view.generation, cancel)),
             Subscription::PodUsage { view } => cluster.pod_usage(view, cancel),
             Subscription::PodMetrics { object } => cluster.pod_metrics(object, cancel),
+            #[cfg(feature = "snapshot-pages")]
+            Subscription::View { view } if _pages => cluster.watch_pages(view, None, cancel).await,
+            #[cfg(feature = "snapshot-pages")]
+            Subscription::Namespaces { view, namespaces } if _pages => {
+                cluster.watch_pages(view, Some(namespaces), cancel).await
+            }
             Subscription::View { view } => cluster.watch(view, cancel).await,
             Subscription::Namespaces { view, namespaces } => {
                 cluster.watch_namespaces(view, namespaces, cancel).await

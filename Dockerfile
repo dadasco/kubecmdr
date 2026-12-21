@@ -16,8 +16,9 @@ COPY src-tauri src-tauri
 COPY scripts scripts
 COPY policy/dependencies.json policy/dependencies.json
 COPY src src
-COPY index.html vite.config.ts tsconfig.json LICENSE ./
-RUN npm run build:web
+COPY vite.config.runtime.ts tsconfig.json LICENSE ./
+COPY experiments/gpui-pods experiments/gpui-pods
+RUN GPUI_COMPILER_EVIDENCE=1 npm run build:web
 
 # Build the hosted binary against musl so the runtime needs no shared C libraries.
 FROM rust:1.100.1-alpine AS workspace
@@ -28,7 +29,7 @@ RUN cargo install cargo-auditable --locked --version '=0.7.8'
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY src-tauri src-tauri
-COPY --from=web /app/dist/web dist/web
+COPY --from=web /app/dist/gpui dist/gpui
 RUN rustc -vV >server-host.txt && cargo auditable build --locked --release -p kubecmdr-server --bin kubecmdr-server --message-format=json-render-diagnostics >server.jsonl
 
 # Verify both compiler traces and the exact WASM bytes embedded in the binary.

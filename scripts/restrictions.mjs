@@ -1,3 +1,4 @@
+import { gpuiFeatures } from "./compiler.mjs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
@@ -11,7 +12,7 @@ export const targets = new Map([
   ["x86_64-pc-windows-msvc", "kubecmdr-desktop"],
   ["aarch64-unknown-linux-musl", "kubecmdr-server"],
   ["x86_64-unknown-linux-musl", "kubecmdr-server"],
-  ["wasm32-unknown-unknown", "kubecmdr-wasm"],
+  ["wasm32-unknown-unknown", "gpui-pods"],
 ]);
 const holds = new Map(
   Object.entries(
@@ -103,7 +104,11 @@ export function checkGraph(target, output) {
     root[0] !== app ||
     !lines.length ||
     root.slice(2).join(" ") !==
-      (app === "kubecmdr-desktop" ? "custom-protocol" : "")
+      (app === "kubecmdr-desktop"
+        ? "custom-protocol"
+        : app === "gpui-pods"
+          ? gpuiFeatures.join(",")
+          : "")
   )
     throw Error("unexpected Cargo graph for " + target);
   for (const line of lines) {
@@ -120,7 +125,9 @@ function cargoTree(dir, target, edges) {
   const args = [
     "tree",
     "--manifest-path",
-    resolve("Cargo.toml"),
+    resolve(
+      app === "gpui-pods" ? "experiments/gpui-pods/Cargo.toml" : "Cargo.toml",
+    ),
     "--offline",
     "--locked",
     "-p",
@@ -136,6 +143,7 @@ function cargoTree(dir, target, edges) {
     "--color=never",
   ];
   if (app === "kubecmdr-desktop") args.push("--features", "custom-protocol");
+  if (app === "gpui-pods") args.push("--all-features");
   // Run outside the candidate checkout to avoid its Cargo configuration.
   const output = execFileSync("cargo", args, {
     cwd: dir,
@@ -222,10 +230,51 @@ export function verifyRestrictions(
   builds = [],
   home = process.env.CARGO_HOME || join(homedir(), ".cargo"),
 ) {
-  const graphs = {};
-  const pins = JSON.parse(
+  return verifyGraphs(rows, approvals, dir, builds, home, normalPins());
+}
+
+function normalPins() {
+  return JSON.parse(
     readFileSync(new URL("../policy/runtime-graphs.json", import.meta.url)),
   );
+}
+
+// Only the private, lock-only DMG preflight uses these three inventory pins.
+// No caller can supply compiler evidence or a distribution target here.
+export function macInventoryPins() {
+  const inventory = JSON.parse(
+    readFileSync(
+      new URL(
+        "../policy/gpui-intake/macos-inventory-graphs.json",
+        import.meta.url,
+      ),
+    ),
+  );
+  const expected = [
+    "aarch64-unknown-linux-musl",
+    "wasm32-unknown-unknown",
+    "x86_64-unknown-linux-musl",
+  ];
+  if (
+    JSON.stringify(Object.keys(inventory).sort()) !== JSON.stringify(expected)
+  )
+    throw Error("Unexpected Mac inventory targets");
+  return { ...normalPins(), ...inventory };
+}
+
+export function verifyMacInventoryRestrictions(rows, approvals, dir) {
+  return verifyGraphs(
+    rows,
+    approvals,
+    dir,
+    [],
+    process.env.CARGO_HOME || join(homedir(), ".cargo"),
+    macInventoryPins(),
+  );
+}
+
+function verifyGraphs(rows, approvals, dir, builds, home, pins) {
+  const graphs = {};
   for (const target of targets.keys()) {
     cargoTree(dir, target, "normal,build");
     const units = runtimeUnits(dir, target);

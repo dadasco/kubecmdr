@@ -119,6 +119,7 @@ export async function* subscribe(
   open: () => Promise<ReadableStream<Uint8Array>>,
   delay = 250,
   expire?: () => void,
+  pages = false,
 ): AsyncGenerator<Frame> {
   if (request.type === "podShell") {
     // ShellSession validates the original frames for both web and desktop.
@@ -155,6 +156,7 @@ export async function* subscribe(
   while (!signal.aborted) {
     let expected = 1;
     let subscription = "";
+    let pending: { next: number; total: number } | undefined;
     try {
       for await (const packet of readFrames(signal, open, expire)) {
         if (signal.aborted) return;
@@ -169,9 +171,26 @@ export async function* subscribe(
           !payload
         )
           throw new Interrupted();
+        // Validate page boundaries before yielding so an interrupted list
+        // uses the same retry path as a sequence gap. Only GPUI opts in.
+        const page = payload.type === "snapshotPage";
+        if (page) {
+          const { offset, total, objects } = payload;
+          if (
+            !pages || !resources || offset !== (pending?.next ?? 0) ||
+            !Number.isSafeInteger(total) || total < 0 ||
+            (pending && total !== pending.total) ||
+            !Array.isArray(objects) || objects.length > 256 ||
+            (objects.length === 0) !== (total === 0) ||
+            offset + objects.length > total
+          ) throw new Interrupted();
+          const next = offset + objects.length;
+          pending = next === total ? undefined : { next, total };
+        } else if (pending) throw new Interrupted();
         if (
           resources &&
           expected === 1 &&
+          !page &&
           (payload.type !== "change" || payload.change?.type !== "snapshot")
         )
           throw new Interrupted();

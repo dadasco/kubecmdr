@@ -105,7 +105,10 @@ fn cookie(r: &Response) -> String {
     v.split(';').next().unwrap().into()
 }
 async fn login(app: &Router, who: &str) -> Response {
-    let r = send(app, "/oauth/start", "", &Value::Null, Value::Null).await;
+    login_from(app, who, "/oauth/start").await
+}
+async fn login_from(app: &Router, who: &str, start: &str) -> Response {
+    let r = send(app, start, "", &Value::Null, Value::Null).await;
     let browser = cookie(&r);
     let url = Url::parse(data(r).await["url"].as_str().unwrap()).unwrap();
     let q = url
@@ -124,6 +127,20 @@ async fn login(app: &Router, who: &str) -> Response {
     }
     assert_eq!(callback(&browser).await.status(), 403);
     res
+}
+#[tokio::test]
+async fn oauth_returns_only_to_an_embedded_client() {
+    let app = server().router();
+    for (start, expected) in [
+        ("/oauth/start", "/"),
+        ("/oauth/start?ui=gpui", "/assets/gpui.html"),
+        ("/oauth/start?ui=gpui&next=other", "/"),
+        ("/oauth/start?ui=other", "/"),
+    ] {
+        let response = login_from(&app, "alice", start).await;
+        assert_eq!(response.status(), 303);
+        assert_eq!(response.headers()["location"], expected);
+    }
 }
 #[tokio::test]
 async fn oidc_denials() {
