@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The macOS audit checks the packaged icon and all 54 Lucide SVGs and includes the Lucide and Feather credits in the notices.
+
 - The private macOS check can now build a native GPUI disk image, verify its checksum and compare the mounted app with the scanned copy.
 
 - A private Apple Silicon review now checks a fresh GPUI build against the packaged executable and stages the verified notices and MPL sources.

@@ -21,7 +21,12 @@ import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { localEnv, stagePreview, verifyReviewImage } from "./bundle-gpui.mjs";
 
-import { stageMplSources, scanMacApp } from "./supply.mjs";
+import {
+  artworkSource,
+  findings,
+  stageMplSources,
+  scanMacApp,
+} from "./supply.mjs";
 import { embeddedPackages } from "./gpui-macos-embedded.mjs";
 import {
   checkDmgApple,
@@ -125,6 +130,39 @@ export function reviewMacPayload({
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
+export function reviewMacArtwork(bytes, payload) {
+  const root = resolve(import.meta.dirname, "..");
+  const read = (name) => readFileSync(join(root, name));
+  const source = artworkSource(root);
+  const errors = findings(
+    [source],
+    [],
+    JSON.parse(read("policy/dependencies.json")),
+    new Date().toISOString().slice(0, 10),
+    [],
+  );
+  if (errors.length) throw Error(errors.join("\n"));
+  const svgs = Object.values(
+    JSON.parse(read("experiments/gpui-pods/assets/lucide.json")),
+  );
+  const icon = read("src-tauri/icons/icon.icns");
+  if (
+    svgs.length !== 54 ||
+    svgs.some((svg) => !bytes.includes(svg)) ||
+    !bytes.includes(source.notice) ||
+    !bytes.includes(read("src/port-side.svg")) ||
+    !bytes.includes(icon) ||
+    payload.hashes["Contents/Resources/icon.icns"] !== hash(icon)
+  )
+    throw Error("Incomplete DMG artwork or credits");
+  return {
+    ...source,
+    body: [source.id, source.license, source.attribution, source.notice].join(
+      "\n",
+    ),
+  };
+}
+
 async function inspectPreview(archivePath, dmg) {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw Error("Run on Apple Silicon");
@@ -209,9 +247,13 @@ async function inspectPreview(archivePath, dmg) {
   const diskImage = dmg ? verifyReviewImage(app, env) : undefined;
   if (!isDeepStrictEqual(payload, desktopPayload(app, target)))
     throw Error("App changed during verification");
+  const artwork = reviewMacArtwork(bytes, payload);
   const sourceNote = stageMplSources(compiled, dir);
   const notices =
-    compiled.map((row) => row.body).join("\n\n") + "\n\n" + sourceNote + "\n";
+    [...compiled, artwork].map((row) => row.body).join("\n\n") +
+    "\n\n" +
+    sourceNote +
+    "\n";
   writeFileSync(join(dir, "THIRD-PARTY-NOTICES.txt"), notices);
   save("app.cdx", scan);
   save("review", {
@@ -219,6 +261,7 @@ async function inspectPreview(archivePath, dmg) {
     diskImage,
     app,
     payload,
+    artwork: artwork.id,
     noticesSHA256: hash(notices),
     report,
     audit,

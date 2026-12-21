@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reviewMacPayload } from "./gpui-macos-audit.mjs";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { reviewMacArtwork, reviewMacPayload } from "./gpui-macos-audit.mjs";
 
 const hash = "a".repeat(64);
 const path = "/Contents/MacOS/kubecmdr-desktop";
@@ -84,4 +86,31 @@ test("a local Syft archive must match the pinned platform digest before extracti
     scanMacApp(app, "does-not-exist", import.meta.filename),
     /checksum failure|Unsupported scanner platform/,
   );
+});
+
+test("the DMG includes every reviewed SVG, the icon and the Lucide and Feather notices", () => {
+  const read = readFileSync;
+  const icon = read("src-tauri/icons/icon.icns");
+  const payload = {
+    hashes: {
+      "Contents/Resources/icon.icns": createHash("sha256")
+        .update(icon)
+        .digest("hex"),
+    },
+  };
+  const items = [
+    icon,
+    read("src/port-side.svg"),
+    read("experiments/gpui-pods/assets/Lucide-LICENSE"),
+    ...Object.values(
+      JSON.parse(read("experiments/gpui-pods/assets/lucide.json")),
+    ).map((s) => Buffer.from(s)),
+  ];
+  const bytes = Buffer.concat(items);
+  assert.match(reviewMacArtwork(bytes, payload).body, /Feather/);
+  for (const index of [0, 1, 2, 3])
+    assert.throws(() =>
+      reviewMacArtwork(Buffer.concat(items.toSpliced(index, 1)), payload),
+    );
+  assert.throws(() => reviewMacArtwork(bytes, { hashes: {} }));
 });
