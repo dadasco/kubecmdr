@@ -9,6 +9,9 @@ permissions:
 
 jobs:
   eligibility:
+    permissions:
+      contents: read
+      actions: read
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     name: Verify the release ref and macOS distribution rights
     runs-on: ubuntu-24.04
@@ -23,13 +26,18 @@ jobs:
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Verify Mac deployment protections before requesting the environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/gpui-macos-environment.mjs
       - name: Check macOS distribution holds before packaging
-        run: node scripts/restrictions.mjs --check-macos
+        run: node scripts/gpui-macos-hold.mjs
 
   dmg:
     needs: eligibility
@@ -47,13 +55,14 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - name: Check macOS distribution holds before packaging
-        run: node scripts/restrictions.mjs --check-macos
+        run: node scripts/gpui-macos-hold.mjs
       - name: Prepare Rust and npm
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
           npm ci
           cargo fetch --locked
+          cargo fetch --locked --manifest-path experiments/gpui-pods/Cargo.toml
           cargo install cargo-auditable --locked --version '=0.7.8'
       - name: Check release metadata
         id: release
@@ -71,22 +80,44 @@ jobs:
           rustup target add wasm32-unknown-unknown
           node scripts/ci-tool.mjs wasm-bindgen
           npm run build:web
-          node --test scripts/check-desktop-oauth.test.mjs
+          node --test scripts/check-desktop-oauth.test.mjs scripts/gpui-macos-audit.test.mjs scripts/gpui-macos-distribution.test.mjs scripts/gpui-macos-inventory.test.mjs scripts/gpui-macos-hold.test.mjs
           npm run typecheck
           npm test -- --run
           npm run test:gpui
           cargo test --lib --locked -p kubecmdr-local -p kubecmdr-desktop -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
-      - name: Build and inspect installer
+      - name: Verify the full locked inventory before using release credentials
+        run: node scripts/gpui-macos-inventory.mjs
+      - name: Build and inspect native GPUI candidate
+        id: candidate
         env:
           KUBECMDR_DESKTOP_OAUTH_JSON: ${{ secrets.MACOS_RELEASE_DESKTOP_OAUTH_JSON }}
-        run: |
-          # Tauri appends configured runner arguments after "build".
-          runner="$RUNNER_TEMP/audit-runner"
-          printf '%s\n' '#!/bin/sh' 'exec node "$GITHUB_WORKSPACE/scripts/compiler.mjs" runner "$@"' > "$runner"
-          chmod +x "$runner"
-          npm run build:dmg -- --runner "$runner"
-          node scripts/compiler.mjs finish target/release/bundle/macos/kubecmdr.app/Contents/MacOS/kubecmdr-desktop
-      - run: node scripts/supply.mjs --evidence target/compiler --out target/supply --desktop target/release/bundle/macos/kubecmdr.app
+        run: npm run build:dmg
+      - name: Sign the checked app and disk image
+        id: signed
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          MACOS_CANDIDATE_SHA256: ${{ steps.candidate.outputs.sha256 }}
+          MACOS_TEAM_ID: ${{ vars.MACOS_TEAM_ID }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: bash scripts/sign-gpui-dmg.sh
+      - name: Notarize and staple the signed disk image
+        id: notarized
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          MACOS_SIGNED_SHA256: ${{ steps.signed.outputs.sha256 }}
+          MACOS_TEAM_ID: ${{ vars.MACOS_TEAM_ID }}
+          MACOS_NOTARY_KEY_ID: ${{ vars.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER: ${{ vars.MACOS_NOTARY_ISSUER }}
+          MACOS_NOTARY_KEY_BASE64: ${{ secrets.MACOS_NOTARY_KEY_BASE64 }}
+        run: bash scripts/notarize-gpui-dmg.sh
+      - name: Verify mounted GPUI app and prepare dependency evidence
+        env:
+          MACOS_CANDIDATE_SHA256: ${{ steps.candidate.outputs.sha256 }}
+          MACOS_NOTARIZED_SHA256: ${{ steps.notarized.outputs.sha256 }}
+          MACOS_TEAM_ID: ${{ vars.MACOS_TEAM_ID }}
+        run: node scripts/gpui-macos-release.mjs verify
       - name: Upload DMG and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

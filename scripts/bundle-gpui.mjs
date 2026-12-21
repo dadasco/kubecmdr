@@ -9,7 +9,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { desktopPayload } from "./restrictions.mjs";
 import { buildDesktop, profile } from "./build-gpui.mjs";
@@ -36,7 +36,10 @@ export function preview(os, arch) {
 export function localEnv(env) {
   return Object.fromEntries(
     Object.entries(env).filter(
-      ([key]) => !/^(?:KUBECMDR_DESKTOP_OAUTH_JSON$|APPLE_|TAURI_)/i.test(key),
+      ([key]) =>
+        !/^(?:(?:KUBECMDR|MACOS_RELEASE|WINDOWS_RELEASE)_DESKTOP_OAUTH_JSON$|APPLE_|TAURI_)/i.test(
+          key,
+        ),
     ),
   );
 }
@@ -64,10 +67,7 @@ export function stageWindows(stage, release, exe) {
 }
 
 function bundlePreview(args) {
-  const { bundle, destination, config } = preview(
-    process.platform,
-    process.arch,
-  );
+  const { bundle } = preview(process.platform, process.arch);
   const root = resolve(import.meta.dirname, "..");
   const lab = join(root, "experiments", "gpui-pods");
   // Windows process.env preserves case-insensitive lookup for PowerShell overrides.
@@ -92,6 +92,26 @@ function bundlePreview(args) {
       ],
       lab,
     );
+  return stagePreview(binary, env);
+}
+export function stagePreview(
+  binary,
+  input,
+  { dmg = false, product = false } = {},
+) {
+  const { bundle, destination, config } = preview(
+    process.platform,
+    process.arch,
+  );
+  const windows = bundle === "nsis";
+  const root = resolve(import.meta.dirname, "..");
+  const env = localEnv(input);
+  if (dmg || product) {
+    if (windows) throw Error("Review DMGs require Apple Silicon");
+    env.CI = "true";
+  }
+  const run = (tool, args) =>
+    execFileSync(tool, args, { cwd: root, env, stdio: "inherit" });
   const target = join(root, "target");
   mkdirSync(target, { recursive: true });
   const stage = mkdtempSync(join(target, "gpui-preview-"));
@@ -107,13 +127,20 @@ function bundlePreview(args) {
     "--ci",
     "--no-binary-patching",
     "--config",
-    JSON.stringify(config),
+    JSON.stringify(
+      dmg || product ? { bundle: { macOS: { signingIdentity: "-" } } } : config,
+    ),
     "--bundles",
-    bundle,
+    dmg ? "app,dmg" : bundle,
   ]);
   if (windows) return stageWindows(stage, release, exe);
 
-  const app = join(release, "bundle", "macos", config.productName + ".app");
+  const app = join(
+    release,
+    "bundle",
+    "macos",
+    dmg || product ? "kubecmdr.app" : config.productName + ".app",
+  );
   run("codesign", ["--verify", "--deep", "--strict", app]);
   run("lipo", [
     join(app, "Contents", "MacOS", destination),
@@ -126,3 +153,32 @@ function bundlePreview(args) {
 
 if (import.meta.main)
   console.log("Local GPUI preview", bundlePreview(process.argv.slice(2)));
+
+export function reviewImage(app, version) {
+  if (
+    !/^\d+\.\d+\.\d+$/.test(version) ||
+    !app.endsWith("/bundle/macos/kubecmdr.app")
+  )
+    throw Error("Unexpected private DMG input");
+  return resolve(app, "../../dmg/kubecmdr_" + version + "_aarch64.dmg");
+}
+
+export function verifyReviewImage(app, input) {
+  const root = resolve(import.meta.dirname, "..");
+  const version = JSON.parse(readFileSync(join(root, "package.json"))).version;
+  const image = reviewImage(app, version);
+  const digest = () =>
+    createHash("sha256").update(readFileSync(image)).digest("hex");
+  const sha256 = digest();
+  writeFileSync(image + ".sha256", sha256 + "  " + basename(image) + "\n", {
+    flag: "wx",
+  });
+  execFileSync("bash", ["scripts/verify-dmg.sh", image, "--private-review"], {
+    cwd: root,
+    env: localEnv(input),
+    stdio: "inherit",
+  });
+  if (sha256 !== digest())
+    throw Error("Disk image changed during verification");
+  return { image, sha256 };
+}

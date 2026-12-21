@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Run the full GPUI suite inside the existing native PR checks on macOS and Windows. Keep the protected workflow definition unchanged.
+
+- Limit the Apple distribution exception to verified GPUI disk images for Apple Silicon. Skip Mac packaging when the release workflow is disabled or its status cannot be verified.
+
+- The direct DMG review accounts for eight compiled Apple dependencies and checks that WebKit and the Objective-C exception helper stay absent.
+
+- The [macOS release workflow](docs/releasing.md#release-environment) now builds GPUI with Cargo. It checks GitHub deployment protections and the full dependency inventory before credential use, separates Developer ID signing from notarization and verifies the mounted app against compiler output. Public packaging remains on hold.
+- The [Mac inventory check](docs/open-source-policy.md#direct-apple-silicon-dmg) checks all five platform graphs and verifies the application, GPUI and SDK records separately. It keeps distribution approvals unchanged.
+- The [private GPUI disk image check](docs/releasing.md#private-gpui-disk-image) builds an Apple Silicon app, checks its 385 runtime entries against the compiler, verifies the mounted app and scans both inventories for advisories. It stages the Lucide and Feather credits, package notices and matching MPL sources.
+- The [direct DMG review](docs/open-source-policy.md#direct-apple-silicon-dmg) records 23 compiled Apple dependencies, 104 GPUI runtime versions and 21 build-only versions. It also checks that 56 identifiers reported by Syft and 17 additional build identifiers stay out of both dependency graphs and all compiler units. Public release remains on hold.
 - The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.
 - The GPUI notice report now verifies shared Apple credits and preserves the platform code’s Chromium, Ghostty, Slug, display-link and keyboard inspector terms.
 - The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.
@@ -27,7 +37,6 @@
 - Include the shared runtime dependency policy when building the hosted web client in Docker.
 
 - Added a [private dependency inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) for the GPUI preview. It checks every locked registry archive and distinguishes desktop and browser build dependencies. The [macOS guide](experiments/gpui-pods/README.md#trace-macos-platform-dependencies) shows how to trace the bindings required for rendering and notifications.
-
 - Connected [custodian withdrawals](docs/guides/cla-review.md#decision-withdrawal) and the [three-job merge coordinator](docs/guides/cla-review.md#protected-three-job-handoff). External merging remains disabled pending live verification.
 
 - Added a [protected production relay diagnostic](docs/guides/cla-review.md#test-the-production-relay) and a read-only check for the first contributor invitation. External merges remain suspended.

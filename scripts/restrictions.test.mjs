@@ -12,6 +12,7 @@ import {
 import {
   checkGraph,
   graphHash,
+  macInventoryPins,
   reviewGraph,
   matchUnits,
   vendorTree,
@@ -203,5 +204,24 @@ test("every runtime graph needs an exact trusted pin", () => {
     ]) {
       assert.throws(() => reviewGraph(target, expected, actual), /unreviewed/);
     }
+  }
+});
+
+test("Mac inventory changes only the three reviewed non-desktop graphs", () => {
+  const ordinary = JSON.parse(readFileSync("policy/runtime-graphs.json"));
+  assert.deepEqual(macInventoryPins(), {
+    ...ordinary,
+    ...{
+      "aarch64-unknown-linux-musl":
+        "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
+      "x86_64-unknown-linux-musl":
+        "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
+      "wasm32-unknown-unknown":
+        "aea53ee05976b7c2a65fcf5407d26b3f568bfbc87fe820c0fd2c6c6c1f8e4527",
+    },
+  });
+  for (const [target, hash] of Object.entries(macInventoryPins())) {
+    if (ordinary[target] !== hash)
+      assert.throws(() => reviewGraph(target, ordinary[target], hash));
   }
 });
