@@ -1,7 +1,8 @@
 // The direct DMG preflight runs before npm installation. Keep this module
 // independent of package dependencies and the general distribution scanner.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync } from "node:fs";
 
 const excluded = ["objc2-exception-helper", "objc2-web-kit"];
 const reviewedFiles = {
@@ -98,4 +99,89 @@ export function checkDmgHoldEvidence(
       throw Error("Missing required Apple DMG occurrence");
   }
   return scope;
+}
+
+function commit(ref) {
+  return execFileSync("git", ["rev-parse", "--verify", ref + "^{commit}"], {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  }).trim();
+}
+export function requireDmgCheckout(env = process.env, resolve = commit) {
+  const version = JSON.parse(read("package.json")).version;
+  const tag =
+    env.GITHUB_EVENT_NAME === "push" &&
+    env.GITHUB_REF === "refs/tags/v" + version;
+  const main =
+    env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+    env.GITHUB_REF === "refs/heads/main";
+  const sha = env.GITHUB_SHA;
+  if (
+    env.GITHUB_ACTIONS !== "true" ||
+    env.GITHUB_REPOSITORY !== "dadasco/kubecmdr" ||
+    env.GITHUB_REPOSITORY_ID !== "1493706001" ||
+    env.GITHUB_REPOSITORY_OWNER_ID !== "206176390" ||
+    env.GITHUB_REF_PROTECTED !== "true" ||
+    !/^\d+\.\d+\.\d+$/.test(version) ||
+    !/^[0-9a-f]{40}$/.test(sha) ||
+    !(main || tag) ||
+    resolve("HEAD") !== sha ||
+    resolve("refs/remotes/origin/main") !== sha ||
+    (tag && resolve(env.GITHUB_REF) !== sha)
+  )
+    throw Error("Require protected main or its matching release tag");
+  directDmgScope();
+}
+
+// Called workflows can be disabled independently of their caller. Do not
+// schedule the Mac job if its state cannot be confirmed.
+function workflowState() {
+  return execFileSync(
+    "gh",
+    [
+      "api",
+      "--hostname",
+      "github.com",
+      "--method",
+      "GET",
+      "repos/dadasco/kubecmdr/actions/workflows/macos-dmg.yml",
+      "--jq",
+      ".state",
+    ],
+    { encoding: "utf8", timeout: 30000, stdio: ["ignore", "pipe", "pipe"] },
+  ).trim();
+}
+export function reportDmgEligibility(check, state, output, summary) {
+  let eligible = false;
+  try {
+    check();
+    eligible = state() === "active";
+  } catch {
+    // Fail closed without exposing subprocess diagnostics in the run summary.
+  }
+  output("macos=" + eligible + "\n");
+  if (!eligible)
+    summary(
+      "macOS distribution blocked. Check the protected revision, Apple decisions and DMG workflow status.\n",
+    );
+}
+if (import.meta.main) {
+  if (process.argv.length === 3 && process.argv[2] === "--report") {
+    reportDmgEligibility(
+      requireDmgCheckout,
+      workflowState,
+      (line) => appendFileSync(process.env.GITHUB_OUTPUT, line),
+      (line) => appendFileSync(process.env.GITHUB_STEP_SUMMARY, line),
+    );
+  } else {
+    if (process.argv.length !== 2) throw Error("Unexpected DMG gate arguments");
+    try {
+      requireDmgCheckout();
+    } catch {
+      console.error(
+        "macOS distribution blocked. Verify the protected release checkout and direct DMG decisions.",
+      );
+      process.exitCode = 1;
+    }
+  }
 }

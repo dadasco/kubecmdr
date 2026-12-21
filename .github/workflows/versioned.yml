@@ -36,6 +36,9 @@ jobs:
 
   workspace:
     needs: metadata
+    permissions:
+      contents: read
+      actions: read
     runs-on: macos-15
     timeout-minutes: 60
     env:
@@ -46,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -92,14 +96,9 @@ jobs:
           sccache --stop-server
       - name: Report macOS distribution holds
         id: distribution
-        run: |
-          node --input-type=module <<'JS'
-          import { appendFileSync } from "node:fs";
-          import { macosDistributionHolds as holds } from "./scripts/restrictions.mjs";
-          appendFileSync(process.env.GITHUB_OUTPUT, "macos=" + (holds.length === 0) + "\n");
-          if (holds.length) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            "macOS distribution blocked pending review of " + holds.length + " Apple dependencies.\n");
-          JS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/gpui-macos-hold.mjs --report
 
   windows-tests:
     needs: metadata

@@ -619,6 +619,13 @@ for (const [filename, workflow] of workflows) {
         "eligibility",
       ]);
       assert.equal(eligibility.environment, undefined);
+      for (const stage of [eligibility, job])
+        assert.equal(
+          stage.steps.find((s) => s.uses?.startsWith("actions/checkout@")).with[
+            "fetch-depth"
+          ],
+          0,
+        );
       assert.deepEqual(eligibility.permissions, {
         contents: "read",
         actions: "read",
@@ -633,7 +640,7 @@ for (const [filename, workflow] of workflows) {
       assert.equal(eligibility["continue-on-error"], undefined);
       assert.equal(
         eligibility.steps.at(-1).run,
-        "node scripts/restrictions.mjs --check-macos",
+        "node scripts/gpui-macos-hold.mjs",
       );
       assert.equal(eligibility.steps.at(-1).if, undefined);
       assert.equal(eligibility.steps.at(-1)["continue-on-error"], undefined);
@@ -705,7 +712,7 @@ for (const [filename, workflow] of workflows) {
       const script = readFileSync("scripts/build-dmg.sh", "utf8");
       assert.match(
         script,
-        /restrictions\.mjs --check-macos[\s\S]*check-desktop-oauth\.mjs[\s\S]*gpui-macos-release\.mjs build/,
+        /gpui-macos-hold\.mjs[\s\S]*check-desktop-oauth\.mjs[\s\S]*gpui-macos-release\.mjs build/,
       );
       assert.doesNotMatch(
         script + JSON.stringify(job),
@@ -778,7 +785,23 @@ for (const [filename, workflow] of workflows) {
         push: { tags: ["v*"] },
         workflow_dispatch: null,
       });
-      const { macos, windows, hosted } = checked.jobs;
+      const { macos, windows, hosted, workspace } = checked.jobs;
+      assert.deepEqual(workspace.permissions, {
+        contents: "read",
+        actions: "read",
+      });
+      delete workspace.permissions;
+      assert.equal(workspace.steps[0].with["fetch-depth"], 0);
+      assert.equal(
+        workspace.outputs.macos,
+        "${{ steps.distribution.outputs.macos }}",
+      );
+      assert.deepEqual(workspace.steps.at(-1), {
+        name: "Report macOS distribution holds",
+        id: "distribution",
+        env: { GH_TOKEN: "${{ github.token }}" },
+        run: "node scripts/gpui-macos-hold.mjs --report",
+      });
       assert.equal(macos.secrets, undefined);
       assert.deepEqual(macos.permissions, {
         contents: "read",
@@ -1220,7 +1243,7 @@ test("only one hosted runtime is built and its scan precedes isolated proxy chec
 test("macOS fails before installing tools and accessing packaging credentials", () => {
   const job = workflows.find(([n]) => n === "macos-dmg.yml")[1].jobs.dmg;
   const hold = job.steps.findIndex(
-    (s) => s.run === "node scripts/restrictions.mjs --check-macos",
+    (s) => s.run === "node scripts/gpui-macos-hold.mjs",
   );
   assert.ok(
     hold > 0 && hold < job.steps.findIndex((s) => s.run?.includes("npm ci")),

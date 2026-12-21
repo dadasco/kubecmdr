@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { directDmgScope, checkDmgHoldEvidence } from "./gpui-macos-hold.mjs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import {
+  requireDmgCheckout,
+  reportDmgEligibility,
+  directDmgScope,
+  checkDmgHoldEvidence,
+} from "./gpui-macos-hold.mjs";
 const scope = directDmgScope();
 const ids = [...scope.libraries, ...scope.additionalLibraries];
 const all = [...ids, ...scope.identifiers];
@@ -89,4 +97,109 @@ test("a missing reviewed occurrence fails even with a complete lock", () => {
     drop(f);
     assert.throws(() => check(f), /Missing required/);
   }
+});
+
+const sha = "a".repeat(40);
+const tag = "refs/tags/v" + JSON.parse(readFileSync("package.json")).version;
+const context = {
+  GITHUB_ACTIONS: "true",
+  GITHUB_REPOSITORY: "dadasco/kubecmdr",
+  GITHUB_REPOSITORY_ID: "1493706001",
+  GITHUB_REPOSITORY_OWNER_ID: "206176390",
+  GITHUB_REF_PROTECTED: "true",
+  GITHUB_EVENT_NAME: "push",
+  GITHUB_SHA: sha,
+  GITHUB_REF: tag,
+};
+test("direct DMG requires the protected main checkout or a matching protected version tag", () => {
+  const refs = [];
+  requireDmgCheckout(context, (ref) => {
+    refs.push(ref);
+    return sha;
+  });
+  assert.deepEqual(refs, ["HEAD", "refs/remotes/origin/main", tag]);
+  requireDmgCheckout(
+    {
+      ...context,
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_REF: "refs/heads/main",
+    },
+    () => sha,
+  );
+  for (const key of Object.keys(context))
+    assert.throws(
+      () => requireDmgCheckout({ ...context, [key]: "wrong" }, () => sha),
+      /protected/,
+    );
+  for (const ref of refs)
+    assert.throws(
+      () =>
+        requireDmgCheckout(context, (r) => (r === ref ? "b".repeat(40) : sha)),
+      /protected/,
+    );
+  for (const patch of [
+    { GITHUB_EVENT_NAME: "workflow_dispatch" },
+    { GITHUB_EVENT_NAME: "pull_request" },
+    { GITHUB_REF: "refs/heads/main" },
+    { GITHUB_REF: tag + "-test" },
+  ])
+    assert.throws(
+      () => requireDmgCheckout({ ...context, ...patch }, () => sha),
+      /protected/,
+    );
+});
+test("versioned builds skip DMGs when the workflow is disabled or evidence is unavailable", () => {
+  const report = (check, state) => {
+    let output = "",
+      summary = "";
+    reportDmgEligibility(
+      check,
+      state,
+      (line) => (output += line),
+      (line) => (summary += line),
+    );
+    return { output, summary };
+  };
+  const pass = () => requireDmgCheckout(context, () => sha);
+  const fail = () => {
+    throw Error("sentinel");
+  };
+  assert.deepEqual(
+    report(pass, () => "active"),
+    { output: "macos=true\n", summary: "" },
+  );
+  for (const result of [
+    report(pass, () => "disabled_manually"),
+    report(pass, fail),
+    report(fail, () => "active"),
+  ]) {
+    assert.equal(result.output, "macos=false\n");
+    assert.match(result.summary, /macOS distribution blocked/);
+    assert.doesNotMatch(result.summary, /sentinel/);
+  }
+});
+test("a PR can neither run the DMG gate nor set the versioned output to true", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "dmg-gate-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const env = {
+    ...process.env,
+    ...context,
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_OUTPUT: join(dir, "output"),
+    GITHUB_STEP_SUMMARY: join(dir, "summary"),
+  };
+  const run = (...args) =>
+    spawnSync(process.execPath, ["scripts/gpui-macos-hold.mjs", ...args], {
+      env,
+      encoding: "utf8",
+    });
+  const gate = run();
+  assert.equal(gate.status, 1);
+  assert.match(gate.stderr, /macOS distribution blocked/);
+  assert.equal(run("--report").status, 0);
+  assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), "macos=false\n");
+  assert.match(
+    readFileSync(env.GITHUB_STEP_SUMMARY, "utf8"),
+    /macOS distribution blocked/,
+  );
 });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limit the Apple distribution exception to verified GPUI disk images for Apple Silicon. Skip Mac packaging when the release workflow is disabled or its status cannot be verified.
+
 - The direct DMG review accounts for eight compiled Apple dependencies and checks that WebKit and the Objective-C exception helper stay absent.
 
 - The [macOS release workflow](docs/releasing.md#release-environment) now builds GPUI with Cargo. It checks GitHub deployment protections and the full dependency inventory before credential use, separates Developer ID signing from notarization and verifies the mounted app against compiler output. Public packaging remains on hold.

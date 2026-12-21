@@ -49,14 +49,18 @@ test("Mac build binds exact protected refs to the host, version and checkout", (
   ])
     assert.throws(() => check(patch));
 });
-test("Mac release stages stop at the current hold without disclosing configuration", () => {
+test("Mac release stages stop outside a protected release without disclosing configuration", () => {
   for (const stage of ["build", "check", "verify"]) {
     const result = spawnSync(
       process.execPath,
       ["scripts/gpui-macos-release.mjs", stage],
       {
         encoding: "utf8",
-        env: { ...process.env, KUBECMDR_DESKTOP_OAUTH_JSON: "sentinel" },
+        env: {
+          ...process.env,
+          GITHUB_ACTIONS: "false",
+          KUBECMDR_DESKTOP_OAUTH_JSON: "sentinel",
+        },
       },
     );
     assert.equal(result.status, 1);
@@ -91,6 +95,7 @@ test("Developer ID and notary stages reject the hold before using credentials", 
       encoding: "utf8",
       env: {
         ...process.env,
+        GITHUB_ACTIONS: "false",
         MACOS_CERTIFICATE_BASE64: "sentinel",
         MACOS_CERTIFICATE_PASSWORD: "sentinel",
         MACOS_NOTARY_KEY_BASE64: "sentinel",

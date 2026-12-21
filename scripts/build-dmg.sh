@@ -9,6 +9,6 @@ fi
 
 # Release preparation only. Signing and notarization use separate credentials.
 [[ $# == 0 ]] || { echo "Unexpected Mac packaging arguments" >&2; exit 1; }
-node scripts/restrictions.mjs --check-macos
+node scripts/gpui-macos-hold.mjs
 node scripts/check-desktop-oauth.mjs
 exec node scripts/gpui-macos-release.mjs build

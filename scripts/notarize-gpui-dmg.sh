@@ -5,7 +5,7 @@ umask 077
 cd "$(dirname "$0")/.."
 key=${MACOS_NOTARY_KEY_BASE64:?Missing notarization key}
 unset MACOS_NOTARY_KEY_BASE64
-node scripts/restrictions.mjs --check-macos
+node scripts/gpui-macos-hold.mjs
 [[ ${RUNNER_ENVIRONMENT:-} == github-hosted && -n ${RUNNER_TEMP:-} ]]
 [[ ${MACOS_SIGNED_SHA256:-} =~ ^[a-f0-9]{64}$ ]]
 [[ ${MACOS_NOTARY_KEY_ID:-} =~ ^[A-Z0-9]{10}$ ]]

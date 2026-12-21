@@ -132,7 +132,7 @@ export function releaseContext() {
       env: localEnv(process.env),
       encoding: "utf8",
     }).trim();
-  run(process.execPath, ["scripts/restrictions.mjs", "--check-macos"]);
+  run(process.execPath, ["scripts/gpui-macos-hold.mjs"]);
   const revision = run("git", ["rev-parse", "HEAD"]);
   const version = read(join(root, "package.json")).version;
   requireMacRelease(process.env, revision, version);
