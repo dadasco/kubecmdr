@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The macOS notice generator checks active archives and preserves inherited credits separately from private review notes.
+
 - The direct DMG review now checks 56 metadata-only identifiers against both dependency graphs and every compiler unit.
 
 - Recorded the 23 compiled Apple Silicon dependencies cleared for the direct GPUI DMG, with separate checks for their exact terms, units and credits.

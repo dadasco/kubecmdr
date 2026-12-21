@@ -13,10 +13,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
+import { verifyGrants } from "../../../scripts/verification.mjs";
 import { scopes } from "../../../scripts/restrictions.mjs";
 import { parse } from "smol-toml";
 import {
   component,
+  findings,
   previewNoticeFindings,
   loadAttributions,
   supplement,
@@ -272,7 +274,7 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
   }
 }
 
-export function previewNotices({ packages, policy, catalog, archive }) {
+function previewRows({ packages, policy, catalog, archive }) {
   intakeApprovals(readPolicy("dependencies.json"), policy);
   const pending = new Set(Object.keys(policy.approvals));
   const credits = loadAttributions(catalog);
@@ -312,13 +314,19 @@ export function previewNotices({ packages, policy, catalog, archive }) {
     new Date().toISOString().slice(0, 10),
   );
   if (errors.length) throw Error(errors.join("\n"));
-  return rows
+  return rows;
+}
+
+export function previewNotices(input) {
+  return previewRows(input)
     .map((row) => [row.id, row.license, row.attribution, row.notice].join("\n"))
     .join("\n\n");
 }
 
-function appleNotice(digests, id, lines) {
-  const notice = lines.join("\n");
+function appleNotice(digests, records, row, status, credits = []) {
+  const { id } = row;
+  const body = [...credits, row.notice, ...row.extra].join("\n");
+  const notice = [id, row.license, status, row.attribution, body].join("\n");
   if (digests) {
     if (digests.has(id)) throw Error("Duplicate Apple notice " + id);
     digests.set(
@@ -326,15 +334,23 @@ function appleNotice(digests, id, lines) {
       createHash("sha256").update(notice.trimEnd()).digest("hex"),
     );
   }
+  // Exclude the private hold explanation from the deliverable.
+  if (records) records.set(id, { ...row, notice: body });
   return notice;
 }
 
 // Held declarations have no selected license and never enter the approvals map.
-export function sdkHoldNotices({ packages, catalog, archive, digests }) {
+export function sdkHoldNotices({
+  packages,
+  catalog,
+  archive,
+  digests,
+  records,
+}) {
   const credits = loadAttributions(catalog);
   const pending = new Set(Object.keys(credits));
   const rows = [
-    "SDK holds. Internal development decisions are separate. No distribution clearance.",
+    "SDK holds. Internal and direct DMG decisions are recorded separately.",
   ];
   for (const pkg of packages) {
     const id = registryId(pkg);
@@ -359,19 +375,17 @@ export function sdkHoldNotices({ packages, catalog, archive, digests }) {
     if (!row.notice?.trim() || !row.attribution?.trim() || row.coverage)
       throw Error("Incomplete held evidence for " + id);
     rows.push(
-      appleNotice(digests, id, [
-        id,
-        row.license,
+      appleNotice(
+        digests,
+        records,
+        row,
         credit.hold,
-        row.attribution,
-        ...(credit.upstreamCredits ?? []).map(({ source, credit: line }) => {
+        (credit.upstreamCredits ?? []).map(({ source, credit: line }) => {
           if (!line?.trim() || !source?.startsWith("https://"))
             throw Error("Invalid upstream credit for " + id);
           return line + "\n" + source;
         }),
-        row.notice,
-        ...row.extra,
-      ]),
+      ),
     );
   }
   if (pending.size) throw Error("Missing SDK holds " + [...pending].join(", "));
@@ -380,7 +394,7 @@ export function sdkHoldNotices({ packages, catalog, archive, digests }) {
 
 // The root policy pins the combined notice and attribution as well as the
 // archive. Reconstruct them from the GPUI lock without trusting Cargo's source tree.
-export function sharedAppleNotices({ packages, archive, digests }) {
+export function sharedAppleNotices({ packages, archive, digests, records }) {
   const credits = loadAttributions();
   const holds = readPolicy("apple-hold.json");
   const approvals = readPolicy("dependencies.json").approvals;
@@ -428,16 +442,7 @@ export function sharedAppleNotices({ packages, archive, digests }) {
       hash(row.attribution) !== (pin.attributionSHA256 ?? pin.creditSHA256)
     )
       throw Error("Shared Apple notice mismatch " + id);
-    rows.push(
-      appleNotice(digests, id, [
-        id,
-        row.license,
-        scopes.get(id) ?? "held",
-        row.attribution,
-        row.notice,
-        ...row.extra,
-      ]),
-    );
+    rows.push(appleNotice(digests, records, row, scopes.get(id) ?? "held"));
   }
   return rows.join("\n\n");
 }
@@ -456,15 +461,79 @@ export function noticeInputs(packages) {
 
 export function appleNotices(input) {
   const digests = new Map();
+  const records = new Map();
   const report =
-    sharedAppleNotices({ ...input, digests }) +
+    sharedAppleNotices({ ...input, digests, records }) +
     "\n\n" +
     sdkHoldNotices({
       ...input,
       catalog: readPolicy("gpui-intake/sdk-holds.json"),
       digests,
+      records,
     });
-  return { report, digests };
+  return { report, digests, records };
+}
+
+// Assemble only compiled records. Identifier-only metadata is accounted for
+// separately and cannot cause an inactive source archive to be staged.
+export function compiledMacNotices(input, active) {
+  const base = readPolicy("dependencies.json");
+  const preview = readPolicy("gpui-intake/dependencies.json");
+  const notices = new Map();
+  const shared = [];
+  const credits = loadAttributions();
+  const rows = previewRows({
+    ...input,
+    policy: preview,
+    catalog: readPolicy("gpui-intake/attributions.json"),
+  });
+  const apple = appleNotices(input);
+  for (const row of rows) if (active.has(row.id)) notices.set(row.id, row);
+  for (const [id, row] of apple.records)
+    if (active.has(id)) notices.set(id, row);
+  for (const pkg of input.packages) {
+    const id = registryId(pkg);
+    if (!active.has(id) || notices.has(id)) continue;
+    const row = archiveComponent(id, pkg, input.archive(pkg), credits[id], {});
+    supplement(row, credits[id]);
+    if (row.notice && row.extra.length)
+      row.notice = [row.notice, ...row.extra].join("\n");
+    shared.push(row);
+    notices.set(id, row);
+  }
+  verifyGrants(shared, base.approvals, cargoOptions().env.CARGO_HOME);
+  const errors = findings(
+    shared,
+    [],
+    base,
+    new Date().toISOString().slice(0, 10),
+    [],
+  );
+  if (errors.length) throw Error(errors.join("\n"));
+  const compiled = [];
+  for (const id of [...active.keys()].sort()) {
+    const row = notices.get(id);
+    if (
+      !row ||
+      row.integrity !== active.get(id) ||
+      !row.notice?.trim() ||
+      !row.attribution?.trim() ||
+      row.coverage
+    )
+      throw Error("Incomplete DMG notice " + id);
+    const decision = preview.approvals[id] ?? base.approvals[id];
+    const body = [
+      id,
+      row.license,
+      ...(decision?.treatment === "retain-both"
+        ? ["Distribution obligations: Apache-2.0 AND MIT"]
+        : []),
+      row.attribution,
+      row.notice,
+    ].join("\n");
+    compiled.push({ id, license: row.license, integrity: row.integrity, body });
+  }
+  return { compiled, digests: apple.digests };
 }
 
 if (import.meta.main) {

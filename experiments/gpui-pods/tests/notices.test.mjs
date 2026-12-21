@@ -251,7 +251,12 @@ test("held notices require matching provenance and never select terms", (t) => {
   entry.upstreamCredits = [
     { credit: "Original contributor", source: "https://example.org/source" },
   ];
-  const report = sdkHoldNotices(input);
+  const records = new Map();
+  const report = sdkHoldNotices({ ...input, records });
+  assert.doesNotMatch(records.get(id).notice, /SDK review/);
+  assert.match(records.get(id).notice, /Original contributor/);
+  assert.match(records.get(id).notice, /Archived credit/);
+  assert.match(records.get(id).notice, /Example license/);
   assert.match(report, /Original contributor\nhttps:\/\/example.org\/source/);
   assert.match(report, /Archived credit/);
   for (const path of ["../outside.rs", "src/adapter.rs"]) {

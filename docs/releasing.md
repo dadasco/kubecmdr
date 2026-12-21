@@ -38,6 +38,8 @@ Both native jobs repeat their package selection with `--private-store` on a disp
 
 For the [GPUI payload comparison](../scripts/gpui-macos-audit.mjs), retain the entire Syft inventory. Verify the signed executable hash, application identity, locked versions, cataloger and file locations. Compare the normal graph without host proc macros with the full compiler trace. Review additional metadata identifiers separately, including locked packages absent from compiler output. Never discard an occurrence or infer redistribution rights from either list.
 
+Generate the DMG notice set from verified archives for all active compiler inputs. Include the build tools, supplemental credits and both retained licenses where required. Keep private assessment notes and inactive source archives out of the deliverables. Stage the matching MPL sources with checksums and instructions beside the notices.
+
 **Protect the Mac client before distribution.** The eligibility job checks the exact ref and Apple holds without requesting a deployment environment. The DMG job repeats the hold check and requests `macos-release`. The caller passes no secrets. An environment name in a workflow does not establish protection.
 
 1. Before publication, confirm that an administrator can recover the Desktop client from its approved source. With separate authorization remove the old repository secret `KUBECMDR_DESKTOP_OAUTH_JSON`. Confirm that neither this name nor `MACOS_RELEASE_DESKTOP_OAUTH_JSON` is available through repository or organization secrets. Older workflows may still reference the old name.
