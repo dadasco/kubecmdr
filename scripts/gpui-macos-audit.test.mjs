@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
+  macRuntimeEvidence,
   checkDmgAdvisories,
   reviewMacArtwork,
   reviewMacPayload,
@@ -133,4 +134,27 @@ test("DMG advisory review retains medium findings and blocks unknown, high and c
     assert.throws(() => run({ severity }));
   assert.throws(() => run({ id: "unrecognized" }));
   assert.throws(() => run({ finding: "" }));
+});
+
+test("the DMG runtime graph requires matching features for local and registry libraries", () => {
+  const graph =
+    "gpui-pods v0.1.0 (/private/a b) features=live\nobjc2-core-text v0.3.2 features=a,z (*)";
+  const units = [{ id: component.purl, kind: "lib", features: ["z", "a"] }];
+  const local = [
+    { id: "pkg:cargo/gpui-pods@0.1.0", kind: "bin", features: ["live"] },
+  ];
+  const report = macRuntimeEvidence(graph, units, local);
+  assert.deepEqual(report.entries, [
+    "gpui-pods@0.1.0 live",
+    "objc2-core-text@0.3.2 a,z",
+  ]);
+  assert.match(report.sha256, /^[a-f0-9]{64}$/);
+  assert.throws(() => macRuntimeEvidence(graph, units, []));
+  assert.throws(() => macRuntimeEvidence(graph, [], local));
+  assert.throws(() =>
+    macRuntimeEvidence(graph.replace("a,z", "z"), units, local),
+  );
+  assert.throws(() =>
+    macRuntimeEvidence(graph, [{ ...units[0], kind: "custom-build" }], local),
+  );
 });

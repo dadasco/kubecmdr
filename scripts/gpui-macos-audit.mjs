@@ -11,6 +11,7 @@ import {
   libraryRule,
 } from "./compiler.mjs";
 import {
+  graphHash,
   desktopPayload,
   macosDistributionHolds,
   scopes,
@@ -31,6 +32,7 @@ import {
 } from "./supply.mjs";
 import { embeddedPackages } from "./gpui-macos-embedded.mjs";
 import {
+  checkDmgGraph,
   checkDmgApple,
   checkDmgIdentifiers,
   checkDmgCompiled,
@@ -165,6 +167,32 @@ export function reviewMacArtwork(bytes, payload) {
   };
 }
 
+export function macRuntimeEvidence(graph, units, localUnits) {
+  const evidence = new Set(
+    [...units, ...localUnits]
+      .filter((u) => u.kind === "lib" || u.kind === "bin")
+      .map(
+        (u) =>
+          decodeURIComponent(u.id.slice(10)) +
+          " " +
+          [...u.features].sort().join(","),
+      ),
+  );
+  const runtime = new Set();
+  for (const line of graph.trim().split(/\r?\n/)) {
+    const match =
+      /^([\w-]+) v(\S+)(?: \(.*\))? features=([^ ]*)(?: \(\*\))?$/.exec(line);
+    if (!match) throw Error("Invalid DMG runtime graph entry");
+    const key =
+      match[1] + "@" + match[2] + " " + match[3].split(",").sort().join(",");
+    if (!evidence.has(key))
+      throw Error("Missing DMG runtime feature evidence for " + key);
+    runtime.add(key);
+  }
+  const entries = [...runtime].sort();
+  return { entries, sha256: graphHash(entries) };
+}
+
 export function checkDmgAdvisories(ids, reports) {
   const errors = [];
   for (const { file, matches } of reports)
@@ -197,17 +225,18 @@ async function inspectPreview(archivePath, dmg, grypeArchive) {
     CARGO_TARGET_DIR: join(dir, "cargo"),
     MACOSX_DEPLOYMENT_TARGET: "13.0",
   };
-  const { report, blocked, packages, graph, binary } = inspectDesktop({
-    internalOnly: true,
-    auditable: true,
-    env,
-  });
+  const { report, blocked, packages, graph, binary, localUnits } =
+    inspectDesktop({
+      internalOnly: true,
+      auditable: true,
+      env,
+    });
   if (blocked) throw Error("Blocked desktop intake");
   const { target, units } = report;
   const active = activePackages(packages, graph);
-  const runtime = new Set(
-    activePackages(packages, cargoGraph(target, "normal,no-proc-macro")).keys(),
-  );
+  const normal = cargoGraph(target, "normal,no-proc-macro");
+  const runtime = new Set(activePackages(packages, normal).keys());
+  const runtimeEvidence = macRuntimeEvidence(normal, units, localUnits);
   const { compiled, digests } = compiledMacNotices(
     noticeInputs(packages),
     active,
@@ -252,6 +281,7 @@ async function inspectPreview(archivePath, dmg, grypeArchive) {
     runtime,
     digests,
   };
+  checkDmgGraph(evidence, runtimeEvidence.entries);
   const checks = {
     apple: checkDmgApple(evidence),
     gpui: checkDmgCompiled(evidence, compiled),
@@ -300,6 +330,7 @@ async function inspectPreview(archivePath, dmg, grypeArchive) {
     audit,
     checks,
     active: [...active.keys()].sort(),
+    runtimeEvidence,
     runtime: [...runtime].sort(),
   });
   console.log("Private GPUI DMG review", dir);

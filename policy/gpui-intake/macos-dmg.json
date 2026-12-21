@@ -2628,5 +2628,7 @@
       ],
       "noticeBlockSHA256": "944343d37a889ecaeba7683a8c46b29d4f178b24ba7910e57a4f67ba14231c13"
     }
-  }
+  },
+  "runtimeGraphSHA256": "2684e124a638fef37c871509250f4a41f53768e9c819c09438e0369039da206a",
+  "runtimeEntriesSHA256": "8a258196337ba8cf51266f2b3d92c2d7d555e490e48f0a6a70d843dc3d9bf65a"
 }

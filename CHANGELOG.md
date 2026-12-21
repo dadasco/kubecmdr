@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The direct DMG review pins all 385 runtime entries and compares their features with the local and registry compiler records.
+
 - The private DMG review runs pinned Grype scans on both the packaged app and its full dependency list, including build tools and metadata identifiers.
 
 - The macOS audit checks the packaged icon and all 54 Lucide SVGs and includes the Lucide and Feather credits in the notices.

@@ -53,7 +53,7 @@ export function desktopTarget(bytes) {
   throw Error("Unexpected desktop executable format");
 }
 
-export function compareUnits(packages, graph, messages) {
+export function compareUnits(packages, graph, messages, localUnits = []) {
   const end = messages.at(-1);
   if (end?.reason !== "build-finished" || end.success !== true)
     throw Error("Incomplete desktop build");
@@ -96,6 +96,8 @@ export function compareUnits(packages, graph, messages) {
       : path.split("/").at(-1) + "@" + version;
     if (!path.startsWith("path+file:") || !local.has(name))
       throw Error("Compiler package outside the locked desktop graph");
+    if (kind === "bin" || kind === "lib")
+      localUnits.push({ id: "pkg:cargo/" + name, kind, features });
     if (kind === "bin") {
       if (
         !name.startsWith("gpui-pods@") ||
@@ -178,6 +180,7 @@ export function inspectDesktop({
     ],
     { ...options, stdio: ["ignore", "pipe", "inherit"] },
   );
+  const localUnits = [];
   const units = compareUnits(
     packages,
     graph,
@@ -185,6 +188,7 @@ export function inspectDesktop({
       .trim()
       .split(/\r?\n/)
       .map((line) => JSON.parse(line)),
+    localUnits,
   );
   const bytes = readFileSync(desktopArtifact(log));
   if (desktopTarget(bytes) !== target)
@@ -223,7 +227,14 @@ export function inspectDesktop({
       : intake.held.length || intake.restricted.length) ||
     intake.mismatch.length,
   );
-  return { report, blocked, packages, graph, binary: desktopArtifact(log) };
+  return {
+    report,
+    blocked,
+    packages,
+    graph,
+    localUnits,
+    binary: desktopArtifact(log),
+  };
 }
 
 if (import.meta.main) {

@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+import { reviewGraph, graphHash } from "./restrictions.mjs";
 import { checkMacUnits, checkMacNotices } from "./gpui-macos.mjs";
 
 const read = (name) =>
@@ -208,4 +209,16 @@ export function checkDmgEmbedded(evidence, packages, localIds) {
   )
     throw Error("Incomplete DMG metadata");
   return extras;
+}
+
+export function checkDmgGraph(evidence, entries) {
+  requireChannel(evidence);
+  const digest = graphHash(entries);
+  reviewGraph(evidence.target, policy.runtimeGraphSHA256, digest);
+  if (
+    createHash("sha256").update(entries.join("\n")).digest("hex") !==
+    policy.runtimeEntriesSHA256
+  )
+    throw Error("Unexpected DMG project versions");
+  return digest;
 }

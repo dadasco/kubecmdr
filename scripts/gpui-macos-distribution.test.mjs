@@ -6,6 +6,7 @@ import { parse } from "smol-toml";
 import { registryId } from "../experiments/gpui-pods/tests/intake.mjs";
 import { findings } from "./supply.mjs";
 import {
+  checkDmgGraph,
   checkDmgEmbedded,
   checkDmgRecord,
   checkDmgApple,
@@ -41,7 +42,7 @@ const evidence = {
 test("direct DMG decisions pin the approved records without changing general release policy", () => {
   assert.equal(
     createHash("sha256").update(JSON.stringify(policy)).digest("hex"),
-    "70d96ac8927909937a03e280b34b864cb134dbeda87c4a99c94c16103716df4d",
+    "ce7e7f6eb236e262565e883377520d772911298fdcefe7ecd625ce0d4d4ece2a",
   );
   assert.equal(apple.length, 23);
   assert.equal(checkDmgApple(evidence).length, 23);
@@ -209,4 +210,16 @@ test("arm64 review reads only a bounded Cargo metadata section", () => {
     bad[pos] ^= 1;
     assert.throws(() => embeddedPackages(bad));
   }
+});
+
+test("the approved direct DMG runtime digest is separate from the desktop graph", () => {
+  assert.equal(
+    policy.runtimeGraphSHA256,
+    "2684e124a638fef37c871509250f4a41f53768e9c819c09438e0369039da206a",
+  );
+  assert.notEqual(
+    policy.runtimeGraphSHA256,
+    read("../runtime-graphs")[policy.target],
+  );
+  assert.throws(() => checkDmgGraph(evidence, ["gpui-pods@0.1.0 live"]));
 });
