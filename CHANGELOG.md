@@ -2,11 +2,27 @@
 
 ## Unreleased
 
+- The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.
+- The GPUI notice report now verifies shared Apple credits and preserves the platform code’s Chromium, Ghostty, Slug, display-link and keyboard inspector terms.
+- The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.
+- All 738 locked GPUI dependencies now have [intake records](docs/open-source-policy.md#gpui-preview-intake), including 277 GPUI-specific decisions and 17 separate SDK holds. Windows and browser have no missing entries. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining macOS blockers.
+- The [GPUI build checks](experiments/gpui-pods/README.md#check-dependency-intake) reject activation of the 18 GPUI inventory-only packages and feature changes to five library-only versions before compiling. The private report checks archived declarations, credits and supplemental notices, keeping held evidence separate from approvals.
+- The GPUI notice generator requires the AOM patent text for all four media packages. It preserves punctuation in the Windows-1252 patent file from `rav1e` 0.8.1 and rejects malformed UTF-8 in other supplemental notices.
+- Updated the [performance check](experiments/gpui-pods/tests/parity.md#reproduce) to run the four-size GPUI matrix without the removed React client.
+
+- Removed obsolete npm credits and notices from the active catalog. The catalog check flags entries left behind when packages are removed.
+
+- The dependency check now verifies the GPUI browser fonts, their original notices and the renamed Inter subset against the recorded source and file hashes.
+
+- The [hosted image](docs/guides/hosted.md#test-the-standalone-gpui-image) now embeds the full GPUI browser client. The root Dockerfile verifies the new compiler trace, the GPUI lock and the embedded module. The old model-only WebAssembly crate and separate preview Dockerfile have been removed.
+
+- GPUI replaces the React client on macOS, Windows and the web. Use `npm run dev` for native development and `npm run build:web` before starting the server. Both builds enable the full feature set. Removed the comparison applications and retained the static icon licenses.
+
+- The local and hosted servers now serve GPUI at the root and embed one browser module. Existing GPUI links and sign-in callbacks still work.
+
 - The [GPUI inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) can now verify archive declarations and collect the original MPL-2.0 sources for private review.
 
 - Added an [offline notice check](experiments/gpui-pods/README.md#inspect-preview-notices) for reviewed GPUI crates. It reads the verified archives directly and includes author lists, asset licenses, supplemental credits and nested notices.
-
-- Recorded [license selections and supplemental credits](docs/open-source-policy.md#gpui-preview-intake) for 171 exact GPUI preview dependencies, including inherited Rust standard library and third-party credits. The [intake checks](experiments/gpui-pods/README.md#check-dependency-intake) now apply those decisions to desktop and browser inventories. Distribution remains on hold.
 
 - Include the shared runtime dependency policy when building the hosted web client in Docker.
 

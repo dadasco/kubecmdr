@@ -1,5 +1,10 @@
+import {
+  captureWasm,
+  checkLibraryBuild,
+  checkInventoryEdges,
+} from "./compiler.mjs";
 import { execFileSync } from "node:child_process";
-import { copyFileSync } from "node:fs";
+import { copyFileSync, existsSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 const options = {
@@ -35,6 +40,16 @@ export function profile(args, env) {
   return { target: target ?? "both", features: features.join(",") };
 }
 
+// CI installs the pinned tool before GITHUB_PATH reaches the next step.
+export function bindgenCli(platform = process.platform, exists = existsSync) {
+  const local = resolve(
+    import.meta.dirname,
+    "../target/tools/bin",
+    platform === "win32" ? "wasm-bindgen.exe" : "wasm-bindgen",
+  );
+  return exists(local) ? local : "wasm-bindgen";
+}
+
 export function webInputs(packages, cli) {
   const fonts = packages.find(
     (p) => p.name === "cosmic-text" && p.version === "0.19.0",
@@ -66,7 +81,7 @@ export function desktopArtifact(log) {
   return found[0];
 }
 
-function binaryArgs(features) {
+export function binaryArgs(features) {
   return [
     "build",
     "--release",
@@ -78,7 +93,31 @@ function binaryArgs(features) {
   ];
 }
 
+function preflight(features, env, target) {
+  const args = [
+    "tree",
+    "--locked",
+    "--features",
+    features,
+    "--edges",
+    "normal,build",
+    "--prefix",
+    "none",
+    "--format",
+    "{p} features={f}",
+  ];
+  if (target) args.push("--target", target);
+  checkInventoryEdges(
+    execFileSync("cargo", args, {
+      cwd: resolve(import.meta.dirname, "../experiments/gpui-pods"),
+      encoding: "utf8",
+      env,
+    }),
+  );
+}
+
 export function buildDesktop(features, env) {
+  preflight(features, env);
   const log = execFileSync(
     "cargo",
     [...binaryArgs(features), "--message-format=json-render-diagnostics"],
@@ -90,6 +129,7 @@ export function buildDesktop(features, env) {
       maxBuffer: 128 * 1024 * 1024,
     },
   );
+  checkLibraryBuild(log);
   return desktopArtifact(log);
 }
 
@@ -99,9 +139,11 @@ function build({ target, features }) {
   const cwd = resolve(import.meta.dirname, "../experiments/gpui-pods");
   const run = (tool, args, env = process.env) =>
     execFileSync(tool, args, { cwd, env, stdio: "inherit" });
-  const read = (tool, args) =>
+  const read = (tool, args, env = process.env) =>
     execFileSync(tool, args, {
       cwd,
+      env,
+      stdio: ["ignore", "pipe", "inherit"],
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
     });
@@ -110,6 +152,7 @@ function build({ target, features }) {
   if (target === "desktop") return;
 
   const wasm = "wasm32-unknown-unknown";
+  preflight(features, process.env, wasm);
   const { packages, target_directory } = JSON.parse(
     read("cargo", [
       "metadata",
@@ -120,15 +163,21 @@ function build({ target, features }) {
       ...common,
     ]),
   );
-  const { fonts } = webInputs(
-    packages,
-    read("wasm-bindgen", ["--version"]).trim(),
-  );
-  run("cargo", [...binaryArgs(features), "--target", wasm], {
+  const cli = bindgenCli();
+  const { fonts } = webInputs(packages, read(cli, ["--version"]).trim());
+  const evidence = process.env.GPUI_COMPILER_EVIDENCE === "1";
+  const args = [...binaryArgs(features), "--target", wasm];
+  const env = {
     ...process.env,
     POD_FONT: join(fonts, "Inter-Regular.ttf"),
     POD_MONO_FONT: join(fonts, "FiraMono-Medium.ttf"),
-  });
+  };
+  const log = read(
+    "cargo",
+    [...args, "--message-format=json-render-diagnostics"],
+    env,
+  );
+  checkLibraryBuild(log);
   run(process.execPath, [
     "../../node_modules/typescript/bin/tsc",
     "--noEmit",
@@ -137,7 +186,7 @@ function build({ target, features }) {
   ]);
   run(process.execPath, ["bundle.mjs", features]);
   const assets = resolve(cwd, "../../dist/gpui/assets");
-  run("wasm-bindgen", [
+  run(cli, [
     "--out-name",
     "gpui-pods",
     "--target",
@@ -147,6 +196,7 @@ function build({ target, features }) {
     assets,
     join(target_directory, wasm, "release", "kubecmdr-gpui.wasm"),
   ]);
+  if (evidence) captureWasm(log, "target/wasm-evidence.json");
   for (const file of [
     join(fonts, "FiraMono-LICENSE"),
     join(fonts, "Inter-LICENSE"),

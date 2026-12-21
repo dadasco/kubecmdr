@@ -11,30 +11,53 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { verifyCompiler, verifyEmbeddedWasm } from "./compiler.mjs";
+import {
+  verifyCompiler,
+  verifyEmbeddedWasm,
+  checkLibraryUnit,
+  checkLibraryBuild,
+  checkInventoryEdges,
+} from "./compiler.mjs";
 import { scopes, targets } from "./restrictions.mjs";
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const lock = hash(readFileSync("Cargo.lock"));
 const lib = (name) => ({ name, kind: "lib", features: [], version: "1.0.0" });
 function fixture(target, sha256 = hash("binary")) {
   const name = targets.get(target);
-  const kind = name.split("-")[1];
-  const features = kind === "desktop" ? ["custom-protocol"] : [];
+  const kind =
+    target === "wasm32-unknown-unknown" ? "wasm" : name.split("-")[1];
+  const features =
+    kind === "desktop"
+      ? ["custom-protocol"]
+      : kind === "wasm"
+        ? [
+            "live",
+            "pod-files",
+            "pod-shells",
+            "port-forwards",
+            "volume-browser",
+            "workload-actions",
+            "yaml-edits",
+          ]
+        : [];
   const required = {
     desktop: ["tauri", "kubecmdr-core"],
     server: ["kubecmdr-core", "kubecmdr-engine"],
-    wasm: ["wasm-bindgen", "kubecmdr-model"],
+    wasm: ["wasm-bindgen", "kubecmdr-model", "gpui", "gpui_platform_web"],
   };
   return {
     kind,
     target,
     sha256,
-    lockSHA256: lock,
+    lockSHA256:
+      kind === "wasm"
+        ? hash(readFileSync("experiments/gpui-pods/Cargo.lock"))
+        : lock,
     features,
     units: [
       {
         name,
-        kind: kind === "wasm" ? "cdylib" : "bin",
+        kind: "bin",
         features,
         version: "0.1.0",
       },
@@ -149,17 +172,22 @@ test("Windows finish compares packaged code and binds final signed bytes", (t) =
 test("Alpine Cargo messages identify the actual release server and WASM asset", (t) => {
   const dir = temp(t);
   const release = join(dir, "target/release");
-  const assets = join(dir, "dist/web/assets");
+  const assets = join(dir, "dist/gpui/assets");
   mkdirSync(release, { recursive: true });
   mkdirSync(assets, { recursive: true });
   const module = Buffer.from("0061736d01000000000100", "hex");
   const bytes = Buffer.concat([Buffer.from("server"), module]);
   const executable = join(release, "kubecmdr-server");
   writeFileSync(executable, bytes);
-  writeFileSync(join(assets, "module.wasm"), module);
+  writeFileSync(join(assets, "gpui-pods_bg.wasm"), module);
   const wasm = fixture("wasm32-unknown-unknown", hash(module));
   writeFileSync(join(dir, "target/wasm-evidence.json"), JSON.stringify(wasm));
   writeFileSync(join(dir, "Cargo.lock"), readFileSync("Cargo.lock"));
+  mkdirSync(join(dir, "experiments/gpui-pods"), { recursive: true });
+  writeFileSync(
+    join(dir, "experiments/gpui-pods/Cargo.lock"),
+    readFileSync("experiments/gpui-pods/Cargo.lock"),
+  );
   const server = fixture("x86_64-unknown-linux-musl", hash(bytes));
   writeFileSync(join(dir, "server-host.txt"), "host: " + server.target + "\n");
   const messages = server.units.map((u) => ({
@@ -187,4 +215,153 @@ test("Alpine Cargo messages identify the actual release server and WASM asset", 
     readFileSync(join(dir, "target/server-evidence.json")),
   );
   verifyEmbeddedWasm(bytes, result, wasm);
+});
+
+test("the hosted module requires the full GPUI feature set and its own lock", () => {
+  const wasm = fixture("wasm32-unknown-unknown");
+  const check = (patch) =>
+    verifyCompiler({ ...wasm, ...patch }, "wasm", wasm.sha256);
+  assert.throws(() => check({ lockSHA256: lock }), /lockfile/);
+  const [root, ...rest] = wasm.units;
+  for (const patch of [{ name: "kubecmdr-wasm" }, { kind: "cdylib" }])
+    assert.throws(
+      () => check({ units: [{ ...root, ...patch }, ...rest] }),
+      /Cargo root/,
+    );
+  const features = ["live"];
+  assert.throws(
+    () => check({ features, units: [{ ...root, features }, ...rest] }),
+    /features/,
+  );
+});
+
+test("GPUI library scope excludes tests, examples and unreviewed features", () => {
+  const id = "pkg:cargo/gpui@0.3.0";
+  const unit = {
+    profile: { test: false },
+    target: { kind: ["lib"] },
+    features: ["default", "font-kit", "wayland", "windows-manifest", "x11"],
+  };
+  checkLibraryUnit(id, unit);
+  checkLibraryUnit(id, { ...unit, target: { kind: ["custom-build"] } });
+  for (const patch of [
+    { profile: { test: true } },
+    { target: { kind: ["example"] } },
+    { target: { kind: ["bin"] } },
+    { features: [...unit.features, "test-support"] },
+    { features: [] },
+  ])
+    assert.throws(
+      () => checkLibraryUnit(id, { ...unit, ...patch }),
+      /library scope/,
+    );
+});
+
+test("the compiler trace requires a registry GPUI library and checks every unit", () => {
+  const gpui = {
+    reason: "compiler-artifact",
+    package_id:
+      "registry+https://github.com/rust-lang/crates.io-index#gpui@0.3.0",
+    profile: { test: false },
+    target: { kind: ["lib"] },
+    features: ["default", "font-kit", "wayland", "windows-manifest", "x11"],
+  };
+  const check = (...messages) =>
+    checkLibraryBuild(messages.map((m) => JSON.stringify(m)).join("\n"));
+  check(gpui);
+  assert.throws(
+    () => check({ ...gpui, target: { kind: ["custom-build"] } }),
+    /Missing reviewed/,
+  );
+  assert.throws(
+    () => check(gpui, { ...gpui, profile: { test: true } }),
+    /library scope/,
+  );
+  assert.throws(
+    () =>
+      check(gpui, {
+        ...gpui,
+        package_id: "path+file:///private/gpui#gpui@0.3.0",
+      }),
+    /Unexpected source/,
+  );
+});
+
+test("read-fonts library checks exclude tests, build scripts and fixture features", () => {
+  for (const [id, features] of [
+    ["pkg:cargo/read-fonts@0.37.0", ["libm", "std"]],
+    ["pkg:cargo/read-fonts@0.47.0", ["std"]],
+    ["pkg:cargo/read-fonts@0.41.0", ["experimental_font_api", "std"]],
+  ]) {
+    const unit = {
+      profile: { test: false },
+      target: { kind: ["lib"] },
+      features,
+    };
+    checkLibraryUnit(id, unit);
+    for (const patch of [
+      { profile: { test: true } },
+      { target: { kind: ["custom-build"] } },
+      { features: [...features, "codegen_test"] },
+      { features: [...features, "scaler_test"] },
+    ])
+      assert.throws(
+        () => checkLibraryUnit(id, { ...unit, ...patch }),
+        /library scope/,
+      );
+  }
+});
+
+test("the pre-build check refuses normal, repeated and build-only inventory packages", () => {
+  const root = "gpui-pods v0.1.0 (/private/project)\n";
+  checkInventoryEdges(root + "nom v7.0.0");
+  for (const entry of [
+    "nom v8.0.0",
+    "nom v8.0.0 (*)",
+    "nom v8.0.0 (proc-macro)",
+    "rav1e v0.8.1",
+    "mac-notification-sys v0.6.16",
+  ])
+    assert.throws(() => checkInventoryEdges(root + entry), /Inventory-only/);
+  assert.throws(() => checkInventoryEdges(""), /graph/);
+});
+
+test("preflight checks each scoped library occurrence before compilation", () => {
+  const root = "gpui-pods v0.1.0 features=live\n";
+  const lib = "winnow v0.7.15 features=alloc,default,std";
+  checkInventoryEdges(root + lib + "\n" + lib + " (*)");
+  for (const bad of [
+    "winnow v0.7.15",
+    lib + ",unstable-doc",
+    lib + " (other)",
+    "read-fonts v0.41.0 features=std",
+    "gpui v0.3.0 features=default",
+  ]) {
+    assert.throws(
+      () => checkInventoryEdges(root + lib + "\n" + bad),
+      /library scope/,
+    );
+  }
+});
+
+test("winnow documentation and test units remain outside build intake", () => {
+  const id = "pkg:cargo/winnow@0.7.15";
+  const lib = {
+    profile: { test: false },
+    target: { kind: ["lib"] },
+    features: ["alloc", "default", "std"],
+  };
+  checkLibraryUnit(id, lib);
+  assert.throws(
+    () =>
+      checkLibraryUnit(id, {
+        ...lib,
+        features: [...lib.features, "unstable-doc"],
+      }),
+    /library scope/,
+  );
+  assert.throws(
+    () => checkLibraryUnit(id, { ...lib, profile: { test: true } }),
+    /library scope/,
+  );
 });

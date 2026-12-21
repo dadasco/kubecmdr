@@ -19,7 +19,7 @@ For each artifact produce a software bill of materials with versions, provenance
 
 ## Run and interpret the checks
 
-Run `npm ci --ignore-scripts --no-audit`, `cargo fetch --locked` and `node scripts/supply.mjs` from the repository root. The private laptop job uses the protected [dependency selector](../.github/workflows/dependencies.yml) for signed maintainer PRs. External PRs get a full scan in a disposable VM. It verifies the trusted checkout against the PR base commit before using its scanner, HTTPS probe and policy. Missing inputs or a failed comparison block the job. Never use a candidate policy to authorize that candidate.
+Run `npm ci --ignore-scripts --no-audit`, `cargo fetch --locked`, `cargo fetch --locked --manifest-path experiments/gpui-pods/Cargo.toml` and `node scripts/supply.mjs` from the repository root. The private laptop job uses the protected [dependency selector](../.github/workflows/dependencies.yml) for signed maintainer PRs. External PRs get a full scan in a disposable VM. It verifies the trusted checkout against the PR base commit before using its scanner, HTTPS probe and policy. Missing inputs or a failed comparison block the job. Never use a candidate policy to authorize that candidate.
 
 The signed job compares the head with its merge base. A merge requires current main and an identical merge tree. The check covers the entire diff, including deletions and both sides of renames. It scans changes to npm and Cargo manifests, lockfiles, registry settings, Rust toolchains and build scripts, Docker and bundler configuration, workflow dependencies, scanner code, policy files and vendored inputs. Keep the workflow patterns current when adding a dependency source. Ordinary application code, tests and documentation alone skip the hosted build, scan and report upload. A successful comparison alone provides no release evidence.
 
@@ -43,13 +43,15 @@ The first review on 2026-12-13 covered 17 expressions for 64 locked packages at 
 
 ### FluxCD graph intake
 
-The twelfth review on 2026-12-14 brought the policy total to 797 records. The [approved proposal](../policy/flux-graph-intake/proposal.json) and [application lock](../package-lock.json) identify the 21 additional packages in PR #23 at revision cb14f60. The approved terms cover 11 MIT, eight ISC and one BSD-3-Clause package, plus EPL-2.0 for elkjs 0.12.2. The approval covers only the exact registry archives recorded in the dependency policy.
-
-The supply tests check registry URLs, versions, license expressions and SHA-512 values against the application lock. Verify the notices for the installed archives, including the supplemental credits in the [attribution catalog](../policy/attributions.json). Keep the original copyright notices and license texts with the desktop and hosted web distributions.
-
-For the layout worker, [elkjs 0.12.2](https://github.com/kieler/elkjs/releases/tag/0.12.2) identifies ELK 0.12.2 as its base. The installed bundle and license matched [the published elkjs revision](https://github.com/kieler/elkjs/tree/4ef2a1def157aab8a5ba6ae0807f888c982f8f7d) byte for byte. Its Gradle build references 11 plugin source directories present in [the ELK release](https://github.com/eclipse-elk/elk/tree/cd287dc28adc79628ebaaee93d4e47b9e54f4622). The [supplemental notice](../policy/notices/elkjs-EPL-2.0-dc7376799271.txt) records both revisions, build instructions and the ELK notice. Check the delivered THIRD-PARTY-NOTICES.txt for this supplement and the complete EPL-2.0 terms. Recheck source availability and any modifications before distribution. Block release on a mismatch.
+The [original proposal](../policy/flux-graph-intake/proposal.json) records the 21 additional packages reviewed for the former layout worker in PR #23. For builds of that client, recover the matching lockfile, supplemental credits and ELK source references from the shipped revision. The last pre-removal revision on this branch was `e8835af`. The current supply tests reject the retired graph packages and stale npm credits.
 
 ### GPUI preview intake
+
+Inventory both Cargo locks. A shared package version must have the same archive checksum in both. The [hosted image](guides/hosted.md#test-the-standalone-gpui-image) now requires the `gpui-pods` package’s full-feature `kubecmdr-gpui` binary for WebAssembly. Check the compiler evidence against the separate GPUI lock and compare the emitted module byte for byte with the embedded asset. Review the browser graph and both Linux server graphs before updating runtime pins. Keep the existing desktop packaging restrictions in force. The pinned dependency workflow fetches the root workspace only. Before enabling hosted release, review the workflow pair to cover the GPUI fetch and change detection for `scripts/build-gpui.mjs`, `experiments/gpui-pods/bundle.mjs` and the browser bridge. An incomplete offline cache must block release.
+
+Removing the webview UI retired 55 npm approvals, 35 supplemental attribution entries and four notice files used only by retired packages. The [artwork source](../policy/lucide-source.json) retains the existing archive integrity, static asset digests and Lucide and Feather license text reference. The scanner verifies both vendored files independently of npm installation. The remaining npm packages are build and test tools. The earlier FluxCD layout review describes a retired dependency graph.
+
+The [browser font record](../policy/gpui-font.json) pins the cosmic-text archive, the original Inter and Fira Mono fonts, their SIL Open Font License texts and the modified Connections Sans face. The scanner checks these bytes against the Cargo cache and the checkout. The [generator](../experiments/gpui-pods/fonts/semibold.py) reproduces the subset with FontTools 4.61.1. Review the font terms separately from the Rust package license. This inventory entry grants no distribution approval.
 
 On 20 December 2026 the maintainer approved the [standard GPUI entries](../policy/gpui-intake/dependencies.json) for the separate [preview lockfile](../experiments/gpui-pods/Cargo.lock) at revision `d60db03`. A follow-up at `6561449` verified the Rust standard library sources cited by `core_maths` and `crossbeam-epoch`. Preserve the [Rust MIT text](../policy/notices/rust-MIT-23f18e03dc49.txt) and contributor credit alongside both crates’ notices. At `3e0e98d` the review verified seven more MIT selections with inherited credits. When the original source revision was unspecified, the catalog identifies the version used for comparison.
 
@@ -57,11 +59,137 @@ The review at `156e2c8` confirmed the original author credit and MIT grant in `a
 
 The review at `71589de` verified the MIT texts and contributor credits for the signal handling and nonblocking I/O code in `calloop`. The catalog records the cited `async-io` revision and the comparison releases for the two unversioned signal sources.
 
-The 171 exact package versions include 149 MIT, 11 Apache-2.0, five BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+At `bc5146e` the maintainer selected MIT for 14 more exact versions with verified author or project credits. Preserve the upstream Paste credit for both Pastey versions and the REUSE copyright statements for `half`. For packages with no listed authors the catalog identifies the project from the manifest.
+
+The review at `53c27b8` confirmed the project or author credits for `weezl` and `codespan-reporting`. Keep the [mime notice](../policy/notices/mime-MIT-8b87502eddb2.txt) with `data-url` and the Serde MIT text and project credit with `smol_str`. The catalog identifies both upstream source revisions.
+
+The review at `cd418cd` confirmed `cosmic-text` font sources and notices in the local and hosted browser builds. Preserve the font notices and the renamed subset record. For `image-webp`, both cited libwebp revisions supply the same COPYING and PATENTS texts. Keep those texts with the NeuQuant notice for `color_quant` and the SIMD module credit and AUTHORS list for `sha1_smol`.
+
+The review at `1e3036f` selected MIT for `macro_rules_attribute` and its proc macro, BSD-3-Clause for `moxcms` and `pxfm`, and Apache-2.0 for `self_cell` and `imgref`. These six choices apply only to the versions in the preview policy. Preserve the full declarations and all archived license files.
+
+The review at `d892d03` retained both MIT and Apache-2.0 for `console_error_panic_hook`, `qoi`, `quick-error` and `rangemap`. Both license hashes are mandatory for each package. Preserve the separate [QOI reference implementation credit](../policy/notices/qoi-reference-MIT-bda7f252e405.txt) from the four bundled C files.
+
+The review at `5f3d4cc` confirmed explicit MIT alternatives for `bitstream-io`, `etagere`, `flume`, `num-bigint-dig`, `rustc-demangle`, `rustc-hash` 1.1.0 and `wio`. Each record pins the file containing the grant. Keep the Rust credits and the Go license and patent files for the referenced code and tests. The `wio` archive disables two modules compared with the cited revision. Its grant headers and license files match.
+
+The review at `cc212af` confirmed Apache-2.0 for the GPUI Windows platform, D3D11 renderer and WebGPU renderer. Preserve the MIT grants for Eric Lengyel’s Slug shader and Microsoft Terminal alongside the Slug notice. The Windows destination list also references windows-rs, Windows classic samples and VS Code. Keep all three source credits.
+
+The review at `91567b9` confirmed the AccessKit core, consumer and Windows adapter grants from the corresponding upstream revisions. Preserve the author list, Chromium license and source headers together with the kurbo credit for geometry. The macOS adapter includes additional material from objc2 and remains under review.
+
+The review at `7916c9d` confirmed the credits for `inventory`, `pin-project-internal`, `rustc-hash` 2.1.5, `roxmltree` and `naga`. Preserve the inherited Ghost, assert-impl, async-trait, ego-tree and hexf notices. The catalog labels reference revisions used for comparison when a source cited only a project.
+
+The review at `8193a93` checked the explicit MIT alternatives in `unicode-properties` and `unicode-vo`, including the Unicode 16 version and every mapped vertical orientation against revision 17. Both HarfRust versions retain the Unicode data notice and HarfBuzz 13.0.0 credits. The 0.5.2 MIT text comes from its source revision and matches the 0.12.0 archive.
+
+The `vte` 0.15.0 decision at `66c1f96` covers the default and standard library features seen on all three targets. Keep the Alacritty credit and Apache text for `src/ansi.rs`. The graph check flags any other feature set for review.
+
+The `cbindgen` 0.28.0 review at `f8f7e07` covers a macOS build tool. Both generated `scene.h` copies matched. All 38 named types trace to GPUI inputs and the header contains no function bodies. The private source archive matches the lock. Source delivery and Apple distribution remain separate checks.
+
+Both `fontdb` versions reviewed at `60eb014` credit the Servo font matcher and keep the Tuffy fixture grant. No complete Tuffy file appeared in the inspected macOS or browser builds. Version 0.24.0 also includes a subset of `ttf-parser` 0.25.1 and binary search adapted from Rust.
+
+The `unicode-linebreak` 0.1.5 archive reviewed at `43555e8` matches upstream revision `829adeed3c07ed160c1c721b61806eb902a4c1f0`. Its locked generator reproduced `src/tables.rs` byte for byte from the official Unicode 15 `LineBreak.txt`. Keep the Unicode notice with the Apache text.
+
+The `ttf-parser` 0.25.1 review at `f38c455` preserves rustybuzz, HarfBuzz, Rust, num-traits and FontTools credits, plus the COLRv1 test font license. The library source does not include the example and test fonts. No complete fixture matched the inspected macOS or browser builds.
+
+The locale and font configuration review at `01bc7af` traced the Android property lookup to AndroidRuntime.cpp and compared the browser bindings with the `js-sys` archive in the locale package lock. The FarsiWeb permission and publicity conditions accompany the Persian configuration fixture. It is outside the three active graphs.
+
+The `swash` and `gimli` review at `8e3e2e8` checked all 42 Arabic joining transitions, the ICU4X line classes and 1,488 non-ASCII case mappings against Unicode 17 with the two DWARF overrides. Preserve the Unicode 13 and 17 data notices, Rust and rust-dwarf credits, HarfBuzz and ICU4X terms, and the LLVM grant for the test-only fixture.
+
+The `wgpu` 31.0.1 review at `c4d21d3` matched all 129 generated WebGPU modules against `web-sys` 0.3.104 after excluding conditional compilation attributes, comments and whitespace. Preserve the binding license. Documentation diagrams are referenced by the documentation build and did not match complete assets in the inspected binaries.
+
+The lockfile review at `cd540d6` compared `allocator-api2` source with the Rust 1.63 core, alloc and standard libraries. All 863 instruction names and opcodes in `spirv` matched the Khronos grammar for Vulkan SDK 1.4.341.0. Preserve the grammar credits and the Apache text from the rspirv revision. Neither crate appears in the three active graphs.
+
+The `glow` review at `bdd7792` confirmed the browser target selects the Web API module. Its separate native GL module names `phosphorus` 0.0.22. All 709 loaded command names and 1,515 constants matched the Khronos registry comparison. Both upstream credits accompany the package notices.
+
+The `tiny-skia` 0.12.0 review at `a7a9c77` confirmed the original Skia BSD terms and the Rust port credit. The six modified vector modules credit `wide` under Zlib. All 121 PNG files were test inputs and none matched a complete file in the inspected builds.
+
+The maintainer approved `float-ord` 0.3.2 separately at `f01f0a0`. Its README explicitly offers MIT. The checks pin the complete grant file and the archive digest while preserving the original `MIT / Apache-2.0` declaration. This decision covers no other version or package.
+
+The `image` 0.25.10 review at `3caf4e2` matched the JPEG transform terms and twelve constants to libjpeg 9a. Keep the original IJG README, identify the Rust translation and include the acknowledgment in any accompanying executable documentation. The catalog also retains the doc-comment and Rust credits.
+
+The `zune-jpeg` review at `181c448` confirmed the external JPEG fixtures are test references outside the archive. Keep the stb_image grant, libjpeg-turbo license and IJG README with the decoder credits and the Arm Neon and Huffman source headers.
+
+The `lyon_geom` 1.0.20 review at `9bde6e5` matched the Paper.js and kurbo ports to their cited revisions. Keep the Paper.js notice and both historical kurbo texts with the Lyon MIT grant. The Numerical Recipes citation identifies the quadratic root equations.
+
+The `gpui-macros` 0.3.0 review at `6f80a87` traced the property test documentation to Zed pull request 50935. Its lock pins proptest at `3dca198`. The GPUI example adapts the custom strategy syntax. Retain the distinct 2016 subcrate and 2026 repository MIT notices alongside GPUI’s Apache-2.0 terms.
+
+The `kurbo` 0.13.2 review at `030a2c9` reproduced all 165 quadrature entries and checked the curve attribution, Lyon arc and fontTools ports. Keep the Apache-2.0 text for Google’s cu2qu code in addition to the MIT choice. Retain the Vello and Skia notices for the stroke example and tests.
+
+The `heapless` 0.9.4 review at `cde22c2` confirmed the [queue reference](https://web.archive.org/web/20250117082625/https://www.codeproject.com/Articles/43510/Lock-Free-Single-Producer-Single-Consumer-Circular) includes a public domain dedication. Keep the Rust and anyhow MIT texts. The adapted conduct document separately credits the Node.js policy under CC BY 3.0 and Contributor Covenant 1.3.0 under its [historical CC BY 4.0 grant](https://github.com/EthicalSource/contributor_covenant/blob/519ee05a2a6c888129d5318db60893a8238f5c96/LICENSE.md).
+
+The `resvg` 0.49.0 review at `8d7bd13` confirmed the [Getreuer grant](https://web.archive.org/web/20150808015907id_/http://www.getreuer.info:80/home/gaussianiir) for the two-dimensional filter. Keep the simplified BSD terms from his IPOL implementation, the fastblur MIT text and the [Ferris](https://rustacean.net/) CC0 dedication. The rounding reference supplies the numeric identity used in the Rust code.
+
+The `pathfinder_geometry` 0.5.1 review at `4aaee0a` confirmed the explicit MIT option in all nine archived Rust modules. The recorded upstream revision was unavailable. The original manifest and all nine modules matched `servo/pathfinder` at `1cd5966`, which supplies both license texts. The matrix code uses column operations in Rust and cites the SSE discussion.
+
+The `gpui_platform_linux` 0.3.0 review at `7ae3cd5` confirmed the winit 0.29.11 monitor and hint sources, Arboard clipboard grant and GTK double-click defaults. The Chromium cursor revision `d3069cf` also contains the X11 edge mapping. The separately cited X11 revision was unavailable. Preserve all three code notices. This entry is outside the three active graphs.
+
+The `xcb` 1.7.1 review at `51351a4` matched the original manifest and source files to tag `v1.7.1`. The tag’s 31 upstream protocol files match [xcb-proto 1.14](https://xcb.freedesktop.org/dist/xcb-proto-1.14.tar.gz). The generator uses modified XML files with the same license headers. Keep the protocol COPYING text, the schema and XML headers and the four Rust file notices with generated bindings.
+
+The `v_frame` 0.3.9 review at `dd633f3` matched the source and BSD-2-Clause license to the recorded revision. The headers also reference the [Alliance for Open Media Patent License 1.0](https://aomedia.org/license/patent-license/). Preserve that text with the credits. The scope is `lockfile-only`. Any build or runtime use requires a separate review of the implementation, patent availability, notice and termination conditions.
+
+The `av1-grain` 0.2.5 review at `3568f4c` confirmed the source headers and the adaptation of `photon_noise_table.c`. Retain the AOM BSD text and 2021 credit with the rav1e notices and the complete patent license. The same `lockfile-only` restriction applies.
+
+The `av-scenechange` 0.14.1 review at `8ed0d49` confirmed the MIT package license and separate terms in 27 assembly files. Retain the dav1d BSD notices, the x264 macro permission and author list, the rav1e and AOM BSD texts and the AOM patent terms. This decision covers lockfile inventory only.
+
+The `rav1e` 0.8.1 review at `0694966` confirmed the BSD-2-Clause archive and inventoried 212 source headers. Retain the dav1d and x264 permissions, the original patent file and the AOM reference text. The archive uses typographic quotes and spells one word differently in the disclaimer. This record covers only the lockfile. Enabling the encoder requires separate review.
+
+The `mac-notification-sys` 0.6.16 review at `e01b068` matched the Rust and Objective-C sources and README to upstream revision `84e2028`. The archived README explicitly offers MIT. Retain the package authors and both upstream license texts for lockfile inventory only. The wrapper imports system headers at build time. Any active use requires separate SDK review.
+
+The `zlib-rs` 0.6.10 review at `f8673e7` confirmed the Zlib declaration at `ead6f42`. The [publisher’s PDF](https://journals.plos.org/ploscompbiol/article/file?id=10.1371/journal.pcbi.1003419&type=printable) matches the 102,400-byte test fragment starting at offset 92,160. Retain the CC BY 4.0 attribution and identify the excerpt. The supplemental notices also cover the zlib and zlib-ng ports, Agner Fog’s vector library, `simd-adler32` and Tokio’s `ReadBuf`. This package is absent from the three active graphs.
+
+The maintainer approved MIT for SeaHash 4.1.0 at `cc147bd` for GPUI intake. Both manifests declare MIT. The original source files match Redox revision `94b632a` and Debian’s upstream archive matches the Cargo checksum. Retain the [upstream credits and MIT text](../policy/notices/seahash-mit-8f71071a05d4.txt) from Debian’s copyright file. The packaging-specific credits are outside the Rust archive.
+
+For `svg_fmt` 0.4.5 the maintainer approved a single GPUI exception at `2245302`. Its slash declaration has no explicit alternative in the archive. All original files match the `svg_fmt` directory at `nical/rust_debug` revision `93f414c`. Use the [repository MIT grant](../policy/notices/svg-fmt-mit-7e98bed7f100.txt) for this archive alone. Verify the pinned archive, original manifest, revision, repository path and license text before using this record. Other slash declarations still require their own evidence.
+
+The GPUI 0.3.0 decision at `398d2d1` covers Apache-2.0 library builds and the required build script only. Retain the Microsoft Terminal notice for `src/platform.rs`. The two references to `black-cat-typing.gif` are in `examples/gif_viewer.rs` and `examples/opacity.rs`. All examples, test fonts and test fixtures remain excluded. The library scope does not authorize distribution.
+
+The `read-fonts` 0.41.0 review at `f6bff90` covers the MIT library with `experimental_font_api,std`. Keep the [Adobe glyph list terms](../policy/notices/adobe-glyph-list-c85f2b0da9de.txt) and FontTools notice. The archived AAT, feat, ltag and trak examples occur in `#[cfg(test)]` modules. The scope excludes those modules, embedded font samples and other test fixtures. Distribution remains blocked.
+
+The browser uses `read-fonts` 0.37.0 under the MIT library scope reviewed at `fb14835`. Its license credits Colin Rothfels. Preserve the FontTools notice. This version has no Adobe glyph list. Only the `libm,std` library is covered and the manual examples and all other tests remain excluded.
+
+The `read-fonts` 0.47.0 browser review at `cf1509d` confirmed the MIT library with only `std` enabled. The Adobe glyph list and Zapf Dingbats data carry identical notices. Preserve that text and the FontTools notice. Test fixtures and distribution remain excluded.
+
+The `nom` 8.0.0 review at `3cc7af4` confirmed Geoffroy Couprie’s MIT license for the package record only. The floating-point example credits Valentin Lorentz’s GPL-3.0-or-later parser. The preview keeps this version under `gpui-inventory` and blocks its activation. Resolve the adapted example before any use.
+
+The `winnow` 0.7.15 review at `ef2dd07` confirmed the MIT library in the Apple Silicon build trace with `alloc,default,std`. Its `_topic` module requires `unstable-doc`. Keep that feature, documentation, tests and the parser example outside the scope. Retain the original `nom` credit.
+
+The `zbus` 6.7.0 and `zgvariant` 2.0.0 inventory review at `70cedfc` confirmed the workspace MIT texts and matching Rust sources. Both variant implementations reference GLib `gvariant.c` at `e1d47f0`. Keep the copied comments and their LGPL-2.1-or-later terms under review. Neither package is approved for active use.
+
+At `efb6621` the `smol` 2.0.2 and `tauri-winrt-notification` 0.8.1 original files matched their upstream sources and images. Cargo marks the latter checkout dirty, so the review compared every original file to `ccac7a5`. Record the MIT package grants for inventory only. The smol logo, Tauri marks and JPEG fixtures remain outside clearance.
+
+The `sysinfo` 0.31.4 and `ntapi` 0.4.3 inventory review at `184e6d1` confirmed the original files and MIT declarations. The SMC adaptations, Windows comment and phnt header history still require review. Keep both versions out of active builds.
+
+The gl-rs inventory review at `7223e62` confirmed Apache-2.0 for `gl_generator` 0.14.0 and `khronos_api` 3.1.0. All 66 registry inputs matched the four upstream submodules. Retain the ANGLE and Khronos notices. The Windows header references and historical WebGL extension terms still block activation.
+
+The `freetype-sys` 0.20.1 review at `17de188` confirmed the MIT wrapper and the separate engine license choices at `59b294d`. Neither engine license has been selected. Keep the wrapper and all bundled sources restricted to inventory.
+
+At `a1371a0` the maintainer approved `dwrote` 0.11.5 under MPL-2.0 for inventory only. All original files matched `5bbe910` and the privately staged MPL source matched the lock. This does not extend the `cbindgen` build-tool decision. Any use or distribution requires a separate source delivery review.
+
+The `khronos-egl` 6.0.0 decision at `45a1da9` uses Apache-2.0 for inventory only. The archived README explicitly offers that choice. The checksum-matched `egl` 0.2.7 manifest also declares Apache-2.0. The fork’s statement about relicensing inherited code remains outside this decision.
+
+The `libfuzzer-sys` 0.4.13 inventory review at `a1b017e` confirmed the crate’s NCSA statement alongside `Apache-2.0 WITH LLVM-exception` in 55 source files. Retain the MIT wrapper license, the NCSA terms, the LLVM exceptions and compiler-rt credits. The conflicting notices remain unresolved and this version cannot be activated.
+
+The 277 exact package versions include 226 MIT, 25 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool and one inactive archive use MPL-2.0. Four further records require both MIT and Apache-2.0. One inventory record preserves MIT AND NCSA and the LLVM exception. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 
+The [GPUI SDK holds](../policy/gpui-intake/sdk-holds.json) record declarations and credits separately from approvals. At `5dfd0b5` the maintainer authorized this limited record for 13 Objective-C binding archives. Nine declare MIT. Four declare Zlib OR Apache-2.0 OR MIT. Preserve the upstream SDK caveat, license texts and project credits without selecting terms. The diagnostic checks the locked bytes, manifest, source revision and path. These entries alone grant no clearance for compilation, use or distribution. See the [internal macOS scope](#internal-macos-development) for the separate development decision.
+
+At `8a79bbd` the maintainer extended the declaration-only record to four macOS dependencies. Retain the MIT option and other declarations for `accesskit_macos` 0.26.3 and `mach2` 0.6.0, and the Apache-2.0 declarations for `gpui_platform_apple` and `gpui_platform_macos` 0.3.0. Preserve the AccessKit authors, Chromium notices, Mach credits, Zed credits and Slug shader attribution. Review the SDK and embedded code separately, including the Ghostty adaptation. These four holds do not select a license or authorize use.
+
 These decisions apply only to GPUI intake. They leave the application policy, Apple holds, compiler restrictions and release gates unchanged. Keep packages with separate embedded terms or unresolved provenance under review. A distribution still requires a trusted scan of the preview lock and the actual payload.
+
+### Internal macOS development
+
+On 20 December 2026 the maintainer authorized a [separate GPUI scope](../policy/gpui-intake/macos-development.json) for development and testing on controlled Apple Silicon Macs under the applicable agreement. The initial review covers the MIT option for 16 held bindings and three restricted bindings at `fedbd2c`. Keep the original [SDK caveat](../policy/notices/LICENSE.md-7f976f7e9cb2.txt) and all inherited notices. Review the applicable [Xcode and Apple SDKs Agreement](https://www.apple.com/legal/sla/docs/xcode.pdf), including sections 2.2, 2.4 and 2.7, separately for any other use.
+
+The internal check pins the SHA-256 of each combined notice and credit block after trimming trailing whitespace. An omitted or changed supplemental credit requires another review. Only the listed library units and required build scripts with the exact archived versions and features qualify. This decision covers neither third-party tests and examples nor source redistribution, packaging or release. The [internal check](../experiments/gpui-pods/README.md#check-a-native-desktop-build) preserves the distribution findings and rejects any missing or changed unit. Application approvals, inventory scopes and Apple holds remain unchanged.
+
+For `mach2` 0.6.0 the internal review selected MIT. The original manifest, Rust sources and license texts match revision `74fabb1`. Its README offers MIT explicitly. Keep the Nick Fitzgerald and Yuki Okushi credits and all three texts. The Mach declarations, including two external functions attributed to `mach/mach.h`, remain subject to the SDK restrictions outside this scope.
+
+For `accesskit_macos` 0.26.3 all nine archived Rust source files match AccessKit revision `c88605b` and offer the MIT option selected for internal development. Keep the upstream authors and both license texts. Preserve the 2018 Chromium credit in `src/node.rs` alongside the separate 2015 [Chromium license](../policy/notices/AccessKit-LICENSE.chromium-845022e0c1db.txt) from that revision.
+
+For `gpui_platform_apple` 0.3.0 the Apache-2.0 internal decision includes the build script and library with `default,font-kit,runtime_shaders`. The archived Rust and Metal sources match GPUI revision `531fd5d`. Preserve the [2012 Chromium terms](../policy/notices/chromium-thread-f77133324f35.txt) for the audio priority reference and the Slug [MIT terms](../policy/notices/Slug-MIT-8b284b866415.txt) and [notice](../policy/notices/Slug-NOTICE-37d1aff22dfd.txt). The generated Metal source in the executable matched the scene header, newline and archived shader. The font tests in `src/text_system.rs` are excluded.
+
+For `gpui_platform_macos` 0.3.0 the Apache-2.0 internal decision covers the library with `font-kit,runtime_shaders`. The archive matches GPUI revision `531fd5d`. Preserve the Chromium screen reference at 66.0.3359.158 with both its 2012 source credit and 2015 license. Keep the [Ghostty terms](../policy/notices/ghostty-MIT-386211873e5b.txt) from the cited pull request and the [keyboard inspector terms](../policy/notices/keyboard-inspector-MIT-691756526c86.txt) for the mapping generator. The display-link MIT text matches the existing [MIT document](../policy/notices/dispatch2-MIT-30fefc3a7d6a.txt). Keep its own authors and source in the record. The unversioned references use comparison revisions `3278013` for display-link and `d812893` for keyboard-inspector.
 
 ### Cargo inventory restrictions
 

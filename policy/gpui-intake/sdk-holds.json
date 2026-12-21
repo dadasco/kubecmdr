@@ -1,0 +1,412 @@
+{
+  "documents": {
+    "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5": "objc2-MIT-e353f37b12ae.txt",
+    "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54": "LICENSE.md-7f976f7e9cb2.txt",
+    "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d": "Zlib.txt-bfb1112d49db.txt",
+    "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff": "Apache-2.0.txt-074e6e32c86a.txt",
+    "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72": "MIT.txt-ac5e4894af57.txt",
+    "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070": "objc2-project-MIT-f6a2e783669a.txt",
+    "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502": "AccessKit-AUTHORS-3bab8c36f6a8.txt",
+    "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a": "AccessKit-LICENSE-APACHE-62c7a1e35f56.txt",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3": "rust-MIT-23f18e03dc49.txt",
+    "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308": "AccessKit-LICENSE.chromium-845022e0c1db.txt",
+    "f77133324f35589f9f170473456321fe76aa35b750293cb8a475e26afa8f2bac": "chromium-thread-f77133324f35.txt",
+    "8b284b866415649e107444b72f35f6931ba2adcddef2febb83b25ed99b10f0f0": "Slug-MIT-8b284b866415.txt",
+    "37d1aff22dfd8feae3ec59fe279ede7f3309c4078ddc1f48662c7be48f26c628": "Slug-NOTICE-37d1aff22dfd.txt",
+    "386211873e5b7a02f663ae4d7adf96285999f91608f8f9f31fecfd0f4095e6f1": "ghostty-MIT-386211873e5b.txt",
+    "691756526c868de1333182ff7e581379b27bd50b3618fa64f83888aa6430137a": "keyboard-inspector-MIT-691756526c86.txt"
+  },
+  "packages": {
+    "pkg:cargo/accesskit_macos@0.26.3": {
+      "integrity": "ce02dc63b43f0c9296af9ac946312a2dc8814427d7a64d2d600971dac55b6076",
+      "license": "MIT OR Apache-2.0",
+      "revision": "c88605b96d04431f9c3c792464a0f2f253480e94",
+      "path": "platforms/macos",
+      "attribution": "Package authors: The AccessKit contributors",
+      "source": "Cargo.toml (authors)",
+      "hold": "Apple SDK and Chromium-derived accessibility code remain under review.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/AUTHORS",
+          "sha256": "3bab8c36f6a85657504aaefb37c7ff34e29b8c917290f3d28a1f0920c992e502"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/AccessKit/accesskit/c88605b96d04431f9c3c792464a0f2f253480e94/LICENSE.chromium",
+          "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+        }
+      ],
+      "sourceCredits": {
+        "src/adapter.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/context.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/event.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/filters.rs": [
+          "// Copyright 2023 The AccessKit Authors. All rights reserved."
+        ],
+        "src/lib.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/node.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved.",
+          "// Copyright 2018 The Chromium Authors. All rights reserved."
+        ],
+        "src/patch.rs": [
+          "// Copyright 2023 The AccessKit Authors. All rights reserved."
+        ],
+        "src/subclass.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ],
+        "src/util.rs": [
+          "// Copyright 2022 The AccessKit Authors. All rights reserved."
+        ]
+      }
+    },
+    "pkg:cargo/block2@0.5.1": {
+      "integrity": "2c132eebf10f5cad5289222520a4a058514204aed6d791f1cf4fe8088b82d15f",
+      "license": "MIT",
+      "revision": "4fc083f1c6d6784577e38b0ee8dbd344481e2fd2",
+      "path": "crates/block2",
+      "attribution": "Package authors: Steven Sheldon, Mads Marquart <mads@marquart.dk>",
+      "source": "Cargo.toml (authors)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt",
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+        }
+      ]
+    },
+    "pkg:cargo/gpui_platform_apple@0.3.0": {
+      "integrity": "40c66e5c761edd470af0006b280667165bc660767e4baf1f426eed6315ee7c52",
+      "license": "Apache-2.0",
+      "revision": "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9",
+      "path": "crates/gpui_platform_apple",
+      "attribution": "Upstream project: https://github.com/zed-industries/gpui",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK, Slug shader and Chromium terms remain under distribution review.",
+      "sourceCredits": {
+        "src/shaders.metal": [
+          "// Copyright (c) 2017 Eric Lengyel.",
+          "// Licensed under the MIT license."
+        ]
+      },
+      "documents": [
+        {
+          "source": "https://chromium.googlesource.com/chromium/chromium/+/068885c2c5fda617e634bb73a107a0285af470ff/LICENSE",
+          "sha256": "f77133324f35589f9f170473456321fe76aa35b750293cb8a475e26afa8f2bac"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/EricLengyel/Slug/be3c13eb7d63f9e8aa5c583e42d92c374cb91d98/LICENSE-MIT",
+          "sha256": "8b284b866415649e107444b72f35f6931ba2adcddef2febb83b25ed99b10f0f0"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/EricLengyel/Slug/be3c13eb7d63f9e8aa5c583e42d92c374cb91d98/NOTICE",
+          "sha256": "37d1aff22dfd8feae3ec59fe279ede7f3309c4078ddc1f48662c7be48f26c628"
+        }
+      ]
+    },
+    "pkg:cargo/gpui_platform_macos@0.3.0": {
+      "integrity": "c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd",
+      "license": "Apache-2.0",
+      "revision": "531fd5df2f7fb9c6f8406f885c5254dfa5755ba9",
+      "path": "crates/gpui_platform_macos",
+      "attribution": "Upstream project: https://github.com/zed-industries/gpui",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK, behavior references, adaptations and generated mappings remain under distribution review.",
+      "upstreamCredits": [
+        {
+          "source": "https://github.com/chromium/chromium/blob/d9c54364a37608f9f43c4805386a6bd07de2a640/ui/display/mac/screen_mac.mm",
+          "credit": "Copyright (c) 2012 The Chromium Authors. All rights reserved."
+        },
+        {
+          "source": "https://github.com/BrainiumLLC/display-link/blob/32780138c65ee3981d0fa44f321bb9946146a580/Cargo.toml",
+          "credit": "display-link authors: tyler <tyler@brainiumstudios.com>"
+        }
+      ],
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/chromium/chromium/d9c54364a37608f9f43c4805386a6bd07de2a640/LICENSE",
+          "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/ghostty-org/ghostty/431364cf16a7619de7b6d193d28eda9605ebff7b/LICENSE",
+          "sha256": "386211873e5b7a02f663ae4d7adf96285999f91608f8f9f31fecfd0f4095e6f1"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/BrainiumLLC/display-link/32780138c65ee3981d0fa44f321bb9946146a580/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "source": "https://raw.githubusercontent.com/ConradIrwin/keyboard-inspector/d812893b2c2a344bbbcbf98709c1c15639e6ffcb/LICENSE.MIT",
+          "sha256": "691756526c868de1333182ff7e581379b27bd50b3618fa64f83888aa6430137a"
+        }
+      ]
+    },
+    "pkg:cargo/mach2@0.6.0": {
+      "integrity": "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b",
+      "license": "BSD-2-Clause OR MIT OR Apache-2.0",
+      "revision": "74fabb1965ef580abfcbf5aa75368c5930caebb8",
+      "path": "",
+      "attribution": "Upstream project: https://github.com/JohnTitor/mach2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Mach bindings and underlying Apple source rights remain under review."
+    },
+    "pkg:cargo/objc-sys@0.3.5": {
+      "integrity": "cdb91bdd390c7ce1a8607f35f3ca7151b65afc0ff5ff3b34fa350f7d7c7e4310",
+      "license": "MIT",
+      "revision": "4fc083f1c6d6784577e38b0ee8dbd344481e2fd2",
+      "path": "crates/objc-sys",
+      "attribution": "Package authors: Mads Marquart <mads@marquart.dk>",
+      "source": "Cargo.toml (authors)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt",
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-app-kit@0.2.2": {
+      "integrity": "e4e89ad9e3d7d297152b17d39ed92cd50ca8063a89a9fa569046d41568891eff",
+      "license": "MIT",
+      "revision": "e282618be4c3a3b9542957e0c8540e9588472ce8",
+      "path": "framework-crates/objc2-app-kit",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-core-data@0.2.2": {
+      "integrity": "617fbf49e071c178c0b24c080767db52958f716d9eabdf0890523aeae54773ef",
+      "license": "MIT",
+      "revision": "e282618be4c3a3b9542957e0c8540e9588472ce8",
+      "path": "framework-crates/objc2-core-data",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-core-image@0.2.2": {
+      "integrity": "55260963a527c99f1819c4f8e3b47fe04f9650694ef348ffd2227e8196d34c80",
+      "license": "MIT",
+      "revision": "e282618be4c3a3b9542957e0c8540e9588472ce8",
+      "path": "framework-crates/objc2-core-image",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-core-video@0.3.2": {
+      "integrity": "d425caf1df73233f29fd8a5c3e5edbc30d2d4307870f802d18f00d83dc5141a6",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "path": "framework-crates/objc2-core-video",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt",
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt",
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72"
+        },
+        {
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt",
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-foundation@0.2.2": {
+      "integrity": "0ee638a5da3799329310ad4cfa62fbf045d5f56e3ef5ba4149e7452dcf89d5a8",
+      "license": "MIT",
+      "revision": "e282618be4c3a3b9542957e0c8540e9588472ce8",
+      "path": "framework-crates/objc2-foundation",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-metal@0.2.2": {
+      "integrity": "dd0cba1276f6023976a406a14ffa85e1fdd19df6b0f737b063b95f6c8c7aadd6",
+      "license": "MIT",
+      "revision": "e282618be4c3a3b9542957e0c8540e9588472ce8",
+      "path": "framework-crates/objc2-metal",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-metal@0.3.2": {
+      "integrity": "a0125f776a10d00af4152d74616409f0d4a2053a6f57fa5b7d6aa2854ac04794",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "path": "framework-crates/objc2-metal",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt",
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt",
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72"
+        },
+        {
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt",
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-quartz-core@0.2.2": {
+      "integrity": "e42bee7bff906b14b167da2bac5efe6b6a07e6f7c0a21a7308d40c960242dc7a",
+      "license": "MIT",
+      "revision": "e282618be4c3a3b9542957e0c8540e9588472ce8",
+      "path": "framework-crates/objc2-quartz-core",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/e282618be4c3a3b9542957e0c8540e9588472ce8/LICENSE.txt",
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-security@0.3.2": {
+      "integrity": "709fe137109bd1e8b5a99390f77a7d8b2961dafc1a1c5db8f2e60329ad6d895a",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "path": "framework-crates/objc2-security",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt",
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt",
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72"
+        },
+        {
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt",
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070"
+        }
+      ]
+    },
+    "pkg:cargo/objc2-uniform-type-identifiers@0.3.2": {
+      "integrity": "7902ac02859fc1f7045f8b598c63f1ae0cc7efeaa06a9bc9f3d9a3c955974fa4",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "path": "framework-crates/objc2-uniform-type-identifiers",
+      "attribution": "Upstream project: https://github.com/madsmtm/objc2",
+      "source": "Cargo.toml (repository)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Zlib.txt",
+          "sha256": "bfb1112d49db5b1daecdfef24bd7e2f3ea0bafb33aa67aa0ab51e2bf8407c03d"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/Apache-2.0.txt",
+          "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+        },
+        {
+          "source": "https://github.com/spdx/license-list-data/blob/cc4fe1ac462bd3ad3c81a07234baf7d9541ee871/text/MIT.txt",
+          "sha256": "ac5e4894af579d5177185a4d06903e5daf5f47f7422494269799f9ae5f2aae72"
+        },
+        {
+          "source": "https://github.com/madsmtm/objc2/blob/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt",
+          "sha256": "f6a2e783669a0dd7a2c3b8a4f76db40ae49033e66e1bdc30f3aa25fe5577b070"
+        }
+      ]
+    },
+    "pkg:cargo/objc2@0.5.3": {
+      "integrity": "19d5490aaf8f1d7cf7688dfa9b0ce07900e168852c45cd2c03f534dfd27cfd0b",
+      "license": "MIT",
+      "revision": "5237cbf081d04ef75a1f6a207b4018e7c1ae7438",
+      "path": "crates/objc2",
+      "attribution": "Package authors: Steven Sheldon, Mads Marquart <mads@marquart.dk>",
+      "source": "Cargo.toml (authors)",
+      "hold": "Apple SDK derivation and inherited binding terms remain unresolved.",
+      "documents": [
+        {
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/5237cbf081d04ef75a1f6a207b4018e7c1ae7438/LICENSE.txt",
+          "sha256": "e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5"
+        }
+      ]
+    }
+  }
+}

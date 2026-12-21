@@ -1,4 +1,4 @@
-//! Rolling UTF-8 output. Keep the same tail limits as PodLogs.tsx.
+//! Rolling UTF-8 output with a bounded tail.
 use std::collections::VecDeque;
 #[path = "pod_logs/line.rs"]
 mod line;

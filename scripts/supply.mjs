@@ -98,6 +98,67 @@ function validEmbedded(row, approval, terms) {
   );
 }
 
+// This declaration is outside the application allowlist. Check the exact
+// GPUI decision without treating whitespace around a slash as an OR.
+export function reviewedFloatOrd(id, entry) {
+  return (
+    id === "pkg:cargo/float-ord@0.3.2" &&
+    entry.license === "MIT / Apache-2.0" &&
+    entry.selected === "MIT" &&
+    entry.choiceSource === "README.md" &&
+    entry.choiceSHA256 ===
+      "60d6c57914383a8c25da2db22023ec8d6fb600424f2af4b46ce37df2f55badca" &&
+    entry.integrity ===
+      "8ce81f49ae8a0482e4c55ea62ebbd7e5a686af544c00b9d090bba3ff9be97b3d" &&
+    Object.keys(entry).length === 5
+  );
+}
+
+// The upstream grant is outside this one crate. The GPUI notice check
+// also verifies the archived revision, path and original manifest.
+export function reviewedSvgFmt(id, entry) {
+  return (
+    id === "pkg:cargo/svg_fmt@0.4.5" &&
+    entry.license === "MIT/Apache-2.0" &&
+    entry.selected === "MIT" &&
+    entry.choiceSource === "repository-root/LICENSE" &&
+    entry.choiceSHA256 ===
+      "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1" &&
+    entry.integrity ===
+      "0193cc4331cfd2f3d2011ef287590868599a2f33c3e69bc22c1a3d3acf9e02fb" &&
+    Object.keys(entry).length === 5
+  );
+}
+
+export function reviewedEgl(id, entry) {
+  return (
+    id === "pkg:cargo/khronos-egl@6.0.0" &&
+    entry.scope === "gpui-inventory" &&
+    entry.license === "MIT/Apache-2.0" &&
+    entry.selected === "Apache-2.0" &&
+    entry.choiceSource === "README.md" &&
+    entry.choiceSHA256 ===
+      "613a096d04cd5ae2ab67acd09298ea30c7d7e89eabcc817249ea9b88f88470ae" &&
+    entry.integrity ===
+      "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76" &&
+    Object.keys(entry).length === 6
+  );
+}
+
+export function reviewedFuzzer(id, entry) {
+  return (
+    id === "pkg:cargo/libfuzzer-sys@0.4.13" &&
+    entry.scope === "gpui-inventory" &&
+    entry.license === "(MIT OR Apache-2.0) AND NCSA" &&
+    entry.selected === "MIT AND NCSA" &&
+    entry.integrity ===
+      "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2" &&
+    JSON.stringify(entry.obligations) ===
+      JSON.stringify(["MIT", "NCSA", "Apache-2.0 WITH LLVM-exception"]) &&
+    Object.keys(entry).length === 5
+  );
+}
+
 function validSelection(row, approval) {
   const {
     id,
@@ -117,6 +178,8 @@ function validSelection(row, approval) {
     approval.supplementalSHA256 !== undefined
   )
     return false;
+  if (id === "pkg:cargo/libfuzzer-sys@0.4.13")
+    return reviewedFuzzer(id, approval);
   // Package-specific retention decision. Do not reinterpret slash syntax.
   if (
     treatment !== undefined ||
@@ -150,6 +213,17 @@ function validSelection(row, approval) {
       })
     );
   }
+  if (id === "pkg:cargo/khronos-egl@6.0.0") return reviewedEgl(id, approval);
+  if (expression === "MIT / Apache-2.0") return reviewedFloatOrd(id, approval);
+  if (
+    id === "pkg:cargo/svg_fmt@0.4.5" ||
+    choiceSource === "repository-root/LICENSE"
+  )
+    return (
+      reviewedSvgFmt(id, approval) &&
+      text(notice) &&
+      sha(notice) === approval.choiceSHA256
+    );
   if (choiceSource === "repository-root/README.md")
     return (
       repositoryVerified === true &&
@@ -182,12 +256,36 @@ function validSelection(row, approval) {
   );
 }
 
+// Source notice generation can describe restricted GPUI libraries.
+// Distribution checks always reject these scope-limited decisions.
+export function previewNoticeFindings(inventory, policy, today) {
+  return inventoryFindings(inventory, [], policy, today, undefined, true);
+}
+
 export function findings(
   inventory,
   advisories,
   policy,
   today,
   verifiedTargets,
+) {
+  return inventoryFindings(
+    inventory,
+    advisories,
+    policy,
+    today,
+    verifiedTargets,
+    false,
+  );
+}
+
+function inventoryFindings(
+  inventory,
+  advisories,
+  policy,
+  today,
+  verifiedTargets,
+  previewNotices,
 ) {
   const errors = [];
   for (const row of consolidate(inventory))
@@ -238,6 +336,10 @@ export function findings(
         (scopes.has(id)
           ? !restrictedScope(row, approval)
           : approval.scope !== undefined &&
+            !(
+              previewNotices &&
+              ["gpui-library", "gpui-inventory"].includes(approval.scope)
+            ) &&
             !(
               approval.scope === "npm-dev" &&
               id.startsWith("pkg:npm/") &&
@@ -371,7 +473,7 @@ const internal = new Set(
     .package.filter(
       (p) =>
         !p.source &&
-        /^kubecmdr-(cluster|core|desktop|engine|google|local|model|server|wasm)$/.test(
+        /^kubecmdr-(cluster|core|desktop|engine|google|local|model|server)$/.test(
           p.name,
         ),
     )
@@ -458,6 +560,34 @@ export function isDistribution(c) {
   );
 }
 
+const font = json(new URL("../policy/gpui-font.json", import.meta.url));
+
+// The browser embeds two upstream faces and one derived from InterVariable.
+// Keep their OFL terms separate from the license of the containing Rust crate.
+function verifyFonts(row, archive, dir) {
+  try {
+    if (
+      row.coverage ||
+      row.integrity !== font.integrity ||
+      sha(readFileSync(archive)) !== font.integrity
+    )
+      throw Error("wrong font archive");
+    const notices = [];
+    for (const [file, digest] of Object.entries(font.files)) {
+      const path = join(dir, "fonts", file);
+      const bytes = readFileSync(path);
+      if (!lstatSync(path).isFile() || sha(bytes) !== digest)
+        throw Error("wrong font file");
+      if (file.endsWith("-LICENSE"))
+        notices.push("fonts/" + file + "\n" + bytes.toString("utf8"));
+    }
+    row.notice = [row.notice, ...notices].filter(text).join("\n");
+    row.verifiedFonts = true;
+  } catch {
+    row.coverage = "unverified GPUI font source or notices";
+  }
+}
+
 // Bind copies to the same locked runtime package. Never take license or
 // approval metadata from the file declaration or a scanned application.
 export function vendoredInventory(files, locked, root = process.cwd()) {
@@ -465,11 +595,17 @@ export function vendoredInventory(files, locked, root = process.cwd()) {
   return files.map(({ id, path, changes, digest }) => {
     const source = locked.find((row) => row.id === id);
     const invalid = { id, coverage: "unverified vendored changes" };
+    const subset =
+      id === font.id &&
+      source?.verifiedFonts === true &&
+      source.integrity === font.integrity &&
+      path === font.asset.path &&
+      digest === font.asset.digest &&
+      changes === font.asset.changes;
     if (
       !source ||
       source.coverage ||
-      source.npmDev !== false ||
-      !id.startsWith("pkg:npm/") ||
+      (!subset && (source.npmDev !== false || !id.startsWith("pkg:npm/"))) ||
       !text(changes) ||
       !text(path) ||
       path
@@ -488,12 +624,29 @@ export function vendoredInventory(files, locked, root = process.cwd()) {
       sha(readFileSync(file)) !== digest
     )
       return invalid;
-    return { ...source, vendored: { path, changes, digest } };
+    const vendored = { path, changes, digest };
+    if (subset) vendored.license = font.license;
+    return { ...source, vendored };
   });
 }
 
+// These static icons have a pinned upstream archive and notice. No npm
+// installation is needed to verify the two reviewed files in the checkout.
+export function artworkSource(root = process.cwd()) {
+  const { id, integrity, license, assets } = json(
+    new URL("../policy/lucide-source.json", import.meta.url),
+  );
+  const source = { id, integrity, license, npmDev: false };
+  const copies = vendoredInventory(assets, [source], root);
+  if (copies.length !== 2 || copies.some((copy) => copy.coverage))
+    throw Error("Unverified GPUI artwork");
+  const notice = readFileSync(join(root, assets[1].path), "utf8");
+  const attribution = notice.match(/^Copyright .+$/m)?.[0];
+  return { ...source, notice, attribution };
+}
+
 export function inventoryFromLocks(evidence = {}) {
-  const rows = [];
+  const rows = [artworkSource()];
   for (const [path, pkg] of Object.entries(
     json("package-lock.json").packages,
   )) {
@@ -535,29 +688,58 @@ export function inventoryFromLocks(evidence = {}) {
     rows.push(row);
   }
   const home = process.env.CARGO_HOME || join(homedir(), ".cargo");
-  for (const pkg of parse(readFileSync("Cargo.lock", "utf8")).package) {
-    const id = "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
-    if (!pkg.source && internal.has(id)) continue;
-    if (
-      pkg.source !== "registry+https://github.com/rust-lang/crates.io-index" ||
-      !pkg.checksum
-    ) {
-      rows.push({ id, coverage: "unsupported Cargo source" });
-      continue;
-    }
-    const dir = join(
-      home,
-      "registry/src/index.crates.io-1949cf8c6b5b557f",
-      pkg.name + "-" + pkg.version,
-    );
-    rows.push(
-      component(
+  const seen = new Map();
+  const gpui = "experiments/gpui-pods/Cargo.lock";
+  const client = parse(
+    readFileSync("experiments/gpui-pods/Cargo.toml", "utf8"),
+  ).package;
+  for (const file of ["Cargo.lock", gpui]) {
+    for (const pkg of parse(readFileSync(file, "utf8")).package) {
+      const id =
+        "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
+      if (!pkg.source && internal.has(id)) continue;
+      if (
+        file === gpui &&
+        !pkg.source &&
+        pkg.name === "gpui-pods" &&
+        pkg.version === client.version
+      )
+        continue;
+      if (
+        pkg.source !==
+          "registry+https://github.com/rust-lang/crates.io-index" ||
+        !pkg.checksum
+      ) {
+        rows.push({ id, coverage: "unsupported Cargo source" });
+        continue;
+      }
+      if (seen.has(id)) {
+        if (seen.get(id) !== pkg.checksum)
+          throw Error("Conflicting Cargo archive checksums for " + id);
+        continue;
+      }
+      seen.set(id, pkg.checksum);
+      const dir = join(
+        home,
+        "registry/src/index.crates.io-1949cf8c6b5b557f",
+        pkg.name + "-" + pkg.version,
+      );
+      const row = component(
         id,
         dir,
         pkg,
         () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
-      ),
-    );
+      );
+      if (id === font.id) {
+        const archive = join(
+          home,
+          "registry/cache/index.crates.io-1949cf8c6b5b557f",
+          pkg.name + "-" + pkg.version + ".crate",
+        );
+        verifyFonts(row, archive, dir);
+      }
+      rows.push(row);
+    }
   }
   for (const kind of ["npm", "cargo"])
     if (!rows.some((row) => row.id.startsWith("pkg:" + kind + "/")))

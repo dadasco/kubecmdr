@@ -10,7 +10,7 @@ Use the [OIDC setup guide](oidc.md) for trusted files. Run the host scenarios on
 
 ```sh
 cargo test --locked -p kubecmdr-local -p kubecmdr-desktop -p kubecmdr-server oidc_hosts
-npm test -- --run src/Connections.test.tsx src/OidcRecovery.test.tsx
+npm run test:gpui
 ```
 
 The fixtures use synthetic TLS services, a simulated browser and a simulated credential store. They exercise renewal across tabs, explicit file sharing, external replacement, identity revocation, cancellation and hosted denial. Confirm that each host suite actually runs tests. A zero-test result leaves that host unverified.
@@ -52,7 +52,7 @@ These desktop checks did not cover interactive Google sign-in, live Kubernetes o
 
 ## Resource menu and panel preferences · 13 December 2026
 
-Component tests in `src/Explorer.test.tsx` simulate restarts by remounting the app with shared test storage. They cover separate sidebar widths, desktop visibility, details height, reset, smaller windows and keyboard search. Run `npm test -- --run Explorer.test.tsx` to repeat them.
+Run `node tests/connected.mjs --layout` from the GPUI directory. Test separate sidebar widths, desktop visibility, details height, reset, smaller windows and keyboard search across restarts.
 
 The local server integration test starts two server instances with different ports and the same temporary profile. It verifies all four settings, a single-panel reset, invalid updates and tab authentication. On macOS, run `cargo test -p kubecmdr-server --test local layout_survives`.
 
@@ -178,7 +178,7 @@ npm run verify
 
 The verifier prints each result. A failed prerequisite blocks dependent steps so a previous build cannot stand in for missing assets. A successful automated run leaves `liveGke` blocked and `releaseVerified` false. Interactive checks must be recorded separately.
 
-Run `npm test -- --run src/Explorer.test.tsx -t "shows one Events"` to check the [Events menu](../../README.md#find-a-resource-type). The tests verify that the sidebar and toolbar each show a single **Events** entry. Selecting it uses `events.k8s.io/v1` when both APIs are advertised and core `v1` when only the core API is advertised.
+Run `npm run test:gpui` and check the [Events menu](../../README.md#find-a-resource-type). The sidebar and toolbar should each show a single **Events** entry. Selecting it should use `events.k8s.io/v1` when both APIs are advertised.
 
 ### Earlier automated run on `9e2f103` with the Node runtime check
 
