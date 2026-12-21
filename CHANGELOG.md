@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The private macOS check can now build a native GPUI disk image, verify its checksum and compare the mounted app with the scanned copy.
+
 - A private Apple Silicon review now checks a fresh GPUI build against the packaged executable and stages the verified notices and MPL sources.
 
 - The macOS audit now reads Cargo metadata directly from the executable to check the 17 additional build identifiers absent from Syft.

@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync, mkdtempSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
-import { localEnv, stagePreview } from "./bundle-gpui.mjs";
+import { localEnv, stagePreview, verifyReviewImage } from "./bundle-gpui.mjs";
 
 import { stageMplSources, scanMacApp } from "./supply.mjs";
 import { embeddedPackages } from "./gpui-macos-embedded.mjs";
@@ -125,7 +125,7 @@ export function reviewMacPayload({
 
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-async function inspectPreview(archivePath) {
+async function inspectPreview(archivePath, dmg) {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw Error("Run on Apple Silicon");
   const root = resolve(import.meta.dirname, "../target");
@@ -164,7 +164,7 @@ async function inspectPreview(archivePath) {
       .filter((p) => !p.source)
       .map((p) => "pkg:cargo/" + p.name + "@" + encodeURIComponent(p.version)),
   );
-  const app = stagePreview(binary, env);
+  const app = stagePreview(binary, env, { dmg });
   const payload = desktopPayload(app, target);
   const raw = readFileSync(binary),
     bytes = readFileSync(app + path);
@@ -206,6 +206,9 @@ async function inspectPreview(archivePath) {
       locals,
     ),
   };
+  const diskImage = dmg ? verifyReviewImage(app, env) : undefined;
+  if (!isDeepStrictEqual(payload, desktopPayload(app, target)))
+    throw Error("App changed during verification");
   const sourceNote = stageMplSources(compiled, dir);
   const notices =
     compiled.map((row) => row.body).join("\n\n") + "\n\n" + sourceNote + "\n";
@@ -213,6 +216,7 @@ async function inspectPreview(archivePath) {
   save("app.cdx", scan);
   save("review", {
     previewOnly: true,
+    diskImage,
     app,
     payload,
     noticesSHA256: hash(notices),
@@ -227,7 +231,7 @@ async function inspectPreview(archivePath) {
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { "syft-archive": { type: "string" } },
+    options: { dmg: { type: "boolean" }, "syft-archive": { type: "string" } },
   });
-  await inspectPreview(values["syft-archive"]);
+  await inspectPreview(values["syft-archive"], values.dmg);
 }

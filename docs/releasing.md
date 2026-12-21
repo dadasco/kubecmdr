@@ -40,7 +40,13 @@ For the [GPUI payload comparison](../scripts/gpui-macos-audit.mjs), retain the e
 
 Generate the DMG notice set from verified archives for all active compiler inputs. Include the build tools, supplemental credits and both retained licenses where required. Keep private assessment notes and inactive source archives out of the deliverables. Stage the matching MPL sources with checksums and instructions beside the notices.
 
+### Private GPUI disk image
+
 On a controlled Apple Silicon Mac run `npm ci`, `cargo fetch --locked --manifest-path experiments/gpui-pods/Cargo.toml`, `cargo install cargo-auditable --locked --version '=0.7.8'` and `node scripts/gpui-macos-audit.mjs`. Set `CARGO_HOME` consistently. Use `--syft-archive PATH` for a cached copy of the pinned scanner archive. The command builds offline in a fresh directory, stages a local app without release credentials and compares both the executable code and embedded dependency records. It prints a private directory under `target/` containing `review.json`, `app.cdx.json`, `THIRD-PARTY-NOTICES.txt` and `MPL-SOURCES/`. Keep the build directory private. Check the [channel limits](open-source-policy.md#direct-apple-silicon-dmg) separately from the release workflow.
+
+Add `--dmg` to rehearse the disk image with the actual product name and bundle identifier, ad hoc signing and no embedded OAuth client. The verifier mounts the image read-only, compares the full application payload with the scanned files and rejects unexpected content. Find the private image path and SHA-256 in `review.json`. Do not distribute or install this rehearsal over a production app. The existing `build:dmg` workflow still uses the retired webview build and compiler runner. Migrating its credentials, compiler evidence and release checks remains a separate release prerequisite.
+
+### Release environment
 
 **Protect the Mac client before distribution.** The eligibility job checks the exact ref and Apple holds without requesting a deployment environment. The DMG job repeats the hold check and requests `macos-release`. The caller passes no secrets. An environment name in a workflow does not establish protection.
 
