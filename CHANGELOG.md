@@ -2,28 +2,8 @@
 
 ## Unreleased
 
-- The direct DMG review pins all 385 runtime entries and compares their features with the local and registry compiler records.
-
-- The private DMG review runs pinned Grype scans on both the packaged app and its full dependency list, including build tools and metadata identifiers.
-
-- The macOS audit checks the packaged icon and all 54 Lucide SVGs and includes the Lucide and Feather credits in the notices.
-
-- The private macOS check can now build a native GPUI disk image, verify its checksum and compare the mounted app with the scanned copy.
-
-- A private Apple Silicon review now checks a fresh GPUI build against the packaged executable and stages the verified notices and MPL sources.
-
-- The macOS audit now reads Cargo metadata directly from the executable to check the 17 additional build identifiers absent from Syft.
-
-- The direct DMG review checks exact licenses, credits, features and compiler roles for 104 GPUI runtime versions and 21 build-only versions.
-
-- The macOS notice generator checks active archives and preserves inherited credits separately from private review notes.
-
-- The direct DMG review now checks 56 metadata-only identifiers against both dependency graphs and every compiler unit.
-
-- Recorded the 23 compiled Apple Silicon dependencies cleared for the direct GPUI DMG, with separate checks for their exact terms, units and credits.
-
-- The macOS review now distinguishes GPUI compiler inputs from extra dependency identifiers embedded in the application.
-
+- The [private GPUI disk image check](docs/releasing.md#private-gpui-disk-image) builds an Apple Silicon app, checks its 385 runtime entries against the compiler, verifies the mounted app and scans both inventories for advisories. It stages the Lucide and Feather credits, package notices and matching MPL sources.
+- The [direct DMG review](docs/open-source-policy.md#direct-apple-silicon-dmg) records 23 compiled Apple dependencies, 104 GPUI runtime versions and 21 build-only versions. It also checks that 56 identifiers reported by Syft and 17 additional build identifiers stay out of both dependency graphs and all compiler units. Public release remains on hold.
 - The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.
 - The GPUI notice report now verifies shared Apple credits and preserves the platform code’s Chromium, Ghostty, Slug, display-link and keyboard inspector terms.
 - The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.

@@ -34,23 +34,33 @@ Both native jobs repeat their package selection with `--private-store` on a disp
 
 ## Collect release evidence
 
-**macOS distribution is on hold.** The DMG workflow checks the [ten Apple holds](open-source-policy.md#cargo-inventory-restrictions) before installing build tools or using the packaging credentials. Native unit tests continue during the hold. Once reviewed and cleared, dispatch the workflow on `main`. This workflow checks the exact ref before checkout. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
-
-For the [GPUI payload comparison](../scripts/gpui-macos-audit.mjs), retain the entire Syft inventory. Verify the signed executable hash, application identity, locked versions, cataloger and file locations. Compare the normal graph without host proc macros with the full compiler trace. Review additional metadata identifiers separately, including locked packages absent from compiler output. Never discard an occurrence or infer redistribution rights from either list.
-
-Generate the DMG notice set from verified archives for all active compiler inputs. Include the build tools, supplemental credits and both retained licenses where required. Keep private assessment notes and inactive source archives out of the deliverables. Stage the matching MPL sources with checksums and instructions beside the notices.
+**Public macOS distribution is on hold.** The [direct GPUI DMG decision](open-source-policy.md#direct-apple-silicon-dmg) covers the exact compiled dependencies and metadata for this channel. The [general Apple holds](open-source-policy.md#cargo-inventory-restrictions) still stop the public workflow before tools or packaging credentials become available. Native unit tests continue.
 
 ### Private GPUI disk image
 
-On a controlled Apple Silicon Mac run `npm ci`, `cargo fetch --locked --manifest-path experiments/gpui-pods/Cargo.toml`, `cargo install cargo-auditable --locked --version '=0.7.8'` and `node scripts/gpui-macos-audit.mjs`. Set `CARGO_HOME` consistently. Use `--syft-archive PATH` for a cached copy of the pinned scanner archive. The command builds offline in a fresh directory, stages a local app without release credentials and compares both the executable code and embedded dependency records. It prints a private directory under `target/` containing `review.json`, `app.cdx.json`, `THIRD-PARTY-NOTICES.txt` and `MPL-SOURCES/`. Keep the build directory private. Check the [channel limits](open-source-policy.md#direct-apple-silicon-dmg) separately from the release workflow.
+On a controlled Apple Silicon Mac, use the same Cargo home for these commands.
 
-Add `--dmg` to rehearse the disk image with the actual product name and bundle identifier, ad hoc signing and no embedded OAuth client. The verifier mounts the image read-only, compares the full application payload with the scanned files and rejects unexpected content. Find the private image path and SHA-256 in `review.json`. Do not distribute or install this rehearsal over a production app. The existing `build:dmg` workflow still uses the retired webview build and compiler runner. Migrating its credentials, compiler evidence and release checks remains a separate release prerequisite.
+```sh
+npm ci
+cargo fetch --locked --manifest-path experiments/gpui-pods/Cargo.toml
+cargo install cargo-auditable --locked --version '=0.7.8'
+node scripts/gpui-macos-audit.mjs --dmg
+```
+
+Omit `--dmg` for the preview app alone. Use `--syft-archive PATH` and `--grype-archive PATH` for cached copies of the pinned scanner archives. Compilation uses a fresh directory and runs offline. The scanners may download tools and advisory data. The disk image uses the product name and bundle identifier with an ad hoc signature and no embedded OAuth client. Keep it private and avoid installing it over a production app.
+
+The [audit](../scripts/gpui-macos-audit.mjs) prints a private directory under `target/`. Inspect the following files.
+
+| File | What to verify |
+| --- | --- |
+| `review.json` | Check the compiler trace, runtime features, executable and notice hashes. For a DMG, confirm the image path and SHA-256. The verifier mounts it read-only and compares every application file with the scanned copy. |
+| `app.cdx.json` and `dependencies.cdx.json` | Retain the full Syft inventory. The second inventory also covers build inputs, artwork and additional identifiers from the executable. An identifier grants no rights to use the code. |
+| `advisories.json` | Review database dates and findings from both scans, including the [OIDC advisory](guides/oidc-runtime-review.md). Missing scans, ignored matches, unknown results and high or critical findings block this private review. |
+| `THIRD-PARTY-NOTICES.txt` and `MPL-SOURCES/` | Check all active packages, both retained licenses where required and the Lucide and Feather credits. Verify `SHA256SUMS` inside the source directory. Keep private assessment notes and inactive source archives out of deliverables. |
 
 ### Release environment
 
-Verify the scanned app includes the static Lucide SVGs, the Lucide and Feather notices, the project artwork and the same icon as the app bundle. Preserve the artwork notice alongside the Rust package notices.
-
-Use `--grype-archive PATH` for a cached copy of the pinned Grype archive. The audit checks both the Syft report and `dependencies.cdx.json`, which also covers build inputs, static artwork and the additional identifiers without granting rights to their code. Inspect the database timestamps and matches in `advisories.json`. An unavailable scan, ignored matches, unknown results and high or critical findings block this private review. Track the existing [OIDC advisory](guides/oidc-runtime-review.md) separately.
+The [public DMG workflow](../.github/workflows/macos-dmg.yml) still uses the retired webview build and compiler runner. Before enabling it, migrate the build and trusted scanner to GPUI in a reviewed PR. Verify the signed release payload independently with the direct DMG checks. Keep the existing ref, credential and distribution gates in place pending review. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
 
 **Protect the Mac client before distribution.** The eligibility job checks the exact ref and Apple holds without requesting a deployment environment. The DMG job repeats the hold check and requests `macos-release`. The caller passes no secrets. An environment name in a workflow does not establish protection.
 
