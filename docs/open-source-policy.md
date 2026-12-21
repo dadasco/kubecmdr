@@ -201,6 +201,8 @@ For the same direct DMG, the 125 GPUI intake decisions are conditional on the ve
 
 A separate group of 17 additional identifiers requires the explicit `build` tag in the executable’s `.dep-v0` section. As with the 56 scan entries, these names and versions must stay out of both graphs and all compiler units. Reject a mismatch between embedded runtime data and Syft, missing build records, or any unrecognized identifier.
 
+On 21 December 2026 the maintainer approved [three additional graph pins](../policy/gpui-intake/macos-inventory-graphs.json) for the Mac lockfile inventory only. Both Linux server graphs enable `snapshot-pages` on three local crates. The 247-entry browser graph replaces the former WASM client. Verify all five normal and build graphs in a fresh directory. Keep both original desktop hashes. These three inventory pins cannot authorize hosted artifacts or alter the general scanner.
+
 The approved direct DMG runtime graph contains 378 registry packages and seven local crates. Verify each feature set against the compiler. Compare the repository graph digest and the complete entry digest, including project versions, with the direct DMG record. The original desktop graph pin remains independent.
 
 Keep Apple SDK files, dependency source exports, examples and tests outside this scope. The decision does not cover the Mac App Store, another architecture, the retired webview, publication or release credentials. The general [inventory controls](#cargo-inventory-restrictions) continue to apply outside this exact review.
