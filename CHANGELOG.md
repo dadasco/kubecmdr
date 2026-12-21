@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mac release eligibility checks the deployment environment and fails before requesting a signing job if review or deployment protections are missing.
+
 - Mac release preparation verifies the full lockfile inventory against the application, GPUI and SDK records before the credential steps.
 
 - Mac inventory checks now recognize the reviewed GPUI browser and Linux snapshot feature graphs without changing any distribution pins.

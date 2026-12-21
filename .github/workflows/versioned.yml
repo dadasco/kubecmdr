@@ -158,6 +158,9 @@ jobs:
       versioned: true
 
   macos:
+    permissions:
+      contents: read
+      actions: read
     needs: [workspace, windows-tests, hosted]
     if: github.event_name == 'push' && needs.workspace.outputs.macos == 'true'
     uses: ./.github/workflows/macos-dmg.yml

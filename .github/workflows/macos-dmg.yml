@@ -9,6 +9,9 @@ permissions:
 
 jobs:
   eligibility:
+    permissions:
+      contents: read
+      actions: read
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     name: Verify the release ref and macOS distribution rights
     runs-on: ubuntu-24.04
@@ -28,6 +31,10 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Verify Mac deployment protections before requesting the environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/gpui-macos-environment.mjs
       - name: Check macOS distribution holds before packaging
         run: node scripts/restrictions.mjs --check-macos
 

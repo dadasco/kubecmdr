@@ -455,6 +455,17 @@ for (const [filename, workflow] of workflows) {
         "eligibility",
       ]);
       assert.equal(eligibility.environment, undefined);
+      assert.deepEqual(eligibility.permissions, {
+        contents: "read",
+        actions: "read",
+      });
+      delete eligibility.permissions;
+      assert.deepEqual(eligibility.steps.at(-2), {
+        name: "Verify Mac deployment protections before requesting the environment",
+        env: { GH_TOKEN: "${{ github.token }}" },
+        run: "node scripts/gpui-macos-environment.mjs",
+      });
+
       assert.equal(eligibility["continue-on-error"], undefined);
       assert.equal(
         eligibility.steps.at(-1).run,
@@ -605,6 +616,11 @@ for (const [filename, workflow] of workflows) {
       });
       const { macos, windows, hosted } = checked.jobs;
       assert.equal(macos.secrets, undefined);
+      assert.deepEqual(macos.permissions, {
+        contents: "read",
+        actions: "read",
+      });
+      delete macos.permissions;
       assert.deepEqual(windows.permissions, {
         contents: "read",
         "id-token": "write",

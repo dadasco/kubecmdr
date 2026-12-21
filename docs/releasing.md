@@ -79,6 +79,8 @@ Keep the following values in the protected environment only. The caller supplies
 | Apple notarization | `MACOS_NOTARY_KEY_BASE64` containing the encoded team API private key | `MACOS_TEAM_ID`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER` |
 | Verification | None | `MACOS_TEAM_ID` |
 
+Before enabling the workflow, run `node scripts/gpui-macos-environment.mjs` with read access to GitHub. It checks [environment protections](https://docs.github.com/en/rest/deployments/environments#get-an-environment) and [deployment policies](https://docs.github.com/en/rest/deployments/branch-policies#list-deployment-branch-policies). Require an independent reviewer, prevent self-review, disable administrator bypass and allow exactly branch `main` and tag pattern `v*`. The eligibility job uses read-only Actions metadata access without requesting the deployment environment. This check cannot verify credential placement or authorize publication.
+
 **Protect the Mac client before distribution.** The eligibility job checks the exact ref and Apple holds without requesting a deployment environment. The DMG job repeats the hold check and requests `macos-release`. The caller passes no secrets. An environment name in a workflow does not establish protection.
 
 1. Before publication, confirm that an administrator can recover the Desktop client from its approved source. With separate authorization remove the old repository secret `KUBECMDR_DESKTOP_OAUTH_JSON`. Confirm that neither this name nor `MACOS_RELEASE_DESKTOP_OAUTH_JSON` is available through repository or organization secrets. Older workflows may still reference the old name.
