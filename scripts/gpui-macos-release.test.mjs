@@ -165,10 +165,22 @@ test("Mac delivery excludes traces, private paths, scanner binaries and review n
   );
   const review = {
     noticesSHA256: digest("notice"),
+    programSHA256: digest("program"),
     payload: { hashes: {} },
     report: { internal: "sentinel", target: "aarch64-apple-darwin", units: [] },
   };
   const stage = () => stageMacDelivery({ dir, out, app, revision, review });
+  assert.throws(
+    () =>
+      stageMacDelivery({
+        dir,
+        out,
+        app,
+        revision,
+        review: { ...review, programSHA256: undefined },
+      }),
+    /program comparison/,
+  );
   stage();
   assert.deepEqual(readdirSync(out).sort(), [
     "MPL-SOURCES",

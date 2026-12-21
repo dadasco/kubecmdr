@@ -16,7 +16,14 @@ import {
   macosDistributionHolds,
   scopes,
 } from "./restrictions.mjs";
-import { readFileSync, writeFileSync, mkdtempSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  readFileSync,
+  writeFileSync,
+  mkdtempSync,
+  mkdirSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs, isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
@@ -209,6 +216,36 @@ export function checkDmgAdvisories(ids, reports) {
     throw Error("DMG advisory review required: " + errors.join("\n"));
 }
 
+// Normalize signatures on disposable copies only. Removing a signature alone
+// can leave different __LINKEDIT allocation sizes in otherwise identical files.
+export function compareSignedProgram(binary, app, work) {
+  const temp = mkdtempSync(join(work, "compare-"));
+  const hashes = [binary, join(app, "Contents/MacOS/kubecmdr-desktop")].map(
+    (path, i) => {
+      const file = join(temp, String(i));
+      copyFileSync(path, file);
+      for (const args of [
+        ["--remove-signature"],
+        [
+          "--force",
+          "--timestamp=none",
+          "--identifier",
+          "app.kubecmdr.desktop",
+          "--sign",
+          "-",
+        ],
+      ])
+        execFileSync("/usr/bin/codesign", [...args, file], {
+          env: localEnv(process.env),
+        });
+      return hash(readFileSync(file));
+    },
+  );
+  if (hashes[0] !== hashes[1])
+    throw Error("Mac program changed beyond its signature");
+  return hashes[0];
+}
+
 async function inspectPreview(archivePath, dmg, grypeArchive) {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw Error("Run on Apple Silicon");
@@ -280,6 +317,7 @@ export async function auditMacApp({
     !isDeepStrictEqual(embeddedPackages(raw), embeddedPackages(bytes))
   )
     throw Error("Packaged GPUI executable differs from compiler evidence");
+  const programSHA256 = compareSignedProgram(binary, app, dir);
   const scan = await scanMacApp(app, dir, archivePath);
   if (!isDeepStrictEqual(payload, desktopPayload(app, target)))
     throw Error("App changed during scan");
@@ -340,7 +378,7 @@ export async function auditMacApp({
   );
   const review = {
     advisories,
-
+    programSHA256,
     diskImage,
     app,
     payload,

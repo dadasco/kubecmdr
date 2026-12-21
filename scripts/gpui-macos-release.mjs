@@ -141,36 +141,6 @@ export function releaseContext() {
   return { revision, version, oauth };
 }
 
-// Normalize signatures on disposable copies only. Removing a signature alone
-// can leave different __LINKEDIT allocation sizes in otherwise identical files.
-export function compareSignedProgram(binary, app, work) {
-  const temp = mkdtempSync(join(work, "compare-"));
-  const hashes = [binary, join(app, "Contents/MacOS/kubecmdr-desktop")].map(
-    (path, i) => {
-      const file = join(temp, String(i));
-      copyFileSync(path, file);
-      for (const args of [
-        ["--remove-signature"],
-        [
-          "--force",
-          "--timestamp=none",
-          "--identifier",
-          "app.kubecmdr.desktop",
-          "--sign",
-          "-",
-        ],
-      ])
-        execFileSync("/usr/bin/codesign", [...args, file], {
-          env: localEnv(process.env),
-        });
-      return digest(readFileSync(file));
-    },
-  );
-  if (hashes[0] !== hashes[1])
-    throw Error("Mac program changed beyond its signature");
-  return hashes[0];
-}
-
 export function checkedMacImage(image, expected) {
   if (
     !/^[a-f0-9]{64}$/.test(expected) ||
@@ -180,14 +150,9 @@ export function checkedMacImage(image, expected) {
   return { image: basename(image), sha256: expected };
 }
 
-export function stageMacDelivery({
-  dir,
-  out,
-  app,
-  review,
-  revision,
-  programSHA256,
-}) {
+export function stageMacDelivery({ dir, out, app, review, revision }) {
+  if (!/^[a-f0-9]{64}$/.test(review.programSHA256))
+    throw Error("Missing full Mac program comparison");
   // Only the two Syft display names contain the absolute scan path.
   const scan = read(join(dir, "app.cdx.json"));
   const files = scan.components.filter((c) => c.type === "file");
@@ -249,7 +214,7 @@ export function stageMacDelivery({
         binarySHA256: report.binarySHA256,
         units: report.units,
         files: payload.hashes,
-        programSHA256,
+        programSHA256: review.programSHA256,
         runtimeEvidence,
       },
       null,
@@ -294,7 +259,6 @@ async function verifyMacRelease(revision, version) {
       stdio: "inherit",
     });
   run("scripts/verify-gpui-signature.sh", "notarized");
-  const programSHA256 = compareSignedProgram(build.binary, app, work);
   const dir = mkdtempSync(join(work, "final-"));
   writeFileSync(image + ".sha256", expected + "  " + diskImage.image + "\n", {
     flag: "wx",
@@ -319,7 +283,6 @@ async function verifyMacRelease(revision, version) {
     app,
     review,
     revision,
-    programSHA256,
   });
   checkedMacImage(image, expected);
 }
