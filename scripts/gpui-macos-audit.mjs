@@ -37,6 +37,7 @@ import {
   bill,
   scanMacDependencies,
 } from "./supply.mjs";
+import { checkDmgHoldEvidence } from "./gpui-macos-hold.mjs";
 import { embeddedPackages } from "./gpui-macos-embedded.mjs";
 import {
   checkDmgGraph,
@@ -340,15 +341,14 @@ export async function auditMacApp({
     digests,
   };
   checkDmgGraph(evidence, runtimeEvidence.entries);
+  const apple = checkDmgApple(evidence);
+  const embedded = embeddedPackages(bytes);
   const checks = {
-    apple: checkDmgApple(evidence),
+    apple,
+    appleHold: checkDmgHoldEvidence(evidence, apple, embedded),
     gpui: checkDmgCompiled(evidence, compiled),
     identifiers: checkDmgIdentifiers(evidence),
-    buildIdentifiers: checkDmgEmbedded(
-      evidence,
-      embeddedPackages(bytes),
-      locals,
-    ),
+    buildIdentifiers: checkDmgEmbedded(evidence, embedded, locals),
   };
   const diskImage = verifyImage?.();
   if (!isDeepStrictEqual(payload, desktopPayload(app, target)))

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The direct DMG review accounts for eight compiled Apple dependencies and checks that WebKit and the Objective-C exception helper stay absent.
+
 - The [macOS release workflow](docs/releasing.md#release-environment) now builds GPUI with Cargo. It checks GitHub deployment protections and the full dependency inventory before credential use, separates Developer ID signing from notarization and verifies the mounted app against compiler output. Public packaging remains on hold.
 - The [Mac inventory check](docs/open-source-policy.md#direct-apple-silicon-dmg) checks all five platform graphs and verifies the application, GPUI and SDK records separately. It keeps distribution approvals unchanged.
 - The [private GPUI disk image check](docs/releasing.md#private-gpui-disk-image) builds an Apple Silicon app, checks its 385 runtime entries against the compiler, verifies the mounted app and scans both inventories for advisories. It stages the Lucide and Feather credits, package notices and matching MPL sources.

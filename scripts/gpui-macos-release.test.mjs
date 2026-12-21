@@ -166,6 +166,7 @@ test("Mac delivery excludes traces, private paths, scanner binaries and review n
   const review = {
     noticesSHA256: digest("notice"),
     programSHA256: digest("program"),
+    checks: { appleHold: { libraries: [], absent: [] } },
     payload: { hashes: {} },
     report: { internal: "sentinel", target: "aarch64-apple-darwin", units: [] },
   };

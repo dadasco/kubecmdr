@@ -227,6 +227,7 @@ export function stageMacDelivery({ dir, out, app, review, revision }) {
       {
         revision,
         channel: "direct-dmg",
+        appleHold: review.checks.appleHold,
         verifiedTargets: [target],
         diskImage,
         noticesSHA256,
