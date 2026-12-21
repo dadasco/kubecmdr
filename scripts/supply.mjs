@@ -922,7 +922,32 @@ async function install(name, dir, archivePath) {
   return join(dir, exe);
 }
 
-function bill(rows) {
+export async function scanMacDependencies(dir, archivePath) {
+  const grype = await install("grype", dir, archivePath);
+  const reports = [];
+  for (const file of ["app.cdx.json", "dependencies.cdx.json"]) {
+    const report = JSON.parse(
+      execute(grype, ["sbom:" + join(dir, file), "-o", "json"], dir),
+    );
+    const db = report.descriptor?.db?.status;
+    if (
+      !db?.valid ||
+      !db.built ||
+      !Array.isArray(report.matches) ||
+      report.ignoredMatches?.length
+    )
+      throw Error("Incomplete DMG advisory scan for " + file);
+    const matches = report.matches.map(({ artifact, vulnerability }) => ({
+      id: artifact.purl,
+      finding: vulnerability.id,
+      severity: vulnerability.severity,
+    }));
+    reports.push({ file, database: db.built, matches });
+  }
+  return reports;
+}
+
+export function bill(rows) {
   const components = rows.map(({ id, license }) => {
     const [name, version] = id
       .split(/[?#]/)[0]

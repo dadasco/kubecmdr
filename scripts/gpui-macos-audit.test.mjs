@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { reviewMacArtwork, reviewMacPayload } from "./gpui-macos-audit.mjs";
+import {
+  checkDmgAdvisories,
+  reviewMacArtwork,
+  reviewMacPayload,
+} from "./gpui-macos-audit.mjs";
 
 const hash = "a".repeat(64);
 const path = "/Contents/MacOS/kubecmdr-desktop";
@@ -113,4 +117,20 @@ test("the DMG includes every reviewed SVG, the icon and the Lucide and Feather n
       reviewMacArtwork(Buffer.concat(items.toSpliced(index, 1)), payload),
     );
   assert.throws(() => reviewMacArtwork(bytes, { hashes: {} }));
+});
+
+test("DMG advisory review retains medium findings and blocks unknown, high and critical findings", () => {
+  const id = component.purl;
+  const run = (patch) =>
+    checkDmgAdvisories(new Set([id]), [
+      {
+        file: "app",
+        matches: [{ id, finding: "test", severity: "Medium", ...patch }],
+      },
+    ]);
+  run({});
+  for (const severity of ["High", "Critical", "Unknown", null])
+    assert.throws(() => run({ severity }));
+  assert.throws(() => run({ id: "unrecognized" }));
+  assert.throws(() => run({ finding: "" }));
 });

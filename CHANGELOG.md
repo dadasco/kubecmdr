@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The private DMG review runs pinned Grype scans on both the packaged app and its full dependency list, including build tools and metadata identifiers.
+
 - The macOS audit checks the packaged icon and all 54 Lucide SVGs and includes the Lucide and Feather credits in the notices.
 
 - The private macOS check can now build a native GPUI disk image, verify its checksum and compare the mounted app with the scanned copy.

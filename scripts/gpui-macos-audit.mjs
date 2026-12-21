@@ -26,6 +26,8 @@ import {
   findings,
   stageMplSources,
   scanMacApp,
+  bill,
+  scanMacDependencies,
 } from "./supply.mjs";
 import { embeddedPackages } from "./gpui-macos-embedded.mjs";
 import {
@@ -163,7 +165,23 @@ export function reviewMacArtwork(bytes, payload) {
   };
 }
 
-async function inspectPreview(archivePath, dmg) {
+export function checkDmgAdvisories(ids, reports) {
+  const errors = [];
+  for (const { file, matches } of reports)
+    for (const { id, finding, severity } of matches) {
+      if (
+        !ids.has(id) ||
+        typeof finding !== "string" ||
+        !finding.trim() ||
+        !["Negligible", "Low", "Medium"].includes(severity)
+      )
+        errors.push([file, id, finding, severity].join(" "));
+    }
+  if (errors.length)
+    throw Error("DMG advisory review required: " + errors.join("\n"));
+}
+
+async function inspectPreview(archivePath, dmg, grypeArchive) {
   if (process.platform !== "darwin" || process.arch !== "arm64")
     throw Error("Run on Apple Silicon");
   const root = resolve(import.meta.dirname, "../target");
@@ -256,7 +274,22 @@ async function inspectPreview(archivePath, dmg) {
     "\n";
   writeFileSync(join(dir, "THIRD-PARTY-NOTICES.txt"), notices);
   save("app.cdx", scan);
+  const dependencies = [
+    ...compiled,
+    artwork,
+    ...[...checks.identifiers, ...checks.buildIdentifiers].map((id) => ({
+      id,
+    })),
+  ];
+  save("dependencies.cdx", bill(dependencies));
+  const advisories = await scanMacDependencies(dir, grypeArchive);
+  save("advisories", advisories);
+  checkDmgAdvisories(
+    new Set([...dependencies.map((d) => d.id), ...locals]),
+    advisories,
+  );
   save("review", {
+    advisories,
     previewOnly: true,
     diskImage,
     app,
@@ -274,7 +307,15 @@ async function inspectPreview(archivePath, dmg) {
 
 if (import.meta.main) {
   const { values } = parseArgs({
-    options: { dmg: { type: "boolean" }, "syft-archive": { type: "string" } },
+    options: {
+      "grype-archive": { type: "string" },
+      dmg: { type: "boolean" },
+      "syft-archive": { type: "string" },
+    },
   });
-  await inspectPreview(values["syft-archive"], values.dmg);
+  await inspectPreview(
+    values["syft-archive"],
+    values.dmg,
+    values["grype-archive"],
+  );
 }
