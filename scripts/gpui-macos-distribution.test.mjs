@@ -5,7 +5,10 @@ import { readFileSync } from "node:fs";
 import { parse } from "smol-toml";
 import { registryId } from "../experiments/gpui-pods/tests/intake.mjs";
 import { findings } from "./supply.mjs";
-import { checkDmgApple } from "./gpui-macos-distribution.mjs";
+import {
+  checkDmgApple,
+  checkDmgIdentifiers,
+} from "./gpui-macos-distribution.mjs";
 
 const read = (name) =>
   JSON.parse(readFileSync("policy/gpui-intake/" + name + ".json"));
@@ -36,7 +39,7 @@ const evidence = {
 test("direct DMG decisions pin the approved records without changing general release policy", () => {
   assert.equal(
     createHash("sha256").update(JSON.stringify(policy)).digest("hex"),
-    "f7e01e760cd41a6933be90abb026b50b3e04659757ac0d16e0f67377a042f639",
+    "b4f6713dab42c853cd7ea370dd4755a0a2c1f0a2f1dc42230e4066257124e671",
   );
   assert.equal(apple.length, 23);
   assert.equal(checkDmgApple(evidence).length, 23);
@@ -72,4 +75,40 @@ test("DMG scope rejects a different channel, target, archive, credit, feature, o
     mutate(copy);
     assert.throws(() => checkDmgApple(copy));
   }
+});
+
+test("DMG identifier decisions permit no compiled or graph occurrence", () => {
+  const metadataOnly = Object.keys(policy.approvals).filter(
+    (id) => policy.approvals[id].scope === "dmg-identifier-only",
+  );
+  assert.equal(metadataOnly.length, 56);
+  const input = {
+    ...evidence,
+    active: new Map(),
+    metadataOnly,
+    observed: [...apple, ...metadataOnly],
+  };
+  assert.equal(checkDmgIdentifiers(input).length, 56);
+  for (const id of metadataOnly) {
+    assert.equal(policy.approvals[id].selected, undefined);
+    assert.throws(() =>
+      checkDmgIdentifiers({
+        ...input,
+        units: [...input.units, { id, kind: "custom-build" }],
+      }),
+    );
+    assert.throws(() =>
+      checkDmgIdentifiers({ ...input, active: new Map([[id, lock.get(id)]]) }),
+    );
+    assert.throws(() =>
+      checkDmgIdentifiers({ ...input, runtime: new Set([id]) }),
+    );
+  }
+  assert.throws(() => checkDmgIdentifiers({ ...input, observed: apple }));
+  assert.throws(() =>
+    checkDmgIdentifiers({
+      ...input,
+      metadataOnly: [...metadataOnly, "unknown"],
+    }),
+  );
 });

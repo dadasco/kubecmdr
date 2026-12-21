@@ -56,3 +56,26 @@ export function checkDmgApple(evidence) {
   }
   return apple;
 }
+
+export function checkDmgIdentifiers(evidence) {
+  requireChannel(evidence);
+  const { lock, active, runtime, units, metadataOnly, observed } = evidence;
+  const expected = Object.keys(policy.approvals)
+    .filter((id) => policy.approvals[id].scope === "dmg-identifier-only")
+    .sort();
+  if (!isDeepStrictEqual([...metadataOnly].sort(), expected))
+    throw Error("Changed DMG metadata identifiers");
+  const compiled = new Set(units.map((u) => u.id));
+  for (const id of expected) {
+    const entry = approved(id, lock);
+    if (
+      "selected" in entry ||
+      !observed.includes(id) ||
+      active.has(id) ||
+      runtime.has(id) ||
+      compiled.has(id)
+    )
+      throw Error("Outside DMG identifier-only scope " + id);
+  }
+  return expected;
+}

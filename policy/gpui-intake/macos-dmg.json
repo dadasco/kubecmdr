@@ -6,9 +6,17 @@
   "target": "aarch64-apple-darwin",
   "allowed": [
     "Apache-2.0",
+    "Apache-2.0 OR MIT",
+    "BSD-2-Clause",
     "BSD-2-Clause OR MIT OR Apache-2.0",
+    "BSD-3-Clause",
+    "CC0-1.0 OR Apache-2.0",
     "MIT",
     "MIT OR Apache-2.0",
+    "MIT OR Apache-2.0 OR Zlib",
+    "MIT/Apache-2.0",
+    "Unlicense OR MIT",
+    "Zlib",
     "Zlib OR Apache-2.0 OR MIT"
   ],
   "approvals": {
@@ -21,6 +29,51 @@
       "units": ["lib"],
       "noticeSHA256": "100562fd4a599a33cdbacd37485e41c224e74ca31aded25ad4adcfde779a9326"
     },
+    "pkg:cargo/aligned-vec@0.6.4": {
+      "scope": "dmg-identifier-only",
+      "integrity": "dc890384c8602f339876ded803c97ad529f3842aba97f6392b3dba0dd171769b",
+      "license": "MIT"
+    },
+    "pkg:cargo/aligned@0.4.3": {
+      "scope": "dmg-identifier-only",
+      "integrity": "ee4508988c62edf04abd8d92897fca0c2995d907ce1dfeaf369dac3716a40685",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/allocator-api2@0.2.22": {
+      "scope": "dmg-identifier-only",
+      "integrity": "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/as-slice@0.2.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "516b6b4f0e40d50dcda9365d53964ec74560ad4284da2e7fc97122cd83174516",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/av-scenechange@0.14.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "0f321d77c20e19b92c39e7471cf986812cbb46659d2af674adc4331ef3f18394",
+      "license": "MIT"
+    },
+    "pkg:cargo/av1-grain@0.2.5": {
+      "scope": "dmg-identifier-only",
+      "integrity": "8cfddb07216410377231960af4fcab838eaa12e013417781b78bd95ee22077f8",
+      "license": "BSD-2-Clause"
+    },
+    "pkg:cargo/avif-serialize@0.8.9": {
+      "scope": "dmg-identifier-only",
+      "integrity": "e7178fe5f7d460b13895ebb9dcb28a3a6216d2df2574a0806cb51b555d297f38",
+      "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/bitstream-io@4.10.0": {
+      "scope": "dmg-identifier-only",
+      "integrity": "7eff00be299a18769011411c9def0d827e8f2d7bf0c3dbf53633147a8867fd1f",
+      "license": "MIT/Apache-2.0"
+    },
+    "pkg:cargo/block2@0.5.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "2c132eebf10f5cad5289222520a4a058514204aed6d791f1cf4fe8088b82d15f",
+      "license": "MIT"
+    },
     "pkg:cargo/block2@0.6.2": {
       "license": "MIT",
       "selected": "MIT",
@@ -30,6 +83,26 @@
       "units": ["lib"],
       "noticeSHA256": "514ae03d1edf37ca3dc0911ac1025ef806dc43235e7f27bef4ebc62f89ca718c"
     },
+    "pkg:cargo/bs58@0.5.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4",
+      "license": "MIT/Apache-2.0"
+    },
+    "pkg:cargo/chacha20@0.10.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/core_maths@0.1.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30",
+      "license": "MIT"
+    },
+    "pkg:cargo/deranged@0.5.9": {
+      "scope": "dmg-identifier-only",
+      "integrity": "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e",
+      "license": "MIT OR Apache-2.0"
+    },
     "pkg:cargo/dispatch2@0.3.1": {
       "license": "Zlib OR Apache-2.0 OR MIT",
       "selected": "MIT",
@@ -38,6 +111,11 @@
       "features": ["alloc", "block2", "objc2", "std"],
       "units": ["lib"],
       "noticeSHA256": "e015c323380f6edc7381306e219a9bcd3f95271cc8bffcfe09850faea94bcfb0"
+    },
+    "pkg:cargo/equator@0.4.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "4711b213838dfee0117e3be6ac926007d7f433d7bbe33595975d4190cb07e6fc",
+      "license": "MIT"
     },
     "pkg:cargo/gpui_platform_apple@0.3.0": {
       "license": "Apache-2.0",
@@ -57,6 +135,66 @@
       "units": ["lib"],
       "noticeSHA256": "b005f475644f5a0629ce2b5ffe618dcd3ba1e31f186a5e67f001a03a1e42b497"
     },
+    "pkg:cargo/hashbrown@0.12.3": {
+      "scope": "dmg-identifier-only",
+      "integrity": "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/headers-core@0.3.0": {
+      "scope": "dmg-identifier-only",
+      "integrity": "54b4a22553d4242c49fddb9ba998a99962b5cc6f22cb5a3482bec22522403ce4",
+      "license": "MIT"
+    },
+    "pkg:cargo/headers@0.4.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "fc2700e3fe555c3310aa7286cac6167449f2c87e0eb58769c9208a1c58a1d106",
+      "license": "MIT"
+    },
+    "pkg:cargo/hex@0.4.3": {
+      "scope": "dmg-identifier-only",
+      "integrity": "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/httpdate@1.0.3": {
+      "scope": "dmg-identifier-only",
+      "integrity": "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/hyper-http-proxy@1.2.0": {
+      "scope": "dmg-identifier-only",
+      "integrity": "bd1d471ea2f65ba45eddb1d6ab7d58ac2671d2d4ac14da5c6516ae1d97e1327a",
+      "license": "MIT"
+    },
+    "pkg:cargo/imgref@1.12.3": {
+      "scope": "dmg-identifier-only",
+      "integrity": "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f",
+      "license": "CC0-1.0 OR Apache-2.0"
+    },
+    "pkg:cargo/indexmap@1.9.3": {
+      "scope": "dmg-identifier-only",
+      "integrity": "bd070e393353796e801d209ad339e89596eb4c8d430d18ede6a1cced8fafbd99",
+      "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/jiff-core@1.1.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c",
+      "license": "Unlicense OR MIT"
+    },
+    "pkg:cargo/jiff@1.1.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec",
+      "license": "Unlicense OR MIT"
+    },
+    "pkg:cargo/loop9@0.1.5": {
+      "scope": "dmg-identifier-only",
+      "integrity": "0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062",
+      "license": "MIT"
+    },
+    "pkg:cargo/lru-slab@0.1.3": {
+      "scope": "dmg-identifier-only",
+      "integrity": "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f",
+      "license": "MIT OR Apache-2.0 OR Zlib"
+    },
     "pkg:cargo/mach2@0.6.0": {
       "license": "BSD-2-Clause OR MIT OR Apache-2.0",
       "selected": "MIT",
@@ -65,6 +203,41 @@
       "features": ["default"],
       "units": ["lib"],
       "noticeSHA256": "9ba73143d49e1e1f6cd44bc92f7158455c13ab4728129743ca6ac9c98018b9de"
+    },
+    "pkg:cargo/maybe-rayon@0.1.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "8ea1f30cedd69f0a2954655f7188c6a834246d2bcf1e315e2ac40c4b24dc9519",
+      "license": "MIT"
+    },
+    "pkg:cargo/new_debug_unreachable@1.0.6": {
+      "scope": "dmg-identifier-only",
+      "integrity": "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086",
+      "license": "MIT"
+    },
+    "pkg:cargo/no_std_io2@0.9.4": {
+      "scope": "dmg-identifier-only",
+      "integrity": "418abd1b6d34fbf6cae440dc874771b0525a604428704c76e48b29a5e67b8003",
+      "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/nom@8.0.0": {
+      "scope": "dmg-identifier-only",
+      "integrity": "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405",
+      "license": "MIT"
+    },
+    "pkg:cargo/num-bigint@0.4.8": {
+      "scope": "dmg-identifier-only",
+      "integrity": "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/num-conv@0.2.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/num-rational@0.4.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824",
+      "license": "MIT OR Apache-2.0"
     },
     "pkg:cargo/objc-sys@0.3.5": {
       "license": "MIT",
@@ -142,6 +315,11 @@
       "units": ["lib"],
       "noticeSHA256": "d66278faef5d8ff1bb562c73f38c535000e728cf19a0160dbdb727879d85ca6a"
     },
+    "pkg:cargo/objc2-core-data@0.2.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "617fbf49e071c178c0b24c080767db52958f716d9eabdf0890523aeae54773ef",
+      "license": "MIT"
+    },
     "pkg:cargo/objc2-core-foundation@0.3.2": {
       "license": "Zlib OR Apache-2.0 OR MIT",
       "selected": "MIT",
@@ -192,6 +370,11 @@
       ],
       "units": ["lib"],
       "noticeSHA256": "f8a13a728d33952338a8f3361d261b9d74462d5999df4c1f02ae2b1036e6daca"
+    },
+    "pkg:cargo/objc2-core-image@0.2.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "55260963a527c99f1819c4f8e3b47fe04f9650694ef348ffd2227e8196d34c80",
+      "license": "MIT"
     },
     "pkg:cargo/objc2-core-text@0.3.2": {
       "license": "Zlib OR Apache-2.0 OR MIT",
@@ -319,6 +502,16 @@
       "units": ["lib"],
       "noticeSHA256": "48bea8811540da87d1c91387aa1c4e22215e3f3e370cbd84ce2f2008b6b3fd40"
     },
+    "pkg:cargo/objc2-io-surface@0.3.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "180788110936d59bab6bd83b6060ffdfffb3b922ba1396b312ae795e1de9d81d",
+      "license": "Zlib OR Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/objc2-metal@0.2.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "dd0cba1276f6023976a406a14ffa85e1fdd19df6b0f737b063b95f6c8c7aadd6",
+      "license": "MIT"
+    },
     "pkg:cargo/objc2-metal@0.3.2": {
       "license": "Zlib OR Apache-2.0 OR MIT",
       "selected": "MIT",
@@ -353,6 +546,11 @@
       ],
       "units": ["lib"],
       "noticeSHA256": "4d6bf7af5f44aa3ef0b425e0d00cd46dfc816bf910c9b3677be3a42efd7be24c"
+    },
+    "pkg:cargo/objc2-quartz-core@0.2.2": {
+      "scope": "dmg-identifier-only",
+      "integrity": "e42bee7bff906b14b167da2bac5efe6b6a07e6f7c0a21a7308d40c960242dc7a",
+      "license": "MIT"
     },
     "pkg:cargo/objc2-quartz-core@0.3.2": {
       "license": "Zlib OR Apache-2.0 OR MIT",
@@ -433,6 +631,96 @@
       "features": ["alloc", "default", "std"],
       "units": ["custom-build", "lib"],
       "noticeSHA256": "d0b192aab388a2f93c220a87b581d2c06856b4a4fcd099f0ef43d1a45b9f3577"
+    },
+    "pkg:cargo/powerfmt@0.2.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/quinn-proto@0.11.19": {
+      "scope": "dmg-identifier-only",
+      "integrity": "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/quinn-udp@0.5.16": {
+      "scope": "dmg-identifier-only",
+      "integrity": "af66907df18639dcf4db56ca65490cabc4b27a97dbadd96f2926cca73298f016",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/quinn@0.11.12": {
+      "scope": "dmg-identifier-only",
+      "integrity": "4051e23e9185c255a7e33ef59cdbca87a22d359052eecd22fc6b901fb37d9d11",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/rand@0.10.5": {
+      "scope": "dmg-identifier-only",
+      "integrity": "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/rand_pcg@0.10.3": {
+      "scope": "dmg-identifier-only",
+      "integrity": "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/rav1e@0.8.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "43b6dd56e85d9483277cde964fd1bdb0428de4fec5ebba7540995639a21cb32b",
+      "license": "BSD-2-Clause"
+    },
+    "pkg:cargo/ravif@0.13.0": {
+      "scope": "dmg-identifier-only",
+      "integrity": "e52310197d971b0f5be7fe6b57530dcd27beb35c1b013f29d66c1ad73fbbcc45",
+      "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/schemars@0.9.0": {
+      "scope": "dmg-identifier-only",
+      "integrity": "4cd191f9397d57d581cddd31014772520aa448f65ef991055d7f61582c65165f",
+      "license": "MIT"
+    },
+    "pkg:cargo/serdect@0.4.3": {
+      "scope": "dmg-identifier-only",
+      "integrity": "66cf8fedced2fcf12406bcb34223dffb92eaf34908ede12fed414c82b7f00b3e",
+      "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/sha1_smol@1.0.1": {
+      "scope": "dmg-identifier-only",
+      "integrity": "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d",
+      "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/time-core@0.1.9": {
+      "scope": "dmg-identifier-only",
+      "integrity": "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/time@0.3.55": {
+      "scope": "dmg-identifier-only",
+      "integrity": "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/v_frame@0.3.9": {
+      "scope": "dmg-identifier-only",
+      "integrity": "666b7727c8875d6ab5db9533418d7c764233ac9c0cff1d469aec8fa127597be2",
+      "license": "BSD-2-Clause"
+    },
+    "pkg:cargo/wasm-bindgen-shared@0.2.130": {
+      "scope": "dmg-identifier-only",
+      "integrity": "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/wasm-bindgen@0.2.130": {
+      "scope": "dmg-identifier-only",
+      "integrity": "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/y4m@0.8.0": {
+      "scope": "dmg-identifier-only",
+      "integrity": "7a5a4b21e1a62b67a2970e6831bc091d7b87e119e7f9791aef9702e3bef04448",
+      "license": "MIT"
+    },
+    "pkg:cargo/zlib-rs@0.6.10": {
+      "scope": "dmg-identifier-only",
+      "integrity": "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14",
+      "license": "Zlib"
     }
   }
 }

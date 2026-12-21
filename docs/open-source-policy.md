@@ -195,6 +195,8 @@ For `gpui_platform_macos` 0.3.0 the Apache-2.0 internal decision covers the libr
 
 On 21 December 2026 Dadasco confirmed its review of the applicable Apple terms for the [23 exact compiled GPUI dependencies](../policy/gpui-intake/macos-dmg.json) assessed at `cac59c4`. This decision covers the direct download of the Apple Silicon application in a DMG only. It includes 21 MIT decisions and two Apache-2.0 decisions. Retain the supplemental terms and credits. The [comparison](../scripts/gpui-macos-distribution.mjs) requires matching compiler units, features, notice hashes, registry checksums and runtime occurrences. A change to internal development approval cannot extend distribution rights.
 
+The same review permits 56 additional names and versions in the cargo-auditable metadata of `/Contents/MacOS/kubecmdr-desktop` only. Retain every occurrence in the SBOM. The identifier record selects no license and grants no code or source rights. Reject a changed list, any other location, an archive change or a matching normal, build, proc macro or compiler unit. These limits include the older Apple binding names, IO Surface, the four media packages and `nom`.
+
 Keep Apple SDK files, dependency source exports, examples and tests outside this scope. The decision does not cover the Mac App Store, another architecture, the retired webview, publication or release credentials. The general [inventory controls](#cargo-inventory-restrictions) continue to apply outside this exact review.
 
 ### Cargo inventory restrictions

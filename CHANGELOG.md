@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The direct DMG review now checks 56 metadata-only identifiers against both dependency graphs and every compiler unit.
+
 - Recorded the 23 compiled Apple Silicon dependencies cleared for the direct GPUI DMG, with separate checks for their exact terms, units and credits.
 
 - The macOS review now distinguishes GPUI compiler inputs from extra dependency identifiers embedded in the application.
