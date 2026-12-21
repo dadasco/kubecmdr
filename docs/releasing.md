@@ -36,6 +36,8 @@ Both native jobs repeat their package selection with `--private-store` on a disp
 
 **macOS distribution is on hold.** The DMG workflow checks the [ten Apple holds](open-source-policy.md#cargo-inventory-restrictions) before installing build tools or using the packaging credentials. Native unit tests continue during the hold. Once reviewed and cleared, dispatch the workflow on `main`. This workflow checks the exact ref before checkout. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
 
+For the [GPUI payload comparison](../scripts/gpui-macos-audit.mjs), retain the entire Syft inventory. Verify the signed executable hash, application identity, locked versions, cataloger and file locations. Compare the normal graph without host proc macros with the full compiler trace. Review additional metadata identifiers separately, including locked packages absent from compiler output. Never discard an occurrence or infer redistribution rights from either list.
+
 **Protect the Mac client before distribution.** The eligibility job checks the exact ref and Apple holds without requesting a deployment environment. The DMG job repeats the hold check and requests `macos-release`. The caller passes no secrets. An environment name in a workflow does not establish protection.
 
 1. Before publication, confirm that an administrator can recover the Desktop client from its approved source. With separate authorization remove the old repository secret `KUBECMDR_DESKTOP_OAUTH_JSON`. Confirm that neither this name nor `MACOS_RELEASE_DESKTOP_OAUTH_JSON` is available through repository or organization secrets. Older workflows may still reference the old name.

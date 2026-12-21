@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The macOS review now distinguishes GPUI compiler inputs from extra dependency identifiers embedded in the application.
+
 - The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.
 - The GPUI notice report now verifies shared Apple credits and preserves the platform code’s Chromium, Ghostty, Slug, display-link and keyboard inspector terms.
 - The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.

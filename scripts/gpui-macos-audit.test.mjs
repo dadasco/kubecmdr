@@ -1,0 +1,79 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { reviewMacPayload } from "./gpui-macos-audit.mjs";
+
+const hash = "a".repeat(64);
+const path = "/Contents/MacOS/kubecmdr-desktop";
+const app = "/private/example.app";
+const source = "registry+https://github.com/rust-lang/crates.io-index";
+const pkg = (name, version = "1.0.0") => ({
+  name,
+  version,
+  source,
+  checksum: hash,
+});
+const root = { name: "gpui-pods", version: "0.1.0" };
+const library = (p) => ({
+  type: "library",
+  name: p.name,
+  version: p.version,
+  purl: "pkg:cargo/" + p.name + "@" + encodeURIComponent(p.version),
+  properties: [
+    { name: "syft:package:foundBy", value: "cargo-auditable-binary-cataloger" },
+    { name: "syft:location:0:path", value: path },
+  ],
+});
+const apple = pkg("objc2-core-text", "0.3.2");
+const extra = pkg("nom", "8.0.0");
+const component = library(apple);
+function fixture() {
+  return structuredClone({
+    app,
+    sha256: hash,
+    components: [
+      library(root),
+      component,
+      {
+        type: "file",
+        name: app + path,
+        hashes: [{ alg: "SHA-256", content: hash }],
+      },
+    ],
+    packages: [root, apple, extra, pkg("build-script")],
+    runtime: new Set([component.purl]),
+    units: [
+      { id: component.purl, kind: "lib" },
+      { id: library(pkg("build-script")).purl, kind: "custom-build" },
+    ],
+  });
+}
+test("macOS payload separates compiler units, runtime metadata and extra identifiers", () => {
+  const input = fixture();
+  input.components.push(library(extra));
+  const report = reviewMacPayload(input);
+  assert.deepEqual(report.metadataOnly, [library(extra).purl]);
+  assert.deepEqual(report.controlledMetadataOnly, report.metadataOnly);
+  assert.deepEqual(report.observed, [library(extra).purl, component.purl]);
+  assert.deepEqual(report.activeControls, [component.purl]);
+});
+test("macOS evidence rejects wrong binaries, misplaced records, missing roots and incomplete coverage", () => {
+  for (const patch of [
+    (i) => i.components.pop(),
+    (i) => i.components.shift(),
+    (i) => i.components.splice(1, 1),
+    (i) => i.components.push(component),
+    (i) => i.components.push(library(pkg("unlocked"))),
+    (i) => (i.components[1].name = "substitution"),
+    (i) => (i.components[1].properties[1].value = "/other"),
+    (i) => (i.components[1].properties[0].value = "fixture"),
+    (i) => i.components[1].properties.push(i.components[1].properties[1]),
+    (i) => (i.components[2].name = "/other"),
+    (i) => (i.sha256 = "0".repeat(64)),
+    (i) => i.units.shift(),
+    (i) => i.components.push({ type: "file", name: "unexpected" }),
+  ]) {
+    const input = fixture();
+    patch(input);
+    assert.throws(() => reviewMacPayload(input));
+  }
+});
