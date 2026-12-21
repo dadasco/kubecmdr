@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The protected macOS workflow now builds GPUI directly with Cargo and separates signing, notarization and final verification. Public packaging remains disabled.
+
 - The Mac release verifier checks the notarized DMG and exports only reviewed delivery files.
 
 - The Mac release scripts require Developer ID signatures, a notarized disk image and Gatekeeper checks before delivery.

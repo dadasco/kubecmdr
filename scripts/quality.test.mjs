@@ -469,18 +469,80 @@ for (const [filename, workflow] of workflows) {
         eligibility.if,
         "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))",
       );
-      const installer = job.steps.find(
-        (step) => step.name === "Build and inspect installer",
+      const step = (id) => job.steps.find((s) => s.id === id);
+      const candidate = step("candidate"),
+        signed = step("signed"),
+        notarized = step("notarized");
+      const verified = job.steps.find(
+        (s) => s.run === "node scripts/gpui-macos-release.mjs verify",
+      );
+      const inventory = job.steps.find(
+        (s) =>
+          s.run === "node scripts/supply.mjs --out target/mac-lock-evidence",
+      );
+      const prepare = job.steps.find((s) => s.run?.includes("npm ci"));
+      assert.match(
+        prepare.run,
+        /cargo fetch --locked --manifest-path experiments\/gpui-pods\/Cargo.toml/,
       );
       assert.match(
-        installer.run,
-        /^ *npm run build:dmg -- --runner "\$runner"$/m,
+        prepare.run,
+        /cargo install cargo-auditable --locked --version '=0\.7\.8'/,
       );
-      assert.deepEqual(installer.env, {
+      let previous = job.steps.indexOf(prepare);
+      for (const s of [inventory, candidate, signed, notarized, verified]) {
+        assert.ok(job.steps.indexOf(s) > previous);
+        assert.equal(s.if, undefined);
+        assert.equal(s["continue-on-error"], undefined);
+        previous = job.steps.indexOf(s);
+      }
+      assert.equal(candidate.run, "npm run build:dmg");
+      assert.equal(signed.run, "bash scripts/sign-gpui-dmg.sh");
+      assert.equal(notarized.run, "bash scripts/notarize-gpui-dmg.sh");
+      const team = "${{ vars.MACOS_TEAM_ID }}",
+        version = "${{ steps.release.outputs.version }}",
+        proof = "${{ steps.candidate.outputs.sha256 }}";
+      assert.deepEqual(candidate.env, {
         KUBECMDR_DESKTOP_OAUTH_JSON:
           "${{ secrets.MACOS_RELEASE_DESKTOP_OAUTH_JSON }}",
       });
-      delete installer.env;
+      assert.deepEqual(signed.env, {
+        VERSION: version,
+        MACOS_CANDIDATE_SHA256: proof,
+        MACOS_TEAM_ID: team,
+        MACOS_SIGNING_IDENTITY: "${{ vars.MACOS_SIGNING_IDENTITY }}",
+        MACOS_CERTIFICATE_BASE64: "${{ secrets.MACOS_CERTIFICATE_BASE64 }}",
+        MACOS_CERTIFICATE_PASSWORD: "${{ secrets.MACOS_CERTIFICATE_PASSWORD }}",
+      });
+      assert.deepEqual(notarized.env, {
+        VERSION: version,
+        MACOS_SIGNED_SHA256: "${{ steps.signed.outputs.sha256 }}",
+        MACOS_TEAM_ID: team,
+        MACOS_NOTARY_KEY_ID: "${{ vars.MACOS_NOTARY_KEY_ID }}",
+        MACOS_NOTARY_ISSUER: "${{ vars.MACOS_NOTARY_ISSUER }}",
+        MACOS_NOTARY_KEY_BASE64: "${{ secrets.MACOS_NOTARY_KEY_BASE64 }}",
+      });
+      assert.deepEqual(verified.env, {
+        MACOS_TEAM_ID: team,
+        MACOS_CANDIDATE_SHA256: proof,
+        MACOS_NOTARIZED_SHA256: "${{ steps.notarized.outputs.sha256 }}",
+      });
+      for (const s of [candidate, signed, notarized]) delete s.env;
+      const script = readFileSync("scripts/build-dmg.sh", "utf8");
+      assert.match(
+        script,
+        /restrictions\.mjs --check-macos[\s\S]*check-desktop-oauth\.mjs[\s\S]*gpui-macos-release\.mjs build/,
+      );
+      assert.doesNotMatch(
+        script + JSON.stringify(job),
+        /tauri build|--runner|compiler\.mjs (runner|finish)/,
+      );
+      const upload = job.steps.at(-1);
+      assert.deepEqual(upload.with.path.trim().split("\n"), [
+        "target/release/bundle/dmg/kubecmdr_" + version + "_aarch64.dmg",
+        "target/release/bundle/dmg/kubecmdr_" + version + "_aarch64.dmg.sha256",
+        "target/supply/",
+      ]);
     }
     if (filename === "windows-exe.yml") {
       assert.deepEqual(Object.keys(checked.on).sort(), [
@@ -671,10 +733,11 @@ for (const [filename, workflow] of workflows) {
             );
             continue;
           }
-          const scan = job.steps.findIndex(
-            (s) =>
-              s.run?.includes("scripts/supply.mjs") &&
-              s.run.includes("--desktop"),
+          const scan = job.steps.findIndex((s) =>
+            filename === "macos-dmg.yml"
+              ? s.run === "node scripts/gpui-macos-release.mjs verify"
+              : s.run?.includes("scripts/supply.mjs") &&
+                s.run.includes("--desktop"),
           );
           assert.ok(scan > 0);
           const uploads = job.steps.filter((s) =>

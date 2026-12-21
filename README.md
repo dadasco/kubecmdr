@@ -47,7 +47,7 @@ The [license](LICENSE) permits non-production use and includes a personal-use gr
 
 Use macOS 13 or later with Apple Command Line Tools, stable Rust and Cargo, Node.js LTS and npm. For a local app, run `npm ci` and `npm run bundle:gpui -- --full` from the repository root. You can [import your own Google client](docs/guides/google.md#configure-a-desktop-client) in the app.
 
-For a private Apple Silicon DMG rehearsal, follow the [build and review instructions](docs/releasing.md#private-gpui-disk-image). Use `node scripts/gpui-macos-audit.mjs --dmg` after preparing the checked tools and archives. This checks an ad hoc disk image with no embedded OAuth client. The public workflow remains on hold. The older `npm run build:dmg` still targets the retired webview.
+For a private Apple Silicon DMG rehearsal, follow the [build and review instructions](docs/releasing.md#private-gpui-disk-image). Use `node scripts/gpui-macos-audit.mjs --dmg` after preparing the checked tools and archives. This checks an ad hoc disk image with no embedded OAuth client. The public workflow remains on hold. The protected workflow uses `npm run build:dmg` to prepare its GPUI candidate. Signing, notarization and final verification run in separate steps.
 
 ## Connect
 

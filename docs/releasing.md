@@ -60,15 +60,22 @@ The [audit](../scripts/gpui-macos-audit.mjs) prints a private directory under `t
 
 ### Release environment
 
-The [public DMG workflow](../.github/workflows/macos-dmg.yml) still uses the retired webview build and compiler runner. Before enabling it, migrate the build and trusted scanner to GPUI in a reviewed PR. Verify the signed release payload independently with the direct DMG checks. Keep the existing ref, credential and distribution gates in place pending review. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
-
-Retain the raw Cargo trace only in the private job directory. Replay its compiler checks against the current lock, features and original executable before inspecting a signed copy. A standalone preview report cannot authorize a release.
+The [public DMG workflow](../.github/workflows/macos-dmg.yml) now builds the full-feature GPUI client with Cargo. Tauri only assembles the macOS app around the compiled binary. Both Cargo locks are fetched. The general inventory check runs before the OAuth step, and the direct DMG checks run before signing and again against the signed app. The global distribution gate and source-only workflow restrictions remain in force. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
 
 The GPUI release builder requires a fresh staging directory, the matching main or version tag checkout and a valid Desktop OAuth configuration. It checks that Cargo embedded the client, then removes that environment setting from packaging and scanner processes. Pass the candidate digest between job steps independently of the files it protects.
 
 Use the protected `macos-release` environment on a disposable GitHub-hosted Apple Silicon runner. The signing step needs the Developer ID Application certificate and private key in a password-protected PKCS#12 archive. The script imports it into a temporary keychain, signs the app with hardened runtime and timestamps both signatures. The separate notarization step submits the signed DMG to Apple, requires an accepted result, staples the ticket and checks Gatekeeper. See [Apple’s notarization workflow](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow) and [GitHub’s certificate guidance](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications).
 
 The final verifier checks the full program by normalizing signatures on disposable copies. It reruns both scans and compares all mounted application files with the signed app. The upload directory contains the two inventories, advisory results, compiler and release reports, notices and matching MPL sources. Keep Cargo traces, working directories and scanner tools private.
+
+Keep the following values in the protected environment only. The caller supplies no secrets. Do not configure production credentials while packaging is disabled.
+
+| Stage | Environment secrets | Environment variables |
+| --- | --- | --- |
+| GPUI build | `MACOS_RELEASE_DESKTOP_OAUTH_JSON` | None |
+| Developer ID signing | `MACOS_CERTIFICATE_BASE64`, `MACOS_CERTIFICATE_PASSWORD` | `MACOS_TEAM_ID`, `MACOS_SIGNING_IDENTITY` with the full Developer ID Application name |
+| Apple notarization | `MACOS_NOTARY_KEY_BASE64` containing the encoded team API private key | `MACOS_TEAM_ID`, `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER` |
+| Verification | None | `MACOS_TEAM_ID` |
 
 **Protect the Mac client before distribution.** The eligibility job checks the exact ref and Apple holds without requesting a deployment environment. The DMG job repeats the hold check and requests `macos-release`. The caller passes no secrets. An environment name in a workflow does not establish protection.
 
