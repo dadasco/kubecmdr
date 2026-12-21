@@ -64,6 +64,8 @@ The [public DMG workflow](../.github/workflows/macos-dmg.yml) still uses the ret
 
 Retain the raw Cargo trace only in the private job directory. Replay its compiler checks against the current lock, features and original executable before inspecting a signed copy. A standalone preview report cannot authorize a release.
 
+The GPUI release builder requires a fresh staging directory, the matching main or version tag checkout and a valid Desktop OAuth configuration. It checks that Cargo embedded the client, then removes that environment setting from packaging and scanner processes. Pass the candidate digest between job steps independently of the files it protects.
+
 **Protect the Mac client before distribution.** The eligibility job checks the exact ref and Apple holds without requesting a deployment environment. The DMG job repeats the hold check and requests `macos-release`. The caller passes no secrets. An environment name in a workflow does not establish protection.
 
 1. Before publication, confirm that an administrator can recover the Desktop client from its approved source. With separate authorization remove the old repository secret `KUBECMDR_DESKTOP_OAUTH_JSON`. Confirm that neither this name nor `MACOS_RELEASE_DESKTOP_OAUTH_JSON` is available through repository or organization secrets. Older workflows may still reference the old name.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mac release preparation now checks the native GPUI executable and binds the private compiler evidence to the exact checkout.
+
 - Mac packaging can repeat the GPUI compiler and app checks after signing.
 
 - The [private GPUI disk image check](docs/releasing.md#private-gpui-disk-image) builds an Apple Silicon app, checks its 385 runtime entries against the compiler, verifies the mounted app and scans both inventories for advisories. It stages the Lucide and Feather credits, package notices and matching MPL sources.

@@ -181,7 +181,14 @@ export function inspectDesktop({
         target,
         "--message-format=json-render-diagnostics",
       ],
-      { ...options, stdio: ["ignore", "pipe", "inherit"] },
+      {
+        ...options,
+        stdio: [
+          "ignore",
+          "pipe",
+          env.KUBECMDR_DESKTOP_OAUTH_JSON ? "pipe" : "inherit",
+        ],
+      },
     );
   const localUnits = [];
   const units = compareUnits(
