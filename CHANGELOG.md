@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run the full GPUI suite inside the existing native PR checks on macOS and Windows. Keep the protected workflow definition unchanged.
+
 - Limit the Apple distribution exception to verified GPUI disk images for Apple Silicon. Skip Mac packaging when the release workflow is disabled or its status cannot be verified.
 
 - The direct DMG review accounts for eight compiled Apple dependencies and checks that WebKit and the Objective-C exception helper stay absent.

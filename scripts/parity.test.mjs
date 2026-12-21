@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parse } from "yaml";
-import { testArgs, verifyPrivateStore, verifyResults } from "./parity.mjs";
+import {
+  runGpuiParity,
+  testArgs,
+  verifyPrivateStore,
+  verifyResults,
+} from "./parity.mjs";
 
 test("each native host scenario must explicitly pass", () => {
   const lines = [
@@ -144,4 +149,39 @@ test("a missing or ignored private store test blocks parity", () => {
     line + "ay",
   ])
     assert.throws(() => verifyPrivateStore(bad));
+});
+
+test("the approved PR workflow runs the complete locked GPUI suite once before host tests", () => {
+  const calls = [];
+  const run = (...args) => calls.push(args);
+  runGpuiParity(undefined, false, run);
+  runGpuiParity(undefined, true, run);
+  for (const mode of ["--windows", "--workspace"]) {
+    runGpuiParity(mode, false, run);
+    runGpuiParity(mode, true, run);
+  }
+  const command = JSON.parse(readFileSync("package.json")).scripts["test:gpui"];
+  assert.equal(
+    command,
+    "cargo test --manifest-path experiments/gpui-pods/Cargo.toml --locked --all-features",
+  );
+  const [tool, ...args] = command.split(" ");
+  assert.deepEqual(calls, [[tool, args, { stdio: "inherit" }]]);
+  assert.throws(
+    () =>
+      runGpuiParity(undefined, false, () => {
+        throw Error("GPUI failed");
+      }),
+    /GPUI failed/,
+  );
+  for (const platform of ["workspace", "windows-tests"]) {
+    const steps = jobs("versioned")[platform].steps;
+    assert.equal(
+      steps.filter(
+        (s) =>
+          s.run === "npm run test:gpui" && !s.if && !s["continue-on-error"],
+      ).length,
+      1,
+    );
+  }
 });
