@@ -1,0 +1,9 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #faf8f7;
+  color: #302931;
+  font: 14px system-ui;
+}

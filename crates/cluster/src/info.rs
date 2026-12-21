@@ -4,44 +4,11 @@ use crate::{
     Cluster,
 };
 use kubecmdr_core::{Feed, Frame, KResult, Kind, NodeSummary, Payload, SubscriptionId};
+use kubecmdr_model::allocation::{quantity, GIB};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use tokio::time::{timeout, Duration};
 use tokio_util::sync::CancellationToken;
-
-pub(crate) const GIB: f64 = 1073741824.;
-
-pub(crate) fn quantity(value: &Value) -> Option<f64> {
-    let text = value.as_str()?;
-    let (number, scale) = match text.find(|c: char| c.is_ascii_alphabetic()) {
-        None => (text, 1.),
-        Some(i) => {
-            let (number, suffix) = text.split_at(i);
-            let scale = match suffix {
-                "n" => 1e-9,
-                "u" => 1e-6,
-                "m" => 1e-3,
-                "k" => 1e3,
-                "M" => 1e6,
-                "G" => 1e9,
-                "T" => 1e12,
-                "P" => 1e15,
-                "E" => 1e18,
-                "Ki" => 1024.,
-                "Mi" => 1024. * 1024.,
-                "Gi" => GIB,
-                "Ti" => GIB * 1024.,
-                "Pi" => GIB * 1024. * 1024.,
-                "Ei" => GIB * GIB,
-                _ if suffix.starts_with(['e', 'E']) => 10f64.powi(suffix[1..].parse().ok()?),
-                _ => return None,
-            };
-            (number, scale)
-        }
-    };
-    let n = number.parse::<f64>().ok()? * scale;
-    (0.0..=i64::MAX as f64).contains(&n).then_some(n)
-}
 
 fn node(item: &Value) -> NodeSummary {
     let status = &item["status"];

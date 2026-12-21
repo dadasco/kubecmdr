@@ -73,6 +73,36 @@
 
 - Distinguished GitHub Actions retention, Cloudflare R2 deletion and provider backups from Dadasco’s retention schedule in the [privacy notice](docs/contributor-privacy.md#retention-schedule). CLA collection remains closed.
 
+- Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
+  - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
+  - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
+  - Open [About kubecmdr](experiments/gpui-pods/README.md#about-kubecmdr) from the GPUI header to check the application version, license and third-party notices without interrupting the current connection.
+  - Expand folders in [Pod Files](experiments/gpui-pods/README.md#optional-pod-files) while keeping a file open. The GPUI preview now pages long files and highlights YAML on desktop and web.
+  - [Browse persistent volumes and claims](experiments/gpui-pods/README.md#optional-volume-browser) in a separate GPUI window. The optional preview uses a temporary Job for read-only access. Local sessions can also recover eligible released volumes with explicit approval.
+  - Reveal and copy one authorized [Secret key](experiments/gpui-pods/README.md#secret-details) in the GPUI preview. Values hide after 30 seconds or when the window loses focus.
+  - Save, rename, remove and switch clusters from the [GPUI cluster menu](experiments/gpui-pods/README.md#cluster-menu). Removing a saved entry keeps the current connection open. Hosted saves last for the current tab.
+  - Recover an expired OIDC session in the GPUI preview. Sign in through the browser, reload external credentials or retry saving without requesting another grant.
+  - Start from a centered Connections screen with saved clusters, accounts and expandable providers. Open Kubeconfig to see the file, context and namespace before connecting.
+  - Browse discovered resources, filter by namespace and watch changes. Large lists load in validated pages. The previous list stays visible during refresh. Compact rows and virtual scrolling reduce memory use for large inventories and catalogs. The preview skips timer-driven redraws while visible ages and usage stay unchanged.
+  - Refine a name search without sorting the entire inventory again on each keystroke.
+  - Keep your place in a scrolled resource table as watches add or remove rows above it. The Containers column shrinks when the widest Pod leaves the list.
+  - Explore Kustomization and HelmRelease dependency graphs in GPUI. Search for individual Pods in groups and expand release inventories in place.
+  - Trace FluxCD sources to managed resources across namespaces. Expand branches on demand, follow health and revisions, and inspect discovered resources from the tree.
+  - Try [port forwarding](experiments/gpui-pods/README.md#optional-port-forwarding) in the GPUI preview on Mac or local web. Select a TCP port in Pods or Services and manage listeners across namespaces.
+  - Browse [container files](experiments/gpui-pods/README.md#optional-pod-files) in a separately enabled GPUI preview. Review the connection-wide exec warning before listing directories, previewing text or calculating disk usage.
+  - Open [Pod shells](experiments/gpui-pods/README.md#optional-pod-shells) in a resizable GPUI dock on desktop or local web. Shells require a separate build switch and Kubernetes exec access. Use the keyboard to switch or close tabs and resize the dock. When terminal programs request mouse input, hold Shift to select or scroll locally. Hosted web and standard previews keep shells disabled.
+  - In builds with [workload actions](experiments/gpui-pods/README.md#optional-workload-actions), check permissions and confirm a Deployment or StatefulSet restart, replica change or deletion.
+  - Try [YAML editing](experiments/gpui-pods/README.md#optional-yaml-editor) in a separately enabled desktop or browser build. Search unsaved YAML without moving the caret. Syntax colors and green line numbers help identify changes. When validation reports a location, the editor marks the line in red and moves the cursor to the error. A discard prompt keeps the draft visible and focuses **Keep editing**. Confirming a desktop window close now closes the window. Review field changes with readable paths and a separate section for changes from Kubernetes. Compare original, current and draft values to resolve conflicts. Local reviews show a warning and require **Apply without preview**. Standard GPUI builds remain read-only.
+  - Switch CronJobs between List and Calendar. Inspect planned starts by local hour, including clock changes, frequent jobs and warnings for unknown schedules.
+  - Inspect Pod conditions and configuration, jump to scheduling events or failing containers and check dual-stack addresses, port bindings, volume mounts, devices and placement rules. Explore labels, annotations and read-only YAML. Secret summaries list key names only.
+  - Browse large event lists with the keyboard. GPUI renders nearby rows as you scroll, shows the newest Pod events first and preserves the server order for other resources.
+  - Search YAML and current or previous container logs with Find and Filter. Copy the full manifest or matching log lines. The YAML tab confirms copying and selects the document for keyboard copying if the browser blocks clipboard access. The log viewer remembers the wrapping preference.
+  - Inspect individual readings on GPUI Pod Metrics and Cluster Info charts. Both ends of the time range are labeled and gaps in the data interrupt the line and shading.
+  - Check readiness, capacity and workload counts in Cluster Info. Inspect resource usage for nodes, Pods, controllers, autoscalers, configuration and network resources. Network → Routes groups matches by hostname and shows destinations, listener evidence and usage. Cluster Info and Pod Metrics include interactive live charts and one-hour Cloud Monitoring charts for Google connections.
+  - GPUI performance checks now flag incomplete recordings and can verify visible updates from 1,000 through 100,000 Pods.
+  - The synthetic GPUI preview uses loopback port 4173 so WebKit can open it.
+- Single-namespace lists and watches now discard resources returned outside the selected namespace.
+
 - Clarified when a withdrawal blocks a merge in the [CLA](CLA.md) and [privacy notice](docs/contributor-privacy.md). The [activation record](docs/cla-activation.md) keeps collection closed.
 
 - Require both [native platform checks](docs/guides/branch-protection.md#native-parity-checks) alongside the four App checks. The policy App rejects skipped tests and mismatched workflow evidence.

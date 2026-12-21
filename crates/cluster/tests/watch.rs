@@ -305,7 +305,7 @@ async fn expired_watch_relists_without_stale_rows() {
         (401, ""),
         (200, CORE),
         (403, ""),
-        (200, FIRST),
+        (200, r#"{"metadata":{"resourceVersion":"rv-a"},"items":[{"metadata":{"name":"old","namespace":"test","uid":"1"}}]}"#),
         (200, r#"{"type":"ERROR","object":{"code":410}}"#),
         (200, SECOND),
         (403, ""),
@@ -717,6 +717,136 @@ async fn combined_watch_denial_keeps_the_snapshot_for_manual_refresh() {
         matches!(next(&mut feed).await.unwrap(), Payload::Status{message} if message.contains("denied") && message.contains("manual refresh") && (message.contains("dev") || message.contains("qa")))
     );
     assert!(matches!(next(&mut feed).await.unwrap(), Payload::End));
+}
+
+#[cfg(feature = "snapshot-pages")]
+#[tokio::test]
+async fn paged_snapshot_and_watch_exclude_other_namespaces() {
+    let (cluster, _) = server(vec![
+        (200,CORE),(403,""),
+        (200,r#"{"metadata":{"resourceVersion":"1"},"items":[
+             {"metadata":{"name":"api","namespace":"dev","uid":"1"}},
+             {"metadata":{"name":"other","namespace":"qa","uid":"2"}}
+        ]}"#),
+        (200,r#"{"type":"ADDED","object":{"metadata":{"name":"other","namespace":"qa","uid":"3","resourceVersion":"2"}}}
+{"type":"ADDED","object":{"metadata":{"name":"new","namespace":"dev","uid":"4","resourceVersion":"3"}}}
+"#),
+        (403,""),
+    ]).await;
+    let kind = cluster
+        .kinds()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|k| k.kind == "Pod")
+        .unwrap();
+    let mut v = view(kind.id);
+    v.namespace = Some("dev".into());
+    let mut feed = cluster
+        .watch_pages(v, None, CancellationToken::new())
+        .await
+        .unwrap();
+    assert!(
+        matches!(next(&mut feed).await.unwrap(),Payload::SnapshotPage{total:1,objects,..} if !objects.as_ref().get().contains("other"))
+    );
+    assert!(matches!(
+        next(&mut feed).await.unwrap(),
+        Payload::Status { .. }
+    ));
+    assert!(
+        matches!(next(&mut feed).await.unwrap(),Payload::Change{change:Change::Upsert{object,..}} if object["metadata"]["uid"]=="4")
+    );
+}
+
+#[cfg(feature = "snapshot-pages")]
+#[tokio::test]
+async fn paged_snapshot_is_atomic_scoped_and_redacts_secrets() {
+    const DEV: &str = r#"{"metadata":{"resourceVersion":"1"},"items":[
+      {"metadata":{"name":"api","namespace":"dev","uid":"1","resourceVersion":"1"},"data":{"token":"U0VOVElORUw="}},
+      {"metadata":{"name":"other","namespace":"excluded","uid":"2","resourceVersion":"1"},"data":{"hidden":"U0VOVElORUw="}}
+    ]}"#;
+    const QA: &str = r#"{"metadata":{"resourceVersion":"2"},"items":[
+      {"metadata":{"name":"db","namespace":"qa","uid":"3","resourceVersion":"2"},"stringData":{"hidden":"SENTINEL"}}
+    ]}"#;
+    for denied in [true, false] {
+        let (cluster, _) = server(vec![
+            (200, SECRET_CORE),
+            (200, "{}"),
+            (200, DEV),
+            if denied { (403, "") } else { (200, QA) },
+            (403, ""),
+            (403, ""),
+        ])
+        .await;
+        let kind = cluster.kinds().await.unwrap().remove(0);
+        let mut feed = cluster
+            .watch_pages(
+                view(kind.id),
+                Some(vec!["dev".into(), "qa".into()]),
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        if denied {
+            assert_eq!(next(&mut feed).await.unwrap_err().code, "forbidden");
+            continue;
+        }
+        let mut seen = Vec::new();
+        while seen.len() < 2 {
+            let frame = next(&mut feed).await.unwrap();
+            let Payload::SnapshotPage {
+                offset,
+                total,
+                ref objects,
+            } = frame
+            else {
+                panic!("expected page")
+            };
+            assert_eq!(offset, seen.len());
+            assert_eq!(total, 2);
+            let wire = serde_json::to_string(&frame).unwrap();
+            assert!(
+                !wire.contains("hidden")
+                    && !wire.contains("SENTINEL")
+                    && !wire.contains("U0VOVElORUw=")
+            );
+            let page: Vec<Value> = serde_json::from_str(objects.as_ref().get()).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&wire).unwrap()["objects"],
+                json!(page)
+            );
+            seen.extend(page);
+        }
+        assert_eq!(seen[0]["metadata"]["uid"], "1");
+        assert_eq!(seen[1]["metadata"]["uid"], "3");
+        assert!(matches!(
+            next(&mut feed).await.unwrap(),
+            Payload::Status { .. }
+        ));
+    }
+}
+
+#[cfg(feature = "snapshot-pages")]
+#[tokio::test]
+async fn paged_watch_applies_existing_scope_policy_and_empty_snapshot() {
+    let (cluster, _) = server(vec![(200, CORE), (403, ""), (200, SECOND), (403, "")]).await;
+    let kind = cluster.kinds().await.unwrap().remove(0);
+    let v = view(kind.id);
+    assert!(cluster
+        .watch_pages(
+            v.clone(),
+            Some(vec!["dev".into()]),
+            CancellationToken::new()
+        )
+        .await
+        .is_err());
+    let mut feed = cluster
+        .watch_pages(v, None, CancellationToken::new())
+        .await
+        .unwrap();
+    assert!(
+        matches!(next(&mut feed).await.unwrap(),Payload::SnapshotPage{offset:0,total:0,objects} if objects.as_ref().get()=="[]")
+    );
 }
 
 #[tokio::test]
