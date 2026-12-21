@@ -7,7 +7,13 @@ import {
   readCandidate,
   candidatePaths,
 } from "./gpui-macos-release.mjs";
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import {
+  readFileSync,
+  mkdtempSync,
+  writeFileSync,
+  mkdirSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -74,4 +80,42 @@ test("Mac replay rejects invalid credentials, stale candidate hashes, commits an
   );
   assert.throws(() => readCandidate(base, "b".repeat(40), pin), /revision/);
   assert.throws(() => readCandidate(base, revision, pin), /trace/);
+});
+
+test("Developer ID and notary stages reject the hold before using credentials", () => {
+  for (const script of ["sign-gpui-dmg", "notarize-gpui-dmg"]) {
+    const result = spawnSync("bash", ["scripts/" + script + ".sh"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        MACOS_CERTIFICATE_BASE64: "sentinel",
+        MACOS_CERTIFICATE_PASSWORD: "sentinel",
+        MACOS_NOTARY_KEY_BASE64: "sentinel",
+      },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /macOS distribution blocked/);
+    assert.doesNotMatch(result.stdout + result.stderr, /sentinel/);
+  }
+});
+test("Mac signing stages require candidate verification, timestamp, hardened runtime, accepted ticket and Gatekeeper", () => {
+  const script = (name) => readFileSync("scripts/" + name + ".sh", "utf8");
+  const sign = script("sign-gpui-dmg"),
+    notary = script("notarize-gpui-dmg"),
+    verify = script("verify-gpui-signature");
+  assert.match(
+    sign,
+    /unset MACOS_CERTIFICATE_BASE64 MACOS_CERTIFICATE_PASSWORD[\s\S]*release\.mjs check[\s\S]*security import[\s\S]*--timestamp[\s\S]*--options runtime[\s\S]*hdiutil create[\s\S]*verify-gpui-signature\.sh signed/,
+  );
+  assert.match(sign, /trap cleanup EXIT/);
+  assert.match(sign, /security delete-keychain/);
+  assert.match(
+    notary,
+    /unset MACOS_NOTARY_KEY_BASE64[\s\S]*verify-gpui-signature\.sh signed[\s\S]*MACOS_SIGNED_SHA256[\s\S]*notarytool submit[\s\S]*--wait[\s\S]*== Accepted[\s\S]*stapler staple[\s\S]*verify-gpui-signature\.sh notarized/,
+  );
+  assert.match(verify, /anchor apple generic.*subject\.OU.*MACOS_TEAM_ID/);
+  assert.match(
+    verify,
+    /stapler validate[\s\S]*spctl --assess --type open[\s\S]*spctl --assess --type execute/,
+  );
 });
