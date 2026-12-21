@@ -60,7 +60,9 @@ The [audit](../scripts/gpui-macos-audit.mjs) prints a private directory under `t
 
 ### Release environment
 
-The [public DMG workflow](../.github/workflows/macos-dmg.yml) now builds the full-feature GPUI client with Cargo. Tauri only assembles the macOS app around the compiled binary. Both Cargo locks are fetched. The general inventory check runs before the OAuth step, and the direct DMG checks run before signing and again against the signed app. The global distribution gate and source-only workflow restrictions remain in force. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
+The [public DMG workflow](../.github/workflows/macos-dmg.yml) now builds the full-feature GPUI client with Cargo. Tauri only assembles the macOS app around the compiled binary. Both Cargo locks are fetched. The [full Mac inventory check](../scripts/gpui-macos-inventory.mjs) runs before the OAuth step, and the direct DMG checks run before signing and again against the signed app. The global distribution gate and source-only workflow restrictions remain in force. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
+
+Run `node scripts/gpui-macos-inventory.mjs` after fetching both Cargo locks and installing the locked npm packages. Its optional `--grype-archive PATH` uses the pinned scanner checksum. Inspect the private report under `target/mac-lock-evidence-*/`. An empty `verifiedTargets` list means this step establishes inventory coverage only. Review all five graph hashes, SDK holds, Apple holds and Grype results. Do not upload this directory.
 
 The GPUI release builder requires a fresh staging directory, the matching main or version tag checkout and a valid Desktop OAuth configuration. It checks that Cargo embedded the client, then removes that environment setting from packaging and scanner processes. Pass the candidate digest between job steps independently of the files it protects.
 

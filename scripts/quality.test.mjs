@@ -477,8 +477,7 @@ for (const [filename, workflow] of workflows) {
         (s) => s.run === "node scripts/gpui-macos-release.mjs verify",
       );
       const inventory = job.steps.find(
-        (s) =>
-          s.run === "node scripts/supply.mjs --out target/mac-lock-evidence",
+        (s) => s.run === "node scripts/gpui-macos-inventory.mjs",
       );
       const prepare = job.steps.find((s) => s.run?.includes("npm ci"));
       assert.match(

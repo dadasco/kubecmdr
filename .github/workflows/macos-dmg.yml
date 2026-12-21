@@ -72,13 +72,13 @@ jobs:
           rustup target add wasm32-unknown-unknown
           node scripts/ci-tool.mjs wasm-bindgen
           npm run build:web
-          node --test scripts/check-desktop-oauth.test.mjs scripts/gpui-macos-audit.test.mjs scripts/gpui-macos-distribution.test.mjs
+          node --test scripts/check-desktop-oauth.test.mjs scripts/gpui-macos-audit.test.mjs scripts/gpui-macos-distribution.test.mjs scripts/gpui-macos-inventory.test.mjs
           npm run typecheck
           npm test -- --run
           npm run test:gpui
           cargo test --lib --locked -p kubecmdr-local -p kubecmdr-desktop -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
       - name: Verify the full locked inventory before using release credentials
-        run: node scripts/supply.mjs --out target/mac-lock-evidence
+        run: node scripts/gpui-macos-inventory.mjs
       - name: Build and inspect native GPUI candidate
         id: candidate
         env:

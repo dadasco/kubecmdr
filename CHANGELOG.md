@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mac release preparation verifies the full lockfile inventory against the application, GPUI and SDK records before the credential steps.
+
 - Mac inventory checks now recognize the reviewed GPUI browser and Linux snapshot feature graphs without changing any distribution pins.
 
 - The protected macOS workflow now builds GPUI directly with Cargo and separates signing, notarization and final verification. Public packaging remains disabled.

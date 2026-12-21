@@ -274,7 +274,7 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
   }
 }
 
-function previewRows({ packages, policy, catalog, archive }) {
+export function previewRows({ packages, policy, catalog, archive }) {
   intakeApprovals(readPolicy("dependencies.json"), policy);
   const pending = new Set(Object.keys(policy.approvals));
   const credits = loadAttributions(catalog);

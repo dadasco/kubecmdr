@@ -922,10 +922,19 @@ async function install(name, dir, archivePath) {
   return join(dir, exe);
 }
 
-export async function scanMacDependencies(dir, archivePath) {
+export function scanMacLocks(dir, archivePath) {
+  return scanMacBills(dir, archivePath, ["dependencies.cdx.json"]);
+}
+export function scanMacDependencies(dir, archivePath) {
+  return scanMacBills(dir, archivePath, [
+    "app.cdx.json",
+    "dependencies.cdx.json",
+  ]);
+}
+async function scanMacBills(dir, archivePath, files) {
   const grype = await install("grype", dir, archivePath);
   const reports = [];
-  for (const file of ["app.cdx.json", "dependencies.cdx.json"]) {
+  for (const file of files) {
     const report = JSON.parse(
       execute(grype, ["sbom:" + join(dir, file), "-o", "json"], dir),
     );
