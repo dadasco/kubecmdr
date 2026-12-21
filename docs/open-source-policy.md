@@ -199,6 +199,8 @@ The same review permits 56 additional names and versions in the cargo-auditable 
 
 For the same direct DMG, the 125 GPUI intake decisions are conditional on the verified archives, notice text, enabled features and source obligations. The 104 runtime entries must occur in the application scan. The 21 build-only entries must stay outside the runtime graph and scan. Keep the GPUI, read-fonts and winnow library exclusions. Include the checked MPL sources with the notices. The general dependency policy remains separate.
 
+A separate group of 17 additional identifiers requires the explicit `build` tag in the executable’s `.dep-v0` section. As with the 56 scan entries, these names and versions must stay out of both graphs and all compiler units. Reject a mismatch between embedded runtime data and Syft, missing build records, or any unrecognized identifier.
+
 Keep Apple SDK files, dependency source exports, examples and tests outside this scope. The decision does not cover the Mac App Store, another architecture, the retired webview, publication or release credentials. The general [inventory controls](#cargo-inventory-restrictions) continue to apply outside this exact review.
 
 ### Cargo inventory restrictions

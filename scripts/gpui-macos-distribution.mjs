@@ -161,3 +161,51 @@ export function checkDmgCompiled(evidence, compiled) {
     throw Error("Changed GPUI DMG dependency set");
   return checked;
 }
+
+export function checkDmgEmbedded(evidence, packages, localIds) {
+  requireChannel(evidence);
+  const { lock, active, runtime, observed, units } = evidence;
+  const seen = new Set(),
+    compiled = new Set(units.map((u) => u.id));
+  const remaining = new Set([...observed, ...localIds]),
+    extras = [];
+  for (const p of packages) {
+    const id = "pkg:cargo/" + p.name + "@" + encodeURIComponent(p.version);
+    const local = localIds.has(id);
+    if (
+      seen.has(id) ||
+      p.source !== (local ? "local" : "crates.io") ||
+      (!local && !lock.has(id))
+    )
+      throw Error("Unexpected embedded DMG package " + id);
+    seen.add(id);
+    if (p.kind === undefined) {
+      if (!remaining.delete(id))
+        throw Error("Unexpected embedded runtime package " + id);
+      continue;
+    }
+    if (p.kind !== "build" || local || remaining.has(id) || runtime.has(id))
+      throw Error("Unexpected embedded DMG role " + id);
+    const pin = policy.approvals[id];
+    if (pin?.scope === "dmg-build-identifier-only") {
+      if (
+        active.has(id) ||
+        compiled.has(id) ||
+        "selected" in approved(id, lock)
+      )
+        throw Error("Compiled DMG build identifier " + id);
+      extras.push(id);
+    } else if (!active.has(id) || !compiled.has(id))
+      throw Error("Unreviewed DMG build identifier " + id);
+  }
+  const expected = Object.keys(policy.approvals)
+    .filter((id) => policy.approvals[id].scope === "dmg-build-identifier-only")
+    .sort();
+  if (
+    remaining.size ||
+    [...active.keys()].some((id) => !seen.has(id)) ||
+    !isDeepStrictEqual(extras.sort(), expected)
+  )
+    throw Error("Incomplete DMG metadata");
+  return extras;
+}

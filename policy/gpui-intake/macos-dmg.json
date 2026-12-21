@@ -88,6 +88,11 @@
       "integrity": "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014",
       "license": "MIT OR Apache-2.0"
     },
+    "pkg:cargo/arg_enum_proc_macro@0.3.4": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "0ae92a5119aa49cdbcf6b9f893fe4e1d98b04ccbf82ee0584ad948a44a734dea",
+      "license": "MIT"
+    },
     "pkg:cargo/arrayref@0.3.9": {
       "license": "BSD-2-Clause",
       "selected": "BSD-2-Clause",
@@ -197,6 +202,16 @@
       "integrity": "bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4",
       "license": "MIT/Apache-2.0"
     },
+    "pkg:cargo/built@0.8.1": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "5c0e531d93d39c34eef561e929e8a7f86d77a5af08aac4f6d6e39976c51858e9",
+      "license": "MIT"
+    },
+    "pkg:cargo/bumpalo@3.20.4": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db",
+      "license": "MIT OR Apache-2.0"
+    },
     "pkg:cargo/bytemuck@1.25.2": {
       "license": "Zlib OR Apache-2.0 OR MIT",
       "selected": "MIT",
@@ -271,6 +286,11 @@
         }
       ],
       "noticeBlockSHA256": "84ddd2eb528b08377a1d33ac02a643505f262b3e3e9a51ff0a0e9cd70e0bcb7e"
+    },
+    "pkg:cargo/cfg_aliases@0.2.2": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527",
+      "license": "MIT"
     },
     "pkg:cargo/chacha20@0.10.2": {
       "scope": "dmg-identifier-only",
@@ -433,6 +453,11 @@
         }
       ],
       "noticeBlockSHA256": "c9f64905b26fae0476ff479cd72d58f1641d0baa9368435404bf44f1440adb46"
+    },
+    "pkg:cargo/equator-macro@0.4.2": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "44f23cf4b44bfce11a86ace86f8a73ffdec849c9fd00a386a53d278bd9e81fb3",
+      "license": "MIT"
     },
     "pkg:cargo/equator@0.4.2": {
       "scope": "dmg-identifier-only",
@@ -1043,10 +1068,20 @@
       "integrity": "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c",
       "license": "Unlicense OR MIT"
     },
+    "pkg:cargo/jiff-static@0.2.46": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "c7b1af7547d47354bc438d797e3854601bde8f8d185780c5ba4ab27afa54f1ba",
+      "license": "Unlicense OR MIT"
+    },
     "pkg:cargo/jiff@1.1.1": {
       "scope": "dmg-identifier-only",
       "integrity": "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec",
       "license": "Unlicense OR MIT"
+    },
+    "pkg:cargo/jobserver@0.1.36": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2",
+      "license": "MIT OR Apache-2.0"
     },
     "pkg:cargo/kurbo@0.13.2": {
       "license": "Apache-2.0 OR MIT",
@@ -1206,6 +1241,11 @@
       "integrity": "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405",
       "license": "MIT"
     },
+    "pkg:cargo/noop_proc_macro@0.3.0": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "0676bb32a98c1a483ce53e500a81ad9c3d5b3f7c920c28c24e9cb0980d0b5bc8",
+      "license": "MIT"
+    },
     "pkg:cargo/num-bigint@0.4.8": {
       "scope": "dmg-identifier-only",
       "integrity": "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367",
@@ -1214,6 +1254,11 @@
     "pkg:cargo/num-conv@0.2.2": {
       "scope": "dmg-identifier-only",
       "integrity": "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/num-derive@0.4.2": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "ed3955f1a9c7c0c15e092f9c887db08b1fc683305fdf6eb6684f22555355e202",
       "license": "MIT OR Apache-2.0"
     },
     "pkg:cargo/num-rational@0.4.2": {
@@ -1649,6 +1694,16 @@
       ],
       "noticeBlockSHA256": "c49cb35932a9a21d602affdc6ca6d66b6d72a96b4ae5ddfc9b87d23b8c1ef8c9"
     },
+    "pkg:cargo/paste@1.0.15": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/pastey@0.1.1": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "35fb2e5f958ec131621fdd531e9fc186ed768cbe395337403ae56c17a74c68ec",
+      "license": "MIT OR Apache-2.0"
+    },
     "pkg:cargo/pathfinder_geometry@0.5.1": {
       "license": "MIT/Apache-2.0",
       "selected": "MIT",
@@ -1965,6 +2020,11 @@
       ],
       "noticeBlockSHA256": "a51f77d503118dd9389e18fb67f23b2d8eb6ed08e293d1183fbf2fa1adfaff37"
     },
+    "pkg:cargo/rustversion@1.0.23": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f",
+      "license": "MIT OR Apache-2.0"
+    },
     "pkg:cargo/schemars@0.9.0": {
       "scope": "dmg-identifier-only",
       "integrity": "4cd191f9397d57d581cddd31014772520aa448f65ef991055d7f61582c65165f",
@@ -2031,6 +2091,11 @@
       "scope": "dmg-identifier-only",
       "integrity": "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d",
       "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/simd_helpers@0.1.1": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "f48ea32978b7ad365bd1ecce83827746d5d50dc006a8c85112b7acc3c716e3e7",
+      "license": "MIT"
     },
     "pkg:cargo/simplecss@0.2.2": {
       "license": "Apache-2.0 OR MIT",
@@ -2197,6 +2262,11 @@
     "pkg:cargo/time-core@0.1.9": {
       "scope": "dmg-identifier-only",
       "integrity": "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/time-macros@0.2.32": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85",
       "license": "MIT OR Apache-2.0"
     },
     "pkg:cargo/time@0.3.55": {
@@ -2428,6 +2498,16 @@
       ],
       "noticeBlockSHA256": "8aec71ef55ec81c0d1e9ddd8b89d576b4b063b3891a053d5408e8cd9820447f2"
     },
+    "pkg:cargo/wasm-bindgen-macro-support@0.2.130": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/wasm-bindgen-macro@0.2.130": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9",
+      "license": "MIT OR Apache-2.0"
+    },
     "pkg:cargo/wasm-bindgen-shared@0.2.130": {
       "scope": "dmg-identifier-only",
       "integrity": "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e",
@@ -2498,6 +2578,11 @@
         }
       ],
       "noticeBlockSHA256": "721172e1c5524de903653cc71ec038da5b3e33b84c2592f63f54c914d180f722"
+    },
+    "pkg:cargo/zeroize_derive@1.5.0": {
+      "scope": "dmg-build-identifier-only",
+      "integrity": "3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328",
+      "license": "Apache-2.0 OR MIT"
     },
     "pkg:cargo/zlib-rs@0.6.10": {
       "scope": "dmg-identifier-only",

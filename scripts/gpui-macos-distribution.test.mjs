@@ -6,6 +6,7 @@ import { parse } from "smol-toml";
 import { registryId } from "../experiments/gpui-pods/tests/intake.mjs";
 import { findings } from "./supply.mjs";
 import {
+  checkDmgEmbedded,
   checkDmgRecord,
   checkDmgApple,
   checkDmgIdentifiers,
@@ -40,7 +41,7 @@ const evidence = {
 test("direct DMG decisions pin the approved records without changing general release policy", () => {
   assert.equal(
     createHash("sha256").update(JSON.stringify(policy)).digest("hex"),
-    "4da333006940a6d18bd90d1e7972dc5b8d5a84d869ca199ebc3406ce50198f80",
+    "70d96ac8927909937a03e280b34b864cb134dbeda87c4a99c94c16103716df4d",
   );
   assert.equal(apple.length, 23);
   assert.equal(checkDmgApple(evidence).length, 23);
@@ -153,4 +154,59 @@ test("DMG checks reject a changed unit, unreviewed feature, wrong role or missin
   assert.throws(() =>
     checkDmgRecord(pin, { ...row, integrity: "0".repeat(64) }, units, true),
   );
+});
+
+test("embedded build identifiers require exact tags and absence from all graphs", () => {
+  const ids = Object.keys(policy.approvals).filter(
+    (id) => policy.approvals[id].scope === "dmg-build-identifier-only",
+  );
+  assert.equal(ids.length, 17);
+  const packages = ids.map((id) => {
+    const [name, version] = id.slice(10).split("@").map(decodeURIComponent);
+    return { name, version, source: "crates.io", kind: "build" };
+  });
+  const input = { ...evidence, observed: [], units: [], active: new Map() };
+  const verify = (args = {}, pkgs = packages) =>
+    checkDmgEmbedded({ ...input, ...args }, pkgs, new Set());
+  assert.deepEqual(verify(), ids);
+  assert.throws(() => verify({}, packages.slice(1)));
+  assert.throws(() => verify({}, packages.concat(packages[0])));
+  for (const [i, id] of ids.entries()) {
+    assert.throws(() =>
+      verify({}, packages.with(i, { ...packages[i], kind: undefined })),
+    );
+    assert.throws(() => verify({ active: new Map([[id, lock.get(id)]]) }));
+    assert.throws(() => verify({ runtime: new Set([id]) }));
+    assert.throws(() => verify({ units: [{ id }] }));
+  }
+});
+
+import { deflateSync } from "node:zlib";
+import { embeddedPackages } from "./gpui-macos-embedded.mjs";
+test("arm64 review reads only a bounded Cargo metadata section", () => {
+  const packages = [{ name: "fixture" }];
+  const data = deflateSync(JSON.stringify({ packages }));
+  const bytes = Buffer.alloc(184 + data.length);
+  for (const [at, value] of [
+    [0, 0xfeedfacf],
+    [4, 0x100000c],
+    [16, 1],
+    [20, 152],
+    [32, 25],
+    [36, 152],
+    [96, 1],
+    [144, data.length],
+    [152, 184],
+  ])
+    bytes.writeUInt32LE(value, at);
+  bytes.write(".dep-v0", 104);
+  bytes.write("__DATA", 120);
+  data.copy(bytes, 184);
+  assert.deepEqual(embeddedPackages(bytes), packages);
+  assert.throws(() => embeddedPackages(bytes.subarray(0, -1)));
+  for (const pos of [0, 4, 16, 20, 32, 36, 96, 104, 120, 144, 152, 184]) {
+    const bad = Buffer.from(bytes);
+    bad[pos] ^= 1;
+    assert.throws(() => embeddedPackages(bad));
+  }
 });
