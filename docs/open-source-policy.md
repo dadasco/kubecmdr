@@ -191,6 +191,12 @@ For `gpui_platform_apple` 0.3.0 the Apache-2.0 internal decision includes the bu
 
 For `gpui_platform_macos` 0.3.0 the Apache-2.0 internal decision covers the library with `font-kit,runtime_shaders`. The archive matches GPUI revision `531fd5d`. Preserve the Chromium screen reference at 66.0.3359.158 with both its 2012 source credit and 2015 license. Keep the [Ghostty terms](../policy/notices/ghostty-MIT-386211873e5b.txt) from the cited pull request and the [keyboard inspector terms](../policy/notices/keyboard-inspector-MIT-691756526c86.txt) for the mapping generator. The display-link MIT text matches the existing [MIT document](../policy/notices/dispatch2-MIT-30fefc3a7d6a.txt). Keep its own authors and source in the record. The unversioned references use comparison revisions `3278013` for display-link and `d812893` for keyboard-inspector.
 
+### Direct Apple Silicon DMG
+
+On 21 December 2026 Dadasco confirmed its review of the applicable Apple terms for the [23 exact compiled GPUI dependencies](../policy/gpui-intake/macos-dmg.json) assessed at `cac59c4`. This decision covers the direct download of the Apple Silicon application in a DMG only. It includes 21 MIT decisions and two Apache-2.0 decisions. Retain the supplemental terms and credits. The [comparison](../scripts/gpui-macos-distribution.mjs) requires matching compiler units, features, notice hashes, registry checksums and runtime occurrences. A change to internal development approval cannot extend distribution rights.
+
+Keep Apple SDK files, dependency source exports, examples and tests outside this scope. The decision does not cover the Mac App Store, another architecture, the retired webview, publication or release credentials. The general [inventory controls](#cargo-inventory-restrictions) continue to apply outside this exact review.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.

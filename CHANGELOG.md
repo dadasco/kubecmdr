@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recorded the 23 compiled Apple Silicon dependencies cleared for the direct GPUI DMG, with separate checks for their exact terms, units and credits.
+
 - The macOS review now distinguishes GPUI compiler inputs from extra dependency identifiers embedded in the application.
 
 - The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.
