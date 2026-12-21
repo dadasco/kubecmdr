@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mac packaging can repeat the GPUI compiler and app checks after signing.
+
 - The [private GPUI disk image check](docs/releasing.md#private-gpui-disk-image) builds an Apple Silicon app, checks its 385 runtime entries against the compiler, verifies the mounted app and scans both inventories for advisories. It stages the Lucide and Feather credits, package notices and matching MPL sources.
 - The [direct DMG review](docs/open-source-policy.md#direct-apple-silicon-dmg) records 23 compiled Apple dependencies, 104 GPUI runtime versions and 21 build-only versions. It also checks that 56 identifiers reported by Syft and 17 additional build identifiers stay out of both dependency graphs and all compiler units. Public release remains on hold.
 - The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.

@@ -94,7 +94,11 @@ function bundlePreview(args) {
     );
   return stagePreview(binary, env);
 }
-export function stagePreview(binary, input, { dmg = false } = {}) {
+export function stagePreview(
+  binary,
+  input,
+  { dmg = false, product = false } = {},
+) {
   const { bundle, destination, config } = preview(
     process.platform,
     process.arch,
@@ -102,7 +106,7 @@ export function stagePreview(binary, input, { dmg = false } = {}) {
   const windows = bundle === "nsis";
   const root = resolve(import.meta.dirname, "..");
   const env = localEnv(input);
-  if (dmg) {
+  if (dmg || product) {
     if (windows) throw Error("Review DMGs require Apple Silicon");
     env.CI = "true";
   }
@@ -124,7 +128,7 @@ export function stagePreview(binary, input, { dmg = false } = {}) {
     "--no-binary-patching",
     "--config",
     JSON.stringify(
-      dmg ? { bundle: { macOS: { signingIdentity: "-" } } } : config,
+      dmg || product ? { bundle: { macOS: { signingIdentity: "-" } } } : config,
     ),
     "--bundles",
     dmg ? "app,dmg" : bundle,
@@ -135,7 +139,7 @@ export function stagePreview(binary, input, { dmg = false } = {}) {
     release,
     "bundle",
     "macos",
-    dmg ? "kubecmdr.app" : config.productName + ".app",
+    dmg || product ? "kubecmdr.app" : config.productName + ".app",
   );
   run("codesign", ["--verify", "--deep", "--strict", app]);
   run("lipo", [

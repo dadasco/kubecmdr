@@ -62,6 +62,8 @@ The [audit](../scripts/gpui-macos-audit.mjs) prints a private directory under `t
 
 The [public DMG workflow](../.github/workflows/macos-dmg.yml) still uses the retired webview build and compiler runner. Before enabling it, migrate the build and trusted scanner to GPUI in a reviewed PR. Verify the signed release payload independently with the direct DMG checks. Keep the existing ref, credential and distribution gates in place pending review. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
 
+Retain the raw Cargo trace only in the private job directory. Replay its compiler checks against the current lock, features and original executable before inspecting a signed copy. A standalone preview report cannot authorize a release.
+
 **Protect the Mac client before distribution.** The eligibility job checks the exact ref and Apple holds without requesting a deployment environment. The DMG job repeats the hold check and requests `macos-release`. The caller passes no secrets. An environment name in a workflow does not establish protection.
 
 1. Before publication, confirm that an administrator can recover the Desktop client from its approved source. With separate authorization remove the old repository secret `KUBECMDR_DESKTOP_OAUTH_JSON`. Confirm that neither this name nor `MACOS_RELEASE_DESKTOP_OAUTH_JSON` is available through repository or organization secrets. Older workflows may still reference the old name.

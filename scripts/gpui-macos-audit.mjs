@@ -1,4 +1,4 @@
-// Private inspection of GPUI's Apple Silicon payload. No release authorization.
+// Inspect GPUI's Apple Silicon payload. Only the protected workflow can stage a release.
 import {
   activePackages,
   cargoGraph,
@@ -215,22 +215,43 @@ async function inspectPreview(archivePath, dmg, grypeArchive) {
   const root = resolve(import.meta.dirname, "../target");
   mkdirSync(root, { recursive: true });
   const dir = mkdtempSync(join(root, "gpui-dmg-review-"));
-  const save = (name, data) =>
-    writeFileSync(
-      join(dir, name + ".json"),
-      JSON.stringify(data, null, 2) + "\n",
-    );
   const env = {
     ...localEnv(process.env),
     CARGO_TARGET_DIR: join(dir, "cargo"),
     MACOSX_DEPLOYMENT_TARGET: "13.0",
   };
-  const { report, blocked, packages, graph, binary, localUnits } =
-    inspectDesktop({
-      internalOnly: true,
-      auditable: true,
-      env,
-    });
+  const build = inspectDesktop({ internalOnly: true, auditable: true, env });
+  if (build.blocked) throw Error("Blocked desktop intake");
+  const app = stagePreview(build.binary, env, { dmg });
+  const review = await auditMacApp({
+    build,
+    app,
+    dir,
+    archivePath,
+    grypeArchive,
+    verifyImage: dmg ? () => verifyReviewImage(app, env) : undefined,
+  });
+  writeFileSync(
+    join(dir, "review.json"),
+    JSON.stringify({ ...review, previewOnly: true }, null, 2) + "\n",
+  );
+  console.log("Private GPUI DMG review", dir);
+}
+
+export async function auditMacApp({
+  build,
+  app,
+  dir,
+  archivePath,
+  grypeArchive,
+  verifyImage,
+}) {
+  const { report, blocked, packages, graph, binary, localUnits } = build;
+  const save = (name, data) =>
+    writeFileSync(
+      join(dir, name + ".json"),
+      JSON.stringify(data, null, 2) + "\n",
+    );
   if (blocked) throw Error("Blocked desktop intake");
   const { target, units } = report;
   const active = activePackages(packages, graph);
@@ -249,7 +270,6 @@ async function inspectPreview(archivePath, dmg, grypeArchive) {
       .filter((p) => !p.source)
       .map((p) => "pkg:cargo/" + p.name + "@" + encodeURIComponent(p.version)),
   );
-  const app = stagePreview(binary, env, { dmg });
   const payload = desktopPayload(app, target);
   const raw = readFileSync(binary),
     bytes = readFileSync(app + path);
@@ -292,7 +312,7 @@ async function inspectPreview(archivePath, dmg, grypeArchive) {
       locals,
     ),
   };
-  const diskImage = dmg ? verifyReviewImage(app, env) : undefined;
+  const diskImage = verifyImage?.();
   if (!isDeepStrictEqual(payload, desktopPayload(app, target)))
     throw Error("App changed during verification");
   const artwork = reviewMacArtwork(bytes, payload);
@@ -318,9 +338,9 @@ async function inspectPreview(archivePath, dmg, grypeArchive) {
     new Set([...dependencies.map((d) => d.id), ...locals]),
     advisories,
   );
-  save("review", {
+  const review = {
     advisories,
-    previewOnly: true,
+
     diskImage,
     app,
     payload,
@@ -332,8 +352,8 @@ async function inspectPreview(archivePath, dmg, grypeArchive) {
     active: [...active.keys()].sort(),
     runtimeEvidence,
     runtime: [...runtime].sort(),
-  });
-  console.log("Private GPUI DMG review", dir);
+  };
+  return review;
 }
 
 if (import.meta.main) {

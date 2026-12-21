@@ -1,4 +1,4 @@
-// Local diagnostic only. Never feed this report into release approval.
+// Shared compiler checks. A standalone diagnostic does not authorize distribution.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -151,6 +151,7 @@ export function checkAssets(binary, packages, archive) {
 export function inspectDesktop({
   internalOnly = false,
   auditable = false,
+  compilerLog,
   env = process.env,
 } = {}) {
   const options = cargoOptions(env);
@@ -168,18 +169,20 @@ export function inspectDesktop({
     checkMacGraph(target, graph, activePackages(packages, graph));
     checkMacNotices(appleNotices(noticeInputs(packages)).digests);
   }
-  const log = execFileSync(
-    "cargo",
-    [
-      ...(auditable ? ["auditable"] : []),
-      ...binaryArgs(gpuiFeatures.join(",")),
-      "--offline",
-      "--target",
-      target,
-      "--message-format=json-render-diagnostics",
-    ],
-    { ...options, stdio: ["ignore", "pipe", "inherit"] },
-  );
+  const log =
+    compilerLog ??
+    execFileSync(
+      "cargo",
+      [
+        ...(auditable ? ["auditable"] : []),
+        ...binaryArgs(gpuiFeatures.join(",")),
+        "--offline",
+        "--target",
+        target,
+        "--message-format=json-render-diagnostics",
+      ],
+      { ...options, stdio: ["ignore", "pipe", "inherit"] },
+    );
   const localUnits = [];
   const units = compareUnits(
     packages,
@@ -228,6 +231,7 @@ export function inspectDesktop({
     intake.mismatch.length,
   );
   return {
+    log,
     report,
     blocked,
     packages,
