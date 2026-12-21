@@ -1,5 +1,6 @@
 // Rights for the compiled GPUI application in a direct Apple Silicon DMG.
 // No authority to publish, ship sources or approve other packaging channels.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { checkMacUnits, checkMacNotices } from "./gpui-macos.mjs";
@@ -78,4 +79,85 @@ export function checkDmgIdentifiers(evidence) {
       throw Error("Outside DMG identifier-only scope " + id);
   }
   return expected;
+}
+
+const intake = read("dependencies").approvals;
+const ordinary = read("../dependencies").approvals;
+export function checkDmgRecord(pin, row, units, isRuntime) {
+  const ordered = units
+    .map(({ kind, features }) => ({ kind, features }))
+    .sort((a, b) => {
+      const x = [a.kind, ...a.features].join(","),
+        y = [b.kind, ...b.features].join(",");
+      return x === y ? 0 : x < y ? -1 : 1;
+    });
+  if (
+    pin.scope !== (isRuntime ? "dmg-runtime" : "dmg-build") ||
+    pin.integrity !== row.integrity ||
+    pin.license !== row.license ||
+    createHash("sha256").update(row.body).digest("hex") !==
+      pin.noticeBlockSHA256 ||
+    !ordered.length ||
+    !isDeepStrictEqual(ordered, pin.compilerUnits)
+  )
+    throw Error("Changed DMG compiler input or credit " + row.id);
+}
+export function checkDmgCompiled(evidence, compiled) {
+  requireChannel(evidence);
+  const { lock, active, runtime, observed, units } = evidence;
+  const rows = new Map(compiled.map((row) => [row.id, row]));
+  const ids = [...active.keys()].sort();
+  if (
+    !ids.length ||
+    rows.size !== compiled.length ||
+    !isDeepStrictEqual(ids, [...rows.keys()].sort()) ||
+    !isDeepStrictEqual(ids, [...new Set(units.map((u) => u.id))].sort())
+  )
+    throw Error("Missing DMG compile or notice evidence");
+  const checked = [];
+  for (const id of ids) {
+    const row = rows.get(id);
+    if (
+      !row.body?.trim() ||
+      active.get(id) !== row.integrity ||
+      lock.get(id) !== row.integrity
+    )
+      throw Error("Unverified archive or credit " + id);
+    if (internal[id]) continue; // Independently checked by checkDmgApple.
+    if (!intake[id]) {
+      const base = ordinary[id];
+      if (
+        !base ||
+        base.integrity !== row.integrity ||
+        base.license !== row.license ||
+        policy.approvals[id]
+      )
+        throw Error("Missing ordinary DMG approval " + id);
+      continue;
+    }
+    const pin = approved(id, lock);
+    const { compilerUnits, noticeBlockSHA256, scope, ...record } = pin;
+    const { scope: intakeScope, ...original } = intake[id];
+    if (
+      (intakeScope && intakeScope !== "gpui-library") ||
+      !isDeepStrictEqual(record, original) ||
+      observed.includes(id) !== runtime.has(id)
+    )
+      throw Error("Unexpected DMG intake terms or runtime occurrence " + id);
+    checkDmgRecord(
+      pin,
+      row,
+      units.filter((u) => u.id === id),
+      runtime.has(id),
+    );
+    checked.push(id);
+  }
+  const expected = Object.keys(policy.approvals)
+    .filter((id) =>
+      ["dmg-runtime", "dmg-build"].includes(policy.approvals[id].scope),
+    )
+    .sort();
+  if (!isDeepStrictEqual(checked, expected))
+    throw Error("Changed GPUI DMG dependency set");
+  return checked;
 }

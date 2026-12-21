@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The direct DMG review checks exact licenses, credits, features and compiler roles for 104 GPUI runtime versions and 21 build-only versions.
+
 - The macOS notice generator checks active archives and preserves inherited credits separately from private review notes.
 
 - The direct DMG review now checks 56 metadata-only identifiers against both dependency graphs and every compiler unit.

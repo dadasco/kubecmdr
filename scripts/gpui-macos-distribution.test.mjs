@@ -6,6 +6,7 @@ import { parse } from "smol-toml";
 import { registryId } from "../experiments/gpui-pods/tests/intake.mjs";
 import { findings } from "./supply.mjs";
 import {
+  checkDmgRecord,
   checkDmgApple,
   checkDmgIdentifiers,
 } from "./gpui-macos-distribution.mjs";
@@ -39,7 +40,7 @@ const evidence = {
 test("direct DMG decisions pin the approved records without changing general release policy", () => {
   assert.equal(
     createHash("sha256").update(JSON.stringify(policy)).digest("hex"),
-    "b4f6713dab42c853cd7ea370dd4755a0a2c1f0a2f1dc42230e4066257124e671",
+    "4da333006940a6d18bd90d1e7972dc5b8d5a84d869ca199ebc3406ce50198f80",
   );
   assert.equal(apple.length, 23);
   assert.equal(checkDmgApple(evidence).length, 23);
@@ -110,5 +111,46 @@ test("DMG identifier decisions permit no compiled or graph occurrence", () => {
       ...input,
       metadataOnly: [...metadataOnly, "unknown"],
     }),
+  );
+});
+
+test("GPUI direct DMG approvals pin exact compiled roles, notices and intake terms", () => {
+  const preview = read("dependencies").approvals;
+  const rows = Object.entries(policy.approvals).filter(([, p]) =>
+    ["dmg-runtime", "dmg-build"].includes(p.scope),
+  );
+  assert.equal(rows.length, 125);
+  assert.equal(rows.filter(([, p]) => p.scope === "dmg-build").length, 21);
+  for (const [id, p] of rows) {
+    const { compilerUnits, noticeBlockSHA256, scope, ...record } = p;
+    const { scope: intakeScope, ...original } = preview[id];
+    assert.deepEqual(record, original);
+    assert.ok(!intakeScope || intakeScope === "gpui-library");
+    assert.match(noticeBlockSHA256, /^[a-f0-9]{64}$/);
+    assert.ok(compilerUnits.length);
+  }
+});
+test("DMG checks reject a changed unit, unreviewed feature, wrong role or missing credit", () => {
+  const body = "verified notice";
+  const pin = {
+    ...policy.approvals["pkg:cargo/gpui@0.3.0"],
+    noticeBlockSHA256: createHash("sha256").update(body).digest("hex"),
+  };
+  const row = { ...pin, body };
+  const units = pin.compilerUnits;
+  checkDmgRecord(pin, row, units, true);
+  for (const bad of [
+    units.slice(1),
+    [...units, units[0]],
+    [{ ...units[0], features: ["wrong"] }, ...units.slice(1)],
+  ]) {
+    assert.throws(() => checkDmgRecord(pin, row, bad, true));
+  }
+  assert.throws(() =>
+    checkDmgRecord(pin, { ...row, body: "different" }, units, true),
+  );
+  assert.throws(() => checkDmgRecord(pin, row, units, false));
+  assert.throws(() =>
+    checkDmgRecord(pin, { ...row, integrity: "0".repeat(64) }, units, true),
   );
 });
