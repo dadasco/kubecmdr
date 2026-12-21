@@ -34,7 +34,7 @@ Both native jobs repeat their package selection with `--private-store` on a disp
 
 ## Collect release evidence
 
-**Public macOS distribution is on hold.** The [direct GPUI DMG decision](open-source-policy.md#direct-apple-silicon-dmg) covers the exact compiled dependencies and metadata for this channel. The [general Apple holds](open-source-policy.md#cargo-inventory-restrictions) still stop the public workflow before tools or packaging credentials become available. Native unit tests continue.
+**Public macOS distribution is on hold.** Keep the general Apple hold in place until the channel-specific release controls have passed a reviewed PR. A passing inventory or private disk image cannot lift this hold. The [direct GPUI DMG decision](open-source-policy.md#direct-apple-silicon-dmg) covers the exact compiled dependencies and metadata for this channel. The [general Apple holds](open-source-policy.md#cargo-inventory-restrictions) still stop the public workflow before tools or packaging credentials become available. Native unit tests continue.
 
 ### Private GPUI disk image
 
@@ -59,6 +59,14 @@ The [audit](../scripts/gpui-macos-audit.mjs) prints a private directory under `t
 | `THIRD-PARTY-NOTICES.txt` and `MPL-SOURCES/` | Check all active packages, both retained licenses where required and the Lucide and Feather credits. Verify `SHA256SUMS` inside the source directory. Keep private assessment notes and inactive source archives out of deliverables. |
 
 ### Release environment
+
+Use the following order for a release review.
+
+1. Review the exact revision and its [direct DMG scope](open-source-policy.md#direct-apple-silicon-dmg). Confirm the public release gate and the source-only controls have separate maintainer clearance before changing either. Preserve the underlying Apple inventory records.
+2. Check the deployment environment, repository identity and exact ref policies before enabling any workflow. Keep credentials absent until the protections have been tested.
+3. On the protected runner, require the matching checkout and successful inventory, candidate, signing, notarization and mounted-image checks in order. Discard failed staging directories with the runner. Start with a fresh checkout on retry.
+4. Verify the downloadable image and notices from the same successful run. Retain the final SHA-256, revision and compiler evidence. Complete the [release checks](#attach-dependency-evidence) before publication.
+
 
 The [public DMG workflow](../.github/workflows/macos-dmg.yml) now builds the full-feature GPUI client with Cargo. Tauri only assembles the macOS app around the compiled binary. Both Cargo locks are fetched. The [full Mac inventory check](../scripts/gpui-macos-inventory.mjs) runs before the OAuth step, and the direct DMG checks run before signing and again against the signed app. The global distribution gate and source-only workflow restrictions remain in force. Only manual runs on `main` and matching release tag pushes can use the [Desktop OAuth client](guides/google.md#configure-a-desktop-client) during packaging.
 
@@ -85,7 +93,7 @@ Before enabling the workflow, run `node scripts/gpui-macos-environment.mjs` with
 
 1. Before publication, confirm that an administrator can recover the Desktop client from its approved source. With separate authorization remove the old repository secret `KUBECMDR_DESKTOP_OAUTH_JSON`. Confirm that neither this name nor `MACOS_RELEASE_DESKTOP_OAUTH_JSON` is available through repository or organization secrets. Older workflows may still reference the old name.
 2. Keep packaging disabled while the holds remain. Configure `macos-release` with required reviewers, prevent self-review and restrict deployments to the exact `main` branch and protected `v*` tags. Verify rejection of other refs and unapproved deployments before adding credentials. If protection is unavailable, leave the environment empty.
-3. After clearance, store `MACOS_RELEASE_DESKTOP_OAUTH_JSON` only in that environment. Approve only the reviewed revision. The installer step maps the value to the local build variable `KUBECMDR_DESKTOP_OAUTH_JSON`. Verify the publisher, client type and release evidence before distribution.
+3. After clearance, store `MACOS_RELEASE_DESKTOP_OAUTH_JSON` only in that environment. Approve only the reviewed revision. The GPUI build step maps the value to the local build variable `KUBECMDR_DESKTOP_OAUTH_JSON`. Verify the publisher, client type and release evidence before distribution.
 
 **Configure Google Sign-In for Windows.** After verifying the [Windows signing protections](guides/windows.md), provision `WINDOWS_RELEASE_DESKTOP_OAUTH_JSON` only in `windows-signing` from the same approved Desktop client JSON used for macOS. Keep both copies in sync during rotation. The versioned caller must [pass the secret by name](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow) and the reusable Windows workflow must declare it. Keep the environment on the signed job and map the secret to `KUBECMDR_DESKTOP_OAUTH_JSON` only in its packaging step. Never inherit all secrets. The signed build validates the client before packaging both executables. Neither the repository nor the organization should supply this secret. Do not copy web credentials or user tokens into the app.
 

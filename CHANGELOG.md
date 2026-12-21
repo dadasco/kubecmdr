@@ -2,24 +2,8 @@
 
 ## Unreleased
 
-- Private disk image rehearsals now compare the entire packaged executable with the original Cargo binary using temporary copies.
-
-- Mac release eligibility checks the deployment environment and fails before requesting a signing job if review or deployment protections are missing.
-
-- Mac release preparation verifies the full lockfile inventory against the application, GPUI and SDK records before the credential steps.
-
-- Mac inventory checks now recognize the reviewed GPUI browser and Linux snapshot feature graphs without changing any distribution pins.
-
-- The protected macOS workflow now builds GPUI directly with Cargo and separates signing, notarization and final verification. Public packaging remains disabled.
-
-- The Mac release verifier checks the notarized DMG and exports only reviewed delivery files.
-
-- The Mac release scripts require Developer ID signatures, a notarized disk image and Gatekeeper checks before delivery.
-
-- Mac release preparation now checks the native GPUI executable and binds the private compiler evidence to the exact checkout.
-
-- Mac packaging can repeat the GPUI compiler and app checks after signing.
-
+- The [macOS release workflow](docs/releasing.md#release-environment) now builds GPUI with Cargo. It checks GitHub deployment protections and the full dependency inventory before credential use, separates Developer ID signing from notarization and verifies the mounted app against compiler output. Public packaging remains on hold.
+- The [Mac inventory check](docs/open-source-policy.md#direct-apple-silicon-dmg) checks all five platform graphs and verifies the application, GPUI and SDK records separately. It keeps distribution approvals unchanged.
 - The [private GPUI disk image check](docs/releasing.md#private-gpui-disk-image) builds an Apple Silicon app, checks its 385 runtime entries against the compiler, verifies the mounted app and scans both inventories for advisories. It stages the Lucide and Feather credits, package notices and matching MPL sources.
 - The [direct DMG review](docs/open-source-policy.md#direct-apple-silicon-dmg) records 23 compiled Apple dependencies, 104 GPUI runtime versions and 21 build-only versions. It also checks that 56 identifiers reported by Syft and 17 additional build identifiers stay out of both dependency graphs and all compiler units. Public release remains on hold.
 - The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.
