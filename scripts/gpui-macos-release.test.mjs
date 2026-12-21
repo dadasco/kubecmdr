@@ -2,12 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+  checkedMacImage,
+  stageMacDelivery,
   requireMacRelease,
   buildMacCandidate,
   readCandidate,
   candidatePaths,
 } from "./gpui-macos-release.mjs";
 import {
+  readdirSync,
   readFileSync,
   mkdtempSync,
   writeFileSync,
@@ -118,4 +121,70 @@ test("Mac signing stages require candidate verification, timestamp, hardened run
     verify,
     /stapler validate[\s\S]*spctl --assess --type open[\s\S]*spctl --assess --type execute/,
   );
+});
+
+test("the notarized image pin follows the exact DMG bytes", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "mac-image-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "kubecmdr.dmg");
+  writeFileSync(file, "fixture");
+  const pin = createHash("sha256").update("fixture").digest("hex");
+  assert.deepEqual(checkedMacImage(file, pin), {
+    image: "kubecmdr.dmg",
+    sha256: pin,
+  });
+  writeFileSync(file, "replacement");
+  assert.throws(() => checkedMacImage(file, pin));
+});
+test("Mac delivery excludes traces, private paths, scanner binaries and review notes", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "mac-delivery-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const app = join(dir, "kubecmdr.app"),
+    out = join(dir, "out");
+  const scan = {
+    metadata: { component: { name: app } },
+    components: [
+      { type: "file", name: app + "/Contents/MacOS/kubecmdr-desktop" },
+    ],
+  };
+  const write = (file, data) => writeFileSync(join(dir, file), data);
+  write("app.cdx.json", JSON.stringify(scan));
+  for (const name of ["cargo.jsonl", "syft", "grype", "candidate.json"])
+    write(name, "sentinel");
+  for (const name of ["dependencies.cdx.json", "advisories.json"])
+    write(name, "{}");
+  const digest = (s) => createHash("sha256").update(s).digest("hex");
+  write("THIRD-PARTY-NOTICES.txt", "notice");
+  mkdirSync(join(dir, "MPL-SOURCES"));
+  const names = ["option-ext-0.2.0.crate", "cbindgen-0.28.0.crate"];
+  for (const name of [...names, "README.txt", "LICENSE.txt", "private"])
+    write("MPL-SOURCES/" + name, name);
+  write(
+    "MPL-SOURCES/SHA256SUMS",
+    names.map((n) => digest(n) + "  " + n + "\n").join(""),
+  );
+  const review = {
+    noticesSHA256: digest("notice"),
+    payload: { hashes: {} },
+    report: { internal: "sentinel", target: "aarch64-apple-darwin", units: [] },
+  };
+  const stage = () => stageMacDelivery({ dir, out, app, revision, review });
+  stage();
+  assert.deepEqual(readdirSync(out).sort(), [
+    "MPL-SOURCES",
+    "THIRD-PARTY-NOTICES.txt",
+    "advisories.json",
+    "dependencies.cdx.json",
+    "desktop-compiler.json",
+    "desktop.cdx.json",
+    "report.json",
+  ]);
+  assert.equal(readdirSync(join(out, "MPL-SOURCES")).length, 5);
+  for (const name of readdirSync(out).filter((n) => n.endsWith(".json"))) {
+    const data = readFileSync(join(out, name), "utf8");
+    assert.ok(!data.includes("sentinel") && !data.includes(dir));
+  }
+  assert.throws(stage);
+  write("THIRD-PARTY-NOTICES.txt", "new");
+  assert.throws(stage, /Changed Mac notices/);
 });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Mac release verifier checks the notarized DMG and exports only reviewed delivery files.
+
 - The Mac release scripts require Developer ID signatures, a notarized disk image and Gatekeeper checks before delivery.
 
 - Mac release preparation now checks the native GPUI executable and binds the private compiler evidence to the exact checkout.

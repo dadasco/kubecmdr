@@ -2,13 +2,15 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
+  mkdtempSync,
   appendFileSync,
   cpSync,
   mkdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { inspectDesktop } from "../experiments/gpui-pods/tests/desktop-intake.mjs";
 import { auditMacApp } from "./gpui-macos-audit.mjs";
@@ -139,8 +141,191 @@ export function releaseContext() {
   return { revision, version, oauth };
 }
 
+// Normalize signatures on disposable copies only. Removing a signature alone
+// can leave different __LINKEDIT allocation sizes in otherwise identical files.
+export function compareSignedProgram(binary, app, work) {
+  const temp = mkdtempSync(join(work, "compare-"));
+  const hashes = [binary, join(app, "Contents/MacOS/kubecmdr-desktop")].map(
+    (path, i) => {
+      const file = join(temp, String(i));
+      copyFileSync(path, file);
+      for (const args of [
+        ["--remove-signature"],
+        [
+          "--force",
+          "--timestamp=none",
+          "--identifier",
+          "app.kubecmdr.desktop",
+          "--sign",
+          "-",
+        ],
+      ])
+        execFileSync("/usr/bin/codesign", [...args, file], {
+          env: localEnv(process.env),
+        });
+      return digest(readFileSync(file));
+    },
+  );
+  if (hashes[0] !== hashes[1])
+    throw Error("Mac program changed beyond its signature");
+  return hashes[0];
+}
+
+export function checkedMacImage(image, expected) {
+  if (
+    !/^[a-f0-9]{64}$/.test(expected) ||
+    expected !== digest(readFileSync(image))
+  )
+    throw Error("Changed Mac disk image");
+  return { image: basename(image), sha256: expected };
+}
+
+export function stageMacDelivery({
+  dir,
+  out,
+  app,
+  review,
+  revision,
+  programSHA256,
+}) {
+  // Only the two Syft display names contain the absolute scan path.
+  const scan = read(join(dir, "app.cdx.json"));
+  const files = scan.components.filter((c) => c.type === "file");
+  if (
+    scan.metadata.component.name !== app ||
+    files.length !== 1 ||
+    files[0].name !== app + "/Contents/MacOS/kubecmdr-desktop"
+  )
+    throw Error("Unexpected Mac SBOM paths");
+  scan.metadata.component.name = basename(app);
+  files[0].name = basename(app) + "/Contents/MacOS/kubecmdr-desktop";
+  const bytes = JSON.stringify(scan, null, 2);
+  if (bytes.includes(app)) throw Error("Private path in Mac inventory");
+  const notices = readFileSync(join(dir, "THIRD-PARTY-NOTICES.txt"));
+  if (digest(notices) !== review.noticesSHA256)
+    throw Error("Changed Mac notices");
+  mkdirSync(out);
+  writeFileSync(join(out, "desktop.cdx.json"), bytes + "\n");
+  writeFileSync(join(out, "THIRD-PARTY-NOTICES.txt"), notices);
+  for (const name of ["dependencies.cdx.json", "advisories.json"])
+    copyFileSync(join(dir, name), join(out, name));
+  const mpl = join(out, "MPL-SOURCES");
+  mkdirSync(mpl);
+  for (const name of [
+    "LICENSE.txt",
+    "README.txt",
+    "SHA256SUMS",
+    "cbindgen-0.28.0.crate",
+    "option-ext-0.2.0.crate",
+  ])
+    copyFileSync(join(dir, "MPL-SOURCES", name), join(mpl, name));
+  const expected = ["cbindgen-0.28.0.crate", "option-ext-0.2.0.crate"]
+    .map((name) => digest(readFileSync(join(mpl, name))) + "  " + name)
+    .sort();
+  if (
+    !isDeepStrictEqual(
+      readFileSync(join(mpl, "SHA256SUMS"), "utf8")
+        .trimEnd()
+        .split("\n")
+        .sort(),
+      expected,
+    )
+  )
+    throw Error("Incomplete DMG source delivery");
+  const {
+    report,
+    payload,
+    noticesSHA256,
+    diskImage,
+    runtimeEvidence,
+    advisories,
+  } = review;
+  writeFileSync(
+    join(out, "desktop-compiler.json"),
+    JSON.stringify(
+      {
+        target: report.target,
+        lockSHA256: report.lockSHA256,
+        binarySHA256: report.binarySHA256,
+        units: report.units,
+        files: payload.hashes,
+        programSHA256,
+        runtimeEvidence,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+  writeFileSync(
+    join(out, "report.json"),
+    JSON.stringify(
+      {
+        revision,
+        channel: "direct-dmg",
+        verifiedTargets: [target],
+        diskImage,
+        noticesSHA256,
+        advisories,
+        errors: [],
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+}
+
+async function verifyMacRelease(revision, version) {
+  const { app, work, build, record } = readCandidate(
+    root,
+    revision,
+    process.env.MACOS_CANDIDATE_SHA256,
+  );
+  const image = join(
+    candidatePaths(root).bundle,
+    "dmg",
+    "kubecmdr_" + version + "_aarch64.dmg",
+  );
+  const expected = process.env.MACOS_NOTARIZED_SHA256;
+  const diskImage = checkedMacImage(image, expected);
+  const run = (script, ...args) =>
+    execFileSync("bash", [script, ...args], {
+      cwd: root,
+      env: { ...localEnv(process.env), VERSION: version },
+      stdio: "inherit",
+    });
+  run("scripts/verify-gpui-signature.sh", "notarized");
+  const programSHA256 = compareSignedProgram(build.binary, app, work);
+  const dir = mkdtempSync(join(work, "final-"));
+  writeFileSync(image + ".sha256", expected + "  " + diskImage.image + "\n", {
+    flag: "wx",
+  });
+  const review = await auditMacApp({
+    build,
+    app,
+    dir,
+    verifyImage() {
+      run("scripts/verify-dmg.sh", image);
+      return checkedMacImage(image, expected);
+    },
+  });
+  for (const name of ["Contents/Info.plist", "Contents/Resources/icon.icns"])
+    if (review.payload.hashes[name] !== record.payload.hashes[name])
+      throw Error("Changed Mac bundle resource " + name);
+  if (review.noticesSHA256 !== record.noticesSHA256)
+    throw Error("Mac notices differ from pre-signing evidence");
+  stageMacDelivery({
+    dir,
+    out: join(root, "target/supply"),
+    app,
+    review,
+    revision,
+    programSHA256,
+  });
+  checkedMacImage(image, expected);
+}
+
 if (import.meta.main) {
-  const { revision, oauth } = releaseContext();
+  const { revision, version, oauth } = releaseContext();
   if (process.argv.length !== 3) throw Error("Expected Mac release stage");
   switch (process.argv[2]) {
     case "build": {
@@ -148,6 +333,9 @@ if (import.meta.main) {
       appendFileSync(process.env.GITHUB_OUTPUT, "sha256=" + proof + "\n");
       break;
     }
+    case "verify":
+      await verifyMacRelease(revision, version);
+      break;
     case "check":
       verifyUnsigned(
         readCandidate(root, revision, process.env.MACOS_CANDIDATE_SHA256),
