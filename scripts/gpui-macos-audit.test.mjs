@@ -77,3 +77,11 @@ test("macOS evidence rejects wrong binaries, misplaced records, missing roots an
     assert.throws(() => reviewMacPayload(input));
   }
 });
+
+import { scanMacApp } from "./supply.mjs";
+test("a local Syft archive must match the pinned platform digest before extraction", async () => {
+  await assert.rejects(
+    scanMacApp(app, "does-not-exist", import.meta.filename),
+    /checksum failure|Unsupported scanner platform/,
+  );
+});

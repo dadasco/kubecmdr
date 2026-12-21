@@ -30,6 +30,8 @@ test("GPUI packages contain the native binary and have a separate preview identi
 test("local GPUI packaging excludes release credentials and configuration", () => {
   const env = localEnv({
     KUBECMDR_DESKTOP_OAUTH_JSON: "fixture",
+    MACOS_RELEASE_DESKTOP_OAUTH_JSON: "fixture",
+    WINDOWS_RELEASE_DESKTOP_OAUTH_JSON: "fixture",
     APPLE_ID: "fixture",
     apple_api_key_path: "fixture",
     TAURI_SIGNING_PRIVATE_KEY: "fixture",

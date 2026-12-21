@@ -1,10 +1,40 @@
 // Private inspection of GPUI's Apple Silicon payload. No release authorization.
 import {
+  activePackages,
+  cargoGraph,
   registryId,
   sdkHolds,
 } from "../experiments/gpui-pods/tests/intake.mjs";
-import { isPreviewInventoryOnly, libraryRule } from "./compiler.mjs";
-import { macosDistributionHolds, scopes } from "./restrictions.mjs";
+import {
+  executableCodeHash,
+  isPreviewInventoryOnly,
+  libraryRule,
+} from "./compiler.mjs";
+import {
+  desktopPayload,
+  macosDistributionHolds,
+  scopes,
+} from "./restrictions.mjs";
+import { readFileSync, writeFileSync, mkdtempSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs, isDeepStrictEqual } from "node:util";
+import { createHash } from "node:crypto";
+import { localEnv, stagePreview } from "./bundle-gpui.mjs";
+
+import { stageMplSources, scanMacApp } from "./supply.mjs";
+import { embeddedPackages } from "./gpui-macos-embedded.mjs";
+import {
+  checkDmgApple,
+  checkDmgIdentifiers,
+  checkDmgCompiled,
+  checkDmgEmbedded,
+} from "./gpui-macos-distribution.mjs";
+import { inspectDesktop } from "../experiments/gpui-pods/tests/desktop-intake.mjs";
+import {
+  compiledMacNotices,
+  noticeInputs,
+} from "../experiments/gpui-pods/tests/notices.mjs";
+
 const path = "/Contents/MacOS/kubecmdr-desktop";
 function controlled(id) {
   return (
@@ -91,4 +121,113 @@ export function reviewMacPayload({
     metadataOnly,
     controlledMetadataOnly: metadataOnly.filter(controlled),
   };
+}
+
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+async function inspectPreview(archivePath) {
+  if (process.platform !== "darwin" || process.arch !== "arm64")
+    throw Error("Run on Apple Silicon");
+  const root = resolve(import.meta.dirname, "../target");
+  mkdirSync(root, { recursive: true });
+  const dir = mkdtempSync(join(root, "gpui-dmg-review-"));
+  const save = (name, data) =>
+    writeFileSync(
+      join(dir, name + ".json"),
+      JSON.stringify(data, null, 2) + "\n",
+    );
+  const env = {
+    ...localEnv(process.env),
+    CARGO_TARGET_DIR: join(dir, "cargo"),
+    MACOSX_DEPLOYMENT_TARGET: "13.0",
+  };
+  const { report, blocked, packages, graph, binary } = inspectDesktop({
+    internalOnly: true,
+    auditable: true,
+    env,
+  });
+  if (blocked) throw Error("Blocked desktop intake");
+  const { target, units } = report;
+  const active = activePackages(packages, graph);
+  const runtime = new Set(
+    activePackages(packages, cargoGraph(target, "normal,no-proc-macro")).keys(),
+  );
+  const { compiled, digests } = compiledMacNotices(
+    noticeInputs(packages),
+    active,
+  );
+  const lock = new Map(
+    packages.filter((p) => p.source).map((p) => [registryId(p), p.checksum]),
+  );
+  const locals = new Set(
+    packages
+      .filter((p) => !p.source)
+      .map((p) => "pkg:cargo/" + p.name + "@" + encodeURIComponent(p.version)),
+  );
+  const app = stagePreview(binary, env);
+  const payload = desktopPayload(app, target);
+  const raw = readFileSync(binary),
+    bytes = readFileSync(app + path);
+  if (
+    hash(raw) !== report.binarySHA256 ||
+    hash(bytes) !== payload.sha256 ||
+    executableCodeHash(raw, target) !== executableCodeHash(bytes, target) ||
+    !isDeepStrictEqual(embeddedPackages(raw), embeddedPackages(bytes))
+  )
+    throw Error("Packaged GPUI executable differs from compiler evidence");
+  const scan = await scanMacApp(app, dir, archivePath);
+  if (!isDeepStrictEqual(payload, desktopPayload(app, target)))
+    throw Error("App changed during scan");
+  const audit = reviewMacPayload({
+    app,
+    ...payload,
+    components: scan.components,
+    packages,
+    runtime,
+    units,
+  });
+  const evidence = {
+    ...audit,
+    target,
+    channel: "direct-dmg",
+    lock,
+    units,
+    active,
+    runtime,
+    digests,
+  };
+  const checks = {
+    apple: checkDmgApple(evidence),
+    gpui: checkDmgCompiled(evidence, compiled),
+    identifiers: checkDmgIdentifiers(evidence),
+    buildIdentifiers: checkDmgEmbedded(
+      evidence,
+      embeddedPackages(bytes),
+      locals,
+    ),
+  };
+  const sourceNote = stageMplSources(compiled, dir);
+  const notices =
+    compiled.map((row) => row.body).join("\n\n") + "\n\n" + sourceNote + "\n";
+  writeFileSync(join(dir, "THIRD-PARTY-NOTICES.txt"), notices);
+  save("app.cdx", scan);
+  save("review", {
+    previewOnly: true,
+    app,
+    payload,
+    noticesSHA256: hash(notices),
+    report,
+    audit,
+    checks,
+    active: [...active.keys()].sort(),
+    runtime: [...runtime].sort(),
+  });
+  console.log("Private GPUI DMG review", dir);
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    options: { "syft-archive": { type: "string" } },
+  });
+  await inspectPreview(values["syft-archive"]);
 }

@@ -146,12 +146,12 @@ export function checkAssets(binary, packages, archive) {
   );
 }
 
-if (import.meta.main) {
-  const { values } = parseArgs({
-    options: { "internal-macos": { type: "boolean" } },
-  });
-  const internalOnly = values["internal-macos"];
-  const options = cargoOptions();
+export function inspectDesktop({
+  internalOnly = false,
+  auditable = false,
+  env = process.env,
+} = {}) {
+  const options = cargoOptions(env);
   const target = execFileSync("rustc", ["-vV"], options).match(
     /^host: (\S+)/m,
   )?.[1];
@@ -169,6 +169,7 @@ if (import.meta.main) {
   const log = execFileSync(
     "cargo",
     [
+      ...(auditable ? ["auditable"] : []),
       ...binaryArgs(gpuiFeatures.join(",")),
       "--offline",
       "--target",
@@ -205,28 +206,32 @@ if (import.meta.main) {
   const assets = checkAssets(bytes, packages, archive);
   if (internalOnly) checkMacUnits(target, units);
   const internal = internalOnly ? internalMacReport(intake) : undefined;
-  console.log(
-    JSON.stringify(
-      {
-        target,
-        lockSHA256: sha(lock),
-        binarySHA256: sha(bytes),
-        assets,
-        intake,
-        internal,
-        units,
-      },
-      null,
-      2,
-    ),
-  );
-  if (
+  const report = {
+    target,
+    lockSHA256: sha(lock),
+    binarySHA256: sha(bytes),
+    assets,
+    intake,
+    internal,
+    units,
+  };
+  const blocked = Boolean(
     assets.some((asset) => asset.included) ||
     intake.missing.length ||
     (internal
       ? internal.unresolved.length
       : intake.held.length || intake.restricted.length) ||
-    intake.mismatch.length
-  )
-    process.exitCode = 1;
+    intake.mismatch.length,
+  );
+  return { report, blocked, packages, graph, binary: desktopArtifact(log) };
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    options: { "internal-macos": { type: "boolean" } },
+  });
+  const internalOnly = values["internal-macos"];
+  const { report, blocked } = inspectDesktop({ internalOnly });
+  console.log(JSON.stringify(report, null, 2));
+  if (blocked) process.exitCode = 1;
 }

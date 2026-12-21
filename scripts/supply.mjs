@@ -886,7 +886,11 @@ function execute(cmd, args, cwd) {
   });
 }
 
-async function install(name, dir) {
+export async function scanMacApp(app, dir, archivePath) {
+  const syft = await install("syft", dir, archivePath);
+  return JSON.parse(execute(syft, ["dir:" + app, "-o", "cyclonedx-json"], dir));
+}
+async function install(name, dir, archivePath) {
   const [version, hashes] = pins[name];
   const win = process.platform === "win32";
   const platform =
@@ -903,9 +907,14 @@ async function install(name, dir) {
     version +
     "/" +
     archive;
-  const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!response.ok || sha(bytes) !== hashes[platform])
+  let bytes;
+  if (archivePath) bytes = readFileSync(archivePath);
+  else {
+    const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
+    if (!response.ok) throw Error("Download failed: " + archive);
+    bytes = Buffer.from(await response.arrayBuffer());
+  }
+  if (sha(bytes) !== hashes[platform])
     throw Error("Download or checksum failure: " + archive);
   writeFileSync(join(dir, archive), bytes);
   const exe = name + (win ? ".exe" : "");

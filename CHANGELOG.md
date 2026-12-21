@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A private Apple Silicon review now checks a fresh GPUI build against the packaged executable and stages the verified notices and MPL sources.
+
 - The macOS audit now reads Cargo metadata directly from the executable to check the 17 additional build identifiers absent from Syft.
 
 - The direct DMG review checks exact licenses, credits, features and compiler roles for 104 GPUI runtime versions and 21 build-only versions.

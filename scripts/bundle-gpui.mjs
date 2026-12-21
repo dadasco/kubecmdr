@@ -36,7 +36,10 @@ export function preview(os, arch) {
 export function localEnv(env) {
   return Object.fromEntries(
     Object.entries(env).filter(
-      ([key]) => !/^(?:KUBECMDR_DESKTOP_OAUTH_JSON$|APPLE_|TAURI_)/i.test(key),
+      ([key]) =>
+        !/^(?:(?:KUBECMDR|MACOS_RELEASE|WINDOWS_RELEASE)_DESKTOP_OAUTH_JSON$|APPLE_|TAURI_)/i.test(
+          key,
+        ),
     ),
   );
 }
@@ -64,10 +67,7 @@ export function stageWindows(stage, release, exe) {
 }
 
 function bundlePreview(args) {
-  const { bundle, destination, config } = preview(
-    process.platform,
-    process.arch,
-  );
+  const { bundle } = preview(process.platform, process.arch);
   const root = resolve(import.meta.dirname, "..");
   const lab = join(root, "experiments", "gpui-pods");
   // Windows process.env preserves case-insensitive lookup for PowerShell overrides.
@@ -92,6 +92,18 @@ function bundlePreview(args) {
       ],
       lab,
     );
+  return stagePreview(binary, env);
+}
+export function stagePreview(binary, input) {
+  const { bundle, destination, config } = preview(
+    process.platform,
+    process.arch,
+  );
+  const windows = bundle === "nsis";
+  const root = resolve(import.meta.dirname, "..");
+  const env = localEnv(input);
+  const run = (tool, args) =>
+    execFileSync(tool, args, { cwd: root, env, stdio: "inherit" });
   const target = join(root, "target");
   mkdirSync(target, { recursive: true });
   const stage = mkdtempSync(join(target, "gpui-preview-"));

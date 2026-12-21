@@ -386,6 +386,7 @@ function captureServer() {
 // Tauri renames the executable, patches its bundle marker and signs it.
 // Compare the executable code section across packaging, then bind the
 // evidence to the entire final binary (including the signature).
+export { code as executableCodeHash };
 function code(bytes, target) {
   if (target === targets.desktop[1]) {
     const pe = bytes.readUInt32LE(60);
