@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a [GPUI window check](experiments/gpui-pods/tests/parity.md#desktop-window-check) for keyboard navigation and wide and compact desktop layouts on macOS and Windows.
+
 - Native PR checks on Windows and macOS now exercise the GPUI preview with optional actions disabled and with all six features enabled.
 
 - The [GPUI preview](experiments/gpui-pods/README.md#optional-port-forwarding) now supports opt-in TCP forwarding on Windows and macOS. Both desktops leave it off unless built with `GPUI_PORT_FORWARDS=1`.

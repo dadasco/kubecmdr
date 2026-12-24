@@ -68,3 +68,8 @@ tokio-tungstenite = "0.26"
 [[example]]
 name = "log_tail"
 path = "tests/bench/log_tail.rs"
+
+[[example]]
+name = "desktop_ui"
+path = "tests/desktop/window.rs"
+required-features = ["live"]

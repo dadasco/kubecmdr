@@ -2,6 +2,18 @@
 
 Local development runs on an M5 Pro, 19 December 2026. **No cutover or parity decision.** The current React desktop and browser builds remain the defaults.
 
+## Desktop window check
+
+From the repository root after `npm ci`, run the [native UI example](desktop/window.rs) on an interactive macOS or Windows desktop.
+
+```sh
+cargo run --locked --manifest-path experiments/gpui-pods/Cargo.toml --all-features --example desktop_ui
+```
+
+The check uses a fresh temporary home and a synthetic kubeconfig. It sends key events directly to GPUI. It checks Tab focus, Enter to open About, navigation keys, Escape to close only About, reverse Tab and a narrow resize. It never requests a connection. Use a private user temp directory on Windows.
+
+For visual comparison set `GPUI_UI_OUTPUT` to an empty absolute directory before running. The check captures only its own windows by process ID and title. macOS needs permission to capture those windows. Windows uses PowerShell 7 and PrintWindow. Compare Connections at 940 × 670 and 400 × 620 logical pixels and About at 800 × 700. Account for native window borders, scale and font metrics. Check the header, provider cards, notices, focus and footer for clipping, missing icons or overlap. An absent, blank or incomplete image gives no visual evidence. Screen readers, system shortcuts, IME and real credentials require separate checks.
+
 ## Search and scroll check at e4cc764
 
 The [six Chrome runs](measurements-e4cc764-chrome.jsonl) cover the synthetic preview. Each rendered 26 rows initially, scrolled to row 180 and applied 120 scheduled updates. The last update changed a visible row at every size. No dispatch backlog was recorded. Values for 10,000 Pods are three-run medians. Other sizes have a single trial.
