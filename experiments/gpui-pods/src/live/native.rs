@@ -607,9 +607,10 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
     }));
     std::fs::write(dir.join("ca.pem"), &api.ca).unwrap();
     let config = include_str!("../../../../fixtures/local/mixed.yaml")
+        // Match the key alone so CRLF checkouts also get the second context.
         .replace(
-            "clusters:\n",
-            "- name: stage\n  context: {cluster: fixture, user: synthetic}\nclusters:\n",
+            "clusters:",
+            "- name: stage\n  context: {cluster: fixture, user: synthetic}\nclusters:",
         )
         .replace("    exec: {command: never-run}", "")
         .replace(
