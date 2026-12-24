@@ -1,0 +1,59 @@
+name: GPUI window comparison
+
+on:
+  pull_request:
+    paths:
+      - experiments/gpui-pods/**
+      - .github/workflows/gpui-visual.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  visual-macos:
+    if: github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps: &steps
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - if: runner.os == 'Windows'
+        run: ./scripts/private-temp.ps1
+      - name: Exercise the synthetic GPUI desktop
+        shell: bash
+        env:
+          GPUI_UI_OUTPUT: ${{ runner.temp }}/gpui-ui
+        run: |
+          mkdir "$GPUI_UI_OUTPUT"
+          cargo run --locked --manifest-path experiments/gpui-pods/Cargo.toml --all-features --example desktop_ui
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: gpui-ui-${{ runner.os }}
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/gpui-ui/connections.png
+            ${{ runner.temp }}/gpui-ui/about.png
+            ${{ runner.temp }}/gpui-ui/compact.png
+
+  visual-windows:
+    if: github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps: *steps

@@ -12,6 +12,8 @@ cargo run --locked --manifest-path experiments/gpui-pods/Cargo.toml --all-featur
 
 The check uses a fresh temporary home and a synthetic kubeconfig. It sends key events directly to GPUI. It checks Tab focus, Enter to open About, navigation keys, Escape to close only About, reverse Tab and a narrow resize. It never requests a connection. Use a private user temp directory on Windows.
 
+The [window comparison workflow](../../../.github/workflows/gpui-visual.yml) runs both desktops on same-repository maintainer PRs that touch this preview or its workflow. It retains only the three synthetic PNGs per platform for three days. Compare artifacts from the same head revision. These supplemental checks leave the required native parity jobs unchanged.
+
 For visual comparison set `GPUI_UI_OUTPUT` to an empty absolute directory before running. The check captures only its own windows by process ID and title. macOS needs permission to capture those windows. Windows uses PowerShell 7 and PrintWindow. Compare Connections at 940 × 670 and 400 × 620 logical pixels and About at 800 × 700. Account for native window borders, scale and font metrics. Check the header, provider cards, notices, focus and footer for clipping, missing icons or overlap. An absent, blank or incomplete image gives no visual evidence. Screen readers, system shortcuts, IME and real credentials require separate checks.
 
 ## Search and scroll check at e4cc764
