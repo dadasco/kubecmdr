@@ -118,11 +118,15 @@ async fn capture(handle: AnyWindowHandle, name: &'static str, cx: &mut AsyncApp)
     let title = if name == "about" { about::TITLE } else { TITLE };
     handle
         .update(cx, |_, w, _| {
-            assert_eq!(w.window_title(), title);
+            // The capture programs check the native title and owner PID.
+            // GPUI 0.3's Windows backend inherits the empty get_title default.
             let size = w.viewport_size();
+            assert!(size.height > px(0.) && size.width > px(0.));
             println!("{name} client {size:?}");
             if name == "compact" {
                 assert!(size.width <= px(420.));
+            } else {
+                assert!(size.width > px(540.));
             }
         })
         .unwrap();
