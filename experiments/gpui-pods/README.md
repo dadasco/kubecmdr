@@ -274,7 +274,7 @@ Run `node tests/connected.mjs --trends` for Pod Metrics, `--info` for the cluste
 
 Run `node tests/connected.mjs --events` to check a synthetic 2,000-event response, visible row formatting, keyboard navigation, narrow layouts, failed refreshes and replacement results.
 
-Run `node tests/connected.mjs --yaml-copy` with the connected browser build. The fixture checks clipboard feedback, the keyboard fallback, filtered content and stale replies using synthetic YAML and a simulated clipboard.
+Run `node tests/connected.mjs --yaml-copy` with the connected browser build. Rebuild with `GPUI_POD_FILES=1` and repeat to check the tab order with Files next to YAML. The fixture checks clipboard feedback, the keyboard fallback, filtered content and stale replies using synthetic YAML and a simulated clipboard.
 
 Run `node tests/connected.mjs --scalers` to check target changes, denied workload reads, refresh and cancellation with 10,000 synthetic Pods. Run `cargo test --locked --release --test workload_usage repeated_targets -- --nocapture` to time three membership and usage updates for 1,000 autoscalers sharing a CronJob with 10,000 Jobs.
 
