@@ -8,6 +8,8 @@
 
 - The [GPUI preview](experiments/gpui-pods/README.md#optional-port-forwarding) now supports opt-in TCP forwarding on Windows and macOS. Both desktops leave it off unless built with `GPUI_PORT_FORWARDS=1`.
 
+- Added a [production coordinator diagnostic](docs/guides/cla-review.md#verify-the-production-coordinator-while-suspended) for three protected GitHub jobs while external merges are suspended.
+
 - Connected [custodian withdrawals](docs/guides/cla-review.md#decision-withdrawal) and the [three-job merge coordinator](docs/guides/cla-review.md#protected-three-job-handoff). External merging remains disabled pending live verification.
 
 - Added a [protected production relay diagnostic](docs/guides/cla-review.md#test-the-production-relay) and a read-only check for the first contributor invitation. External merges remain suspended.
