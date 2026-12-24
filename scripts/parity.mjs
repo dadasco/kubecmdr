@@ -1,16 +1,62 @@
 import { spawn } from "node:child_process";
 
-export function verifyResults(output) {
+function requirePassed(output, names) {
   const lines = new Set(output.split(/\r?\n/));
-  for (const name of [
+  for (const name of names) {
+    if (!lines.has("test " + name + " ... ok"))
+      throw Error("Missing successful native test: " + name);
+  }
+}
+
+export function verifyResults(output) {
+  requirePassed(output, [
     "oidc_hosts_desktop",
     "oidc_hosts_two_tabs",
     "oidc_hosts_revocation_closes_live_and_verifying_shells",
     "oidc_hosts_profiles_do_not_share_private_rotations",
-  ]) {
-    if (!lines.has("test " + name + " ... ok"))
-      throw Error("Missing successful native test: " + name);
-  }
+  ]);
+}
+
+// Both PR platforms run the preview. Keep the private store pass isolated
+// and leave the separate versioned host package selections unchanged.
+export function gpuiSuites(mode, privateStore) {
+  if (mode !== undefined || privateStore) return [];
+  const cargo = [
+    "test",
+    "--locked",
+    "--manifest-path",
+    "experiments/gpui-pods/Cargo.toml",
+  ];
+  const output = ["--", "--format", "pretty", "--color", "never"];
+  const core = [
+    "adapter::isolated_desktop_profile_and_read_boundary",
+    "adapter::desktop_profile_discovers_lists_and_watches_pods",
+    "adapter::desktop_profile_import_cancel_and_forget",
+    "adapter::desktop_recovery_checks_the_selected_binding_and_attempt",
+  ];
+  return [
+    {
+      args: [
+        ...cargo,
+        "--features",
+        "live",
+        "--bin",
+        "kubecmdr-gpui",
+        ...output,
+      ],
+      verify: (text) => requirePassed(text, core),
+    },
+    {
+      args: [...cargo, "--all-features", ...output],
+      verify: (text) =>
+        requirePassed(text, [
+          ...core,
+          "adapter::desktop_forward_round_trip",
+          "adapter::desktop_pty_round_trip",
+          "adapter::desktop_volume_browser_uses_one_helper_and_cleans_up",
+        ]),
+    },
+  ];
 }
 
 // Keep the package selection stable between regular and ignored tests.
@@ -51,12 +97,9 @@ export function verifyPrivateStore(output) {
     throw Error("Missing private store test");
 }
 
-if (import.meta.main) {
-  const [mode] = process.argv
-    .slice(2)
-    .filter((arg) => arg !== "--private-store");
-  const privateStore = process.argv.includes("--private-store");
-  const result = spawn("cargo", testArgs(mode, privateStore), {
+async function runTests({ args, verify }) {
+  console.log("cargo", ...args);
+  const result = spawn("cargo", args, {
     stdio: ["ignore", "pipe", "inherit"],
   });
   const closed = new Promise((resolve, reject) => {
@@ -70,7 +113,19 @@ if (import.meta.main) {
     output += chunk;
   });
   const status = await closed;
-  if (status !== 0) process.exitCode = status ?? 1;
-  else if (privateStore) verifyPrivateStore(output);
-  else verifyResults(output);
+  if (status !== 0) throw Error("Native suite failed");
+  verify(output);
+}
+
+if (import.meta.main) {
+  const [mode] = process.argv
+    .slice(2)
+    .filter((arg) => arg !== "--private-store");
+  const privateStore = process.argv.includes("--private-store");
+  const args = testArgs(mode, privateStore);
+  for (const suite of gpuiSuites(mode, privateStore)) await runTests(suite);
+  await runTests({
+    args,
+    verify: privateStore ? verifyPrivateStore : verifyResults,
+  });
 }
