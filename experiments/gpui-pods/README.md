@@ -219,7 +219,7 @@ From `experiments/gpui-pods`, run `cargo test --locked --release --features work
 
 ### Optional port forwarding
 
-Run `GPUI_PORT_FORWARDS=1 bash experiments/gpui-pods/build-live.sh` from the repository root. Rebuild and restart the feature-enabled server for the web preview. Availability follows the host capability. The current engine offers this on Mac desktop and local web. Hosted web and Windows desktop keep forwarding disabled.
+Run `GPUI_PORT_FORWARDS=1 bash experiments/gpui-pods/build-live.sh` from the repository root. Rebuild and restart the feature-enabled server for the web preview. Availability follows the host capability. The GPUI desktop preview supports forwarding on both macOS and Windows when built with this switch. Local web also supports it. Hosted web keeps forwarding disabled.
 
 1. In Pods or Services, select a TCP port. Scroll the Ports cell horizontally to reach additional ports. UDP and other protocols have no forwarding action.
 2. Check the cluster, namespace, resource and remote port. Leave the local port blank for automatic assignment or enter a value from 1 through 65535. Select TCP, HTTP or HTTPS. Web ports can open automatically if you choose that option.
