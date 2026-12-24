@@ -12,9 +12,15 @@ cargo run --locked --manifest-path experiments/gpui-pods/Cargo.toml --all-featur
 
 The check uses a fresh temporary home and a synthetic kubeconfig. It sends key events directly to GPUI. It checks Tab focus, Enter to open About, navigation keys, Escape to close only About, reverse Tab and a narrow resize. It never requests a connection. Use a private user temp directory on Windows.
 
-The [window comparison workflow](../../../.github/workflows/gpui-visual.yml) runs both desktops on same-repository maintainer PRs that touch this preview or its workflow. It retains only the three synthetic PNGs per platform for three days. Compare artifacts from the same head revision. These supplemental checks leave the required native parity jobs unchanged.
-
 For visual comparison set `GPUI_UI_OUTPUT` to an empty absolute directory before running. The check captures only its own windows by process ID and title. macOS needs permission to capture those windows. Windows uses PowerShell 7 and PrintWindow. Compare Connections at 940 × 670 and 400 × 620 logical pixels and About at 800 × 700. Account for native window borders, scale and font metrics. Check the header, provider cards, notices, focus and footer for clipping, missing icons or overlap. An absent, blank or incomplete image gives no visual evidence. Screen readers, system shortcuts, IME and real credentials require separate checks.
+
+### Desktop comparison on 24 December 2026
+
+The [native window run](https://github.com/dadasco/kubecmdr/actions/runs/51537720102) used the desktop sources at `00abb97`. The two platforms opened Connections, moved focus to About, opened it with Enter, handled End, Home, Page Down, Page Up and Tab, and closed only About with Escape. Reverse Tab highlighted the license footer after resizing.
+
+The three pairs of captures showed the same provider order, icons, edit availability, version and notices. The provider cards aligned horizontally at 940 and 400 pixels wide. Text rasterization and line lengths varied with the system fonts. The Mac capture included its title bar and the display limited the taller windows. The About text continued below the visible scroll area on both platforms. No controls overlapped in these views.
+
+This comparison covers GPUI event dispatch in real windows, with synthetic data. It does not exercise OS input routing, actual sign-in, a live cluster or screen-reader output. The temporary capture workflow was removed after verification so the final PR has the six expected checks. The example above remains available for repeat runs.
 
 ## Search and scroll check at e4cc764
 
@@ -135,7 +141,7 @@ The [opt-in explorer](../README.md#connected-preview) uses a shared Rust view on
 
 | Workflow | Evidence | Limits |
 | --- | --- | --- |
-| About | [Build metadata and license tests](../src/about.rs) and [browser checks](../README.md#about-kubecmdr) cover the release version, notices, keyboard navigation, retained Pod selection and delayed cluster saves. | A macOS smoke check with an isolated parent window verified reuse and cleanup. Windows and native assistive technology remain unverified. |
+| About | [Build metadata and license tests](../src/about.rs) and [browser checks](../README.md#about-kubecmdr) cover the release version, notices, keyboard navigation, retained Pod selection and delayed cluster saves. | The [desktop comparison](#desktop-comparison-on-24-december-2026) covers keyboard opening and closing on macOS and Windows. Native assistive technology remains unverified. |
 | Connections | [Selection tests](connections.rs) cover same-named contexts, saved endpoints and provider filtering. The [browser checks](../README.md#connections-screen) exercise saved, empty and hosted profiles, retries and narrow screens. | Credential checks use simulated sign-in, ADC and hosted sessions. Desktop tests use temporary files. Real OAuth, native file dialogs and OS credential storage still need manual verification. |
 | Cluster menu | [Selection tests](connections.rs) check full selections, validation and host replies. The [browser suite](connected.mjs) covers saving, retargeting, removal, switching, interrupted sign-in and tab-only saves. The [desktop adapter](../src/live/native.rs) saves, retargets and removes a profile using a temporary kubeconfig on both LF and CRLF checkouts. | Synthetic profiles only. Interactive Windows and real cluster behavior still need verification. |
 | OIDC recovery | [Selection and status checks](connections.rs) cover same-named contexts, revocation and retries. The [browser suite](connected.mjs) exercises cancellation during start and polling, save failures, warnings and reconnection. The [native adapter test](../src/live/native.rs) rejects a stale binding before launch. | Browser replies are simulated. Real issuer sign-in and OS credential storage require separate verification. |

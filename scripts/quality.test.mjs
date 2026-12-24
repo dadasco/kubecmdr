@@ -774,53 +774,6 @@ for (const [filename, workflow] of workflows) {
   if (filename === "dependencies.yml") {
     assert.deepEqual(workflow.on, { workflow_call: null });
     jobs.set("dependencies", workflow.jobs.dependencies);
-  } else if (filename === "gpui-visual.yml") {
-    test("only the hosted maintainer UI jobs publish the three fixture windows", () => {
-      assert.deepEqual(workflow.on, {
-        pull_request: {
-          paths: [
-            "experiments/gpui-pods/**",
-            ".github/workflows/gpui-visual.yml",
-          ],
-        },
-      });
-      const entries = Object.entries(workflow.jobs);
-      assert.deepEqual(
-        entries.map(([name, job]) => [name, job["runs-on"]]),
-        [
-          ["visual-macos", "macos-15"],
-          ["visual-windows", "windows-2022"],
-        ],
-      );
-      assert.deepEqual(entries[0][1].steps, entries[1][1].steps);
-      for (const [, job] of entries) {
-        assert.equal(
-          job.if,
-          "github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498",
-        );
-        assert.equal(job.environment, undefined);
-        assert.equal(job.needs, undefined);
-        assert.ok(!job["continue-on-error"]);
-        const uploads = job.steps.filter((s) =>
-          s.uses?.startsWith("actions/upload-artifact@"),
-        );
-        assert.equal(uploads.length, 1);
-        assert.deepEqual(uploads[0].with, {
-          name: "gpui-ui-${{ runner.os }}",
-          "retention-days": 3,
-          "if-no-files-found": "error",
-          path: ["connections", "about", "compact"]
-            .map((name) => "${{ runner.temp }}/gpui-ui/" + name + ".png\n")
-            .join(""),
-        });
-        assert.equal(job.steps.at(-1), uploads[0]);
-        assert.equal(uploads[0].if, undefined);
-        assert.match(
-          job.steps.at(-2).run,
-          /cargo run --locked .* --all-features --example desktop_ui/,
-        );
-      }
-    });
   } else if (filename === "parity.yml") {
     test("native parity runs only on same-repository maintainer PRs", () => {
       assert.deepEqual(workflow.on, { pull_request: null });
