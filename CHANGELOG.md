@@ -12,6 +12,18 @@
 
 - Added a [private dependency inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) for the GPUI preview. It checks every locked registry archive and distinguishes desktop and browser build dependencies. The [macOS guide](experiments/gpui-pods/README.md#trace-macos-platform-dependencies) shows how to trace the bindings required for rendering and notifications.
 
+- Added a [GPUI window check](experiments/gpui-pods/tests/parity.md#desktop-window-check) for keyboard navigation and wide and compact desktop layouts on macOS and Windows.
+
+- Native PR checks on Windows and macOS now exercise the GPUI preview with optional actions disabled and with all six features enabled.
+
+- The [GPUI preview](experiments/gpui-pods/README.md#optional-port-forwarding) now supports opt-in TCP forwarding on Windows and macOS. Both desktops leave it off unless built with `GPUI_PORT_FORWARDS=1`.
+
+- Updated [fork review requirements](docs/guides/cla-review.md#source-review-policy) for sole maintainer contributions through the linked account. Independent human approval remains mandatory for other contributors.
+
+- Added a [production coordinator diagnostic](docs/guides/cla-review.md#verify-the-production-coordinator-while-suspended) for three protected GitHub jobs while external merges are suspended.
+
+- Added a [GPUI Pods prototype](experiments/gpui-pods/README.md) for testing virtualized lists on desktop and in the browser with synthetic Kubernetes data. It runs separately from the supported application.
+
 - Connected [custodian withdrawals](docs/guides/cla-review.md#decision-withdrawal) and the [three-job merge coordinator](docs/guides/cla-review.md#protected-three-job-handoff). External merging remains disabled pending live verification.
 
 - Added a [protected production relay diagnostic](docs/guides/cla-review.md#test-the-production-relay) and a read-only check for the first contributor invitation. External merges remain suspended.

@@ -37,7 +37,6 @@ const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
 // Enabling Pod files inserts a tab immediately before YAML.
 const withFiles = process.argv.includes("--with-files");
-const yamlTabX = withFiles ? 875 : 832;
 const yamlCopy = process.argv.includes("--yaml-copy");
 const stallApply = process.argv.includes("--yaml-stall");
 const discardDraft = process.argv.includes("--yaml-discard");
@@ -6478,7 +6477,7 @@ async function interactions() {
   await shot("narrow-containers");
   await page.setViewportSize({ width: 1200, height: 800 });
   await pause(450);
-  await click(yamlTabX, 515);
+  await selectPodYaml();
   await shot("yaml");
   const yamlText = async () => {
     await pause(250);
@@ -7112,9 +7111,22 @@ async function draftInteractions() {
   assert.deepEqual(errors, []);
 }
 
+// The last Pod tab follows Logs or the optional Files tab. Try the
+// rightmost position first so the test never opens Files by mistake.
+async function selectPodYaml() {
+  for (const x of withFiles ? [875] : [875, 832]) {
+    await page.mouse.click(x, 515);
+    await page.mouse.move(1105, 477); // Remove the hover background.
+    await pause(420);
+    const clip = { x: x - 12, y: 505, width: 24, height: 22 };
+    if (await hasColors(await capture(page, { clip }), [0xffebdb])) return;
+  }
+  assert.fail("YAML tab did not become active");
+}
+
 async function yamlCopyInteractions() {
   await click(261, 142);
-  await click(yamlTabX, 515);
+  await selectPodYaml();
   const originalReads = reads.length;
   const copy = () => click(280, 552);
   const manual = (trusted) => keyboardCopy(page, trusted);
@@ -7209,7 +7221,7 @@ async function yamlCopyInteractions() {
   assert.equal(await manual(), yaml);
   await click(270, 515);
   assert.equal(await manual(), null, "leaving YAML clears the selection");
-  await click(yamlTabX, 515);
+  await selectPodYaml();
   assert.equal(await manual(), null);
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("yaml-copy-narrow");
@@ -7294,7 +7306,7 @@ async function discardInteractions() {
 
 async function yamlInteractions() {
   await click(261, 142);
-  await click(yamlTabX, 515);
+  await selectPodYaml();
   await shot("editor-tab");
   if (process.argv.includes("--yaml-edit")) {
     await click(395, 552);

@@ -350,7 +350,7 @@ From `experiments/gpui-pods`, run `cargo test --locked --release --features work
 
 ### Optional port forwarding
 
-Run `GPUI_PORT_FORWARDS=1 bash experiments/gpui-pods/build-live.sh` from the repository root. Rebuild and restart the feature-enabled server for the web preview. Availability follows the host capability. The current engine offers this on Mac desktop and local web. Hosted web and Windows desktop keep forwarding disabled.
+Run `GPUI_PORT_FORWARDS=1 bash experiments/gpui-pods/build-live.sh` from the repository root. Rebuild and restart the feature-enabled server for the web preview. Availability follows the host capability. The GPUI desktop preview supports forwarding on both macOS and Windows when built with this switch. Local web also supports it. Hosted web keeps forwarding disabled.
 
 1. In Pods or Services, select a TCP port. Scroll the Ports cell horizontally to reach additional ports. UDP and other protocols have no forwarding action.
 2. Check the cluster, namespace, resource and remote port. Leave the local port blank for automatic assignment or enter a value from 1 through 65535. Select TCP, HTTP or HTTPS. Web ports can open automatically if you choose that option.
@@ -411,7 +411,7 @@ Run `node tests/connected.mjs --trends` for Pod Metrics, `--info` for the cluste
 
 Run `node tests/connected.mjs --events` to check a synthetic 2,000-event response, visible row formatting, keyboard navigation, narrow layouts, failed refreshes and replacement results.
 
-Run `node tests/connected.mjs --yaml-copy` with the connected browser build. The fixture checks clipboard feedback, the keyboard fallback, filtered content and stale replies using synthetic YAML and a simulated clipboard.
+Run `node tests/connected.mjs --yaml-copy` with the connected browser build. Rebuild with `GPUI_POD_FILES=1` and repeat to check the tab order with Files next to YAML. The fixture checks clipboard feedback, the keyboard fallback, filtered content and stale replies using synthetic YAML and a simulated clipboard.
 
 Run `node tests/connected.mjs --scalers` to check target changes, denied workload reads, refresh and cancellation with 10,000 synthetic Pods. Run `cargo test --locked --release --test workload_usage repeated_targets -- --nocapture` to time three membership and usage updates for 1,000 autoscalers sharing a CronJob with 10,000 Jobs.
 
@@ -479,7 +479,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory "$CARGO_TARGET_DIR/pods
 
 Use port 4173 for the synthetic preview. WebKit blocks port 4190. The connected app continues to use its existing private session URL.
 
-Open [the browser preview](http://127.0.0.1:4173/). The desktop command blocks until you close the window. Start the server in a second terminal to use both. Build artifacts are local and unshipped. On Windows use the native Rust toolchain with the [repository prerequisites](../../docs/guides/windows.md) and a Bash shell. Windows verification is outstanding.
+Open [the browser preview](http://127.0.0.1:4173/). The desktop command blocks until you close the window. Start the server in a second terminal to use both. Build artifacts are local and unshipped. On Windows use the native Rust toolchain with the [repository prerequisites](../../docs/guides/windows.md) and a Bash shell. Use the native replay below to verify the prototype independently on each desktop.
 
 Try [stale data](http://127.0.0.1:4173/?scenario=stale), [GKE history](http://127.0.0.1:4173/?gke) or [a larger list](http://127.0.0.1:4173/?count=100000). Use the equivalent desktop arguments `--scenario=stale`, `--gke` and `--count=100000`. The default count is 10,000, bounded to 1–100,000. The default scenario is live. Other scenarios are pending, empty, denied, namespace-denied, error, expired, replacement, partial and metrics-denied. Use the last two with GKE. A stale snapshot fails its first detail refresh and can be retried. Replacement changes the selected identity after opening the panel. All log, event and metrics data is synthetic.
 
@@ -490,6 +490,8 @@ Select a row or use the up and down keys with the workspace focused. Escape clea
 ```sh
 cargo test --release --locked
 cargo fmt -- --check
+node --test tests/native-replay.test.mjs
+node tests/native-replay.mjs
 npm install --prefix ../../target/browser --ignore-scripts --no-audit playwright-core@1.66.1
 node tests/browser.mjs
 node tests/benchmark.mjs

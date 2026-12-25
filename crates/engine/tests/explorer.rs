@@ -2005,17 +2005,34 @@ async fn forward_owner_closes_selection_and_reports_loss() {
 #[tokio::test]
 async fn forward_owner_capabilities_match_dispatch() {
     let (p, _, trace) = forwarding().await;
-    for (mode, supported) in [
-        (Mode::Desktop, cfg!(target_os = "macos")),
-        (Mode::Hosted, false),
-        (Mode::LocalWeb, true),
+    for (mode, desktop_override, supported) in [
+        (Mode::Desktop, None, cfg!(target_os = "macos")),
+        (Mode::Hosted, None, false),
+        (Mode::LocalWeb, None, true),
+        (Mode::Desktop, Some(false), false),
+        (
+            Mode::Desktop,
+            Some(true),
+            cfg!(any(target_os = "macos", windows)),
+        ),
+        (Mode::Hosted, Some(true), false),
+        (Mode::LocalWeb, Some(false), true),
     ] {
         let e = Engine::default();
         let mut registry = Registry::new(mode);
         registry
             .register(ProviderKind::Google, Arc::new(p.clone()))
             .unwrap();
-        let id = e.register(registry);
+        let id = match desktop_override {
+            Some(enabled) => e.register_with_desktop_options(
+                registry,
+                true,
+                true,
+                kubecmdr_engine::VolumePolicy::Disabled,
+                enabled,
+            ),
+            None => e.register(registry),
+        };
         assert!(
             matches!(e.call(id,Command::Capabilities).await.unwrap(),Reply::Capabilities{port_forwarding,..} if port_forwarding==supported)
         );
