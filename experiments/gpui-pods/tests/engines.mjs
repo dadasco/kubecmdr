@@ -1,15 +1,9 @@
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
-const pw = createRequire(resolve("../../target/browser/package.json"))(
-  "playwright-core",
-);
-const url = process.env.PODS_URL || "http://127.0.0.1:4190/";
+import { launch, capture, close } from "./browser-engine.mjs";
+const url = process.env.PODS_URL || "http://127.0.0.1:4173/";
 for (const name of ["firefox", "webkit", "chromium"]) {
   let browser;
   try {
-    browser = await pw[name].launch(
-      name === "chromium" ? { channel: "chrome" } : {},
-    );
+    browser = await launch(name);
     const page = await browser.newPage({
       viewport: { width: 1200, height: 800 },
     });
@@ -32,10 +26,13 @@ for (const name of ["firefox", "webkit", "chromium"]) {
     await page.waitForTimeout(300);
     await page.mouse.click(260, 123);
     await page.waitForTimeout(400);
-    await page.screenshot({ path: "../../target/pods-" + name + ".png" });
+    await capture(page, { path: "../../target/pods-" + name + ".png" });
     const tree = await page.locator("body").ariaSnapshot({ timeout: 2000 });
     const pass =
-      state?.uid === "fixture-7" && state?.tab === "Overview" && !errors.length;
+      state?.rows === 1 &&
+      state?.uid === "fixture-7" &&
+      state?.tab === "Overview" &&
+      !errors.length;
     console.log(
       name,
       browser.version(),
@@ -49,6 +46,6 @@ for (const name of ["firefox", "webkit", "chromium"]) {
     console.error(name, String(e).slice(0, 1700));
     process.exitCode = 1;
   } finally {
-    await browser?.close();
+    await close(browser);
   }
 }

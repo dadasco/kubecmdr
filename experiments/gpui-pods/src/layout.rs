@@ -4,7 +4,14 @@ pub struct Layout {
     pub width: Option<f32>,
     pub overlay: Option<f32>,
     pub height: Option<f32>,
+    pub unwrapped_logs: bool,
 }
+#[cfg(target_family = "wasm")]
+const STORAGE_KEY: &str = if cfg!(feature = "live") {
+    "kubecmdr-gpui-layout"
+} else {
+    "gpui-pods-fixture-layout"
+};
 impl Layout {
     pub fn sidebar(&self, w: f32) -> f32 {
         let (pref, max) = if w <= 910. {
@@ -37,6 +44,7 @@ impl Layout {
             width: take(),
             overlay: take(),
             height: take(),
+            unwrapped_logs: fields.next() == Some("1"),
         }
     }
     #[cfg(not(target_family = "wasm"))]
@@ -46,7 +54,13 @@ impl Layout {
         } else {
             "HOME"
         })?;
-        Some(std::path::PathBuf::from(home).join(".kubecmdr-gpui-fixture-layout"))
+        Some(
+            std::path::PathBuf::from(home).join(if cfg!(feature = "live") {
+                ".kubecmdr-gpui-layout"
+            } else {
+                ".kubecmdr-gpui-fixture-layout"
+            }),
+        )
     }
     #[cfg(target_family = "wasm")]
     fn storage() -> Option<web_sys::Storage> {
@@ -54,23 +68,26 @@ impl Layout {
     }
     pub fn load() -> Self {
         #[cfg(target_family = "wasm")]
-        let text = Self::storage()
-            .and_then(|store| store.get_item("gpui-pods-fixture-layout").ok().flatten());
+        let text = Self::storage().and_then(|store| store.get_item(STORAGE_KEY).ok().flatten());
         #[cfg(not(target_family = "wasm"))]
         let text = Self::path().and_then(|path| std::fs::read_to_string(path).ok());
         Self::decode(text.as_deref().unwrap_or(""))
     }
-    pub fn save(&self) {
-        let text = format!(
-            "{},{},{},{}",
+    pub fn encode(&self) -> String {
+        format!(
+            "{},{},{},{},{}",
             self.closed as u8,
             self.width.unwrap_or_default(),
             self.overlay.unwrap_or_default(),
-            self.height.unwrap_or_default()
-        );
+            self.height.unwrap_or_default(),
+            self.unwrapped_logs as u8
+        )
+    }
+    pub fn save(&self) {
+        let text = self.encode();
         #[cfg(target_family = "wasm")]
         if let Some(store) = Self::storage() {
-            let _ = store.set_item("gpui-pods-fixture-layout", &text);
+            let _ = store.set_item(STORAGE_KEY, &text);
         }
         #[cfg(not(target_family = "wasm"))]
         if let Some(path) = Self::path() {

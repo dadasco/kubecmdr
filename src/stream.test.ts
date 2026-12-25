@@ -85,6 +85,48 @@ it.each([
   },
 );
 
+it("accepts paged snapshots only on opted-in resource subscriptions", async () => {
+  const page = JSON.stringify({
+    sequence: 1, generation: 7, subscription: "s",
+    payload: { type: "snapshotPage", offset: 0, total: 1, objects: [{}] },
+  }) + "\n";
+  const open = async () => body(encode(page + frame(2, "end")));
+  const signal = new AbortController().signal;
+  const regular = subscribe(request, signal, open, 0);
+  expect((await regular.next()).value?.payload.type).toBe("status");
+  await regular.return(undefined);
+  const paged = subscribe(request, signal, open, 0, undefined, true);
+  expect((await paged.next()).value?.payload.type).toBe("snapshotPage");
+  expect((await paged.next()).value?.payload.type).toBe("end");
+  const legacy = subscribe(request, signal, async () => body(encode(frame(1, "snapshot") + frame(2, "end"))), 0, undefined, true);
+  expect((await legacy.next()).value?.payload.type).toBe("change");
+  await legacy.return(undefined);
+});
+
+it("retries incomplete or inconsistent pages before delivering watch traffic", async () => {
+  const page = (sequence: number, offset: number, total: number) => JSON.stringify({
+    sequence, generation: 7, subscription: "s",
+    payload: { type: "snapshotPage", offset, total, objects: [{}] },
+  }) + "\n";
+  const attempts = [
+    page(1, 0, 2) + frame(2, "upsert"),
+    page(1, 0, 2) + page(2, 0, 2),
+    page(1, 0, 2) + page(2, 1, 3),
+    page(1, 0, 2) + frame(2, "end"),
+    page(1, 0, 2) + page(2, 1, 2) + frame(3, "end"),
+  ];
+  const types = [];
+  for await (const f of subscribe(request, new AbortController().signal,
+    async () => body(encode(attempts.shift()!)), 0, undefined, true)) {
+    types.push(f.payload.type);
+  }
+  expect(types).toEqual([
+    "snapshotPage", "status", "snapshotPage", "status",
+    "snapshotPage", "status", "snapshotPage", "status",
+    "snapshotPage", "snapshotPage", "end",
+  ]);
+});
+
 it("stops a log stream on interruption without replaying it", async () => {
   let opens = 0;
   const iterator = subscribe(

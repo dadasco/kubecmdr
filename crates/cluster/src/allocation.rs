@@ -1,5 +1,5 @@
-use crate::info::{quantity, GIB};
 use kubecmdr_core::{Allocation, NodeAllocation};
+use kubecmdr_model::allocation::{pod_allocation, ResourceAllocation, GIB};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -15,81 +15,22 @@ pub(crate) fn add_pod(nodes: &mut BTreeMap<String, NodeAllocation>, pod: &Value)
         return;
     }
     let node = nodes.entry(name.to_owned()).or_default();
-    add_resource(&mut node.cpu, spec, "cpu", 1.0);
-    add_resource(&mut node.memory, spec, "memory", GIB);
+    let values = pod_allocation(spec);
+    add_resource(&mut node.cpu, values.cpu, 1.0);
+    add_resource(&mut node.memory, values.memory, GIB);
 }
 
-fn add_resource(total: &mut Allocation, spec: &Value, resource: &str, unit: f64) {
-    let overhead = spec["overhead"].get(resource).map_or(Some(0.0), quantity);
-    let request = effective(spec, "requests", resource);
+fn add_resource(total: &mut Allocation, values: ResourceAllocation, unit: f64) {
     total.requested = total
         .requested
-        .zip(request.amount)
-        .zip(overhead)
-        .map(|((sum, amount), extra)| sum + (amount + extra) / unit);
-
-    let limit = effective(spec, "limits", resource);
-    total.missing_limits += u32::from(limit.missing);
-    if limit.configured && !total.invalid_limit {
-        total.limit = limit.amount.and_then(|amount| {
-            let extra = if amount > 0.0 { overhead? } else { 0.0 };
-            Some(total.limit.unwrap_or_default() + (amount + extra) / unit)
-        });
-        total.invalid_limit = total.limit.is_none();
-    }
-}
-
-struct Effective {
-    amount: Option<f64>,
-    configured: bool,
-    missing: bool,
-}
-
-fn effective(spec: &Value, field: &str, resource: &str) -> Effective {
-    let pod_value = spec["resources"][field].get(resource);
-    if let Some(amount) = pod_value.and_then(quantity) {
-        return Effective {
-            amount: Some(amount),
-            configured: true,
-            missing: false,
-        };
-    }
-
-    // A malformed override invalidates the amount but cannot establish coverage.
-    let mut configured = pod_value.is_some();
-    let mut missing = false;
-    let mut valid = pod_value.is_none();
-    let mut read = |container: &Value| {
-        let Some(value) = container["resources"][field].get(resource) else {
-            missing = true;
-            return 0.0;
-        };
-        configured = true;
-        quantity(value).unwrap_or_else(|| {
-            valid = false;
-            0.0
-        })
-    };
-
-    let mut peak: f64 = 0.0;
-    let mut sidecars = 0.0;
-    for init in spec["initContainers"].as_array().into_iter().flatten() {
-        let stage = sidecars + read(init);
-        peak = peak.max(stage);
-        if init["restartPolicy"] == "Always" {
-            sidecars = stage;
-        }
-    }
-    let apps: f64 = spec["containers"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(read)
-        .sum();
-    Effective {
-        amount: valid.then_some(peak.max(sidecars + apps)),
-        configured,
-        missing,
+        .zip(values.requested)
+        .map(|(sum, amount)| sum + amount / unit);
+    total.missing_limits += u32::from(values.missing);
+    total.invalid_limit |= values.invalid_limit;
+    if total.invalid_limit {
+        total.limit = None;
+    } else if let Some(amount) = values.limit {
+        total.limit = Some(total.limit.unwrap_or_default() + amount / unit);
     }
 }
 

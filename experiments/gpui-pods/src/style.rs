@@ -44,13 +44,36 @@ pub fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stat
         .hover(|el| el.bg(rgb(0xfff6ef)).border_color(rgb(0xba9f90)))
         .focus_visible(|el| el.border_color(rgb(ACCENT)))
 }
-pub fn badge(status: &str) -> Div {
-    let (ink, bg) = match status {
-        "Running" | "Ready" | "Completed" => (GREEN, 0xdef6eb),
-        "Pending" | "ContainerCreating" | "Waiting" => (0x854900, 0xfff1ce),
-        _ => (0xa22d1e, 0xffebe8),
+#[cfg(feature = "live")]
+pub fn inactive(button: Stateful<Div>) -> Stateful<Div> {
+    button
+        .opacity(0.5)
+        .cursor_default()
+        .tab_stop(false)
+        .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+}
+
+pub fn badge(status: gpui_pods::status::Status<'_>) -> AnyElement {
+    colored_badge(status.label, status.tone(), status.description())
+}
+
+pub fn colored_badge(
+    text: &str,
+    tone: gpui_pods::status::Tone,
+    description: Option<String>,
+) -> AnyElement {
+    use gpui_pods::status::Tone::*;
+    let (ink, bg) = match tone {
+        Good => (GREEN, 0xdef6eb),
+        Warning => (0x854900, 0xfff1ce),
+        Bad => (0xa22d1e, 0xffebe8),
+        Unknown => (MUTED, 0xf3efed),
     };
-    line()
+    let label = div()
+        .flex()
+        .items_center()
+        .min_w_0()
+        .max_w(px(180.))
         .px(px(7.))
         .h(px(20.))
         .rounded(px(5.))
@@ -58,17 +81,87 @@ pub fn badge(status: &str) -> Div {
         .text_color(rgb(ink))
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(status.to_string())
+        .child(
+            div()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(text.to_owned()),
+        );
+    if let Some(description) = description.or_else(|| (text.len() > 20).then(|| text.to_owned())) {
+        let tip = SharedString::from(description);
+        label
+            .id(tip.clone())
+            .role(accesskit::Role::Image)
+            .aria_label(tip.clone())
+            .tooltip(move |_, cx| cx.new(|_| Tip(tip.to_string())).into())
+            .into_any_element()
+    } else {
+        label.into_any_element()
+    }
 }
 pub struct Tip(pub String);
 impl Render for Tip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        line()
-            .bg(rgb(CHROME))
-            .text_color(rgb(LIGHT))
-            .p_2()
-            .rounded_md()
-            .text_size(px(12.))
-            .child(self.0.clone())
+        tip_label(self.0.clone())
+    }
+}
+pub fn tip_label(text: impl Into<SharedString>) -> Stateful<Div> {
+    div()
+        .id("tip")
+        .role(accesskit::Role::Tooltip)
+        // Hover cards are rendered outside the explorer's font scope.
+        .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
+        .max_w(px(390.))
+        .whitespace_normal()
+        .bg(rgb(CHROME))
+        .text_color(rgb(WHITE))
+        .px(px(9.))
+        .py(px(6.))
+        .rounded(px(5.))
+        .text_size(px(12.))
+        .child(text.into())
+}
+
+#[cfg(feature = "live")]
+pub fn clipped_label(id: &'static str, value: &str) -> Stateful<Div> {
+    let value = SharedString::from(value.to_owned());
+    let styled = StyledText::new(value.clone());
+    let layout = styled.layout().clone();
+    div()
+        .id(id)
+        .min_w_0()
+        .overflow_hidden()
+        .text_ellipsis()
+        .child(
+            InteractiveText::new(value.clone(), styled).tooltip(move |_, _, cx| {
+                (layout.text() != value.as_str()).then(|| cx.new(|_| Tip(value.to_string())).into())
+            }),
+        )
+}
+
+#[cfg(feature = "live")]
+pub fn yaml_token(token: gpui_pods::inspection::Token) -> HighlightStyle {
+    use gpui_pods::inspection::Token;
+    HighlightStyle {
+        color: Some(
+            rgb(match token {
+                Token::Key => ACCENT,
+                Token::String => 0x0a624f,
+                Token::Number => 0x884069,
+                Token::Literal => 0x753bb5,
+                Token::Marker => 0xa42a5d,
+                Token::Comment => MUTED,
+            })
+            .into(),
+        ),
+        font_weight: match token {
+            Token::Key => Some(FontWeight::SEMIBOLD),
+            Token::Marker => Some(FontWeight::BOLD),
+            _ => None,
+        },
+        font_style: (token == Token::Comment).then_some(FontStyle::Italic),
+        ..Default::default()
     }
 }

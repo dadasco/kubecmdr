@@ -1,5 +1,5 @@
 //! Times are seconds relative to the fixture clock at launch.
-use kubecmdr_model::Row;
+use crate::inventory::Row;
 pub struct Sample<'a> {
     pub uid: &'a str,
     pub namespace: &'a str,

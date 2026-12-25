@@ -8,7 +8,7 @@ const { chromium } = createRequire(
 const [platform, ui, ...sizes] = process.argv.slice(2);
 const target = process.env.CARGO_TARGET_DIR || resolve("target");
 const isGpui = ui === "gpui";
-const url = isGpui ? "http://127.0.0.1:4190/" : "http://127.0.0.1:4191/";
+const url = isGpui ? "http://127.0.0.1:4173/" : "http://127.0.0.1:4191/";
 function rss(pids) {
   const lines = execFileSync("ps", ["-p", pids.join(","), "-o", "rss="], {
     encoding: "utf8",
@@ -78,10 +78,16 @@ for (const size of sizes) {
       });
       createInterface({ input: job.stdout }).on("line", message);
       job.stderr.on("data", (b) => console.error(b.toString().slice(0, 400)));
-      job.on("exit", (code) => done.resolve({ error: "exit " + code }));
+      job.on("error", (error) =>
+        done.resolve({ error: error.code || "launch failed" }),
+      );
+      // Wait for the final stdout line, even when the process exits immediately.
+      job.on("close", (code) =>
+        done.resolve({ error: "exit before DONE, status " + code }),
+      );
     };
     close = () => {
-      if (job.exitCode === null) job.kill();
+      if (job.pid && job.exitCode === null) job.kill();
     };
   }
   let steady = 0;
@@ -112,5 +118,8 @@ for (const size of sizes) {
       ...(cpu ? { cpu, bytes } : {}),
     }),
   );
-  if (result.error) break;
+  if (result.error) {
+    process.exitCode = 1;
+    break;
+  }
 }

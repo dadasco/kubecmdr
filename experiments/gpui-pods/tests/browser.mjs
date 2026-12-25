@@ -1,11 +1,8 @@
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
+import { launch, capture, close } from "./browser-engine.mjs";
 import assert from "node:assert/strict";
-const { chromium } = createRequire(
-  resolve("../../target/browser/package.json"),
-)("playwright-core");
-const browser = await chromium.launch({ channel: "chrome" });
-const url = process.env.PODS_URL || "http://127.0.0.1:4190/";
+const browser = await launch();
+
+const url = process.env.PODS_URL || "http://127.0.0.1:4173/";
 try {
   const page = await browser.newPage({
     viewport: { width: 1200, height: 800 },
@@ -27,7 +24,7 @@ try {
   page.on("console", (m) => {
     const s = m.text();
     if (s.startsWith("pods:")) state = JSON.parse(s.slice(5));
-    else if (m.type() === "error") console.log(s.slice(0, 200));
+    else if (m.type() === "error") errors.push(s.slice(0, 200));
   });
   const wait = async (test) => {
     for (let i = 0; i < 80; i++) {
@@ -41,7 +38,7 @@ try {
   await page.waitForTimeout(500);
   const snap = async (name) => {
     await page.waitForTimeout(200);
-    await page.screenshot({ path: "../../target/pods-" + name + ".png" });
+    await capture(page, { path: "../../target/pods-" + name + ".png" });
   };
   await snap("wide");
   await page.mouse.click(545, 64);
@@ -175,8 +172,20 @@ try {
   await page.goto(url + "?test&count=100000");
   await wait((s) => s?.rows === 100000);
   await page.waitForTimeout(500);
+  await page.mouse.click(250, 98);
+  await wait((s) => s?.desc);
   await page.mouse.click(545, 64);
-  await page.keyboard.type("099999");
+  await page.keyboard.type("api-09");
+  await wait((s) => s?.rows === 10000);
+  await page.keyboard.type("999");
+  await wait((s) => s?.rows === 10);
+  await page.keyboard.press("Backspace");
+  await wait((s) => s?.rows === 100);
+  await page.keyboard.type("9x");
+  await wait((s) => s?.rows === 0);
+  await page.keyboard.press("Backspace");
+  await wait((s) => s?.rows === 10 && s.desc);
+  await page.keyboard.type("9");
   await wait((s) => s?.rows === 1);
   await page.mouse.click(260, 123);
   await wait((s) => s.uid === "fixture-99999" && s.tab === "Overview");
@@ -188,5 +197,5 @@ try {
   assert.deepEqual(errors, []);
   console.log("PASS", state);
 } finally {
-  await browser.close();
+  await close(browser);
 }

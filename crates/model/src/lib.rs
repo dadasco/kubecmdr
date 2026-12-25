@@ -1,5 +1,6 @@
 //! Portable Kubernetes list state and deterministic row projection.
 
+pub mod allocation;
 mod configuration;
 mod flux;
 mod pod;
@@ -15,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 pub use configuration::{configuration, Cell, Configuration, SecretSummary};
 pub use flux::{flux_state, FluxState};
-pub use pod::{ContainerIndicator, PodFields};
+pub use pod::{running_container_names, ContainerIndicator, PodFields};
 pub use ports::PortEntry;
 pub use rows::{resource_row, rows, NodeFields, Query, Row, Sort};
 pub use service::ServiceFields;

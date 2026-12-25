@@ -1,11 +1,12 @@
 use crate::{input::Field, style::*};
 use gpui::{prelude::*, *};
-use gpui_pods::{
-    fixture::{Feed, namespace},
-    inventory::Inventory,
-    layout::Layout,
-};
+#[cfg(not(feature = "live"))]
+use gpui_pods::fixture::{Feed, namespace};
+use gpui_pods::{inventory::Inventory, layout::Layout};
 use std::{sync::Arc, time::Duration};
+#[cfg(feature = "live")]
+#[path = "live/connected.rs"]
+mod connected;
 
 #[derive(PartialEq, Clone, Copy)]
 enum Menu {
@@ -14,30 +15,54 @@ enum Menu {
     Namespace,
 }
 pub struct Explorer {
+    #[cfg(feature = "live")]
+    state: connected::Live,
     pub inv: Inventory,
     pub scroll: UniformListScrollHandle,
+    pub table_horizontal: ScrollHandle,
     pub focus: FocusHandle,
+    #[cfg(feature = "live")]
+    pub viewport: gpui_pods::inventory::Viewport,
+    #[cfg(feature = "live")]
+    pub ages: gpui_pods::inventory::AgeClock,
+    #[cfg(not(feature = "live"))]
     pub tick: u64,
+    #[cfg(not(feature = "live"))]
     pub first: usize,
     pub layout: Layout,
     pub test: bool,
+    #[cfg(not(feature = "live"))]
     pub gke: bool,
+    #[cfg(not(feature = "live"))]
     pub scenario: String,
     pub search: Entity<Field>,
     nav: Entity<Field>,
     picker: Entity<Field>,
+    #[cfg(not(feature = "live"))]
     pub feed: Feed,
+    #[cfg(not(feature = "live"))]
     pub trial: crate::bench::Trial,
     logo: Arc<Image>,
+    #[cfg(feature = "live")]
+    brand_focus: FocusHandle,
+    #[cfg(all(feature = "live", target_family = "wasm"))]
+    about: Option<Entity<crate::about::About>>,
+    #[cfg(all(feature = "live", not(target_family = "wasm")))]
+    pub(crate) opening_about: Option<Task<()>>,
     menu: Option<Menu>,
+    menu_on_press: Option<Menu>,
     overlay: bool,
+    overlay_on_press: bool,
     narrow: bool,
     drag: Option<(bool, f32)>,
     width: f32,
     pub height: f32,
+    #[cfg(not(feature = "live"))]
     pub panel: Option<gpui_pods::inspector::Inspector>,
+    #[cfg(not(feature = "live"))]
     pub find: Entity<Field>,
 }
+#[cfg(not(feature = "live"))]
 const SECTIONS: &[(&str, &str, &[&str])] = &[
     ("Server", "CLUSTER", &["Info", "Nodes", "Events", "FluxCD"]),
     (
@@ -81,6 +106,19 @@ const SECTIONS: &[(&str, &str, &[&str])] = &[
     ("Layers", "DISCOVERED", &["CustomResourceDefinitions"]),
 ];
 impl Explorer {
+    fn root_focus(w: &mut Window, cx: &mut Context<Self>) -> FocusHandle {
+        let focus = cx.focus_handle();
+        w.focus(&focus, cx);
+        // Scrolling or a watch event can unmount a focused virtual row.
+        cx.on_focus_lost(w, |this, w, cx| {
+            let target = w.focus_lost_restore_target(cx);
+            w.focus(target.as_ref().unwrap_or(&this.focus), cx);
+        })
+        .detach();
+        focus
+    }
+
+    #[cfg(not(feature = "live"))]
     pub fn new(args: &str, w: &mut Window, cx: &mut Context<Self>) -> Self {
         let param = |name: &str| {
             args.split('&')
@@ -100,20 +138,20 @@ impl Explorer {
             args.split('&').any(|s| s == "bench") && feed.count >= 1000 && scenario == "live";
         let mut trial = crate::bench::Trial::new(feed.count);
         let mut inv = Inventory::new(feed.generation);
-        inv.pending = scenario == "pending";
+        inv.status_filter =
+            (scenario == "pending").then_some(kubecmdr_model::WorkloadStatus::Pending);
         if !matches!(scenario.as_str(), "expired" | "error") {
             let snapshot = feed.snapshot();
             trial.start = web_time::Instant::now();
             inv.apply(feed.sequence, snapshot);
         }
-        let focus = cx.focus_handle();
-        w.focus(&focus, cx);
+        let focus = Self::root_focus(w, cx);
         let search = cx.new(|cx| Field::new("Search by name", false, cx));
         let nav = cx.new(|cx| Field::new("Filter resources", true, cx));
         let picker = cx.new(|cx| Field::new("Search", false, cx));
         cx.observe(&search, |this, field, cx| {
             let q = field.read(cx).text.trim().to_ascii_lowercase();
-            if q != this.inv.query {
+            if q != this.inv.query() {
                 this.inv.filter(&q);
                 this.top();
                 cx.notify()
@@ -176,6 +214,7 @@ impl Explorer {
             inv,
             trial,
             scroll: UniformListScrollHandle::new(),
+            table_horizontal: ScrollHandle::new(),
             focus,
             tick: 0,
             first: 0,
@@ -196,7 +235,9 @@ impl Explorer {
                 include_bytes!("../../../src/port-side.svg").to_vec(),
             )),
             menu: None,
+            menu_on_press: None,
             overlay: false,
+            overlay_on_press: false,
             narrow: false,
             drag: None,
             width: 1200.,
@@ -208,7 +249,8 @@ impl Explorer {
     pub fn top(&self) {
         self.scroll.scroll_to_item_strict(0, ScrollStrategy::Top)
     }
-    pub fn select(&mut self, slot: usize) {
+    #[cfg(not(feature = "live"))]
+    pub fn select(&mut self, slot: usize, _cx: &mut Context<Self>) {
         if self.inv.selected() != Some(slot) {
             self.panel = Some(gpui_pods::inspector::Inspector::new(
                 &self.inv.entry(slot).raw,
@@ -217,7 +259,8 @@ impl Explorer {
             self.inv.select(slot)
         }
     }
-    fn refresh(&mut self) {
+    #[cfg(not(feature = "live"))]
+    fn refresh(&mut self, _cx: &mut Context<Self>) {
         self.feed.generation += 1;
         self.feed.sequence = 0;
         let snapshot = self.feed.snapshot();
@@ -235,9 +278,59 @@ impl Explorer {
             self.layout.save()
         }
     }
+    fn menu_trigger(
+        &self,
+        button: Stateful<Div>,
+        menu: Menu,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let open = self.menu;
+        button
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, _| this.menu_on_press = open),
+            )
+            .on_click(cx.listener(move |this, event, w, cx| {
+                // Outside dismissal occurs on mouse-down before the trigger click.
+                if matches!(event, ClickEvent::Mouse(_)) && this.menu_on_press == Some(menu) {
+                    this.menu = None;
+                    #[cfg(feature = "live")]
+                    this.sync_namespaces(cx);
+                    #[cfg(feature = "live")]
+                    let target = if menu == Menu::Namespace {
+                        &this.state.namespace_trigger
+                    } else {
+                        &this.focus
+                    };
+                    #[cfg(not(feature = "live"))]
+                    let target = &this.focus;
+                    w.focus(target, cx);
+                    cx.notify();
+                } else {
+                    this.toggle(menu, w, cx);
+                }
+            }))
+    }
     fn toggle(&mut self, menu: Menu, w: &mut Window, cx: &mut Context<Self>) {
         self.menu = (self.menu != Some(menu)).then_some(menu);
+        #[cfg(feature = "live")]
+        self.sync_namespaces(cx);
+        #[cfg(feature = "live")]
+        if self.menu == Some(Menu::Namespace) {
+            self.state.namespace_search.update(cx, |f, cx| f.clear(cx));
+            w.focus(&self.state.namespace_search.read(cx).focus.clone(), cx);
+            cx.notify();
+            return;
+        }
         self.picker.update(cx, |field, cx| field.clear(cx));
+        #[cfg(feature = "live")]
+        if self.menu == Some(Menu::Resource) {
+            self.reset_picker();
+        }
+        #[cfg(feature = "live")]
+        if self.menu == Some(Menu::Cluster) {
+            self.open_cluster_list(cx);
+        }
         if self.menu.is_some() && menu != Menu::Cluster {
             w.focus(&self.picker.read(cx).focus.clone(), cx)
         } else {
@@ -245,7 +338,60 @@ impl Explorer {
         }
         cx.notify()
     }
+    fn tab_focus(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key != "tab" {
+            return;
+        }
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control || modifiers.platform || modifiers.alt {
+            return;
+        }
+        // The web platform checks propagation to prevent the browser
+        // moving focus a second time after GPUI handles Tab.
+        cx.stop_propagation();
+        if modifiers.shift {
+            w.focus_prev(cx)
+        } else {
+            w.focus_next(cx)
+        }
+    }
     fn key(&mut self, event: &KeyDownEvent, w: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        if self.about.is_some() {
+            return;
+        }
+        #[cfg(feature = "volume-browser")]
+        if self.volume_key(event, w, cx) {
+            return;
+        }
+        #[cfg(feature = "live")]
+        if self.cluster_key(event, w, cx) {
+            return;
+        }
+        #[cfg(feature = "pod-shells")]
+        if self.terminal_focused(w, cx) {
+            return;
+        }
+        #[cfg(feature = "pod-shells")]
+        if self.dock_maximized() {
+            self.tab_focus(event, w, cx);
+            return;
+        }
+        #[cfg(feature = "live")]
+        if self.menu.is_none() && !self.overlay && self.search_shortcut(event, w, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        #[cfg(feature = "live")]
+        if self.resource_key(event, w, cx)
+            || self.namespace_key(event, w, cx)
+            || self.cron_key(event, w, cx)
+            || self.flux_key(event, w, cx)
+        {
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         match event.keystroke.key.as_str() {
             "escape" => {
                 if self.menu.take().is_none() {
@@ -255,15 +401,18 @@ impl Explorer {
                         self.close()
                     }
                 }
+                #[cfg(feature = "live")]
+                self.sync_namespaces(cx);
+                #[cfg(feature = "live")]
+                if let Some(view) = &self.state.flux {
+                    w.focus(&view.focus, cx);
+                    cx.notify();
+                    return;
+                }
                 w.focus(&self.focus, cx)
             }
-            "tab" => {
-                if event.keystroke.modifiers.shift {
-                    w.focus_prev(cx)
-                } else {
-                    w.focus_next(cx)
-                }
-            }
+            "tab" => self.tab_focus(event, w, cx),
+            #[cfg(not(feature = "live"))]
             "enter"
                 if self.menu == Some(Menu::Namespace)
                     && self.picker.read(cx).focus.is_focused(w) =>
@@ -276,6 +425,7 @@ impl Explorer {
                     self.choose_ns(ns, cx)
                 }
             }
+            #[cfg(not(feature = "live"))]
             "enter" if self.menu == Some(Menu::Resource) => {
                 self.menu = None;
                 w.focus(&self.focus, cx)
@@ -284,7 +434,7 @@ impl Explorer {
                 let pos = self
                     .inv
                     .selected()
-                    .and_then(|i| self.inv.visible.iter().position(|v| *v == i))
+                    .and_then(|i| self.inv.position(i))
                     .map(|i| {
                         if event.keystroke.key == "up" {
                             i.saturating_sub(1)
@@ -293,13 +443,14 @@ impl Explorer {
                         }
                     })
                     .unwrap_or(0);
-                self.select(self.inv.visible[pos]);
+                self.select(self.inv.visible[pos], cx);
                 self.scroll.scroll_to_item(pos, ScrollStrategy::Nearest)
             }
             _ => return,
         }
         cx.notify()
     }
+    #[cfg(not(feature = "live"))]
     fn namespaces(&self, q: &str) -> Vec<String> {
         let mut names: Vec<_> = (0..50)
             .filter(|_| self.scenario != "namespace-denied")
@@ -318,51 +469,111 @@ impl Explorer {
         names
     }
     fn choose_ns(&mut self, name: String, cx: &mut Context<Self>) {
-        let mut scopes = self.inv.scope.clone();
+        #[cfg(not(feature = "live"))]
+        let mut scopes = self.inv.scope().to_vec();
+        #[cfg(feature = "live")]
+        let mut scopes = self.resource_scope().to_owned();
+        #[cfg(feature = "live")]
+        self.state.namespace_search.update(cx, |f, cx| f.clear(cx));
         if name.is_empty() {
+            if scopes.is_empty() {
+                return;
+            }
             scopes.clear()
         } else if scopes.contains(&name) {
             scopes.retain(|s| s != &name)
         } else {
             scopes.push(name)
         }
-        self.panel = None;
-        self.inv.set_scope(scopes);
+        #[cfg(not(feature = "live"))]
+        {
+            self.panel = None;
+            self.inv.set_scope(scopes);
+        }
+        #[cfg(feature = "live")]
+        {
+            self.select_namespaces(&scopes);
+            self.open_scope(scopes, cx);
+        }
         self.top();
+        #[cfg(not(feature = "live"))]
         self.picker.update(cx, |f, cx| f.clear(cx));
         cx.notify()
     }
+    #[cfg(feature = "live")]
+    fn about_button(&self, brand: Div, cx: &mut Context<Self>) -> Stateful<Div> {
+        let button = brand
+            .id("about")
+            .track_focus(&self.brand_focus)
+            .role(accesskit::Role::Button)
+            .aria_label(crate::about::TITLE)
+            .cursor_pointer()
+            .rounded_md()
+            .focus_visible(|el| el.bg(rgb(RAISED)));
+        #[cfg(target_family = "wasm")]
+        if self.about.is_some() {
+            return button;
+        }
+        button
+            .tooltip(|_, cx| cx.new(|_| Tip(crate::about::TITLE.into())).into())
+            .on_click(cx.listener(|this, _, w, cx| this.show_about(w, cx)))
+    }
+
+    #[cfg(all(feature = "live", target_family = "wasm"))]
+    fn show_about(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.about.is_some() {
+            return;
+        }
+        let about = cx.new(|cx| crate::about::About::new(w, cx));
+        cx.subscribe_in(&about, w, |this, _, _: &crate::about::Dismiss, w, cx| {
+            this.about = None;
+            w.focus(&this.brand_focus, cx);
+            cx.notify();
+        })
+        .detach();
+        self.about = Some(about);
+        cx.notify();
+    }
+
     fn header(&self, cx: &mut Context<Self>) -> Div {
+        #[cfg(feature = "live")]
+        let cluster = self.cluster_label();
+        #[cfg(not(feature = "live"))]
         let cluster = if self.gke {
             "synthetic-gke"
         } else {
             "synthetic-local"
         };
+        let brand = line()
+            .w(px(if self.width < 600. { 135. } else { 202. }))
+            .child(img(self.logo.clone()).w(px(23.)).h(px(25.)))
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::BOLD)
+                    .child("kubecmdr"),
+            )
+            .when(self.width >= 600., |el| {
+                el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child({
+                    #[cfg(feature = "live")]
+                    let mode = self.cluster_mode();
+                    #[cfg(not(feature = "live"))]
+                    let mode = if cfg!(target_family = "wasm") {
+                        "Local web"
+                    } else {
+                        "Desktop"
+                    };
+                    mode
+                }))
+            });
+        #[cfg(feature = "live")]
+        let brand = self.about_button(brand, cx);
         line()
             .h(px(44.))
             .bg(rgb(CHROME))
             .text_color(rgb(LIGHT))
             .px(px(12.))
-            .child(
-                line()
-                    .w(px(if self.width < 600. { 135. } else { 202. }))
-                    .child(img(self.logo.clone()).w(px(23.)).h(px(25.)))
-                    .child(
-                        div()
-                            .text_size(px(16.))
-                            .font_weight(FontWeight::BOLD)
-                            .child("kubecmdr"),
-                    )
-                    .when(self.width >= 600., |el| {
-                        el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
-                            if cfg!(target_family = "wasm") {
-                                "Local web"
-                            } else {
-                                "Desktop"
-                            },
-                        ))
-                    }),
-            )
+            .child(brand)
             .child(
                 line()
                     .id("cluster")
@@ -378,29 +589,74 @@ impl Explorer {
                     .rounded(px(6.))
                     .bg(rgb(RAISED))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(cluster)
-                    .child(icon("ChevronDown").text_color(rgb(LIGHT)))
-                    .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Cluster, w, cx))),
+                    .max_w(px((self.width - 270.).max(130.)))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(cluster),
+                    )
+                    .map(|b| {
+                        #[cfg(feature = "live")]
+                        let b = self.cluster_feedback(b);
+                        b.child(
+                            icon(if self.menu == Some(Menu::Cluster) {
+                                "ChevronUp"
+                            } else {
+                                "ChevronDown"
+                            })
+                            .text_color(rgb(LIGHT)),
+                        )
+                    })
+                    .map(|b| self.menu_trigger(b, Menu::Cluster, cx)),
             )
             .child(div().flex_1())
             .child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
             .when(self.width >= 680., |el| {
-                el.child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(rgb(0xcebfb8))
-                        .child("Synthetic data · Read only"),
-                )
+                el.child(div().text_size(px(12.)).text_color(rgb(0xcebfb8)).child(
+                    #[cfg(feature = "live")]
+                    self.permissions_label(),
+                    #[cfg(not(feature = "live"))]
+                    "Synthetic data · Read only",
+                ))
             })
     }
     fn toolbar(&self, cx: &mut Context<Self>) -> Div {
         let compact = self.width <= 680.;
         let hidden = self.narrow || self.layout.closed;
-        let ns = match self.inv.scope.len() {
+        let overlay = self.overlay;
+        #[cfg(feature = "live")]
+        let scope = self.resource_scope();
+        #[cfg(not(feature = "live"))]
+        let scope = self.inv.scope();
+        let ns = match scope.len() {
             0 => "All namespaces".into(),
-            1 => self.inv.scope[0].clone(),
+            1 => scope[0].clone(),
             n => format!("{n} namespaces"),
         };
+        let caption = self
+            .inv
+            .kind
+            .as_ref()
+            .map(|k| k.title())
+            .unwrap_or("Pods".into());
+        #[cfg(feature = "live")]
+        let caption = if self.state.flux.is_some() {
+            "FluxCD".into()
+        } else if self.state.routes.is_some() {
+            "Routes".into()
+        } else if self.state.info.is_some() {
+            "Info".to_string()
+        } else {
+            caption
+        };
+        #[cfg(feature = "live")]
+        let status = self
+            .route_count()
+            .unwrap_or_else(|| self.state.watch.health.label().into());
+        #[cfg(not(feature = "live"))]
         let status = match self.scenario.as_str() {
             "stale" => "Disconnected · stale",
             "denied" => "Manual refresh",
@@ -426,9 +682,24 @@ impl Explorer {
                         })
                         .size(px(18.)),
                     )
-                    .on_click(cx.listener(|this, _, _, cx| {
+                    // Outside dismissal and blur can run before the completed click.
+                    // Toggle the state the user saw when the press began.
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, _| {
+                            this.overlay_on_press = overlay;
+                        }),
+                    )
+                    .on_click(cx.listener(|this, event, _w, cx| {
                         if this.narrow {
-                            this.overlay = !this.overlay
+                            this.overlay = !match event {
+                                ClickEvent::Mouse(_) => this.overlay_on_press,
+                                _ => this.overlay,
+                            };
+                            #[cfg(feature = "live")]
+                            if this.overlay {
+                                _w.focus(&this.nav.read(cx).focus.clone(), cx);
+                            }
                         } else {
                             this.layout.closed = !this.layout.closed;
                             this.save()
@@ -439,9 +710,12 @@ impl Explorer {
         bar = if hidden {
             bar.child(
                 control("resource", "Resource kind")
-                    .child("Pods")
+                    .max_w(px(if compact { 92. } else { 220. }))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(caption)
                     .child(icon("ChevronDown"))
-                    .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Resource, w, cx))),
+                    .map(|b| self.menu_trigger(b, Menu::Resource, cx)),
             )
         } else {
             bar.child(
@@ -449,24 +723,61 @@ impl Explorer {
                     .text_size(px(18.))
                     .mr(px(4.))
                     .font_weight(FontWeight::BOLD)
-                    .child("Pods"),
+                    .max_w(px(if compact { 92. } else { 220. }))
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(caption),
             )
         };
-        bar.child(
-            control("ns", ns.clone())
-                .w(px(if compact { 107. } else { 143. }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .child(ns),
-                )
-                .child(icon("ChevronDown"))
-                .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Namespace, w, cx))),
-        )
+        #[cfg(feature = "live")]
+        if self.state.flux.is_some() {
+            return self.flux_toolbar(bar, compact, cx);
+        }
+        #[cfg(feature = "live")]
+        if self.state.info.is_some() {
+            return self.info_toolbar(bar, compact, cx);
+        }
+        bar.when(self.inv.kind.as_ref().is_none_or(|k| k.namespaced), |bar| {
+            let button = control("ns", format!("Namespaces {ns}"))
+                .aria_expanded(self.menu == Some(Menu::Namespace))
+                .when(self.menu == Some(Menu::Namespace), |b| {
+                    b.bg(rgb(TINT)).border_color(rgb(0xe4a178))
+                });
+            #[cfg(feature = "live")]
+            let button = {
+                let explorer = cx.weak_entity();
+                button
+                    .track_focus(&self.state.namespace_trigger)
+                    .tooltip(move |_, cx| {
+                        let title = explorer
+                            .read_with(cx, |this, _| {
+                                let scope = this.resource_scope();
+                                if scope.is_empty() {
+                                    "All namespaces".into()
+                                } else {
+                                    scope.join(", ")
+                                }
+                            })
+                            .unwrap_or_default();
+                        cx.new(|_| Tip(title)).into()
+                    })
+            };
+            bar.child(
+                button
+                    .w(px(if compact { 107. } else { 143. }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(ns),
+                    )
+                    .child(icon("ChevronDown"))
+                    .map(|b| self.menu_trigger(b, Menu::Namespace, cx)),
+            )
+        })
         .child(
             div()
                 .w(px(350.))
@@ -492,11 +803,12 @@ impl Explorer {
                 .child(icon("RefreshCw"))
                 .when(!compact, |el| el.child("Refresh"))
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.refresh();
+                    this.refresh(cx);
                     cx.notify()
                 })),
         )
     }
+    #[cfg(not(feature = "live"))]
     fn nav(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let query = self.nav.read(cx).text.to_ascii_lowercase();
         let mut menu = column()
@@ -575,6 +887,10 @@ impl Explorer {
             .child(self.divider(false, cx))
     }
     fn popup(&self, menu: Menu, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "live")]
+        if menu == Menu::Cluster {
+            return self.cluster_menu(cx);
+        }
         let left = if menu == Menu::Cluster {
             220.
         } else {
@@ -596,9 +912,16 @@ impl Explorer {
             .occlude()
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 this.menu = None;
+                #[cfg(feature = "live")]
+                this.sync_namespaces(cx);
                 cx.notify()
             }));
+        #[cfg(feature = "live")]
+        {
+            panel = panel.track_focus(&self.state.popup_focus);
+        }
         if menu == Menu::Cluster {
+            #[cfg(not(feature = "live"))]
             for (flag, name) in [(false, "synthetic-local"), (true, "synthetic-gke")] {
                 panel = panel.child(
                     control(name, name)
@@ -611,61 +934,105 @@ impl Explorer {
                             this.feed.switch_context();
                             this.gke = flag;
                             this.scenario = "live".into();
-                            this.inv.scope.clear();
-                            this.refresh();
+                            this.inv.set_scope(vec![]);
+                            this.refresh(cx);
                             cx.notify()
                         })),
                 );
             }
             return panel;
         }
-        let q = self.picker.read(cx).text.trim().to_ascii_lowercase();
-        let mut options = column().id("options").overflow_y_scroll().mt_1();
-        if menu == Menu::Resource {
-            if "pods".contains(&q) {
-                options = options.child(
-                    control("pods-option", "Pods")
-                        .border_0()
-                        .child("Pods")
-                        .on_click(cx.listener(|this, _, w, cx| this.toggle(Menu::Resource, w, cx))),
-                )
-            }
-        } else {
-            if self.scenario == "namespace-denied" {
-                options = options.child(
-                    div()
-                        .px_2()
-                        .text_color(rgb(MUTED))
-                        .child("Discovery denied. Enter a namespace."),
-                );
-            }
-            let mut names = self.namespaces(&q);
-            names.insert(0, String::new());
-            for name in names {
-                let label = if name.is_empty() {
-                    "All namespaces".into()
+        #[cfg(feature = "live")]
+        {
+            if menu == Menu::Namespace {
+                let width = (self.width - 24.).clamp(1., 292.);
+                let x = if self.width <= 680. {
+                    12.
                 } else {
-                    name.clone()
+                    left.min(self.width - width - 12.)
                 };
-                let active = if name.is_empty() {
-                    self.inv.scope.is_empty()
-                } else {
-                    self.inv.scope.contains(&name)
-                };
-                options = options.child(
-                    control(SharedString::from(label.clone()), label.clone())
-                        .border_0()
-                        .child(label)
-                        .when(active, |el| el.bg(rgb(TINT)).child(icon("Check")))
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| this.choose_ns(name.clone(), cx)),
-                        ),
-                );
+                return panel
+                    .role(accesskit::Role::Dialog)
+                    .aria_label("Choose namespaces")
+                    .left(px(x))
+                    .w(px(width))
+                    .max_h(px((self.height - 100.).clamp(80., 440.)))
+                    .p_1()
+                    .border_color(rgb(LINE))
+                    .rounded(px(10.))
+                    .child(
+                        div()
+                            .mx(px(2.))
+                            .mt(px(2.))
+                            .mb_1()
+                            .child(self.state.namespace_search.clone()),
+                    )
+                    .child(self.namespace_options(cx));
             }
+            panel
+                .child(self.picker.clone())
+                .child(self.resource_options(true, cx))
         }
-        panel.child(self.picker.clone()).child(options)
+        #[cfg(not(feature = "live"))]
+        {
+            let q = self.picker.read(cx).text.trim().to_ascii_lowercase();
+            let mut options = column().id("options").overflow_y_scroll().mt_1();
+            if menu == Menu::Resource {
+                if "pods".contains(&q) {
+                    options = options.child(
+                        control("pods-option", "Pods")
+                            .border_0()
+                            .child("Pods")
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.toggle(Menu::Resource, w, cx)),
+                            ),
+                    )
+                }
+            } else {
+                if self.scenario == "namespace-denied" {
+                    options = options.child(
+                        div()
+                            .px_2()
+                            .text_color(rgb(MUTED))
+                            .child("Discovery denied. Enter a namespace."),
+                    );
+                }
+                let mut names = self.namespaces(&q);
+                names.insert(0, String::new());
+                for name in names {
+                    let label = if name.is_empty() {
+                        "All namespaces".into()
+                    } else {
+                        name.clone()
+                    };
+                    let active = if name.is_empty() {
+                        self.inv.scope().is_empty()
+                    } else {
+                        self.inv.scope().contains(&name)
+                    };
+                    options = options.child(
+                        control(SharedString::from(label.clone()), label.clone())
+                            .border_0()
+                            .child(label)
+                            .when(active, |el| el.bg(rgb(TINT)).child(icon("Check")))
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.choose_ns(name.clone(), cx)),
+                            ),
+                    );
+                }
+            }
+            panel.child(self.picker.clone()).child(options)
+        }
     }
     fn sidebar_width(&self) -> f32 {
+        #[cfg(feature = "live")]
+        if self.inv.kind.is_none()
+            && self.state.info.is_none()
+            && self.state.routes.is_none()
+            && self.state.flux.is_none()
+        {
+            return 0.;
+        }
         if self.narrow || self.layout.closed {
             0.
         } else {
@@ -691,7 +1058,14 @@ impl Explorer {
     }
     pub fn divider(&self, details: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let size = if details {
-            self.layout.details(self.height - 44.)
+            #[cfg(feature = "live")]
+            {
+                self.panel_height()
+            }
+            #[cfg(not(feature = "live"))]
+            {
+                self.layout.details(self.height - 44.)
+            }
         } else {
             self.layout.sidebar(self.width)
         };
@@ -754,71 +1128,121 @@ impl Render for Explorer {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.width = w.viewport_size().width.into();
         self.height = w.viewport_size().height.into();
+        #[cfg(feature = "live")]
+        if self.show_connections() {
+            self.ages = Default::default();
+            let root = self.connections(cx);
+            #[cfg(target_family = "wasm")]
+            let root = root.relative().children(self.about.clone());
+            return root.into_any_element();
+        }
+        #[cfg(feature = "port-forwards")]
+        if self.forward_dialog_open() {
+            self.ages = Default::default();
+            return self.forward_area(cx).into_any_element();
+        }
+        #[cfg(feature = "live")]
+        if self.state.actions.is_some() {
+            self.ages = Default::default();
+            return self.actions_area(w, cx).into_any_element();
+        }
+        #[cfg(feature = "live")]
+        if self.state.editor.is_some() {
+            self.ages = Default::default();
+            return self.edit_area(w, cx).into_any_element();
+        }
+        #[cfg(feature = "pod-shells")]
+        let dock = self.render_dock(w, cx);
+        #[cfg(feature = "pod-shells")]
+        let maximized = self.dock_maximized();
+        #[cfg(not(feature = "pod-shells"))]
+        let maximized = false;
         self.narrow = self.width <= 910.;
         if !self.narrow {
             self.overlay = false
         }
         let sidebar = self.sidebar_width();
-        if self.test {
-            let s = format!(
-                "pods:{}",
-                serde_json::json!({"generation":self.feed.generation,"rows":self.inv.visible.len(),"uid":self.inv.selected().map(|i|&self.inv.entry(i).row.uid),"desc":self.inv.descending,"overlay":self.overlay,"first":self.first,"tick":self.tick,"scenario":self.scenario,"gke":self.gke,"tab":self.panel.as_ref().map(|p|p.tab),"stale":self.panel.as_ref().is_some_and(|p|p.error.is_some()),"expanded":self.panel.as_ref().is_some_and(|p|p.expanded)})
-            );
-            #[cfg(target_family = "wasm")]
-            web_sys::console::log_1(&s.into());
-            #[cfg(not(target_family = "wasm"))]
-            if self.tick % 10 == 0 {
-                println!("{s}")
+        #[cfg(feature = "live")]
+        let area = if maximized {
+            self.ages = Default::default();
+            column()
+        } else {
+            self.connected_area(sidebar, w, cx)
+        };
+        // A pending connection can finish under About. Keep the Save popup
+        // and its focus request pending until the top dialog is dismissed.
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        let about_open = self.about.is_some();
+        #[cfg(not(all(feature = "live", target_family = "wasm")))]
+        let about_open = false;
+        #[cfg(feature = "live")]
+        if !about_open {
+            self.focus_cluster_panel(w, cx);
+        }
+        #[cfg(not(feature = "live"))]
+        let area = {
+            if self.test {
+                let s = format!(
+                    "pods:{}",
+                    serde_json::json!({"generation":self.feed.generation,"rows":self.inv.visible.len(),"uid":self.inv.selected().map(|i|&self.inv.entry(i).row.uid),"desc":self.inv.descending,"overlay":self.overlay,"first":self.first,"tick":self.tick,"scenario":self.scenario,"gke":self.gke,"tab":self.panel.as_ref().map(|p|p.tab),"stale":self.panel.as_ref().is_some_and(|p|p.error.is_some()),"expanded":self.panel.as_ref().is_some_and(|p|p.expanded)})
+                );
+                #[cfg(target_family = "wasm")]
+                web_sys::console::log_1(&s.into());
+                #[cfg(not(target_family = "wasm"))]
+                if self.tick % 10 == 0 {
+                    println!("{s}")
+                }
             }
-        }
-        let mut area = column()
-            .flex_1()
-            .h_full()
-            .bg(rgb(WHITE))
-            .child(self.toolbar(cx));
-        if self.inv.pending {
-            area = area.child(
-                control("clear", "Clear Pending filter")
-                    .child("Status · Pending")
-                    .child(icon("X"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.inv.pending = false;
-                        this.inv.rebuild();
-                        cx.notify()
-                    })),
-            )
-        }
-        if self.scenario == "stale" {
-            area = area.child(
-                line()
-                    .text_color(rgb(ACCENT))
-                    .px_3()
-                    .child("Watch interrupted. Showing stale data. Refresh to retry."),
-            )
-        }
-        if matches!(self.scenario.as_str(), "expired" | "error" | "denied") {
-            area = area.child(line().px_3().text_color(rgb(ACCENT)).child(
-                match self.scenario.as_str() {
-                    "expired" => "Session expired. Refresh to restart the fixture.",
-                    "error" => "Unable to list Pods. Refresh to retry.",
-                    _ => "Watch denied. Refresh manually to update the list.",
-                },
-            ));
-        }
-        let slot = self.inv.selected();
-        if slot.is_none() || !self.panel.as_ref().is_some_and(|p| p.expanded) {
-            area = area.child(self.table(self.width - sidebar, cx));
-        }
-        if let Some(slot) = slot {
-            area = area.child(self.details(slot, self.width - sidebar, cx))
-        }
+            let mut area = column()
+                .flex_1()
+                .h_full()
+                .bg(rgb(WHITE))
+                .child(self.toolbar(cx));
+            if self.inv.status_filter.is_some() {
+                area = area.child(
+                    control("clear", "Clear Pending filter")
+                        .child("Status · Pending")
+                        .child(icon("X"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.inv.status_filter = None;
+                            this.inv.rebuild();
+                            cx.notify()
+                        })),
+                )
+            }
+            if self.scenario == "stale" {
+                area = area.child(
+                    line()
+                        .text_color(rgb(ACCENT))
+                        .px_3()
+                        .child("Watch interrupted. Showing stale data. Refresh to retry."),
+                )
+            }
+            if matches!(self.scenario.as_str(), "expired" | "error" | "denied") {
+                area = area.child(line().px_3().text_color(rgb(ACCENT)).child(
+                    match self.scenario.as_str() {
+                        "expired" => "Session expired. Refresh to restart the fixture.",
+                        "error" => "Unable to list Pods. Refresh to retry.",
+                        _ => "Watch denied. Refresh manually to update the list.",
+                    },
+                ));
+            }
+            let slot = self.inv.selected();
+            if slot.is_none() || !self.panel.as_ref().is_some_and(|p| p.expanded) {
+                area = area.child(self.table(self.width - sidebar, w, cx));
+            }
+            if let Some(slot) = slot {
+                area = area.child(self.details(slot, self.width - sidebar, cx))
+            }
+            area
+        };
         let body = div()
             .flex()
             .flex_1()
             .min_h_0()
-            .when(sidebar > 0., |el| el.child(self.nav(cx)))
+            .when(!maximized && sidebar > 0., |el| el.child(self.nav(cx)))
             .child(area);
-        column()
+        let root = column()
             .size_full()
             .relative()
             .overflow_hidden()
@@ -829,7 +1253,9 @@ impl Render for Explorer {
             .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
-            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _, cx| {
+            .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, _w, cx| {
+                #[cfg(feature = "pod-shells")]
+                this.drag_dock(e, _w, cx);
                 if let Some((details, offset)) = this.drag {
                     if e.pressed_button != Some(MouseButton::Left) {
                         this.drag = None;
@@ -853,13 +1279,22 @@ impl Render for Explorer {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, _, _| {
+                    #[cfg(feature = "pod-shells")]
+                    this.finish_dock_drag();
                     if this.drag.take().is_some() {
                         this.save()
                     }
                 }),
             )
-            .child(self.header(cx))
-            .child(body)
+            .child(self.header(cx));
+        #[cfg(feature = "live")]
+        let root = root.children(self.identity_notice(cx));
+        #[cfg(feature = "volume-browser")]
+        let root = root.children(self.volume_notices(cx));
+        let root = root.when(!maximized, |el| el.child(body));
+        #[cfg(feature = "pod-shells")]
+        let root = root.when_some(dock, |el, dock| el.child(dock));
+        let root = root
             .when(self.overlay, |el| {
                 el.child(
                     div()
@@ -876,6 +1311,15 @@ impl Render for Explorer {
                         .child(self.nav(cx)),
                 )
             })
-            .when_some(self.menu, |el, m| el.child(self.popup(m, cx)))
+            .when_some(self.menu.filter(|_| !about_open), |el, m| {
+                el.child(self.popup(m, cx))
+            });
+        #[cfg(feature = "live")]
+        let root = root.children(self.cluster_dialog(cx));
+        #[cfg(feature = "volume-browser")]
+        let root = root.children(self.volume_overlay(cx));
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        let root = root.children(self.about.clone());
+        root.into_any_element()
     }
 }

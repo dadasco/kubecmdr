@@ -2,6 +2,61 @@
 
 Local development runs on an M5 Pro, 19 December 2026. **No cutover or parity decision.** The current React desktop and browser builds remain the defaults.
 
+## Desktop window check
+
+From the repository root after `npm ci`, run the [native UI example](desktop/window.rs) on an interactive macOS or Windows desktop.
+
+```sh
+cargo run --locked --manifest-path experiments/gpui-pods/Cargo.toml --all-features --example desktop_ui
+```
+
+The check uses a fresh temporary home and a synthetic kubeconfig. It sends key events directly to GPUI. It checks Tab focus, Enter to open About, navigation keys, Escape to close only About, reverse Tab and a narrow resize. It never requests a connection. Use a private user temp directory on Windows.
+
+For visual comparison set `GPUI_UI_OUTPUT` to an empty absolute directory before running. The check captures only its own windows by process ID and title. macOS needs permission to capture those windows. Windows uses PowerShell 7 and PrintWindow. Compare Connections at 940 × 670 and 400 × 620 logical pixels and About at 800 × 700. Account for native window borders, scale and font metrics. Check the header, provider cards, notices, focus and footer for clipping, missing icons or overlap. An absent, blank or incomplete image gives no visual evidence. Screen readers, system shortcuts, IME and real credentials require separate checks.
+
+### Desktop comparison on 24 December 2026
+
+The [native window run](https://github.com/dadasco/kubecmdr/actions/runs/51537720102) used the desktop sources at `00abb97`. The two platforms opened Connections, moved focus to About, opened it with Enter, handled End, Home, Page Down, Page Up and Tab, and closed only About with Escape. Reverse Tab highlighted the license footer after resizing.
+
+The three pairs of captures showed the same provider order, icons, edit availability, version and notices. The provider cards aligned horizontally at 940 and 400 pixels wide. Text rasterization and line lengths varied with the system fonts. The Mac capture included its title bar and the display limited the taller windows. The About text continued below the visible scroll area on both platforms. No controls overlapped in these views.
+
+This comparison covers GPUI event dispatch in real windows, with synthetic data. It does not exercise OS input routing, actual sign-in, a live cluster or screen-reader output. The temporary capture workflow was removed after verification so the final PR has the six expected checks. The example above remains available for repeat runs.
+
+## Search and scroll check at e4cc764
+
+The [six Chrome runs](measurements-e4cc764-chrome.jsonl) cover the synthetic preview. Each rendered 26 rows initially, scrolled to row 180 and applied 120 scheduled updates. The last update changed a visible row at every size. No dispatch backlog was recorded. Values for 10,000 Pods are three-run medians. Other sizes have a single trial.
+
+| Pods | First list after fixture setup | Search | Clear | Peak sampled Chrome RSS |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 140.4 ms | 20.9 ms | 31.5 ms | 841 MiB |
+| 10,000 | 168.6 ms | 30.2 ms | 34.7 ms | 901 MiB |
+| 50,000 | 346.3 ms | 27.2 ms | 33.2 ms | 1,152 MiB |
+| 100,000 | 782.7 ms | 26.8 ms | 33.0 ms | 1,464 MiB |
+
+Chrome RSS covers the whole synthetic client, including generated fixtures. The [connected allocation probe](../README.md#verify-connected-behavior) measures only Rust allocations. The synthetic search enters one complete query. The separate Rust typing probe checks progressively narrower searches. Clearing or broadening a search still scans and sorts the inventory.
+
+The latest macOS run is incomplete. An earlier build with the live feature left the synthetic executable disabled. After rebuilding the synthetic executable, the 10,000-Pod window timed out at 90 seconds while the display was locked. The two-platform check correctly rejected this capture. The native figures below are historical.
+
+To check the Chrome evidence, run these commands from the preview directory.
+
+```sh
+node --test tests/benchmark.test.mjs
+node tests/benchmark.mjs tests/measurements-e4cc764-chrome.jsonl --matrix Chrome
+```
+
+For a new two-platform capture on macOS, keep the desktop unlocked, serve the synthetic build on port 4173 and use the same absolute CARGO_TARGET_DIR in both terminals. Rebuild the synthetic binary after any live-feature tests. A recorder failure leaves the error in the output and exits with a nonzero status.
+
+```sh
+set -e
+cargo build --release --locked --bin gpui-pods
+out="$CARGO_TARGET_DIR/preview-trials.jsonl"
+node tests/record.mjs Chrome gpui 1000 10000 10000 10000 50000 100000 > "$out"
+node tests/record.mjs macOS gpui 1000 10000 10000 10000 50000 100000 >> "$out"
+node tests/benchmark.mjs "$out" --matrix
+```
+
+The matrix check requires every size and three 10,000-Pod trials per platform. It checks row counts, visible updates and the 10,000-Pod timing thresholds. Omit the platform argument for both platforms. Keep single-platform results separate.
+
 ## Revised 10k check with an on-screen update
 
 The independent review found that the original schedule missed rows 180–205 at 10k and above. Those rows were on screen after scrolling. The runs in the next section measure offscreen update throughput at those sizes. They cannot establish how long it takes to display a changed status.
@@ -89,13 +144,45 @@ node --test tests/native-replay.test.mjs
 node tests/native-replay.mjs
 ```
 
-The [native parity jobs](../../../.github/workflows/parity.yml) run these checks through [the shared test script](../../../scripts/parity.mjs) on both Windows and macOS. Each job tests the standalone preview before the supported application. The private store pass skips the replay to avoid running it twice. Each launch opens the real window with 10,000 synthetic Pods. GPUI frame callbacks filter to one result, clear the filter, scroll to offset 180 and apply 120 updates. Success requires the last status change to appear in the rendered rows. This exercises the application through its controls and view model. It does not simulate OS keyboard or mouse events.
+The [native parity jobs](../../../.github/workflows/parity.yml) run these checks through [the shared test script](../../../scripts/parity.mjs) on both Windows and macOS. Each job tests the standalone preview before the connected explorer and the supported application. The private store pass skips the replay to avoid running it twice. Each launch opens the real window with 10,000 synthetic Pods. GPUI frame callbacks filter to one result, clear the filter, scroll to offset 180 and apply 120 updates. Success requires the last status change to appear in the rendered rows. This exercises the application through its controls and view model. It does not simulate OS keyboard or mouse events.
 
 Combine the three JSON output lines from each native system with the Chrome trials. Save the combined data to a new file and pass it to `node tests/benchmark.mjs FILE`. The assertions require three revised GPUI trials with the final change visible on each platform, bound the rendered row count and verify scroll position for both desktops. The same median timing thresholds apply to Windows, macOS and Chrome. The original measurements remain in the file to preserve the comparison.
 
 ## Workflow evidence and outstanding checks
 
+- Run `node tests/connected.mjs --namespaces` to check the namespace dialog with 40 pages of synthetic names. Verify that Space reveals a scrolled-away choice before toggling it and that Escape restores the trigger even after typing. Check that selecting **All namespaces** twice starts only one new watch.
 - Chrome passed search, sort, scroll, copy and cut against a test clipboard, manual multiple namespace entry after denied discovery, selection by UID, 390 px overlay, tab switching, expand and restore, snapshot retry, replacement, cluster changes, denied watch, load error, expiry and empty data. Screenshots cover 1200 × 800, 1440 × 900, widths 910 and 911, and 390 × 844. The original React reference was captured at 1200 × 800. GPUI uses Inter Regular in the browser. Weight, spacing, navigation contents, abbreviated inspector fields and small viewport behavior still differ. The canvas exposed only a textbox to the Chrome accessibility snapshot. Screen-reader parity is blocked.
-- macOS ran the native window and benchmark. Manual desktop appearance, IME, clipboard, keyboard-only traversal, zoom, touch, high contrast and screen readers still need verification. Windows has native replay evidence for the 10,000-Pod interaction only. Playwright Firefox stopped during temporary profile creation. WebKit timed out before navigation committed. Safari itself remains untested. No non-Chrome browser support claim follows from the WASM build.
-- The prototype covers synthetic read-only navigation and inspection. Events, logs, GKE history, container details, resource discovery, watch recovery and permission states are simplified. Full tab controls, offscreen accessibility, scroll anchoring during churn and failure recovery require further work. Files, shells, forwarding, mutations and YAML editing have no operational implementation. No real cluster access or production profile is involved.
-- All other resources, hosted authentication, permissions, saved profiles, terminals, graphs, updates and packaging remain on React. Follow the [approved migration gates](../../../docs/superpowers/specs/2026-12-19-gpui-pods-explorer-design.md) before considering any change.
+- macOS ran the native window and benchmark. Manual desktop appearance, IME, clipboard, keyboard-only traversal, zoom, touch, high contrast and screen readers still need verification. The 10,000-Pod native replay covers Windows and macOS. Playwright Firefox 162.0.1 and WebKit 27.2 passed the synthetic browser suite, including selection of the last Pod in the 100,000-row list. The launcher now isolates Firefox support files and uses port 4173 for the synthetic preview. Chrome 159, Firefox 162.0.1 and WebKit 27.2 also passed the connected suite and the selector and routing checks on macOS using synthetic profiles. Safari itself remains untested. Browser timing and memory comparisons above cover Chrome only.
+- The synthetic executable uses simplified responses for events, logs, GKE history, container details, resource discovery and permission states. Its timings describe only that executable.
+
+## Connected preview coverage
+
+Run `node scripts/parity.mjs` from the repository root after [preparing the workstation](../../../CONTRIBUTING.md#windows-and-macos-parity). Both native PR jobs run the locked desktop adapter tests with only `live` and then the full GPUI suite with all six options. Require explicit passes for profile isolation, account management, recovery, resource operations, terminal echo, forwarding and volume cleanup. An ignored or missing adapter scenario fails the job. The synthetic checks do not establish native appearance, assistive technology or real-cluster behavior.
+
+The [opt-in explorer](../README.md#connected-preview) uses a shared Rust view on desktop and in WebAssembly. The browser still uses TypeScript for host access. The following checks use generated data, isolated profiles and local services.
+
+| Workflow | Evidence | Limits |
+| --- | --- | --- |
+| About | [Build metadata and license tests](../src/about.rs) and [browser checks](../README.md#about-kubecmdr) cover the release version, notices, keyboard navigation, retained Pod selection and delayed cluster saves. | The [desktop comparison](#desktop-comparison-on-24-december-2026) covers keyboard opening and closing on macOS and Windows. Native assistive technology remains unverified. |
+| Connections | [Selection tests](connections.rs) cover same-named contexts, saved endpoints and provider filtering. The [browser checks](../README.md#connections-screen) exercise saved, empty and hosted profiles, retries and narrow screens. | Credential checks use simulated sign-in, ADC and hosted sessions. Desktop tests use temporary files. Real OAuth, native file dialogs and OS credential storage still need manual verification. |
+| Cluster menu | [Selection tests](connections.rs) check full selections, validation and host replies. The [browser suite](connected.mjs) covers saving, retargeting, removal, switching, interrupted sign-in and tab-only saves. The [desktop adapter](../src/live/native.rs) saves, retargets and removes a profile using a temporary kubeconfig on both LF and CRLF checkouts. | Synthetic profiles only. Interactive Windows and real cluster behavior still need verification. |
+| OIDC recovery | [Selection and status checks](connections.rs) cover same-named contexts, revocation and retries. The [browser suite](connected.mjs) exercises cancellation during start and polling, save failures, warnings and reconnection. The [native adapter test](../src/live/native.rs) rejects a stale binding before launch. | Browser replies are simulated. Real issuer sign-in and OS credential storage require separate verification. |
+| Resource lists | [Inventory tests](inventory.rs) cover sorted and filtered watches and identity through relists. The connected browser suite checks paging, session changes and cancellation. The `--anchor` scenario compares row positions before and after updates in Chrome, Firefox and WebKit. | Scrolling support covers the main table. Combined Routes, graphs, trees and detail panes have separate navigation. |
+| Secret details | [Request tests](schema.rs) bind one key to the selected summary. The [desktop adapter](../src/live/native.rs) checks text, binary and stale versions against a synthetic TLS API. The [browser checks](../README.md#secret-details) cover masking, cancellation, copy, errors, focus and rotation. | Browser tests use a simulated clipboard. Native clipboard, window activation and real-cluster checks remain outstanding. |
+| Pod inspector | [Connected interactions](connected.mjs) exercise Overview, container state, configuration, [event ordering](inspection.rs), virtual scrolling through 2,000 synthetic events, log following, YAML copy feedback and keyboard fallback, [metric history](history.rs), time labels, keyboard inspection and denied reads. | Synthetic history and permission responses cannot establish cloud account behavior. |
+| Cluster and network data | The connected tests cover Cluster Info, Nodes, controller and selector totals, autoscalers, Gateway relationships and grouped route matches. | Permission gaps can leave totals incomplete. Routing usage follows selected Pods and does not measure network traffic. |
+| Optional volume browser | [Binding tests](volumes.rs), [tree tests](files.rs), a [desktop helper lifecycle test](../src/live/native.rs) and [browser interactions](connected.mjs) cover consent, a private window, file reads, extension and cleanup. | Synthetic fixtures. Real storage, admission policy and [cleanup](../../../docs/guides/acceptance.md#verify-volume-cleanup) require separate acceptance. |
+| Optional port forwarding | [Target checks](local_access.rs), desktop loopback echo and [browser checks](../README.md#optional-port-forwarding) cover port selection, auto-assignment, web opening, owner invalidation and stop. | Opt-in on macOS and Windows desktop and local web. Hosted sessions refuse forwarding. Real-cluster forwarding remains unverified. |
+| Optional Pod Files | [Directory tests](local_access.rs), [tree and paging tests](files.rs), desktop consent checks and [browser checks](../README.md#optional-pod-files) cover folder expansion, highlighted YAML, preview paging, hidden entries, refresh, container switching, cancellation and operator denial. | Synthetic fixtures. Real-cluster access remains unverified. |
+| Optional Pod shells | [Terminal tests](terminal.rs), desktop TLS echo and [browser checks](../README.md#optional-pod-shells) cover framing, mouse modes, local selection, scrollback, keyboard tab navigation, tab isolation, resize, exit and cleanup. | Desktop and local web only. Real exec, platform clipboard behavior, accessibility and full terminal emulation remain unverified. |
+| Optional workload actions | [Confirmation tests](workload_actions.rs), a desktop scale fixture and [browser checks](../README.md#optional-workload-actions) exercise Deployment and StatefulSet commands. | Separate build switch. Live mutations and visual parity remain unverified. |
+| Optional YAML editor | [Session tests](yaml_edit.rs), the desktop adapter fixture and [browser checks](../README.md#optional-yaml-editor) cover live draft search, changed lines, validation errors, caret restoration, keyboard discard confirmation, delayed no-change replies, undo, field labels, grouped server changes, conflict resolution by original index, keyboard scrolling and separate confirmation for local and server reviews. | Requires an enabled build and host permission. Live writes and full editor parity remain unverified. |
+| CronJobs and FluxCD | Browser tests exercise calendar navigation, source trees, graphs and nested releases. Rust tests cover [schedule boundaries](calendar.rs) and [graph budgets](flux_graph.rs). | Graphs can be partial. Calendar results describe projected starts. |
+
+A Chrome run against the local server and a synthetic TLS API serving 10,000 Pods verified directory listing, recursive size, a text preview and TCP echo through an automatically assigned loopback port. Stopping the listener returned an empty list. No real cluster was used.
+
+An additional Chrome run used the local server with a temporary profile and a synthetic TLS API serving 10,000 Pods. Filtering to one Pod and launching a terminal opened one exec stream. The fixture received a resize and the expected input, echoed the text and returned a successful exit. This was a functional check. It did not measure terminal performance.
+
+See the [connected verification guide](../README.md#verify-connected-behavior) for memory measurements, scope and commands. The synthetic timing tables above do not measure a connected deployment.
+
+React remains the supported application for account setup and recovery, file access, terminals, forwarding, editing YAML, mutations, updates and release packaging. Real-cluster validation, accessibility and platform coverage remain open. Follow the [approved migration gates](../../../docs/superpowers/specs/2026-12-19-gpui-pods-explorer-design.md) before considering any change.
