@@ -811,6 +811,7 @@ for (const [filename, workflow] of workflows) {
         assert.equal(replay.shell, "bash");
         assert.deepEqual(replay.run.trim().split("\n"), [
           "node --test tests/native-replay.test.mjs",
+          "node tests/benchmark.mjs",
           "cargo build --locked --release --bin gpui-pods",
           "cargo test --locked --release",
           "node tests/native-replay.mjs",
