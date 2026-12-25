@@ -1,0 +1,74 @@
+use gpui::{prelude::*, *};
+include!(concat!(env!("OUT_DIR"), "/icons.rs"));
+pub const CHROME: u32 = 0x29252f;
+pub const PEACH: u32 = 0xffbc7a;
+pub const LIGHT: u32 = 0xf7f1ed;
+pub const INK: u32 = 0x302931;
+pub const MUTED: u32 = 0x6d6060;
+pub const LINE: u32 = 0xe6ded9;
+pub const BORDER: u32 = 0xd7cac4;
+pub const ACCENT: u32 = 0xac400f;
+pub const TINT: u32 = 0xffebdb;
+pub const BG: u32 = 0xfaf8f7;
+pub const RAISED: u32 = 0x39333e;
+pub const WHITE: u32 = 0xffffff;
+pub const GREEN: u32 = 0x096846;
+pub fn icon(name: &str) -> Svg {
+    svg()
+        .text_color(rgb(MUTED))
+        .data(artwork(name).as_bytes())
+        .size(px(16.))
+        .flex_shrink_0()
+}
+pub fn line() -> Div {
+    div().flex().items_center().flex_shrink_0().gap(px(6.))
+}
+pub fn column() -> Div {
+    div().flex().flex_col().min_h_0().min_w_0()
+}
+pub fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
+    line()
+        .id(id)
+        .role(accesskit::Role::Button)
+        .aria_label(label)
+        .focusable()
+        .tab_index(0)
+        .cursor_pointer()
+        .rounded(px(6.))
+        .h(px(28.))
+        .px(px(8.))
+        .border_1()
+        .border_color(rgb(BORDER))
+        .bg(rgb(WHITE))
+        .text_color(rgb(INK))
+        .hover(|el| el.bg(rgb(0xfff6ef)).border_color(rgb(0xba9f90)))
+        .focus_visible(|el| el.border_color(rgb(ACCENT)))
+}
+pub fn badge(status: &str) -> Div {
+    let (ink, bg) = match status {
+        "Running" | "Ready" | "Completed" => (GREEN, 0xdef6eb),
+        "Pending" | "ContainerCreating" | "Waiting" => (0x854900, 0xfff1ce),
+        _ => (0xa22d1e, 0xffebe8),
+    };
+    line()
+        .px(px(7.))
+        .h(px(20.))
+        .rounded(px(5.))
+        .bg(rgb(bg))
+        .text_color(rgb(ink))
+        .text_size(px(12.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(status.to_string())
+}
+pub struct Tip(pub String);
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        line()
+            .bg(rgb(CHROME))
+            .text_color(rgb(LIGHT))
+            .p_2()
+            .rounded_md()
+            .text_size(px(12.))
+            .child(self.0.clone())
+    }
+}

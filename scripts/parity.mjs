@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 
 export function verifyResults(output) {
   const lines = new Set(output.split(/\r?\n/));
@@ -51,12 +51,30 @@ export function verifyPrivateStore(output) {
     throw Error("Missing private store test");
 }
 
+// Keep the fixture in the two native checks. The merge verifier requires
+// exactly six checks, and private-store is a second pass in the same job.
+export function runPodsReplay(platform, privateStore, run = execFileSync) {
+  if (privateStore || !["darwin", "win32"].includes(platform)) return;
+  const options = { cwd: "experiments/gpui-pods", stdio: "inherit" };
+  run(process.execPath, ["--test", "tests/native-replay.test.mjs"], options);
+  run(process.execPath, ["tests/benchmark.mjs"], options);
+  run(
+    "cargo",
+    ["build", "--locked", "--release", "--bin", "gpui-pods"],
+    options,
+  );
+  run("cargo", ["test", "--locked", "--release"], options);
+  run(process.execPath, ["tests/native-replay.mjs"], options);
+}
+
 if (import.meta.main) {
   const [mode] = process.argv
     .slice(2)
     .filter((arg) => arg !== "--private-store");
   const privateStore = process.argv.includes("--private-store");
-  const result = spawn("cargo", testArgs(mode, privateStore), {
+  const args = testArgs(mode, privateStore);
+  runPodsReplay(process.platform, privateStore);
+  const result = spawn("cargo", args, {
     stdio: ["ignore", "pipe", "inherit"],
   });
   const closed = new Promise((resolve, reject) => {

@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "pod-reference"
+version = "0.0.0"
+license = "BUSL-1.1"
+edition = "2021"
+publish = false
+
+[dependencies]
+tauri = { version = "=2.13.1", features = ["custom-protocol"] }
+kubecmdr-core = { path = "../../../crates/core" }
+
+[build-dependencies]
+tauri-build = "=2.8.1"
