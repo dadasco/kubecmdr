@@ -72,6 +72,17 @@ The revised workload replaces the last upsert with a change to api-000181 from R
 
 Both GPUI clients passed the revised timing check. The first revised native React run timed out at 90 seconds after reporting 100 changes. Its isolated retry completed. Native memory figures omit WebKit helpers. Additional trials on an idle machine are needed. Do not compare the raw `maxFrameMs` field directly. GPUI sometimes samples every second animation callback while the React harness samples every callback.
 
+## Hosted native interaction checks
+
+The [25 December 2026 run](https://github.com/dadasco/kubecmdr/actions/runs/51801470815) at `d7619d4` used release builds of the synthetic executable. Both runners passed 14 Rust tests and three independent 10,000-Pod window replays. All six restored the full list after filtering, scrolled to offset 180 and rendered the change to Pod 181 after 120 updates. The windows had different available heights. Windows rendered 23 rows and macOS rendered 21.
+
+| Hosted system | First list | Search | Clear | 120 updates |
+| --- | ---: | ---: | ---: | ---: |
+| [Windows Server 2022](https://github.com/dadasco/kubecmdr/actions/runs/51801470815/job/160145453305) | 142 ms | 42 ms | 47 ms | 11.959 s |
+| [macOS 15](https://github.com/dadasco/kubecmdr/actions/runs/51801470815/job/160145453568) | 152 ms | 33 ms | 219 ms | 11.949 s |
+
+These are three-run medians. Hosted macOS clear times of 216, 219 and 237 ms exceeded the 100 ms [reference M5 Pro target](../../../docs/superpowers/specs/2026-12-19-gpui-pods-explorer-design.md). The hosted check verifies interaction correctness on both systems. It does not establish a performance pass for the hosted Mac. The benchmark file retains the original reference measurements for macOS and Chrome and adds the first three Windows runs. Keep results from different machines separate when calculating medians. This replay measures neither native memory nor OS input handling.
+
 ## Original workload
 
 [Raw trials](measurements.jsonl) include failures. The original table shows medians of three completed 10,000-Pod trials per interface. Times are milliseconds. Memory is sampled resident MiB. The native columns omit WebKit helpers and cannot establish a desktop memory saving.
@@ -124,13 +135,24 @@ TAURI_CONFIG='{"build":{"frontendDist":"../../../experiments/gpui-pods/target/po
 node tests/record.mjs macOS react 10000 10000 10000 1000
 ```
 
-Save the JSON lines to a new file and pass it to `node tests/benchmark.mjs FILE`. The assertions require three revised GPUI trials with the final change visible on each platform, check timing and bound the rendered row count. The original measurements remain in the file to preserve the comparison.
+For native interaction evidence, keep the desktop unlocked. After `npm ci` at the repository root, run these commands from the preview directory on Windows and macOS with the same source revision.
+
+```sh
+cargo build --locked --release --bin gpui-pods
+cargo test --locked --release
+node --test tests/native-replay.test.mjs
+node tests/native-replay.mjs
+```
+
+The [native parity jobs](../../../.github/workflows/parity.yml) run these checks through [the shared test script](../../../scripts/parity.mjs) on both Windows and macOS. Each job tests the standalone preview before the connected explorer and the supported application. The private store pass skips the replay to avoid running it twice. Each launch opens the real window with 10,000 synthetic Pods. GPUI frame callbacks filter to one result, clear the filter, scroll to offset 180 and apply 120 updates. Success requires the last status change to appear in the rendered rows. This exercises the application through its controls and view model. It does not simulate OS keyboard or mouse events.
+
+Combine the three JSON output lines from each native system with the Chrome trials. Save the combined data to a new file and pass it to `node tests/benchmark.mjs FILE`. The assertions require three revised GPUI trials with the final change visible on each platform, bound the rendered row count and verify scroll position for both desktops. The same median timing thresholds apply to Windows, macOS and Chrome. The original measurements remain in the file to preserve the comparison.
 
 ## Workflow evidence and outstanding checks
 
 - Run `node tests/connected.mjs --namespaces` to check the namespace dialog with 40 pages of synthetic names. Verify that Space reveals a scrolled-away choice before toggling it and that Escape restores the trigger even after typing. Check that selecting **All namespaces** twice starts only one new watch.
 - Chrome passed search, sort, scroll, copy and cut against a test clipboard, manual multiple namespace entry after denied discovery, selection by UID, 390 px overlay, tab switching, expand and restore, snapshot retry, replacement, cluster changes, denied watch, load error, expiry and empty data. Screenshots cover 1200 × 800, 1440 × 900, widths 910 and 911, and 390 × 844. The original React reference was captured at 1200 × 800. GPUI uses Inter Regular in the browser. Weight, spacing, navigation contents, abbreviated inspector fields and small viewport behavior still differ. The canvas exposed only a textbox to the Chrome accessibility snapshot. Screen-reader parity is blocked.
-- macOS ran the native window and benchmark. Manual desktop appearance, IME, clipboard, keyboard-only traversal, zoom, touch, high contrast and screen readers still need verification. This benchmark has no Windows measurements. Playwright Firefox 162.0.1 and WebKit 27.2 passed the synthetic browser suite, including selection of the last Pod in the 100,000-row list. The launcher now isolates Firefox support files and uses port 4173 for the synthetic preview. Chrome 159, Firefox 162.0.1 and WebKit 27.2 also passed the connected suite and the selector and routing checks on macOS using synthetic profiles. Safari itself remains untested. Browser timing and memory comparisons above cover Chrome only.
+- macOS ran the native window and benchmark. Manual desktop appearance, IME, clipboard, keyboard-only traversal, zoom, touch, high contrast and screen readers still need verification. The 10,000-Pod native replay covers Windows and macOS. Playwright Firefox 162.0.1 and WebKit 27.2 passed the synthetic browser suite, including selection of the last Pod in the 100,000-row list. The launcher now isolates Firefox support files and uses port 4173 for the synthetic preview. Chrome 159, Firefox 162.0.1 and WebKit 27.2 also passed the connected suite and the selector and routing checks on macOS using synthetic profiles. Safari itself remains untested. Browser timing and memory comparisons above cover Chrome only.
 - The synthetic executable uses simplified responses for events, logs, GKE history, container details, resource discovery and permission states. Its timings describe only that executable.
 
 ## Connected preview coverage

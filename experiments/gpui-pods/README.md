@@ -342,7 +342,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory "$CARGO_TARGET_DIR/pods
 
 Use port 4173 for the synthetic preview. WebKit blocks port 4190. The connected app continues to use its existing private session URL.
 
-Open [the browser preview](http://127.0.0.1:4173/). The desktop command blocks until you close the window. Start the server in a second terminal to use both. Build artifacts are local and unshipped. On Windows use the native Rust toolchain with the [repository prerequisites](../../docs/guides/windows.md) and a Bash shell. Windows verification is outstanding.
+Open [the browser preview](http://127.0.0.1:4173/). The desktop command blocks until you close the window. Start the server in a second terminal to use both. Build artifacts are local and unshipped. On Windows use the native Rust toolchain with the [repository prerequisites](../../docs/guides/windows.md) and a Bash shell. Use the native replay below to verify the prototype independently on each desktop.
 
 Try [stale data](http://127.0.0.1:4173/?scenario=stale), [GKE history](http://127.0.0.1:4173/?gke) or [a larger list](http://127.0.0.1:4173/?count=100000). Use the equivalent desktop arguments `--scenario=stale`, `--gke` and `--count=100000`. The default count is 10,000, bounded to 1–100,000. The default scenario is live. Other scenarios are pending, empty, denied, namespace-denied, error, expired, replacement, partial and metrics-denied. Use the last two with GKE. A stale snapshot fails its first detail refresh and can be retried. Replacement changes the selected identity after opening the panel. All log, event and metrics data is synthetic.
 
@@ -353,6 +353,8 @@ Select a row or use the up and down keys with the workspace focused. Escape clea
 ```sh
 cargo test --release --locked
 cargo fmt -- --check
+node --test tests/native-replay.test.mjs
+node tests/native-replay.mjs
 npm install --prefix ../../target/browser --ignore-scripts --no-audit playwright-core@1.66.1
 node tests/browser.mjs
 node tests/benchmark.mjs
