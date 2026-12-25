@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prepared a disabled [private CLA decision workflow](docs/guides/cla-review.md#provision-a-private-ownership-decision) with signed instructions, create-only storage and independent readback.
+
 - Updated [fork review requirements](docs/guides/cla-review.md#source-review-policy) for sole maintainer contributions through the linked account. Independent human approval remains mandatory for other contributors.
 
 - Added a [production coordinator diagnostic](docs/guides/cla-review.md#verify-the-production-coordinator-while-suspended) for three protected GitHub jobs while external merges are suspended.
