@@ -89,7 +89,7 @@ node --test tests/native-replay.test.mjs
 node tests/native-replay.mjs
 ```
 
-The [hosted replay](../../../.github/workflows/gpui-pods.yml) runs these checks separately from the supported application's native suites. Each launch opens the real window with 10,000 synthetic Pods. GPUI frame callbacks filter to one result, clear the filter, scroll to offset 180 and apply 120 updates. Success requires the last status change to appear in the rendered rows. This exercises the application through its controls and view model. It does not simulate OS keyboard or mouse events.
+The [native parity jobs](../../../.github/workflows/parity.yml) run these checks through [the shared test script](../../../scripts/parity.mjs) on both Windows and macOS. Each job tests the standalone preview before the supported application. The private store pass skips the replay to avoid running it twice. Each launch opens the real window with 10,000 synthetic Pods. GPUI frame callbacks filter to one result, clear the filter, scroll to offset 180 and apply 120 updates. Success requires the last status change to appear in the rendered rows. This exercises the application through its controls and view model. It does not simulate OS keyboard or mouse events.
 
 Combine the three JSON output lines from each native system with the Chrome trials. Save the combined data to a new file and pass it to `node tests/benchmark.mjs FILE`. The assertions require three revised GPUI trials with the final change visible on each platform, bound the rendered row count and verify scroll position for both desktops. The same median timing thresholds apply to Windows, macOS and Chrome. The original measurements remain in the file to preserve the comparison.
 

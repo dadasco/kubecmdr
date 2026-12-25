@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parse } from "yaml";
-import { testArgs, verifyPrivateStore, verifyResults } from "./parity.mjs";
+import {
+  runPodsReplay,
+  testArgs,
+  verifyPrivateStore,
+  verifyResults,
+} from "./parity.mjs";
 
 test("each native host scenario must explicitly pass", () => {
   const lines = [
@@ -144,4 +149,32 @@ test("a missing or ignored private store test blocks parity", () => {
     line + "ay",
   ])
     assert.throws(() => verifyPrivateStore(bad));
+});
+
+test("both desktops run the complete Pods replay once in their existing native job", () => {
+  const expected = [
+    [process.execPath, "--test", "tests/native-replay.test.mjs"],
+    [process.execPath, "tests/benchmark.mjs"],
+    ["cargo", "build", "--locked", "--release", "--bin", "gpui-pods"],
+    ["cargo", "test", "--locked", "--release"],
+    [process.execPath, "tests/native-replay.mjs"],
+  ];
+  for (const platform of ["darwin", "win32"]) {
+    const commands = [];
+    const record = (file, args, options) => {
+      assert.equal(options.cwd, "experiments/gpui-pods");
+      assert.equal(options.stdio, "inherit");
+      commands.push([file, ...args]);
+    };
+    runPodsReplay(platform, false, record);
+    runPodsReplay(platform, true, record);
+    assert.deepEqual(commands, expected);
+    assert.throws(
+      () =>
+        runPodsReplay(platform, false, () => {
+          throw Error("failed check");
+        }),
+      /failed check/,
+    );
+  }
 });

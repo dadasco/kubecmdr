@@ -774,50 +774,6 @@ for (const [filename, workflow] of workflows) {
   if (filename === "dependencies.yml") {
     assert.deepEqual(workflow.on, { workflow_call: null });
     jobs.set("dependencies", workflow.jobs.dependencies);
-  } else if (filename === "gpui-pods.yml") {
-    test("the standalone Pods preview runs the same native replay on both desktops", () => {
-      assert.deepEqual(workflow.on, {
-        pull_request: {
-          paths: [
-            "experiments/gpui-pods/**",
-            "crates/model/**",
-            ".github/workflows/gpui-pods.yml",
-            "scripts/private-temp.ps1",
-            "package-lock.json",
-          ],
-        },
-      });
-      const entries = Object.entries(workflow.jobs);
-      assert.deepEqual(
-        entries.map(([name, job]) => [name, job["runs-on"]]),
-        [
-          ["pods-macos", "macos-15"],
-          ["pods-windows", "windows-2022"],
-        ],
-      );
-      assert.deepEqual(entries[0][1].steps, entries[1][1].steps);
-      for (const [, job] of entries) {
-        assert.equal(
-          job.if,
-          "github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498",
-        );
-        assert.equal(job.needs, undefined);
-        assert.equal(job.environment, undefined);
-        assert.ok(!job["continue-on-error"]);
-        const replay = job.steps.at(-1);
-        assert.equal(replay.if, undefined);
-        assert.ok(!replay["continue-on-error"]);
-        assert.equal(replay["working-directory"], "experiments/gpui-pods");
-        assert.equal(replay.shell, "bash");
-        assert.deepEqual(replay.run.trim().split("\n"), [
-          "node --test tests/native-replay.test.mjs",
-          "node tests/benchmark.mjs",
-          "cargo build --locked --release --bin gpui-pods",
-          "cargo test --locked --release",
-          "node tests/native-replay.mjs",
-        ]);
-      }
-    });
   } else if (filename === "parity.yml") {
     test("native parity runs only on same-repository maintainer PRs", () => {
       assert.deepEqual(workflow.on, { pull_request: null });

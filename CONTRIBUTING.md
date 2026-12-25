@@ -60,7 +60,7 @@ If parity tests cannot load the generated module, verify `wasm-bindgen --version
 
 Every new or changed feature must work equivalently on Windows and macOS, including defaults, protections and recovery. Before introducing any difference, obtain explicit maintainer agreement. Document each exception, its scope and the approval in the PR and review evidence. Missing tests or an unavailable runner grant no exception.
 
-On each native system run `npm run build:desktop`, `npm run build:web`, `npm test -- --run` and `node scripts/parity.mjs` after setup. Use a private user temp directory for Windows fixtures. The script runs local, desktop and server tests and checks for successful desktop, two-tab, revocation and profile isolation scenarios. Require both [native checks](docs/guides/branch-protection.md#native-parity-checks) on the current revision before merging, alongside all existing requirements.
+On each native system run `npm run build:desktop`, `npm run build:web`, `npm test -- --run` and `node scripts/parity.mjs` after setup. Use a private user temp directory for Windows fixtures. Keep the desktop unlocked while the [synthetic Pods replay](experiments/gpui-pods/tests/parity.md#reproduce) opens three windows in sequence. A locked session can prevent frame updates and cause a timeout. The script runs local, desktop and server tests and checks for successful desktop, two-tab, revocation and profile isolation scenarios. Require both [native checks](docs/guides/branch-protection.md#native-parity-checks) on the current revision before merging, alongside all existing requirements.
 
 ### Native test caches
 
