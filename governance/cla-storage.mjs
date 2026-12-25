@@ -33,6 +33,7 @@ export async function withStorage(
     "initial-create",
     "initial-verify",
   ].includes(mode);
+  const provisioning = mode === "provision";
   const withdrawing = mode === "withdrawal";
   const scoped = mode === "merge" || mode === "reply";
   const peer = mode === "relay-scoped";
@@ -47,6 +48,7 @@ export async function withStorage(
     );
   check(
     initializing ||
+      provisioning ||
       withdrawing ||
       synthetic ||
       mode === "intake" ||
@@ -117,6 +119,14 @@ export async function withStorage(
         check(operation === "get-object" && Key === "v1/order/" + env.binding);
       if (mode === "challenge")
         check(operation === "get-object" && Key === "v1/order/current");
+      if (provisioning)
+        check(
+          operation === "get-object" ||
+            (operation === "put-object" &&
+              /^v1\/decisions\/[a-f0-9]{64}$/.test(Key) &&
+              args[0] === "--if-none-match" &&
+              args[1] === "*"),
+        );
       if (initializing)
         check(
           Key === "v1/order/current" &&
@@ -148,6 +158,7 @@ export async function withStorage(
           (!synthetic && Key === "v1/order/current") ||
           (synthetic && /^v1\/order\/[a-f0-9]{64}$/.test(Key)) ||
           ((synthetic ||
+            provisioning ||
             withdrawing ||
             (mode === "reader" && operation === "get-object")) &&
             /^v1\/(decisions|withdrawn)\/[a-f0-9]{64}$/.test(Key)),
@@ -532,6 +543,40 @@ export async function withStorage(
       return await work((target, policy) =>
         withdrawDecision(current(), target, policy),
       );
+    if (provisioning) {
+      let used = false;
+      const suspended = async () => {
+        const row = await current().read();
+        check(
+          row.status === "suspended" && row.decision === null && !row.relay,
+        );
+      };
+      return await work(
+        { lookup: store.lookup },
+        (digest) => decision(digest),
+        undefined,
+        async (digest, bytes) => {
+          check(
+            !used &&
+              typeof digest === "string" &&
+              /^[a-f0-9]{64}$/.test(digest) &&
+              Buffer.isBuffer(bytes) &&
+              bytes.length > 0 &&
+              bytes.length <= 262144,
+          );
+          used = true;
+          await suspended();
+          check((await marker(digest)) !== withdrawn);
+          await client.putObject({
+            Key: "v1/decisions/" + digest,
+            Body: bytes,
+            IfNoneMatch: "*",
+          });
+          check((await decision(digest)).equals(bytes));
+          await suspended();
+        },
+      );
+    }
     if (mode === "challenge") return await work(current().read);
     if (scoped) return await work(current());
     if (mode === "reader")

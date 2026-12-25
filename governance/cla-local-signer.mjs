@@ -207,3 +207,56 @@ export async function prepareWithdrawal(pem, passphrase, record) {
     if (Buffer.isBuffer(passphrase)) passphrase.fill(0);
   }
 }
+
+// Prepare a private, one-use storage instruction, never a coverage signature.
+// The custodian supplies a fresh, independently reviewed decision, not an R2 export.
+export async function prepareProvision(pem, passphrase, record) {
+  try {
+    const { provisionMessage, provisionInput } =
+      await import("./cla-provision.mjs");
+    const { run, repositoryId, tip, signer, text } = record;
+    const source = revision(record.source),
+      target = revision(record.target);
+    const decision = structuredClone(record.decision);
+    const issued = Date.now();
+    check(
+      Buffer.isBuffer(passphrase) &&
+        passphrase.length > 0 &&
+        Buffer.isBuffer(pem) &&
+        pem.length < 4096 &&
+        pem.toString().startsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----"),
+    );
+    const key = createPrivateKey({ format: "pem", key: pem, passphrase });
+    check(
+      key.asymmetricKeyType === "ed25519" &&
+        text !== coveragePin &&
+        createPublicKey(key)
+          .export({ format: "der", type: "spki" })
+          .toString("base64") === text,
+    );
+    const packet = {
+      run,
+      issued,
+      source,
+      target,
+      decision,
+      repositoryId,
+      tip,
+      signer,
+      text,
+    };
+    const signature = sign(null, provisionMessage(packet), key).toString(
+      "base64url",
+    );
+    const raw = Buffer.from(JSON.stringify({ ...packet, signature })).toString(
+      "base64url",
+    );
+    await provisionInput(
+      { GITHUB_RUN_ID: run, GITHUB_SHA: source.baseSha, CLA_PROVISION: raw },
+      Date.now(),
+    );
+    return raw;
+  } finally {
+    if (Buffer.isBuffer(passphrase)) passphrase.fill(0);
+  }
+}

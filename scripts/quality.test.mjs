@@ -17,6 +17,45 @@ for (const [filename, workflow] of workflows) {
     assert.deepEqual(workflow.permissions, { contents: "read" });
     assert.equal(Object.hasOwn(workflow.on, "pull_request_target"), false);
     const checked = structuredClone(workflow);
+    if (filename === "cla-provision.yml") {
+      const expected = structuredClone(
+        workflows.find(([n]) => n === "cla-withdraw.yml")[1],
+      );
+      expected.name = "Provision a private CLA decision";
+      expected.concurrency = "cla-provision";
+      const { before, withdraw: provision, after } = expected.jobs;
+      expected.jobs = { before, provision, after };
+      after.needs = "provision";
+      const writer = provision.steps[2].env;
+      delete writer.CLA_WITHDRAWAL;
+      for (const job of Object.values(expected.jobs)) {
+        job.if +=
+          " && vars.CLA_PROVISION_ENABLED == 'true' && vars.CLA_INTEGRATION_REVIEW == 'true' && vars.CLA_COLLECTION_ENABLED == 'true' && vars.CLA_EXTERNAL_ENABLED == ''";
+        Object.assign(job.permissions, {
+          checks: "read",
+          issues: "read",
+          "pull-requests": "read",
+        });
+        job.steps[2].run = "node governance/cla-provision.mjs";
+        const env = job.steps[2].env;
+        for (const k of [
+          "PROVISION_ENABLED",
+          "INTEGRATION_REVIEW",
+          "COLLECTION_ENABLED",
+          "EXTERNAL_ENABLED",
+        ])
+          env["CLA_" + k] = "${{ vars.CLA_" + k + " }}";
+        for (const k of [
+          "R2_ACCOUNT_ID",
+          "R2_ACCESS_KEY_ID",
+          "R2_SECRET_ACCESS_KEY",
+        ])
+          env[k] = "${{ secrets.CLA_" + k + " }}";
+        env.CLA_PROVISION = "${{ secrets.CLA_PROVISION }}";
+      }
+      assert.deepEqual(checked, expected);
+      return;
+    }
     if (filename === "cla-withdraw.yml" || filename === "cla-coordinate.yml") {
       const live = filename === "cla-coordinate.yml";
       const r2 = "R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY";
@@ -839,6 +878,7 @@ for (const [filename, workflow] of workflows) {
       "cla-maintainer.yml",
       "cla-coordinate.yml",
       "cla-withdraw.yml",
+      "cla-provision.yml",
       "cla-pilot.yml",
       "cla-approval.yml",
       "cla-external.yml",
@@ -1133,7 +1173,9 @@ test("only the isolated dependency job authorizes the hosted inventory", () => {
 test("PR work is cancelled per workflow and PR without cancelling releases", () => {
   for (const [, workflow] of workflows) {
     if (!Object.hasOwn(workflow.on, "pull_request")) {
-      if (workflow.name === "Initialize suspended CLA order")
+      if (workflow.name === "Provision a private CLA decision")
+        assert.equal(workflow.concurrency, "cla-provision");
+      else if (workflow.name === "Initialize suspended CLA order")
         assert.equal(workflow.concurrency, "cla-initialize");
       else if (
         !["Verify OpenAI policy", "Dependencies"].includes(workflow.name)
