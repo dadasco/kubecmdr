@@ -1,10 +1,12 @@
+import { verifyNativeRuns } from "./native-replay.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const runs = readFileSync(process.argv[2] || "tests/measurements.jsonl", "utf8")
   .trim()
   .split("\n")
   .map((line) => JSON.parse(line));
-for (const platform of ["macOS", "Chrome"]) {
+verifyNativeRuns(runs);
+for (const platform of ["macOS", "Windows", "Chrome"]) {
   const cases = runs.filter(
     (r) =>
       r.platform === platform &&
