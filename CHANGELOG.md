@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Updated [fork review requirements](docs/guides/cla-review.md#source-review-policy) for sole maintainer contributions through the linked account. Independent human approval remains mandatory for other contributors.
+
 - Added a [production coordinator diagnostic](docs/guides/cla-review.md#verify-the-production-coordinator-while-suspended) for three protected GitHub jobs while external merges are suspended.
 
 - Added a [GPUI Pods prototype](experiments/gpui-pods/README.md) for testing virtualized lists on desktop and in the browser with synthetic Kubernetes data. It runs separately from the supported application.
