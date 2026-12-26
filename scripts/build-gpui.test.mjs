@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { profile, webInputs, desktopArtifact } from "./build-gpui.mjs";
+import {
+  bindgenCli,
+  profile,
+  webInputs,
+  desktopArtifact,
+} from "./build-gpui.mjs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const full =
@@ -70,4 +76,35 @@ test("package the exact binary reported by Cargo, including explicit target trip
   assert.equal(desktopArtifact(log), built.executable);
   assert.throws(() => desktopArtifact(JSON.stringify(helper)));
   assert.throws(() => desktopArtifact(log + "\n" + log));
+});
+
+test("the desktop and web entry points build the full GPUI client", () => {
+  const { scripts } = JSON.parse(readFileSync("package.json"));
+  for (const target of ["desktop", "web"]) {
+    assert.equal(
+      scripts["build:" + target],
+      "node scripts/build-gpui.mjs " + target + " --full",
+    );
+    assert.equal(profile([target, "--full"], {}).features, full);
+  }
+  assert.equal(scripts.dev, "node scripts/run-gpui.mjs");
+  const { build } = JSON.parse(readFileSync("src-tauri/tauri.conf.json"));
+  assert.equal(build.frontendDist, undefined);
+  assert.equal(build.devUrl, undefined);
+});
+
+test("web builds find a freshly installed local CLI before PATH is refreshed", () => {
+  for (const [platform, file] of [
+    ["win32", "wasm-bindgen.exe"],
+    ["darwin", "wasm-bindgen"],
+  ]) {
+    const suffix = join("target", "tools", "bin", file);
+    assert.ok(
+      bindgenCli(platform, (path) => path.endsWith(suffix)).endsWith(suffix),
+    );
+    assert.equal(
+      bindgenCli(platform, () => false),
+      "wasm-bindgen",
+    );
+  }
 });

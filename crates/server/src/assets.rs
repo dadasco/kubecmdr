@@ -5,8 +5,7 @@ use axum::{
 const FILES: &[(&str, &str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 pub async fn asset(uri: Uri) -> Response {
     let path = match uri.path() {
-        "/" | "/index.html" if cfg!(feature = "gpui-only") => "/assets/gpui.html",
-        "/" => "/index.html",
+        "/" | "/index.html" => "/assets/gpui.html",
         path => path,
     };
     match FILES.iter().find(|f| f.0 == path) {
@@ -16,21 +15,19 @@ pub async fn asset(uri: Uri) -> Response {
 }
 
 #[test]
-fn browser_build_embeds_only_the_selected_clients() {
+fn browser_build_embeds_only_gpui() {
     let has = |path: &str| FILES.iter().any(|(name, _, _)| *name == path);
-    assert_eq!(has("/index.html"), !cfg!(feature = "gpui-only"));
-    if cfg!(feature = "gpui-only") {
-        assert!(FILES
+    assert!(!has("/index.html"));
+    assert!(FILES
+        .iter()
+        .all(|(name, _, _)| name.starts_with("/assets/gpui")));
+    assert_eq!(
+        FILES
             .iter()
-            .all(|(name, _, _)| name.starts_with("/assets/gpui")));
-        assert_eq!(
-            FILES
-                .iter()
-                .filter(|(_, mime, _)| *mime == "application/wasm")
-                .count(),
-            1
-        );
-    }
+            .filter(|(_, mime, _)| *mime == "application/wasm")
+            .count(),
+        1
+    );
     for path in [
         "/assets/gpui.html",
         "/assets/gpui-pods.js",
@@ -39,6 +36,6 @@ fn browser_build_embeds_only_the_selected_clients() {
         "/assets/gpui-Inter-LICENSE.txt",
         "/assets/gpui-FiraMono-LICENSE.txt",
     ] {
-        assert_eq!(has(path), cfg!(feature = "gpui-ui"));
+        assert!(has(path), "missing {path}");
     }
 }

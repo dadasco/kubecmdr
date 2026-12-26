@@ -7,8 +7,8 @@ const { chromium } = createRequire(
 )("playwright-core");
 const [platform, ui, ...sizes] = process.argv.slice(2);
 const target = process.env.CARGO_TARGET_DIR || resolve("target");
-const isGpui = ui === "gpui";
-const url = isGpui ? "http://127.0.0.1:4173/" : "http://127.0.0.1:4191/";
+if (ui !== "gpui") throw Error("Expected gpui");
+const url = "http://127.0.0.1:4173/";
 function rss(pids) {
   const lines = execFileSync("ps", ["-p", pids.join(","), "-o", "rss="], {
     encoding: "utf8",
@@ -63,17 +63,15 @@ for (const size of sizes) {
     };
     run = () =>
       page
-        .goto(url + (isGpui ? "?bench&count=" : "?") + n, { timeout: 90000 })
+        .goto(url + "?bench&count=" + n, { timeout: 90000 })
         .catch((e) => done.resolve({ error: e.message }));
     close = () => browser.close();
   } else {
-    const binary = isGpui
-      ? resolve(target, "release/gpui-pods")
-      : resolve("../../target/reference/release/pod-reference");
+    const binary = resolve(target, "release/gpui-pods");
     let job;
     sample = async () => rss([job.pid])[0];
     run = () => {
-      job = spawn(binary, isGpui ? ["--bench", "--count=" + n] : [size], {
+      job = spawn(binary, ["--bench", "--count=" + n], {
         stdio: ["ignore", "pipe", "pipe"],
       });
       createInterface({ input: job.stdout }).on("line", message);

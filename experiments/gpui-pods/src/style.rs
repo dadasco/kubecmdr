@@ -68,11 +68,9 @@ pub mod console {
     }
 
     #[test]
-    fn console_matches_react_terminal_theme() {
-        let css = include_str!("../../../src/app.css");
-        assert!(css.contains(&format!("--terminal-bg: #{BACK:06x};")));
-        assert!(css.contains(&format!("--terminal-fg: #{FOREGROUND:06x};")));
-        assert!(css.contains(&format!("--terminal-font-size: {SIZE}px;")));
+    fn console_palette_and_line_geometry_are_stable() {
+        assert_eq!((BACK, FOREGROUND), (0x211e27, 0xfff4ea));
+        assert_eq!((SIZE, ROW, RADIUS), (11., 17., 7.));
     }
 }
 

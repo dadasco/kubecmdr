@@ -136,8 +136,7 @@ pub async fn run_local(options: LocalOptions) -> KResult<()> {
     });
     println!("Keep links private. Each grants access to your entire local server profile.\nOpen within 60 seconds. Press Enter for another link or Ctrl-C to stop.");
     let mut sweep = tokio::time::interval(Duration::from_secs(60));
-    let page = if cfg!(feature = "gpui-ui") && std::env::var("KUBECMDR_GPUI").as_deref() == Ok("1")
-    {
+    let page = if std::env::var("KUBECMDR_GPUI").as_deref() == Ok("1") {
         "assets/gpui.html"
     } else {
         ""

@@ -12,7 +12,7 @@ export const targets = new Map([
   ["x86_64-pc-windows-msvc", "kubecmdr-desktop"],
   ["aarch64-unknown-linux-musl", "kubecmdr-server"],
   ["x86_64-unknown-linux-musl", "kubecmdr-server"],
-  ["wasm32-unknown-unknown", "kubecmdr-wasm"],
+  ["wasm32-unknown-unknown", "gpui-pods"],
 ]);
 const holds = new Map(
   Object.entries(
@@ -91,11 +91,8 @@ export function restrictedScope(row, a) {
   );
 }
 
-export function checkGraph(target, output, gpui = false) {
-  const app =
-    gpui && target === "wasm32-unknown-unknown"
-      ? "gpui-pods"
-      : targets.get(target);
+export function checkGraph(target, output) {
+  const app = targets.get(target);
   const lines = output.trimEnd().split(/\r?\n/);
   const root = lines
     .shift()
@@ -123,11 +120,8 @@ export function checkGraph(target, output, gpui = false) {
   }
 }
 
-function cargoTree(dir, target, edges, gpui) {
-  const app =
-    gpui && target === "wasm32-unknown-unknown"
-      ? "gpui-pods"
-      : targets.get(target);
+function cargoTree(dir, target, edges) {
+  const app = targets.get(target);
   const args = [
     "tree",
     "--manifest-path",
@@ -156,14 +150,14 @@ function cargoTree(dir, target, edges, gpui) {
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
   });
-  checkGraph(target, output, gpui);
+  checkGraph(target, output);
   return output;
 }
 
 // Exclude host proc macros here so cross-target checks are reproducible.
 // The broader graph and compiler checks above still cover host dependencies.
-export function runtimeUnits(dir, target, gpui = false) {
-  const output = cargoTree(dir, target, "normal,no-proc-macro", gpui);
+export function runtimeUnits(dir, target) {
+  const output = cargoTree(dir, target, "normal,no-proc-macro");
   return [
     ...new Set(
       output
@@ -235,13 +229,13 @@ export function verifyRestrictions(
   dir,
   builds = [],
   home = process.env.CARGO_HOME || join(homedir(), ".cargo"),
-  gpui = false,
+  hostedCi = false,
 ) {
   const graphs = {};
   const pins = JSON.parse(
     readFileSync(new URL("../policy/runtime-graphs.json", import.meta.url)),
   );
-  if (gpui) {
+  if (hostedCi) {
     const proposed = JSON.parse(
       readFileSync(new URL("../policy/gpui-intake/ci.json", import.meta.url)),
     );
@@ -250,8 +244,8 @@ export function verifyRestrictions(
     }
   }
   for (const target of targets.keys()) {
-    cargoTree(dir, target, "normal,build", gpui);
-    const units = runtimeUnits(dir, target, gpui);
+    cargoTree(dir, target, "normal,build");
+    const units = runtimeUnits(dir, target);
     const digest = graphHash(units);
     reviewGraph(target, pins[target], digest);
     for (const build of builds.filter((b) => b.target === target))

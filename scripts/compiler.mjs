@@ -175,6 +175,10 @@ export function checkLibraryBuild(log) {
     throw Error("Missing reviewed GPUI library");
 }
 
+const lockfile = (kind) =>
+  kind === "wasm" ? "experiments/gpui-pods/Cargo.lock" : "Cargo.lock";
+const appName = (kind) => (kind === "wasm" ? "gpui-pods" : "kubecmdr-" + kind);
+
 const restricted = new Set([
   "dbus",
   "libdbus-sys",
@@ -194,17 +198,14 @@ function requireEvidence(ok, reason) {
   if (!ok) throw Error("Compiler evidence: " + reason);
 }
 
-export function verifyCompiler(evidence, kind, binarySha256, gpui = false) {
-  requireEvidence(!gpui || kind === "wasm", "wrong GPUI target");
+export function verifyCompiler(evidence, kind, binarySha256) {
   const { target, features, units, lockSHA256, sha256 } = evidence;
   requireEvidence(
     targets[kind]?.includes(target) && evidence.kind === kind,
     "unsupported target",
   );
   requireEvidence(
-    sha(
-      readFileSync(gpui ? "experiments/gpui-pods/Cargo.lock" : "Cargo.lock"),
-    ) === lockSHA256,
+    sha(readFileSync(lockfile(kind))) === lockSHA256,
     "wrong lockfile",
   );
   requireEvidence(
@@ -212,19 +213,18 @@ export function verifyCompiler(evidence, kind, binarySha256, gpui = false) {
     "wrong binary",
   );
   requireEvidence(Array.isArray(units) && units.length, "missing artifacts");
-  const expected = gpui
-    ? gpuiFeatures
-    : kind === "desktop"
+  const expected =
+    kind === "desktop"
       ? ["custom-protocol"]
-      : [];
+      : kind === "wasm"
+        ? gpuiFeatures
+        : [];
   requireEvidence(
     JSON.stringify(features) === JSON.stringify(expected),
     "unexpected root features",
   );
   const roots = units.filter(
-    (u) =>
-      u.name === (gpui ? "gpui-pods" : "kubecmdr-" + kind) &&
-      u.kind === (!gpui && kind === "wasm" ? "cdylib" : "bin"),
+    (u) => u.name === appName(kind) && u.kind === "bin",
   );
   requireEvidence(
     roots.length === 1 &&
@@ -243,7 +243,7 @@ export function verifyCompiler(evidence, kind, binarySha256, gpui = false) {
         u.features.every((x) => typeof x === "string"),
       "invalid unit",
     );
-    if (gpui) {
+    if (kind === "wasm") {
       const id = "pkg:cargo/" + u.name + "@" + encodeURIComponent(u.version);
       requireEvidence(!isPreviewInventoryOnly(id), "inventory-only unit " + id);
       const rule = libraryRule(id);
@@ -263,11 +263,7 @@ export function verifyCompiler(evidence, kind, binarySha256, gpui = false) {
   const required = {
     desktop: ["tauri", "kubecmdr-core"],
     server: ["kubecmdr-core", "kubecmdr-engine"],
-    wasm: [
-      "wasm-bindgen",
-      "kubecmdr-model",
-      ...(gpui ? ["gpui", "gpui_platform_web"] : []),
-    ],
+    wasm: ["wasm-bindgen", "kubecmdr-model", "gpui", "gpui_platform_web"],
   };
   for (const name of required[kind])
     requireEvidence(
@@ -276,7 +272,7 @@ export function verifyCompiler(evidence, kind, binarySha256, gpui = false) {
     );
 }
 
-export function verifyEmbeddedWasm(bytes, server, wasm, gpui = false) {
+export function verifyEmbeddedWasm(bytes, server, wasm) {
   verifyCompiler(server, "server", sha(bytes));
   const { offset, size, sha256 } = server.wasm;
   requireEvidence(
@@ -292,7 +288,7 @@ export function verifyEmbeddedWasm(bytes, server, wasm, gpui = false) {
     module.readUInt32LE(0) === 0x6d736100 && sha(module) === sha256,
     "embedded module mismatch",
   );
-  verifyCompiler(wasm, "wasm", sha256, gpui);
+  verifyCompiler(wasm, "wasm", sha256);
 }
 
 function parse(log, kind, target) {
@@ -311,7 +307,11 @@ function parse(log, kind, target) {
   let product;
   for (const m of messages) {
     if (m.reason !== "compiler-artifact") continue;
-    const [name, version] = m.package_id.split("#").at(-1).split("@");
+    // Cargo omits the package name when it matches the path basename.
+    const [path, id] = m.package_id.split("#");
+    const [name, version] = id.includes("@")
+      ? id.split("@")
+      : [path.split("/").at(-1), id];
     const unit = {
       name,
       version,
@@ -319,15 +319,12 @@ function parse(log, kind, target) {
       features: m.features,
     };
     units.push(unit);
-    if (
-      name === "kubecmdr-" + kind &&
-      unit.kind === (kind === "wasm" ? "cdylib" : "bin")
-    ) {
+    if (name === appName(kind) && unit.kind === "bin") {
       requireEvidence(
-        m.profile.opt_level === "3" &&
+        m.profile.opt_level === (kind === "wasm" ? "2" : "3") &&
           !m.profile.test &&
           m.package_id.startsWith("path+file:") &&
-          m.target.name === (kind === "wasm" ? "kubecmdr_wasm" : name),
+          m.target.name === (kind === "wasm" ? "kubecmdr-gpui" : name),
         "unexpected output",
       );
       const filename =
@@ -351,7 +348,7 @@ function parse(log, kind, target) {
     target,
     features,
     units,
-    lockSHA256: sha(readFileSync(join(root, "Cargo.lock"))),
+    lockSHA256: sha(readFileSync(join(root, lockfile(kind)))),
     sha256: sha(bytes),
   };
   return { bytes, evidence };
@@ -364,7 +361,7 @@ function write(file, evidence) {
 
 export function captureWasm(log, out) {
   const { evidence } = parse(log, "wasm", targets.wasm[0]);
-  evidence.sha256 = sha(readFileSync("crates/wasm/pkg/kubecmdr_wasm_bg.wasm"));
+  evidence.sha256 = sha(readFileSync("dist/gpui/assets/gpui-pods_bg.wasm"));
   verifyCompiler(evidence, "wasm", evidence.sha256);
   write(out, evidence);
 }
@@ -378,9 +375,12 @@ function captureServer() {
     "server",
     target,
   );
-  const dir = "dist/web/assets";
+  const dir = "dist/gpui/assets";
   const files = readdirSync(dir).filter((name) => name.endsWith(".wasm"));
-  requireEvidence(files.length === 1, "expected one WASM module");
+  requireEvidence(
+    files.length === 1 && files[0] === "gpui-pods_bg.wasm",
+    "expected one GPUI WASM module",
+  );
   const module = readFileSync(join(dir, files[0]));
   evidence.wasm = {
     offset: bytes.indexOf(module),

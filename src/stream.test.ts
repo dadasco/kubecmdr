@@ -1,9 +1,7 @@
 import { routesFrame,routesRequest } from "./fixtureHost.test-support";
 import { fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
 // @vitest-environment node
-import { readFile } from "node:fs/promises";
-import { loadModel } from "./wasm";
-import { webHost } from "./web";
+import { webHost } from "./webTransport";
 import { expect, it, vi } from "vitest";
 import { decode, subscribe } from "./stream";
 
@@ -192,7 +190,6 @@ it("cancels a silent stream after the heartbeat deadline", async () => {
 });
 
 it("sends tab credentials in same-origin headers and closes on 401", async () => {
-  await loadModel(await readFile("crates/wasm/pkg/kubecmdr_wasm_bg.wasm"));
   const expired = vi.fn();
   const host = await webHost({
     headers: { "x-kubecmdr-csrf": "test", "x-kubecmdr-tab": "tab" },

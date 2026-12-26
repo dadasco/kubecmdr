@@ -27,6 +27,8 @@ test("builds both asset directories before running workspace tests", () => {
     calls.push(command);
     return true;
   });
+  assert.ok(calls.includes("npm run test:gpui"));
+  assert.ok(calls.includes("npm run bundle:gpui -- --full"));
   const workspace = calls.indexOf("cargo test --workspace --locked");
   for (const command of ["npm run build:desktop", "npm run build:web"]) {
     const index = calls.indexOf(command);

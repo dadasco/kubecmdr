@@ -33,7 +33,7 @@ export function runtimeScope(): Plugin {
   };
 }
 
-// GPUI uses this config directly so its browser bridge never loads JSX tooling.
+// The browser bridge and the transport tests share the same dependency rules.
 export default defineConfig({
   plugins: [runtimeScope()],
   publicDir: false,

@@ -55,47 +55,41 @@ test("image runs with no host credentials or desktop runtime", () => {
   );
 });
 
-test("hosted web build includes the runtime dependency policy plugin", () => {
-  const dockerfile = readFileSync("Dockerfile", "utf8");
+test("the hosted image builds a single GPUI client and verifies the embedded module", () => {
+  const file = readFileSync("Dockerfile", "utf8");
   const allow = readFileSync(".dockerignore", "utf8").split(/\r?\n/);
-  assert(allow.includes("!vite.config.runtime.ts"));
+  for (const path of [
+    "vite.config.runtime.ts",
+    "scripts/build-gpui.mjs",
+    "scripts/compiler.mjs",
+    "experiments/gpui-pods/Cargo.lock",
+    "experiments/gpui-pods/live-web/index.html",
+  ])
+    assert.ok(allow.includes("!" + path), path);
   assert.match(
-    dockerfile,
-    /^COPY index\.html .*vite\.config\.runtime\.ts .*\.\/$/m,
+    file,
+    /^COPY vite\.config\.runtime\.ts tsconfig\.json LICENSE \.\/$/m,
   );
-});
-
-test("opt-in hosted GPUI target embeds only the standalone GPUI build", () => {
-  const release = readFileSync("Dockerfile", "utf8");
-  assert.doesNotMatch(release, /gpui/);
-  const file = readFileSync("experiments/gpui-pods/Dockerfile", "utf8");
-  const stage = (name) => {
-    const source = file
-      .split(/^FROM /m)
-      .find((s) => s.split("\n", 1)[0].endsWith(" AS " + name));
-    assert(source, "missing " + name);
-    return source;
-  };
-  const assets = stage("gpui-web");
-  assert.match(assets, /npm run build:gpui -- web --full/);
-  const server = stage("gpui-server");
-  assert.match(server, /COPY --from=gpui-web \/app\/dist\/gpui dist\/gpui/);
-  assert.match(server, /--features gpui-only/);
-  assert.doesNotMatch(assets + server, /build:web|dist\/web|\.tsx/);
-  const image = stage("gpui-preview");
+  assert.match(file, /^COPY experiments\/gpui-pods experiments\/gpui-pods$/m);
+  assert.match(file, /^RUN GPUI_COMPILER_EVIDENCE=1 npm run build:web$/m);
+  assert.match(file, /^COPY --from=web \/app\/dist\/gpui dist\/gpui$/m);
+  assert.doesNotMatch(file, /dist\/web|COPY index\.html|build-wasm|\.tsx/);
   assert.match(
-    image,
-    /COPY --from=gpui-server \/app\/target\/release\/kubecmdr-server \/kubecmdr-server/,
+    file,
+    /cargo auditable build .*--message-format=json-render-diagnostics/,
   );
-  const filtered = (source) =>
-    source.match(
-      /^FROM gcr\.io[\s\S]*?(?=\n\n(?:# Local development|FROM scratch))/m,
-    )?.[0];
-  assert.ok(filtered(release));
-  assert.equal(filtered(file), filtered(release));
-  const runtime = release
-    .split(/^FROM /m)
-    .at(-1)
-    .replace("from=server ", "from=gpui-server ");
-  assert.equal(image.replace(" AS gpui-preview", "").trim(), runtime.trim());
+  assert.match(
+    file,
+    /FROM web AS server[\s\S]*RUN node scripts\/compiler.mjs server/,
+  );
+  for (const kind of ["server", "wasm"])
+    assert.ok(
+      file.includes(
+        "COPY --from=server /app/target/" +
+          kind +
+          "-evidence.json /" +
+          kind +
+          ".json",
+      ),
+    );
 });

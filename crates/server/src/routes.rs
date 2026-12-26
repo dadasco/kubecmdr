@@ -190,7 +190,6 @@ async fn dispatch(web: Web, req: Request, review_route: bool) -> Result<Response
 }
 async fn subscribe(State(web): State<Web>, req: Request) -> Result<Response, Error> {
     let (id, life) = check(web.access.as_ref(), req.headers())?;
-    #[cfg(feature = "gpui-ui")]
     let pages = req
         .headers()
         .get("x-kubecmdr-snapshot")
@@ -199,7 +198,6 @@ async fn subscribe(State(web): State<Web>, req: Request) -> Result<Response, Err
         .await
         .map_err(|_| invalid_request(StatusCode::BAD_REQUEST))?;
     let open = async {
-        #[cfg(feature = "gpui-ui")]
         if pages
             && matches!(
                 request,

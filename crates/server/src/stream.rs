@@ -31,7 +31,6 @@ pub fn response(mut feed: Feed, life: CancellationToken) -> Response {
             let terminal = item
                 .as_ref()
                 .map_or(true, |frame| matches!(frame.payload, Payload::End));
-            #[cfg(feature = "gpui-ui")]
             let page = item
                 .as_ref()
                 .is_ok_and(|f| matches!(f.payload, Payload::SnapshotPage { .. }));
@@ -44,7 +43,6 @@ pub fn response(mut feed: Feed, life: CancellationToken) -> Response {
                 return;
             };
             line.push(b'\n');
-            #[cfg(feature = "gpui-ui")]
             if page {
                 // A single snapshot can exceed the normal watch queue. Pace
                 // pages to four queued chunks, leaving room for live changes.
@@ -115,7 +113,6 @@ mod tests {
         cancel.cancelled().await;
     }
 
-    #[cfg(feature = "gpui-ui")]
     #[tokio::test]
     async fn paged_feed_bounds_backlog_without_losing_large_lists() {
         let (tx, feed) = Feed::channel(CancellationToken::new());

@@ -111,7 +111,7 @@ pub(crate) async fn start(
             verifier: auth.verifier,
             expires: now + Duration::from_secs(300),
             // Bind a fixed client choice to this one-time attempt, never a return URL.
-            gpui: cfg!(feature = "gpui-ui") && uri.query() == Some("ui=gpui"),
+            gpui: uri.query() == Some("ui=gpui"),
         },
     );
     let mut res = Json(json!({"url":url})).into_response();

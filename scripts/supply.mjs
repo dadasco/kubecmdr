@@ -28,7 +28,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { parse } from "smol-toml";
 
 const text = (s) => typeof s === "string" && s.trim().length > 0;
@@ -474,7 +474,7 @@ const internal = new Set(
     .package.filter(
       (p) =>
         !p.source &&
-        /^kubecmdr-(cluster|core|desktop|engine|google|local|model|server|wasm)$/.test(
+        /^kubecmdr-(cluster|core|desktop|engine|google|local|model|server)$/.test(
           p.name,
         ),
     )
@@ -561,6 +561,34 @@ export function isDistribution(c) {
   );
 }
 
+const font = json(new URL("../policy/gpui-font.json", import.meta.url));
+
+// The browser embeds two upstream faces and one derived from InterVariable.
+// Keep their OFL terms separate from the license of the containing Rust crate.
+function verifyFonts(row, archive, dir) {
+  try {
+    if (
+      row.coverage ||
+      row.integrity !== font.integrity ||
+      sha(readFileSync(archive)) !== font.integrity
+    )
+      throw Error("wrong font archive");
+    const notices = [];
+    for (const [file, digest] of Object.entries(font.files)) {
+      const path = join(dir, "fonts", file);
+      const bytes = readFileSync(path);
+      if (!lstatSync(path).isFile() || sha(bytes) !== digest)
+        throw Error("wrong font file");
+      if (file.endsWith("-LICENSE"))
+        notices.push("fonts/" + file + "\n" + bytes.toString("utf8"));
+    }
+    row.notice = [row.notice, ...notices].filter(text).join("\n");
+    row.verifiedFonts = true;
+  } catch {
+    row.coverage = "unverified GPUI font source or notices";
+  }
+}
+
 // Bind copies to the same locked runtime package. Never take license or
 // approval metadata from the file declaration or a scanned application.
 export function vendoredInventory(files, locked, root = process.cwd()) {
@@ -568,11 +596,17 @@ export function vendoredInventory(files, locked, root = process.cwd()) {
   return files.map(({ id, path, changes, digest }) => {
     const source = locked.find((row) => row.id === id);
     const invalid = { id, coverage: "unverified vendored changes" };
+    const subset =
+      id === font.id &&
+      source?.verifiedFonts === true &&
+      source.integrity === font.integrity &&
+      path === font.asset.path &&
+      digest === font.asset.digest &&
+      changes === font.asset.changes;
     if (
       !source ||
       source.coverage ||
-      source.npmDev !== false ||
-      !id.startsWith("pkg:npm/") ||
+      (!subset && (source.npmDev !== false || !id.startsWith("pkg:npm/"))) ||
       !text(changes) ||
       !text(path) ||
       path
@@ -591,7 +625,9 @@ export function vendoredInventory(files, locked, root = process.cwd()) {
       sha(readFileSync(file)) !== digest
     )
       return invalid;
-    return { ...source, vendored: { path, changes, digest } };
+    const vendored = { path, changes, digest };
+    if (subset) vendored.license = font.license;
+    return { ...source, vendored };
   });
 }
 
@@ -610,8 +646,11 @@ export function artworkSource(root = process.cwd()) {
   return { ...source, notice, attribution };
 }
 
-export function inventoryFromLocks(evidence = {}) {
-  const rows = [];
+export function inventoryFromLocks(
+  evidence = {},
+  { separateBrowser = false } = {},
+) {
+  const rows = [artworkSource()];
   for (const [path, pkg] of Object.entries(
     json("package-lock.json").packages,
   )) {
@@ -653,29 +692,58 @@ export function inventoryFromLocks(evidence = {}) {
     rows.push(row);
   }
   const home = process.env.CARGO_HOME || join(homedir(), ".cargo");
-  for (const pkg of parse(readFileSync("Cargo.lock", "utf8")).package) {
-    const id = "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
-    if (!pkg.source && internal.has(id)) continue;
-    if (
-      pkg.source !== "registry+https://github.com/rust-lang/crates.io-index" ||
-      !pkg.checksum
-    ) {
-      rows.push({ id, coverage: "unsupported Cargo source" });
-      continue;
-    }
-    const dir = join(
-      home,
-      "registry/src/index.crates.io-1949cf8c6b5b557f",
-      pkg.name + "-" + pkg.version,
-    );
-    rows.push(
-      component(
+  const seen = new Map();
+  const gpui = "experiments/gpui-pods/Cargo.lock";
+  const client = parse(
+    readFileSync("experiments/gpui-pods/Cargo.toml", "utf8"),
+  ).package;
+  for (const file of separateBrowser ? ["Cargo.lock"] : ["Cargo.lock", gpui]) {
+    for (const pkg of parse(readFileSync(file, "utf8")).package) {
+      const id =
+        "pkg:cargo/" + pkg.name + "@" + encodeURIComponent(pkg.version);
+      if (!pkg.source && internal.has(id)) continue;
+      if (
+        file === gpui &&
+        !pkg.source &&
+        pkg.name === "gpui-pods" &&
+        pkg.version === client.version
+      )
+        continue;
+      if (
+        pkg.source !==
+          "registry+https://github.com/rust-lang/crates.io-index" ||
+        !pkg.checksum
+      ) {
+        rows.push({ id, coverage: "unsupported Cargo source" });
+        continue;
+      }
+      if (seen.has(id)) {
+        if (seen.get(id) !== pkg.checksum)
+          throw Error("Conflicting Cargo archive checksums for " + id);
+        continue;
+      }
+      seen.set(id, pkg.checksum);
+      const dir = join(
+        home,
+        "registry/src/index.crates.io-1949cf8c6b5b557f",
+        pkg.name + "-" + pkg.version,
+      );
+      const row = component(
         id,
         dir,
         pkg,
         () => parse(readFileSync(join(dir, "Cargo.toml"), "utf8")).package,
-      ),
-    );
+      );
+      if (id === font.id) {
+        const archive = join(
+          home,
+          "registry/cache/index.crates.io-1949cf8c6b5b557f",
+          pkg.name + "-" + pkg.version + ".crate",
+        );
+        verifyFonts(row, archive, dir);
+      }
+      rows.push(row);
+    }
   }
   for (const kind of ["npm", "cargo"])
     if (!rows.some((row) => row.id.startsWith("pkg:" + kind + "/")))
@@ -947,12 +1015,8 @@ async function main() {
     throw Error(
       "prepare requires a hosted-only scan, trusted default policy and a fresh output directory",
     );
-  // The cutover drops crates/wasm. Never consult a PR-supplied policy to
-  // select the alternate checker or to approve a different browser build.
-  const ci =
-    hosted && !existsSync("crates/wasm/Cargo.toml")
-      ? await import("./gpui-ci.mjs")
-      : null;
+  // Hosted verification always uses the independent, CI-only GPUI checker.
+  const ci = hosted ? await import("./gpui-ci.mjs") : null;
   ci?.requireCiContext({ hosted, desktop, prepare, policyPath });
   const policy = json(policyPath);
   const dir = mkdtempSync(join(tmpdir(), "kubecmdr-scan-"));
@@ -963,11 +1027,15 @@ async function main() {
     return path;
   }
   const evidence = { ...loadAttributions(), ...policy.evidence };
-  const inventory = inventoryFromLocks(evidence);
+  const inventory = inventoryFromLocks(evidence, { separateBrowser: !!ci });
   const browser = ci?.browserInventory(dir, out, inventory);
-  if (browser) inventory.push(artworkSource());
   verifyGrants(inventory, policy.approvals);
-  const copies = vendoredInventory(policy.vendored, inventory);
+  // The separate browser inventory already verified the font source, notices
+  // and exact subset. All other vendored assets still require root evidence.
+  const assets = browser
+    ? policy.vendored.filter((asset) => !isDeepStrictEqual(asset, font.asset))
+    : policy.vendored;
+  const copies = vendoredInventory(assets, inventory);
   let runtimeProof;
   const systems = [];
   const runtime = hosted
@@ -1038,7 +1106,7 @@ async function main() {
           throw Error("hosted compiler target mismatch");
         checkOccurrences(result.components, triple);
         const bytes = readFileSync(join(dir, "server"));
-        verifyEmbeddedWasm(bytes, server, wasm, !!browser);
+        verifyEmbeddedWasm(bytes, server, wasm);
         if (browser)
           ci.matchBrowserUnits(browser.full, wasm.units, browser.buildScripts);
         checkNative(bytes);
