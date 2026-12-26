@@ -188,3 +188,46 @@ test("Alpine Cargo messages identify the actual release server and WASM asset", 
   );
   verifyEmbeddedWasm(bytes, result, wasm);
 });
+
+test("the alternate GPUI compiler profile is explicit and tied to the preview lock and features", () => {
+  const wasm = fixture("wasm32-unknown-unknown");
+  const check = (record, gpui) =>
+    verifyCompiler(record, "wasm", wasm.sha256, gpui);
+  const features = [
+    "live",
+    "pod-files",
+    "pod-shells",
+    "port-forwards",
+    "volume-browser",
+    "workload-actions",
+    "yaml-edits",
+  ];
+  const record = {
+    ...wasm,
+    lockSHA256: hash(readFileSync("experiments/gpui-pods/Cargo.lock")),
+    features,
+    units: [
+      { name: "gpui-pods", kind: "bin", version: "0.1.0", features },
+      ...wasm.units.slice(1),
+      {
+        ...lib("gpui"),
+        version: "0.3.0",
+        features: ["default", "font-kit", "wayland", "windows-manifest", "x11"],
+      },
+      lib("gpui_platform_web"),
+    ],
+  };
+  check(record, true);
+  assert.throws(() => check(record));
+  assert.throws(() => check(wasm, true));
+  for (const patch of [
+    { features: [] },
+    { lockSHA256: lock },
+    { units: record.units.slice(1) },
+    { units: record.units.slice(0, -1) },
+    { units: record.units.concat(lib("objc2-core-graphics")) },
+    { units: record.units.concat({ ...lib("dwrote"), version: "0.11.5" }) },
+    { units: record.units.concat({ ...lib("read-fonts"), version: "0.41.0" }) },
+  ])
+    assert.throws(() => check({ ...record, ...patch }, true));
+});

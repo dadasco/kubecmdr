@@ -195,7 +195,10 @@ async function testProxy(dir, upstreamPort, streamCheck, gpui = false) {
     const css = await request(html.match(/href="(\/assets\/[^"]+\.css)"/)[1]);
     assert.equal(css.headers["content-type"], "text/css");
     assert.ok((await bytes(css)).length);
-    if (gpui) {
+    // The cutover uses the GPUI entry point at / with the standard login URL.
+    // The older explicit preview also requires the GPUI callback selector.
+    const gpuiAssets = gpui || /src="\/assets\/gpui-[\w-]+\.js"/.test(html);
+    if (gpuiAssets) {
       assert.match(js, /\/assets\/gpui-pods\.js/);
       const binding = await request("/assets/gpui-pods.js");
       assert.equal(binding.headers["content-type"], "text/javascript");
@@ -206,7 +209,7 @@ async function testProxy(dir, upstreamPort, streamCheck, gpui = false) {
       }
     }
     const wasm = await request(
-      gpui
+      gpuiAssets
         ? "/assets/gpui-pods_bg.wasm"
         : js.match(/\/assets\/[\w.-]+\.wasm/)[0],
     );

@@ -1,0 +1,315 @@
+build.rs, src/activity.rs, src/bin/muxer/mod.rs, src/bin/muxer/y4m.rs, src/cdef.rs,
+src/context/block_unit.rs, src/context/cdf_context.rs, src/context/frame_header.rs,
+src/context/partition_unit.rs, src/context/superblock_unit.rs, src/context/transform_unit.rs,
+src/frame/plane.rs, src/lib.rs, src/lrf.rs, src/me.rs, src/partition.rs, src/predict.rs,
+src/quantize/mod.rs, src/transform/mod.rs, src/util/align.rs, src/util/mod.rs
+Copyright (c) 2017-2022, The rav1e contributors. All rights reserved
+
+src/api/channel/by_gop.rs, src/api/channel/mod.rs, src/api/context.rs, src/api/internal.rs,
+src/api/test.rs, src/api/util.rs, src/bin/stats.rs, src/deblock.rs, src/entropymode.rs,
+src/frame/mod.rs, src/header.rs, src/levels.rs, src/scan_order.rs,
+src/test_encode_decode/aom.rs, src/test_encode_decode/dav1d.rs, src/test_encode_decode/mod.rs,
+src/transform/forward.rs, src/transform/forward_shared.rs, src/transform/inverse.rs
+Copyright (c) 2018-2022, The rav1e contributors. All rights reserved
+
+src/api/channel/data.rs, src/encoder.rs, src/segmentation.rs
+Copyright (c) 2018-2023, The rav1e contributors. All rights reserved
+
+src/api/color.rs, src/asm/aarch64/mc.rs, src/asm/aarch64/predict.rs,
+src/asm/aarch64/transform/inverse.rs, src/asm/shared/mod.rs,
+src/asm/shared/transform/inverse.rs, src/asm/shared/transform/mod.rs, src/asm/x86/cdef.rs,
+src/asm/x86/dist/mod.rs, src/asm/x86/ec.rs, src/asm/x86/lrf.rs, src/asm/x86/mc.rs,
+src/asm/x86/mod.rs, src/asm/x86/predict.rs, src/asm/x86/quantize.rs,
+src/asm/x86/transform/forward.rs, src/asm/x86/transform/inverse.rs,
+src/cpu_features/aarch64.rs, src/cpu_features/rust.rs, src/cpu_features/x86.rs, src/dist.rs,
+src/fuzzing.rs, src/mc.rs, src/rate.rs, src/stats.rs, src/tiling/plane_region.rs,
+src/tiling/tile.rs, src/tiling/tile_blocks.rs, src/tiling/tile_motion_stats.rs,
+src/tiling/tile_restoration_state.rs, src/tiling/tile_state.rs, src/tiling/tiler.rs,
+src/util/logexp.rs, src/util/uninit.rs, src/arm/tables.S, src/x86/tables.asm
+Copyright (c) 2019-2022, The rav1e contributors. All rights reserved
+
+src/api/config/encoder.rs, src/api/config/mod.rs, src/api/config/rate.rs,
+src/asm/aarch64/cdef.rs, src/asm/shared/dist/mod.rs, src/asm/shared/predict.rs,
+src/asm/x86/dist/sse.rs, src/x86/sse.asm
+Copyright (c) 2020-2022, The rav1e contributors. All rights reserved
+
+src/api/config/speedsettings.rs, src/asm/aarch64/dist/mod.rs, src/asm/shared/dist/sse.rs
+Copyright (c) 2020-2023, The rav1e contributors. All rights reserved
+
+src/api/mod.rs
+Copyright (c) 2018-2020, The rav1e contributors. All rights reserved
+
+src/arm/64/cdef_dist.S, src/arm/64/sse.S, src/asm/aarch64/dist/cdef_dist.rs,
+src/asm/aarch64/dist/sse.rs
+Copyright (c) 2023, The rav1e contributors. All rights reserved
+
+src/arm/64/sad.S
+Copyright (c) 2016, Alliance for Open Media. All rights reserved
+Copyright (c) 2020-2023, The rav1e contributors. All rights reserved
+
+src/arm/64/satd.S, src/asm/shared/dist/cdef_dist.rs, src/asm/x86/dist/cdef_dist.rs,
+src/util/kmeans.rs
+Copyright (c) 2022-2023, The rav1e contributors. All rights reserved
+
+src/asm/aarch64/mod.rs, src/cpu_features/mod.rs, src/tiling/mod.rs
+Copyright (c) 2019-2020, The rav1e contributors. All rights reserved
+
+src/asm/aarch64/transform/forward.rs, src/asm/aarch64/transform/mod.rs,
+src/asm/shared/transform/forward.rs
+Copyright (c) 2019-2023, The rav1e contributors. All rights reserved
+
+src/asm/mod.rs, src/asm/x86/transform/mod.rs, src/x86/satd.asm
+Copyright (c) 2019, The rav1e contributors. All rights reserved
+
+src/bin/common.rs, src/bin/rav1e-ch.rs, src/bin/rav1e.rs, src/context/mod.rs,
+src/quantize/tables.rs
+Copyright (c) 2017-2023, The rav1e contributors. All rights reserved
+
+src/bin/decoder/mod.rs
+Copyright (c) 2001-2016, Alliance for Open Media. All rights reserved
+Copyright (c) 2017-2021, The rav1e contributors. All rights reserved
+
+src/bin/decoder/y4m.rs, src/bin/muxer/ivf.rs, src/ec.rs, src/rdo.rs
+Copyright (c) 2001-2016, Alliance for Open Media. All rights reserved
+Copyright (c) 2017-2022, The rav1e contributors. All rights reserved
+
+src/bin/error.rs
+Copyright (c) 2001-2016, Alliance for Open Media. All rights reserved
+Copyright (c) 2017-2020, The rav1e contributors. All rights reserved
+
+src/capi.rs
+Copyright (c) 2001-2016, Alliance for Open Media. All rights reserved
+Copyright (c) 2017-2023, The rav1e contributors. All rights reserved
+
+src/rdo_tables.rs
+Copyright (c) 2001-2016, Alliance for Open Media. All rights reserved
+Copyright (c) 2017-2019, The rav1e contributors. All rights reserved
+
+src/recon_intra.rs, src/util/pixel.rs
+Copyright (c) 2017-2020, The rav1e contributors. All rights reserved
+
+src/token_cdfs.rs
+Copyright (c) 2018-2021, The rav1e contributors. All rights reserved
+
+src/util/cdf.rs
+Copyright (c) 2017-2021, The rav1e contributors. All rights reserved
+
+src/x86/cdef_dist.asm, src/x86/satd16_avx2.asm
+Copyright (c) 2022, The rav1e contributors. All rights reserved
+
+src/x86/me.asm
+Copyright (c) 2018, The rav1e contributors. All rights reserved
+
+src/x86/sad_avx.asm, src/x86/sad_sse2.asm
+Copyright (c) 2016, Alliance for Open Media. All rights reserved
+
+This source code is subject to the terms of the BSD 2 Clause License and the
+Alliance for Open Media Patent License 1.0. If the BSD 2 Clause License was not
+distributed with this source code in the LICENSE file, you can obtain it at
+www.aomedia.org/license/software. If the Alliance for Open Media Patent License
+1.0 was not distributed with this source code in the PATENTS file, you can obtain
+it at www.aomedia.org/license/patent.
+
+src/arm/32/cdef.S, src/arm/32/loopfilter.S, src/arm/32/looprestoration.S,
+src/arm/32/looprestoration_common.S, src/arm/32/looprestoration_tmpl.S, src/arm/64/cdef.S,
+src/arm/64/ipred.S, src/arm/64/ipred16.S, src/arm/64/itx.S, src/arm/64/loopfilter.S
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2019, Martin Storsjo
+All rights reserved.
+
+src/arm/32/cdef16.S, src/arm/32/cdef_tmpl.S, src/arm/32/itx.S, src/arm/32/itx16.S,
+src/arm/32/loopfilter16.S, src/arm/32/looprestoration16.S, src/arm/64/cdef16.S,
+src/arm/64/cdef_tmpl.S, src/arm/64/itx16.S, src/arm/64/loopfilter16.S,
+src/arm/64/looprestoration16.S
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2020, Martin Storsjo
+All rights reserved.
+
+src/arm/32/ipred.S
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2020, Martin Storsjo
+Copyright © 2019, B Krishnan Iyer
+All rights reserved.
+
+src/arm/32/ipred16.S
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2019, B Krishnan Iyer
+Copyright © 2020, Martin Storsjo
+All rights reserved.
+
+src/arm/32/mc.S, src/arm/64/mc.S
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2018, Janne Grunau
+Copyright © 2018, Martin Storsjo
+All rights reserved.
+
+src/arm/32/mc16.S, src/arm/64/mc16.S
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2018, Janne Grunau
+Copyright © 2020, Martin Storsjo
+All rights reserved.
+
+src/arm/32/msac.S
+Copyright © 2019, VideoLAN and dav1d authors
+Copyright © 2020, Martin Storsjo
+All rights reserved.
+
+src/arm/32/util.S, src/arm/64/util.S
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2015 Martin Storsjo
+Copyright © 2015 Janne Grunau
+All rights reserved.
+
+src/arm/64/looprestoration.S, src/arm/64/looprestoration_common.S,
+src/arm/64/looprestoration_tmpl.S
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2018, Martin Storsjo
+All rights reserved.
+
+src/arm/64/msac.S
+Copyright © 2019, VideoLAN and dav1d authors
+Copyright © 2019, Martin Storsjo
+All rights reserved.
+
+src/arm/asm.S
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2018, Janne Grunau
+All rights reserved.
+
+src/arm/tables.S, src/x86/cdef_avx2.asm, src/x86/cdef_rav1e.asm,
+src/x86/loopfilter_avx512.asm, src/x86/looprestoration_avx2.asm, src/x86/tables.asm
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2018, Two Orioles, LLC
+All rights reserved.
+
+src/x86/cdef16_avx2.asm, src/x86/filmgrain16_sse.asm, src/x86/ipred16_avx2.asm,
+src/x86/ipred16_sse.asm, src/x86/loopfilter16_avx2.asm, src/x86/loopfilter16_sse.asm,
+src/x86/looprestoration16_avx2.asm, src/x86/looprestoration16_avx512.asm,
+src/x86/looprestoration16_sse.asm, src/x86/looprestoration_avx512.asm, src/x86/mc16_avx2.asm,
+src/x86/mc16_sse.asm
+Copyright © 2021, VideoLAN and dav1d authors
+Copyright © 2021, Two Orioles, LLC
+All rights reserved.
+
+src/x86/cdef16_avx512.asm, src/x86/filmgrain16_avx512.asm, src/x86/filmgrain_avx512.asm,
+src/x86/ipred16_avx512.asm, src/x86/loopfilter16_avx512.asm
+Copyright © 2022, VideoLAN and dav1d authors
+Copyright © 2022, Two Orioles, LLC
+All rights reserved.
+
+src/x86/cdef16_sse.asm
+Copyright © 2021, VideoLAN and dav1d authors
+Copyright © 2021, Two Orioles, LLC
+Copyright (c) 2017-2021, The rav1e contributors
+Copyright (c) 2021, Nathan Egge
+All rights reserved.
+
+src/x86/cdef_avx512.asm, src/x86/ipred_avx512.asm, src/x86/mc16_avx512.asm,
+src/x86/mc_avx512.asm
+Copyright © 2020, VideoLAN and dav1d authors
+Copyright © 2020, Two Orioles, LLC
+All rights reserved.
+
+src/x86/cdef_sse.asm
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2018, Two Orioles, LLC
+Copyright © 2019, VideoLabs
+All rights reserved.
+
+src/x86/filmgrain16_avx2.asm
+Copyright © 2021-2022, VideoLAN and dav1d authors
+Copyright © 2021-2022, Two Orioles, LLC
+All rights reserved.
+
+src/x86/filmgrain_avx2.asm, src/x86/filmgrain_common.asm
+Copyright © 2019-2022, VideoLAN and dav1d authors
+Copyright © 2019-2022, Two Orioles, LLC
+All rights reserved.
+
+src/x86/filmgrain_sse.asm
+Copyright © 2019-2021, VideoLAN and dav1d authors
+Copyright © 2019, Two Orioles, LLC
+All rights reserved.
+
+src/x86/ipred_avx2.asm, src/x86/ipred_sse.asm, src/x86/itx_avx2.asm, src/x86/itx_sse.asm,
+src/x86/loopfilter_avx2.asm, src/x86/loopfilter_sse.asm
+Copyright © 2018-2021, VideoLAN and dav1d authors
+Copyright © 2018, Two Orioles, LLC
+All rights reserved.
+
+src/x86/itx16_avx2.asm
+Copyright © 2021, VideoLAN and dav1d authors
+Copyright © 2021, Two Orioles, LLC
+Copyright © 2021, Matthias Dressel
+All rights reserved.
+
+src/x86/itx16_avx512.asm
+Copyright © 2022-2023, VideoLAN and dav1d authors
+Copyright © 2022-2023, Two Orioles, LLC
+All rights reserved.
+
+src/x86/itx16_sse.asm
+Copyright © 2021, VideoLAN and dav1d authors
+Copyright © 2021, Two Orioles, LLC
+Copyright © 2017-2021, The rav1e contributors
+Copyright © 2020, Nathan Egge
+Copyright © 2021, Matthias Dressel
+All rights reserved.
+
+src/x86/itx_avx512.asm
+Copyright © 2020-2023, VideoLAN and dav1d authors
+Copyright © 2020-2023, Two Orioles, LLC
+All rights reserved.
+
+src/x86/looprestoration_sse.asm, src/x86/mc_sse.asm
+Copyright © 2018, VideoLAN and dav1d authors
+Copyright © 2018, Two Orioles, LLC
+Copyright © 2018, VideoLabs
+All rights reserved.
+
+src/x86/mc_avx2.asm
+Copyright © 2018-2021, VideoLAN and dav1d authors
+Copyright © 2018-2021, Two Orioles, LLC
+All rights reserved.
+
+src/x86/msac.asm
+Copyright © 2019, VideoLAN and dav1d authors
+Copyright © 2019, Two Orioles, LLC
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met: 1. Redistributions
+of source code must retain the above copyright notice, this list of conditions and
+the following disclaimer. 2. Redistributions in binary form must reproduce the
+above copyright notice, this list of conditions and the following disclaimer in
+the documentation and/or other materials provided with the distribution. THIS
+SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+src/ext/x86/x86inc.asm
+x86inc.asm: x86 abstraction layer
+
+Copyright (C) 2005-2022 x264 project
+
+Authors: Loren Merritt <lorenm@u.washington.edu>
+Henrik Gramner <henrik@gramner.com>
+Anton Mitrofanov <BugMaster@narod.ru>
+Fiona Glaser <fiona@x264.com>
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies. THE SOFTWARE IS PROVIDED "AS IS"
+AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE
+LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
+CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION
+WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.

@@ -201,3 +201,16 @@ test("every runtime graph needs an exact trusted pin", () => {
     }
   }
 });
+
+test("the two browser graphs cannot substitute for one another", () => {
+  const wasm = "wasm32-unknown-unknown";
+  const old = "kubecmdr-wasm v0.3.3\nkubecmdr-model v0.1.0";
+  const gpui =
+    "gpui-pods v0.1.0 live,pod-files,pod-shells,port-forwards,volume-browser,workload-actions,yaml-edits\ngpui v0.3.0";
+  checkGraph(wasm, old);
+  checkGraph(wasm, gpui, true);
+  assert.throws(() => checkGraph(wasm, gpui));
+  assert.throws(() => checkGraph(wasm, old, true));
+  assert.throws(() => checkGraph(wasm, gpui.replace("pod-files,", ""), true));
+  assert.throws(() => checkGraph(wasm, gpui + "\ndbus v0.9.12", true));
+});

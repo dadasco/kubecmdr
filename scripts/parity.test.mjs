@@ -4,6 +4,7 @@ import test from "node:test";
 import { parse } from "yaml";
 import {
   gpuiSuites,
+  runGpuiInputChecks,
   runPodsReplay,
   testArgs,
   verifyPrivateStore,
@@ -195,6 +196,29 @@ test("both PR hosts must pass the default and full GPUI desktop scenarios", () =
     assert.deepEqual(gpuiSuites(mode, true), []);
     if (mode) assert.deepEqual(gpuiSuites(mode, false), []);
   }
+});
+
+test("native PR jobs require the GPUI input checks once, outside private-store and release runs", () => {
+  const calls = [];
+  for (const mode of [undefined, "--windows", "--workspace"]) {
+    for (const privateStore of [false, true]) {
+      runGpuiInputChecks(mode, privateStore, (...args) => calls.push(args));
+    }
+  }
+  assert.deepEqual(calls, [
+    [
+      process.execPath,
+      ["--test", "scripts/gpui-ci.test.mjs"],
+      { stdio: "inherit" },
+    ],
+  ]);
+  assert.throws(
+    () =>
+      runGpuiInputChecks(undefined, false, () => {
+        throw Error("failed input check");
+      }),
+    /failed input check/,
+  );
 });
 
 test("both desktops run the complete Pods replay once in their existing native job", () => {
