@@ -194,14 +194,17 @@ function requireEvidence(ok, reason) {
   if (!ok) throw Error("Compiler evidence: " + reason);
 }
 
-export function verifyCompiler(evidence, kind, binarySha256) {
+export function verifyCompiler(evidence, kind, binarySha256, gpui = false) {
+  requireEvidence(!gpui || kind === "wasm", "wrong GPUI target");
   const { target, features, units, lockSHA256, sha256 } = evidence;
   requireEvidence(
     targets[kind]?.includes(target) && evidence.kind === kind,
     "unsupported target",
   );
   requireEvidence(
-    sha(readFileSync("Cargo.lock")) === lockSHA256,
+    sha(
+      readFileSync(gpui ? "experiments/gpui-pods/Cargo.lock" : "Cargo.lock"),
+    ) === lockSHA256,
     "wrong lockfile",
   );
   requireEvidence(
@@ -209,15 +212,19 @@ export function verifyCompiler(evidence, kind, binarySha256) {
     "wrong binary",
   );
   requireEvidence(Array.isArray(units) && units.length, "missing artifacts");
-  const expected = kind === "desktop" ? ["custom-protocol"] : [];
+  const expected = gpui
+    ? gpuiFeatures
+    : kind === "desktop"
+      ? ["custom-protocol"]
+      : [];
   requireEvidence(
     JSON.stringify(features) === JSON.stringify(expected),
     "unexpected root features",
   );
   const roots = units.filter(
     (u) =>
-      u.name === "kubecmdr-" + kind &&
-      u.kind === (kind === "wasm" ? "cdylib" : "bin"),
+      u.name === (gpui ? "gpui-pods" : "kubecmdr-" + kind) &&
+      u.kind === (!gpui && kind === "wasm" ? "cdylib" : "bin"),
   );
   requireEvidence(
     roots.length === 1 &&
@@ -236,6 +243,18 @@ export function verifyCompiler(evidence, kind, binarySha256) {
         u.features.every((x) => typeof x === "string"),
       "invalid unit",
     );
+    if (gpui) {
+      const id = "pkg:cargo/" + u.name + "@" + encodeURIComponent(u.version);
+      requireEvidence(!isPreviewInventoryOnly(id), "inventory-only unit " + id);
+      const rule = libraryRule(id);
+      if (rule)
+        requireEvidence(
+          (u.kind === "lib" ||
+            (u.kind === "custom-build" && rule.buildScript)) &&
+            u.features.join(",") === rule.features,
+          "unreviewed GPUI library " + id,
+        );
+    }
     requireEvidence(
       !restricted.has(u.name.replaceAll("_", "-")),
       "restricted unit " + u.name,
@@ -244,7 +263,11 @@ export function verifyCompiler(evidence, kind, binarySha256) {
   const required = {
     desktop: ["tauri", "kubecmdr-core"],
     server: ["kubecmdr-core", "kubecmdr-engine"],
-    wasm: ["wasm-bindgen", "kubecmdr-model"],
+    wasm: [
+      "wasm-bindgen",
+      "kubecmdr-model",
+      ...(gpui ? ["gpui", "gpui_platform_web"] : []),
+    ],
   };
   for (const name of required[kind])
     requireEvidence(
@@ -253,7 +276,7 @@ export function verifyCompiler(evidence, kind, binarySha256) {
     );
 }
 
-export function verifyEmbeddedWasm(bytes, server, wasm) {
+export function verifyEmbeddedWasm(bytes, server, wasm, gpui = false) {
   verifyCompiler(server, "server", sha(bytes));
   const { offset, size, sha256 } = server.wasm;
   requireEvidence(
@@ -269,7 +292,7 @@ export function verifyEmbeddedWasm(bytes, server, wasm) {
     module.readUInt32LE(0) === 0x6d736100 && sha(module) === sha256,
     "embedded module mismatch",
   );
-  verifyCompiler(wasm, "wasm", sha256);
+  verifyCompiler(wasm, "wasm", sha256, gpui);
 }
 
 function parse(log, kind, target) {
