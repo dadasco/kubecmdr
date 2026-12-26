@@ -57,7 +57,9 @@ The review at `156e2c8` confirmed the original author credit and MIT grant in `a
 
 The review at `71589de` verified the MIT texts and contributor credits for the signal handling and nonblocking I/O code in `calloop`. The catalog records the cited `async-io` revision and the comparison releases for the two unversioned signal sources.
 
-The 171 exact package versions include 149 MIT, 11 Apache-2.0, five BSD-3-Clause, four Unicode-3.0, one BSD-2-Clause and one Zlib selection. The review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+The 277 exact package versions include 226 MIT, 25 Apache-2.0, 9 BSD-3-Clause, four Unicode-3.0, 4 BSD-2-Clause and 2 Zlib selections. One build tool and one inactive archive use MPL-2.0. Four further records require both MIT and Apache-2.0. One inventory record preserves MIT AND NCSA and the LLVM exception. For standard declarations the review chose MIT when explicitly offered and otherwise retained the sole declared license. Recheck the version, archive checksum and declaration on each change.
+
+The [17 SDK holds](../policy/gpui-intake/sdk-holds.json) record the primary terms and credits only. The [distribution checks](../experiments/gpui-pods/tests/parity.md#distribution-checks) list the library exclusions and active restrictions. Keep inventory-only entries out of builds.
 
 Keep the [preview credits and supplemental notices](../policy/gpui-intake/attributions.json) with their original sources. Run `node --test scripts/gpui-intake.test.mjs` to check the records against the lock and the document hashes. Run the [offline notice check](../experiments/gpui-pods/README.md#inspect-preview-notices) and review the actual archive contents, generated notices and delivered assets independently. Keep the assessment private.
 

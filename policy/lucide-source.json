@@ -1,0 +1,20 @@
+{
+  "id": "pkg:npm/lucide-react@1.91.0",
+  "archive": "https://registry.npmjs.org/lucide-react/-/lucide-react-1.91.0.tgz",
+  "integrity": "sha512-v8ouIvdloBZ/EMVvyCNvQ9wipkMRlo0XKEotm8cQdquuZOwfhUdh8WFSdCJpejPrFGC6Pjv2PbFajRVH8oZ7Ug==",
+  "license": "ISC",
+  "assets": [
+    {
+      "id": "pkg:npm/lucide-react@1.91.0",
+      "path": "experiments/gpui-pods/assets/lucide.json",
+      "digest": "e29526b718a12559e1f1cbc33c49dfa75f54115deaa77865ee2d7edfbf25a95e",
+      "changes": "54 static SVGs rendered with black strokes at width 1.75 for GPUI, indexed by icon name."
+    },
+    {
+      "id": "pkg:npm/lucide-react@1.91.0",
+      "path": "experiments/gpui-pods/assets/Lucide-LICENSE",
+      "digest": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57",
+      "changes": "Unchanged license text including Feather attribution for GPUI."
+    }
+  ]
+}

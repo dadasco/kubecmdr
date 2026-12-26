@@ -98,6 +98,67 @@ function validEmbedded(row, approval, terms) {
   );
 }
 
+// This declaration is outside the application allowlist. Check the exact
+// GPUI decision without treating whitespace around a slash as an OR.
+export function reviewedFloatOrd(id, entry) {
+  return (
+    id === "pkg:cargo/float-ord@0.3.2" &&
+    entry.license === "MIT / Apache-2.0" &&
+    entry.selected === "MIT" &&
+    entry.choiceSource === "README.md" &&
+    entry.choiceSHA256 ===
+      "60d6c57914383a8c25da2db22023ec8d6fb600424f2af4b46ce37df2f55badca" &&
+    entry.integrity ===
+      "8ce81f49ae8a0482e4c55ea62ebbd7e5a686af544c00b9d090bba3ff9be97b3d" &&
+    Object.keys(entry).length === 5
+  );
+}
+
+// The upstream grant is outside this one crate. The GPUI notice check
+// also verifies the archived revision, path and original manifest.
+export function reviewedSvgFmt(id, entry) {
+  return (
+    id === "pkg:cargo/svg_fmt@0.4.5" &&
+    entry.license === "MIT/Apache-2.0" &&
+    entry.selected === "MIT" &&
+    entry.choiceSource === "repository-root/LICENSE" &&
+    entry.choiceSHA256 ===
+      "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1" &&
+    entry.integrity ===
+      "0193cc4331cfd2f3d2011ef287590868599a2f33c3e69bc22c1a3d3acf9e02fb" &&
+    Object.keys(entry).length === 5
+  );
+}
+
+export function reviewedEgl(id, entry) {
+  return (
+    id === "pkg:cargo/khronos-egl@6.0.0" &&
+    entry.scope === "gpui-inventory" &&
+    entry.license === "MIT/Apache-2.0" &&
+    entry.selected === "Apache-2.0" &&
+    entry.choiceSource === "README.md" &&
+    entry.choiceSHA256 ===
+      "613a096d04cd5ae2ab67acd09298ea30c7d7e89eabcc817249ea9b88f88470ae" &&
+    entry.integrity ===
+      "6aae1df220ece3c0ada96b8153459b67eebe9ae9212258bb0134ae60416fdf76" &&
+    Object.keys(entry).length === 6
+  );
+}
+
+export function reviewedFuzzer(id, entry) {
+  return (
+    id === "pkg:cargo/libfuzzer-sys@0.4.13" &&
+    entry.scope === "gpui-inventory" &&
+    entry.license === "(MIT OR Apache-2.0) AND NCSA" &&
+    entry.selected === "MIT AND NCSA" &&
+    entry.integrity ===
+      "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2" &&
+    JSON.stringify(entry.obligations) ===
+      JSON.stringify(["MIT", "NCSA", "Apache-2.0 WITH LLVM-exception"]) &&
+    Object.keys(entry).length === 5
+  );
+}
+
 function validSelection(row, approval) {
   const {
     id,
@@ -117,6 +178,8 @@ function validSelection(row, approval) {
     approval.supplementalSHA256 !== undefined
   )
     return false;
+  if (id === "pkg:cargo/libfuzzer-sys@0.4.13")
+    return reviewedFuzzer(id, approval);
   // Package-specific retention decision. Do not reinterpret slash syntax.
   if (
     treatment !== undefined ||
@@ -150,6 +213,17 @@ function validSelection(row, approval) {
       })
     );
   }
+  if (id === "pkg:cargo/khronos-egl@6.0.0") return reviewedEgl(id, approval);
+  if (expression === "MIT / Apache-2.0") return reviewedFloatOrd(id, approval);
+  if (
+    id === "pkg:cargo/svg_fmt@0.4.5" ||
+    choiceSource === "repository-root/LICENSE"
+  )
+    return (
+      reviewedSvgFmt(id, approval) &&
+      text(notice) &&
+      sha(notice) === approval.choiceSHA256
+    );
   if (choiceSource === "repository-root/README.md")
     return (
       repositoryVerified === true &&
@@ -182,12 +256,36 @@ function validSelection(row, approval) {
   );
 }
 
+// Source notice generation can describe restricted GPUI libraries.
+// Distribution checks always reject these scope-limited decisions.
+export function previewNoticeFindings(inventory, policy, today) {
+  return inventoryFindings(inventory, [], policy, today, undefined, true);
+}
+
 export function findings(
   inventory,
   advisories,
   policy,
   today,
   verifiedTargets,
+) {
+  return inventoryFindings(
+    inventory,
+    advisories,
+    policy,
+    today,
+    verifiedTargets,
+    false,
+  );
+}
+
+function inventoryFindings(
+  inventory,
+  advisories,
+  policy,
+  today,
+  verifiedTargets,
+  previewNotices,
 ) {
   const errors = [];
   for (const row of consolidate(inventory))
@@ -238,6 +336,10 @@ export function findings(
         (scopes.has(id)
           ? !restrictedScope(row, approval)
           : approval.scope !== undefined &&
+            !(
+              previewNotices &&
+              ["gpui-library", "gpui-inventory"].includes(approval.scope)
+            ) &&
             !(
               approval.scope === "npm-dev" &&
               id.startsWith("pkg:npm/") &&
