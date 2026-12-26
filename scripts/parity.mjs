@@ -17,8 +17,8 @@ export function verifyResults(output) {
   ]);
 }
 
-// Both PR platforms run the preview. Keep the private store pass isolated
-// and leave the separate versioned host package selections unchanged.
+// Both PR platforms run the connected client. Versioned builds run the full
+// suite separately before their broader host tests.
 export function gpuiSuites(mode, privateStore) {
   if (mode !== undefined || privateStore) return [];
   const cargo = [

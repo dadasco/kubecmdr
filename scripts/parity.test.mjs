@@ -152,6 +152,36 @@ test("a missing or ignored private store test blocks parity", () => {
     assert.throws(() => verifyPrivateStore(bad));
 });
 
+test("versioned builds run the same locked all-feature suite as both PR hosts", () => {
+  const command = JSON.parse(readFileSync("package.json")).scripts["test:gpui"];
+  assert.equal(
+    command,
+    "cargo test --manifest-path experiments/gpui-pods/Cargo.toml --locked --all-features",
+  );
+  const full = gpuiSuites(undefined, false).filter(({ args }) =>
+    args.includes("--all-features"),
+  );
+  assert.equal(full.length, 1);
+  const args = full[0].args;
+  assert.deepEqual(args.slice(0, args.indexOf("--")), [
+    "test",
+    "--locked",
+    "--manifest-path",
+    "experiments/gpui-pods/Cargo.toml",
+    "--all-features",
+  ]);
+  for (const platform of ["workspace", "windows-tests"]) {
+    const steps = jobs("versioned")[platform].steps;
+    assert.equal(
+      steps.filter(
+        (s) =>
+          s.run === "npm run test:gpui" && !s.if && !s["continue-on-error"],
+      ).length,
+      1,
+    );
+  }
+});
+
 test("both PR hosts must pass the default and full GPUI desktop scenarios", () => {
   const suites = gpuiSuites(undefined, false);
   assert.equal(suites.length, 2);

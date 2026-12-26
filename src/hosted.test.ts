@@ -1,24 +1,13 @@
 import { routesFrame,routesRequest } from "./fixtureHost.test-support";
-import { createElement } from "react";
 import { fixtureHost, fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
-import {
-  render,
-  screen,
-  cleanup,
-  act,
-  fireEvent,
-} from "@testing-library/react";
-import { App } from "./App";
 import { test, vi, expect, afterEach } from "vitest";
-import { createHost, webHost } from "./web";
+import { createHost, webHost } from "./webTransport";
 import { createHost as createTransport } from "./webTransport";
-vi.mock("./wasm", () => ({ loadModel: async () => vi.fn() }));
 afterEach(() => {
-  cleanup();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-test("hosted tabs clear displayed data and stop requests on sibling logout", async () => {
+test("hosted tabs abort the session and stop requests on sibling logout", async () => {
   vi.useFakeTimers();
   history.replaceState(null, "", "/#" + "b".repeat(64));
   const close = vi.fn();
@@ -38,27 +27,10 @@ test("hosted tabs clear displayed data and stop requests on sibling logout", asy
   });
   const host = await createHost();
   expect(host.openForward).toBeUndefined();
-  const fixture = fixtureHost();
-  await act(async () => {
-    render(createElement(App, { host: { ...host, ...fixture } }));
-  });
-  await act(async () => {
-    fireEvent.click(screen.getByText("old-cluster"));
-  });
-  expect(screen.getByText("api")).toBeTruthy();
-  expect(fixture.evaluate).toHaveBeenCalled();
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(5000);
-  });
-  expect(screen.queryByText("api")).toBeNull();
-  const calls = fixture.evaluate.mock.calls.length;
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(120000);
-  });
-  expect(fixture.evaluate).toHaveBeenCalledTimes(calls);
-  expect(fixture.signals.every((s) => s.aborted)).toBe(true);
-  fixture.release();
-  expect(screen.getByText("Reopen kubecmdr")).toBeTruthy();
+  expect(host.session?.signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(host.session?.signal.aborted).toBe(true);
+  await vi.advanceTimersByTimeAsync(120000);
   expect(close.mock.calls).toEqual([[true]]);
   await expect(host.call({ type: "sources" })).rejects.toThrow("Session ended");
 });
@@ -88,9 +60,6 @@ test("signed-out hosted bootstrap exposes only delegated Google sign-in", async 
   });
   vi.stubGlobal("fetch", fetch);
   const host = await createHost();
-  render(createElement(App, { host }));
-  await screen.findByText("Sign in with Google");
-  expect(screen.queryByText("Sign out")).toBeNull();
   expect(await host.call({ type: "capabilities" })).toEqual({
     type: "capabilities",
     mode: "hosted",
@@ -214,7 +183,7 @@ test("volume_window child accepts only its opener and scrubs access on lost chan
   vi.stubGlobal("opener", opener);
   const api = vi.fn();
   vi.stubGlobal("fetch", api);
-  const { receiveVolume } = await import("./web");
+  const { receiveVolume } = await import("./volumeWeb");
   const child = receiveVolume();
   const { port1, port2 } = new MessageChannel();
   const handshake = (source: unknown, origin: string) => {

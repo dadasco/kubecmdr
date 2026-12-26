@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { stageMplSources } from "../../../scripts/supply.mjs";
+import { libraryRule } from "../../../scripts/compiler.mjs";
 import { parse } from "smol-toml";
 import { scopes } from "../../../scripts/restrictions.mjs";
 import {
@@ -13,8 +14,10 @@ import {
   cargoGraph,
   cargoOptions,
   intakeApprovals,
+  isPreviewInventoryOnly,
   cwd,
   registryId,
+  sdkHolds,
   targets,
 } from "./intake.mjs";
 
@@ -23,12 +26,19 @@ const holds = JSON.parse(
 );
 
 function status(id, checksum, license, approvals) {
-  const record = holds[id] ?? approvals[id];
+  const record = holds[id] ?? sdkHolds[id] ?? approvals[id];
   if (!record) return "missing";
   if (!license || record.license !== license || record.integrity !== checksum)
     return "mismatch";
-  if (holds[id]) return "held";
+  if (holds[id] || sdkHolds[id]) return "held";
+  if (libraryRule(id))
+    return record.scope === "gpui-library" &&
+      libraryRule(id).integrity === checksum
+      ? "library-only"
+      : "mismatch";
+  if (isPreviewInventoryOnly(id) && !scopes.has(id)) return "lockfile-only";
   if ((scopes.get(id) ?? null) !== (record.scope ?? null)) return "mismatch";
+
   return scopes.get(id) ?? "matching-record";
 }
 

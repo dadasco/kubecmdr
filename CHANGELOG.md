@@ -2,11 +2,27 @@
 
 ## Unreleased
 
+- The [internal macOS check](experiments/gpui-pods/README.md#check-a-native-desktop-build) verifies all 23 approved versions and 26 compiler units for development and testing on controlled Apple Silicon Macs. It checks the original archives, enabled features and complete notice blocks. [Distribution restrictions](docs/open-source-policy.md#internal-macos-development) remain in force.
+- The GPUI notice report now verifies shared Apple credits and preserves the platform code’s Chromium, Ghostty, Slug, display-link and keyboard inspector terms.
+- The [desktop dependency check](experiments/gpui-pods/README.md#check-a-native-desktop-build) compares Cargo compiler output with the locked GPUI graph on Windows x64 and Apple Silicon. It verifies the source archive and flags intact GPUI example images and test fonts in the executable.
+- All 738 locked GPUI dependencies now have [intake records](docs/open-source-policy.md#gpui-preview-intake), including 277 GPUI-specific decisions and 17 separate SDK holds. Windows and browser have no missing entries. The [distribution report](experiments/gpui-pods/tests/parity.md#distribution-checks) lists the remaining macOS blockers.
+- The [GPUI build checks](experiments/gpui-pods/README.md#check-dependency-intake) reject activation of the 18 GPUI inventory-only packages and feature changes to five library-only versions before compiling. The private report checks archived declarations, credits and supplemental notices, keeping held evidence separate from approvals.
+- The GPUI notice generator requires the AOM patent text for all four media packages. It preserves punctuation in the Windows-1252 patent file from `rav1e` 0.8.1 and rejects malformed UTF-8 in other supplemental notices.
+- Updated the [performance check](experiments/gpui-pods/tests/parity.md#reproduce) to run the four-size GPUI matrix without the removed React client.
+
+- Removed obsolete npm credits and notices from the active catalog. The catalog check flags entries left behind when packages are removed.
+
+- The dependency check now verifies the GPUI browser fonts, their original notices and the renamed Inter subset against the recorded source and file hashes.
+
+- The [hosted image](docs/guides/hosted.md#test-the-standalone-gpui-image) now embeds the full GPUI browser client. The root Dockerfile verifies the new compiler trace, the GPUI lock and the embedded module. The old model-only WebAssembly crate and separate preview Dockerfile have been removed.
+
+- GPUI replaces the React client on macOS, Windows and the web. Use `npm run dev` for native development and `npm run build:web` before starting the server. Both builds enable the full feature set. Removed the comparison applications and retained the static icon licenses.
+
+- The local and hosted servers now serve GPUI at the root and embed one browser module. Existing GPUI links and sign-in callbacks still work.
+
 - The [GPUI inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) can now verify archive declarations and collect the original MPL-2.0 sources for private review.
 
 - Added an [offline notice check](experiments/gpui-pods/README.md#inspect-preview-notices) for reviewed GPUI crates. It reads the verified archives directly and includes author lists, asset licenses, supplemental credits and nested notices.
-
-- Recorded [license selections and supplemental credits](docs/open-source-policy.md#gpui-preview-intake) for 171 exact GPUI preview dependencies, including inherited Rust standard library and third-party credits. The [intake checks](experiments/gpui-pods/README.md#check-dependency-intake) now apply those decisions to desktop and browser inventories. Distribution remains on hold.
 
 - Include the shared runtime dependency policy when building the hosted web client in Docker.
 
@@ -14,9 +30,9 @@
 
 - Added a [GPUI window check](experiments/gpui-pods/tests/parity.md#desktop-window-check) for keyboard navigation and wide and compact desktop layouts on macOS and Windows.
 
-- Native PR checks on Windows and macOS now exercise the GPUI preview with optional actions disabled and with all six features enabled.
+- Native PR checks on Windows and macOS now exercise the GPUI client with optional actions disabled and with all six features enabled.
 
-- The [GPUI preview](experiments/gpui-pods/README.md#optional-port-forwarding) now supports opt-in TCP forwarding on Windows and macOS. Both desktops leave it off unless built with `GPUI_PORT_FORWARDS=1`.
+- Standard Windows, macOS and local web builds include [TCP forwarding](experiments/gpui-pods/README.md#optional-port-forwarding). Hosted web keeps it disabled.
 
 - Updated [fork review requirements](docs/guides/cla-review.md#source-review-policy) for sole maintainer contributions through the linked account. Independent human approval remains mandatory for other contributors.
 
@@ -97,7 +113,7 @@
 
 - Distinguished GitHub Actions retention, Cloudflare R2 deletion and provider backups from Dadasco’s retention schedule in the [privacy notice](docs/contributor-privacy.md#retention-schedule). CLA collection remains closed.
 
-- Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
+- Added the [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and web.
   - Find GKE clusters by project or enter a location, cluster name and endpoint manually in GPUI. Review partial results and choose when to connect. Failed connections keep the submitted details for retry. Navigate long lists with the keyboard, including after scrolling with the mouse or pressing End and Enter in quick succession.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
   - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
@@ -134,7 +150,7 @@
   - Restore [local web panel settings](experiments/gpui-pods/README.md#panel-settings) across React and GPUI tabs. Narrow sidebar drags now save on release.
   - Match the [desktop explorer](experiments/gpui-pods/README.md#connected-preview) window limits and give macOS window controls space in the header.
   - Keep the cluster picker and hosted Sign out visible in the [GPUI header](experiments/gpui-pods/README.md#cluster-menu) on small screens.
-  - Build all six optional GPUI workflows together with the [combined desktop and web build](experiments/gpui-pods/README.md#combined-development-build). They remain opt-in.
+  - Build all six optional GPUI workflows together with the [combined desktop and web build](experiments/gpui-pods/README.md#combined-development-build). Omit `--full` from `npm run build:gpui -- both --full` to test the read-only configuration.
   - Release the browser’s [volume window](experiments/gpui-pods/README.md#optional-volume-browser) channel and unused ticket when the child renderer fails to initialize.
   - Sign out from the [hosted GPUI explorer](experiments/gpui-pods/README.md#cluster-menu) without first returning to Connections.
   - Show mode-specific [session recovery instructions](experiments/gpui-pods/README.md#connections-screen) after sign-out or expiry without automatically opening a new tab session.

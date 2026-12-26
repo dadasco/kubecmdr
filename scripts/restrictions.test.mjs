@@ -48,7 +48,11 @@ test("all five graphs reject restricted compilation including renamed versions",
     const root =
       app +
       " v1.0.0 (/root) " +
-      (app.endsWith("desktop") ? "custom-protocol" : "");
+      (app.endsWith("desktop")
+        ? "custom-protocol"
+        : app === "gpui-pods"
+          ? "live,pod-files,pod-shells,port-forwards,volume-browser,workload-actions,yaml-edits"
+          : "");
     const lines = root + "\nserde v1.0.0 derive";
     checkGraph(target, lines);
     for (const bad of [

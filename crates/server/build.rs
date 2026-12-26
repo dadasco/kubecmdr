@@ -7,12 +7,7 @@ const NOTICES: [&str; 3] = [
 
 fn main() {
     let mut out = String::from("&[\n");
-    if !cfg!(feature = "gpui-only") {
-        embed("../../dist/web", "/index.html", &mut out);
-    }
-    if cfg!(feature = "gpui-ui") {
-        embed("../../dist/gpui", "/assets/gpui.html", &mut out);
-    }
+    embed("../../dist/gpui", &mut out);
     out.push(']');
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("assets.rs"),
@@ -20,19 +15,17 @@ fn main() {
     )
     .unwrap();
 }
-fn embed(dir: &str, index: &str, out: &mut String) {
+fn embed(dir: &str, out: &mut String) {
     println!("cargo:rerun-if-changed={dir}");
     let root = fs::canonicalize(dir).unwrap_or_else(|_| panic!("Build {dir} first"));
-    if index == "/assets/gpui.html" {
-        for binding in ["gpui-pods.js", "gpui-pods_bg.wasm"]
-            .into_iter()
-            .chain(NOTICES)
-        {
-            assert!(
-                root.join("assets").join(binding).is_file(),
-                "Run build-live.sh web to generate GPUI bindings and notices"
-            );
-        }
+    for binding in ["gpui-pods.js", "gpui-pods_bg.wasm"]
+        .into_iter()
+        .chain(NOTICES)
+    {
+        assert!(
+            root.join("assets").join(binding).is_file(),
+            "Run npm run build:web to generate GPUI bindings and notices"
+        );
     }
     let mut files = vec![root.join("index.html")];
     files.extend(
@@ -41,24 +34,23 @@ fn embed(dir: &str, index: &str, out: &mut String) {
             .map(|e| e.unwrap().path()),
     );
     files.sort();
-    let mut wasm = false;
+    let mut wasm = 0;
     for file in files {
         let mime = match file.extension().and_then(|v| v.to_str()) {
             Some("html") if file == root.join("index.html") => "text/html; charset=utf-8",
             Some("js") => "text/javascript",
             Some("svg") => "image/svg+xml",
             Some("txt")
-                if index == "/assets/gpui.html"
-                    && file
-                        .file_name()
-                        .and_then(|v| v.to_str())
-                        .is_some_and(|name| NOTICES.contains(&name)) =>
+                if file
+                    .file_name()
+                    .and_then(|v| v.to_str())
+                    .is_some_and(|name| NOTICES.contains(&name)) =>
             {
                 "text/plain; charset=utf-8"
             }
             Some("css") => "text/css",
             Some("wasm") => {
-                wasm = true;
+                wasm += 1;
                 "application/wasm"
             }
             _ => continue,
@@ -67,7 +59,7 @@ fn embed(dir: &str, index: &str, out: &mut String) {
             file.is_file() && !file.is_symlink() && file.canonicalize().unwrap().starts_with(&root)
         );
         let path = if file == root.join("index.html") {
-            index.to_owned()
+            "/assets/gpui.html".to_owned()
         } else {
             format!(
                 "/{}",
@@ -79,14 +71,11 @@ fn embed(dir: &str, index: &str, out: &mut String) {
                     .join("/")
             )
         };
-        if cfg!(feature = "gpui-ui") {
-            assert_eq!(
-                path.starts_with("/assets/gpui-") || path == "/assets/gpui.html",
-                index == "/assets/gpui.html",
-                "Invalid asset prefix"
-            );
-        }
+        assert!(
+            path.starts_with("/assets/gpui-") || path == "/assets/gpui.html",
+            "Invalid asset prefix"
+        );
         out.push_str(&format!("({path:?},{mime:?},include_bytes!({file:?})),\n"));
     }
-    assert!(wasm, "Build {dir} first");
+    assert_eq!(wasm, 1, "Expected only the GPUI WASM module");
 }

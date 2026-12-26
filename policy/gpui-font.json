@@ -1,0 +1,19 @@
+{
+  "id": "pkg:cargo/cosmic-text@0.19.0",
+  "integrity": "be17b688510d934ce13f48a2beba700e11583e281e0fda99c22bb256a14eda73",
+  "license": "OFL-1.1",
+  "generator": "experiments/gpui-pods/fonts/semibold.py",
+  "files": {
+    "InterVariable.ttf": "4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf",
+    "Inter-Regular.ttf": "3127f0b873387ee37e2040135a06e9e9c05030f509eb63689529becf28b50384",
+    "Inter-LICENSE": "3c8d13d97ea5eb62868833a377034c6be6a9833e768d32abec2a767a8101e4bc",
+    "FiraMono-Medium.ttf": "5f9173ce3d05fadef74c7eed06570d54e4f75bd0cd9860726fb2987a7f848292",
+    "FiraMono-LICENSE": "587dd9548304fd421cd254f7550bd101c1250ffc95417f2f7f92d55b44ecbe53"
+  },
+  "asset": {
+    "id": "pkg:cargo/cosmic-text@0.19.0",
+    "path": "experiments/gpui-pods/fonts/ConnectionsSans-SemiBold.ttf",
+    "digest": "53ef669f77856afcafc0dd46da7cf31786a275709915ff86942da99ef8c8e5ed",
+    "changes": "InterVariable.ttf instantiated at opsz 14 and weight 650, subset to U+0020 through U+00FF and renamed Connections Sans SemiBold with FontTools 4.61.1."
+  }
+}

@@ -96,11 +96,8 @@ async fn foreign_handles_denied() {
 }
 #[tokio::test]
 async fn packaged_favicon_is_served_as_svg() {
-    #[cfg(feature = "gpui-only")]
     let html = include_str!("../../../dist/gpui/index.html");
-    #[cfg(not(feature = "gpui-only"))]
-    let html = include_str!("../../../dist/web/index.html");
-    for url in ["/", "/index.html"] {
+    for url in ["/", "/index.html", "/assets/gpui.html"] {
         let response = app()
             .oneshot(
                 Request::get(url)
@@ -140,11 +137,7 @@ async fn packaged_favicon_is_served_as_svg() {
 }
 #[tokio::test]
 async fn embedded_assets() {
-    let assets = if cfg!(feature = "gpui-only") {
-        "../../dist/gpui/assets"
-    } else {
-        "../../dist/web/assets"
-    };
+    let assets = "../../dist/gpui/assets";
     for item in std::fs::read_dir(assets).unwrap() {
         let path = item.unwrap().path();
         if path.extension().unwrap() == "wasm" {

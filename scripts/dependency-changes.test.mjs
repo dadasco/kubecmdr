@@ -112,8 +112,8 @@ test("compare the whole proposed tree, including deletions, renames and nested m
   const fixture = join(root, "input");
   // Keep the version change visible in the bounded diff as dependencies grow.
   const manifest = JSON.parse(git("show", "HEAD:package.json"));
-  manifest.dependencies.react = "^18.2.0";
-  manifest.dependencies.private = "https://fake-token@example.invalid";
+  manifest.devDependencies.vite = "^7.0.0";
+  manifest.devDependencies.private = "https://fake-token@example.invalid";
   writeFileSync(fixture, JSON.stringify(manifest, null, 2) + "\n");
   change("package.json", git("hash-object", "-w", fixture));
   change(".npmrc", git("hash-object", "-w", fixture));
@@ -122,8 +122,8 @@ test("compare the whole proposed tree, including deletions, renames and nested m
   assert.match(mixed, /2 of 3/);
   assert.match(mixed, /package\.json.*\+\d+.*-\d+/);
   assert.match(mixed, /\*\*npm\*\*.*\.npmrc/);
-  assert.match(mixed, /\- "react": "\^18\.2\.0"/);
-  assert.match(mixed, /\+ "react": "/);
+  assert.match(mixed, /\- "vite": "\^7\.0\.0"/);
+  assert.match(mixed, /\+ "vite": "/);
   assert.doesNotMatch(mixed, /fake-token|::warning::|<a>/);
   assert.match(mixed, /#diff-[a-f0-9]{64}/);
   for (const path of [

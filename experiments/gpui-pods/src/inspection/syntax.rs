@@ -1,4 +1,4 @@
-//! Color the serialized host text like src/Yaml.tsx. Never deserialize or expand it.
+//! Color the serialized host text directly. Never deserialize or expand it.
 use std::ops::Range;
 
 const MAX_UNITS: usize = 256 * 1024;
