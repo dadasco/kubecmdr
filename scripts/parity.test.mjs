@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parse } from "yaml";
 import {
-  runGpuiParity,
+  gpuiSuites,
+  runPodsReplay,
   testArgs,
   verifyPrivateStore,
   verifyResults,
@@ -151,29 +152,24 @@ test("a missing or ignored private store test blocks parity", () => {
     assert.throws(() => verifyPrivateStore(bad));
 });
 
-test("the approved PR workflow runs the complete locked GPUI suite once before host tests", () => {
-  const calls = [];
-  const run = (...args) => calls.push(args);
-  runGpuiParity(undefined, false, run);
-  runGpuiParity(undefined, true, run);
-  for (const mode of ["--windows", "--workspace"]) {
-    runGpuiParity(mode, false, run);
-    runGpuiParity(mode, true, run);
-  }
+test("versioned builds run the same locked all-feature suite as both PR hosts", () => {
   const command = JSON.parse(readFileSync("package.json")).scripts["test:gpui"];
   assert.equal(
     command,
     "cargo test --manifest-path experiments/gpui-pods/Cargo.toml --locked --all-features",
   );
-  const [tool, ...args] = command.split(" ");
-  assert.deepEqual(calls, [[tool, args, { stdio: "inherit" }]]);
-  assert.throws(
-    () =>
-      runGpuiParity(undefined, false, () => {
-        throw Error("GPUI failed");
-      }),
-    /GPUI failed/,
+  const full = gpuiSuites(undefined, false).filter(({ args }) =>
+    args.includes("--all-features"),
   );
+  assert.equal(full.length, 1);
+  const args = full[0].args;
+  assert.deepEqual(args.slice(0, args.indexOf("--")), [
+    "test",
+    "--locked",
+    "--manifest-path",
+    "experiments/gpui-pods/Cargo.toml",
+    "--all-features",
+  ]);
   for (const platform of ["workspace", "windows-tests"]) {
     const steps = jobs("versioned")[platform].steps;
     assert.equal(
@@ -182,6 +178,79 @@ test("the approved PR workflow runs the complete locked GPUI suite once before h
           s.run === "npm run test:gpui" && !s.if && !s["continue-on-error"],
       ).length,
       1,
+    );
+  }
+});
+
+test("both PR hosts must pass the default and full GPUI desktop scenarios", () => {
+  const suites = gpuiSuites(undefined, false);
+  assert.equal(suites.length, 2);
+  const [preview, full] = suites;
+  for (const suite of suites) {
+    assert.deepEqual(suite.args.slice(0, 4), [
+      "test",
+      "--locked",
+      "--manifest-path",
+      "experiments/gpui-pods/Cargo.toml",
+    ]);
+    assert.ok(!suite.args.includes("--ignored"));
+    assert.throws(() => suite.verify("running 0 tests"));
+  }
+  assert.ok(
+    preview.args.includes("live") && !preview.args.includes("--all-features"),
+  );
+  assert.ok(
+    full.args.includes("--all-features") && !full.args.includes("--bin"),
+  );
+  const names = [
+    "isolated_desktop_profile_and_read_boundary",
+    "desktop_profile_discovers_lists_and_watches_pods",
+    "desktop_profile_import_cancel_and_forget",
+    "desktop_recovery_checks_the_selected_binding_and_attempt",
+    "desktop_forward_round_trip",
+    "desktop_pty_round_trip",
+    "desktop_volume_browser_uses_one_helper_and_cleans_up",
+  ];
+  const lines = names.map((n) => "test adapter::" + n + " ... ok");
+  preview.verify(lines.slice(0, 4).join("\n"));
+  full.verify(lines.join("\r\n"));
+  for (const [i, line] of lines.entries()) {
+    const ignored = lines
+      .join("\n")
+      .replace(line, line.replace("ok", "ignored"));
+    assert.throws(() => full.verify(ignored));
+    if (i < 4) assert.throws(() => preview.verify(ignored));
+  }
+  for (const mode of [undefined, "--windows", "--workspace"]) {
+    assert.deepEqual(gpuiSuites(mode, true), []);
+    if (mode) assert.deepEqual(gpuiSuites(mode, false), []);
+  }
+});
+
+test("both desktops run the complete Pods replay once in their existing native job", () => {
+  const expected = [
+    [process.execPath, "--test", "tests/native-replay.test.mjs"],
+    [process.execPath, "tests/benchmark.mjs"],
+    ["cargo", "build", "--locked", "--release", "--bin", "gpui-pods"],
+    ["cargo", "test", "--locked", "--release"],
+    [process.execPath, "tests/native-replay.mjs"],
+  ];
+  for (const platform of ["darwin", "win32"]) {
+    const commands = [];
+    const record = (file, args, options) => {
+      assert.equal(options.cwd, "experiments/gpui-pods");
+      assert.equal(options.stdio, "inherit");
+      commands.push([file, ...args]);
+    };
+    runPodsReplay(platform, false, record);
+    runPodsReplay(platform, true, record);
+    assert.deepEqual(commands, expected);
+    assert.throws(
+      () =>
+        runPodsReplay(platform, false, () => {
+          throw Error("failed check");
+        }),
+      /failed check/,
     );
   }
 });
