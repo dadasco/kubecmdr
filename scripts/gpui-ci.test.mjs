@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import {
+  mkdirSync,
   mkdtempSync,
   writeFileSync,
   rmSync,
@@ -51,7 +52,7 @@ test("the alternate profile requires an independent base and cannot prepare a re
     assert.throws(() => ciDecision({ ...ciOnly, ...patch }), /scope/);
 });
 
-test("input checks reject missing, changed or linked dependencies", (t) => {
+test("input checks reject missing or changed dependencies", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gpui-input-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "input");
@@ -61,11 +62,25 @@ test("input checks reject missing, changed or linked dependencies", (t) => {
   verifyInputs(dir, inputs);
   writeFileSync(file, "stale");
   assert.throws(() => verifyInputs(dir, inputs));
-  if (process.platform !== "win32") {
-    writeFileSync(join(dir, "other"), "ok");
-    rmSync(file);
-    symlinkSync(join(dir, "other"), file);
-    assert.throws(() => verifyInputs(dir, inputs));
+});
+
+test("hosted GPUI rejects linked inputs even with the approved digest", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gpui-links-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = join(dir, "source");
+  mkdirSync(source);
+  const file = join(source, "input");
+  writeFileSync(file, "ok");
+  const digest = createHash("sha256").update("ok").digest("hex");
+  verifyInputs(dir, { "source/input": digest });
+
+  symlinkSync(file, join(dir, "link"), "file");
+  symlinkSync(source, join(dir, "alias"), "junction");
+  for (const name of ["link", "alias/input"]) {
+    assert.equal(readFileSync(join(dir, name), "utf8"), "ok");
+    assert.throws(() => verifyInputs(dir, { [name]: digest }), {
+      message: "GPUI CI input changed: " + name,
+    });
   }
 });
 
