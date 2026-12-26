@@ -25,6 +25,7 @@ struct Owner {
     registry: Registry,
     yaml_edits: bool,
     files_allowed: bool,
+    port_forwarding: bool,
     volume_policy: VolumePolicy,
     file_slots: Arc<tokio::sync::Semaphore>,
     life: CancellationToken,
@@ -76,6 +77,30 @@ impl Engine {
         files_allowed: bool,
         volume_policy: VolumePolicy,
     ) -> SessionId {
+        self.register_with_desktop_options(
+            registry,
+            yaml_edits,
+            files_allowed,
+            volume_policy,
+            cfg!(target_os = "macos"),
+        )
+    }
+
+    /// The desktop host opts in only when it implements the forwarding UI.
+    /// Local and hosted web keep their own policies regardless of this flag.
+    pub fn register_with_desktop_options(
+        &self,
+        registry: Registry,
+        yaml_edits: bool,
+        files_allowed: bool,
+        volume_policy: VolumePolicy,
+        desktop_forwards: bool,
+    ) -> SessionId {
+        let port_forwarding = match registry.mode() {
+            Mode::Desktop => desktop_forwards && cfg!(any(target_os = "macos", windows)),
+            Mode::LocalWeb => true,
+            Mode::Hosted => false,
+        };
         let id = SessionId::new();
         self.owners.lock().unwrap().insert(
             id,
@@ -83,6 +108,7 @@ impl Engine {
                 registry,
                 yaml_edits,
                 files_allowed,
+                port_forwarding,
                 volume_policy,
                 file_slots: Arc::new(tokio::sync::Semaphore::new(2)),
                 life: CancellationToken::new(),

@@ -223,6 +223,22 @@ test("the hosted module requires the full GPUI feature set and its own lock", ()
     verifyCompiler({ ...wasm, ...patch }, "wasm", wasm.sha256);
   assert.throws(() => check({ lockSHA256: lock }), /lockfile/);
   const [root, ...rest] = wasm.units;
+  const gpui = {
+    ...lib("gpui"),
+    version: "0.3.0",
+    features: ["default", "font-kit", "wayland", "windows-manifest", "x11"],
+  };
+  const reviewed = wasm.units.map((unit) =>
+    unit.name === "gpui" ? gpui : unit,
+  );
+  check({ units: reviewed });
+  for (const units of [
+    reviewed.filter((unit) => unit.name !== "gpui_platform_web"),
+    reviewed.concat({ ...lib("dwrote"), version: "0.11.5" }),
+    reviewed.concat({ ...lib("read-fonts"), version: "0.41.0" }),
+    reviewed.map((unit) => (unit === gpui ? { ...gpui, features: [] } : unit)),
+  ])
+    assert.throws(() => check({ units }));
   for (const patch of [{ name: "kubecmdr-wasm" }, { kind: "cdylib" }])
     assert.throws(
       () => check({ units: [{ ...root, ...patch }, ...rest] }),

@@ -4,18 +4,18 @@ GPUI is the desktop, local web and hosted web client. Use `npm run dev` to start
 
 ## Connected preview
 
-Use the [workstation setup](../../CONTRIBUTING.md#prepare-a-workstation). Desktop needs the native Rust toolchain and platform prerequisites. For web, also run `npm ci` and install the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130. From the repository root in Bash, build one or both targets. Use Git Bash with the native Rust toolchain on Windows. The desktop and local server require macOS or Windows.
+Use the [workstation setup](../../CONTRIBUTING.md#prepare-a-workstation). Desktop needs the native Rust toolchain and platform prerequisites. For web, also run `npm ci` and install the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130. Run the commands below from the repository root. Use Git Bash with the native Rust toolchain on Windows. The desktop and local server require macOS or Windows.
 
 ```sh
-npm run build:gpui -- desktop
+npm run build:desktop
 experiments/gpui-pods/target/release/kubecmdr-gpui
 ```
 
 The same npm command works in PowerShell. To run the Windows launch checks and start directly with Cargo from the repository root, use the commands below. The release executable uses the Windows GUI subsystem. Debug builds keep the console for diagnostics.
 
 ```powershell
-cargo test --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --features live --test windows_desktop
-cargo run --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --features live --bin kubecmdr-gpui
+cargo test --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --all-features --test windows_desktop
+cargo run --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --all-features --bin kubecmdr-gpui
 ```
 
 The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. Use the [cluster menu](#cluster-menu) to save or switch connections. Choose **Disconnect** to return to the chooser.
@@ -33,7 +33,7 @@ If the renderer fails to load, the browser releases its tab and displays a start
 
 Open the hosted server at its root URL. Hosted sign-in started in GPUI returns to the GPUI explorer. GPUI links the model directly, so the browser loads a single WebAssembly module. Never publish private launch links, captures of real workloads or credentials.
 
-The standalone preview uses the same desktop icon as the main app. On macOS, look for kubecmdr in the Dock while the preview is running. On Windows, check the taskbar and window icon.
+On macOS, look for kubecmdr in the Dock while the app is running. On Windows, check the taskbar and window icon.
 
 The main desktop window opens at 1200 × 800 with a 740 × 540 minimum. On macOS, double-click the empty part of the top bar on Connections or in the explorer to maximize the window. Double-click again to restore its previous size. In full screen, the logo moves left when the window controls disappear. Click **Exit Full Screen** at the right of the header to return to the window. Move the pointer to the top edge to reveal the native controls. Windows uses a standard title bar. The browser continues to adapt to smaller viewports.
 
@@ -118,12 +118,12 @@ For any proposed backend change, compare the full graphs on all three targets an
 
 ### Combined development build
 
-For parity testing, build all six optional workflows together. This includes YAML editing, workload restart, scaling and deletion, Pod shells, port forwarding, Pod files and persistent volume browsing. **These features can change live resources.** Use synthetic profiles for verification. The existing permission checks and confirmation dialogs still apply. The normal build keeps these options off.
+For parity testing, build all six optional workflows together. This includes YAML editing, workload restart, scaling and deletion, Pod shells, port forwarding, Pod files and persistent volume browsing. **These features can change live resources.** Use synthetic profiles for verification. The existing permission checks and confirmation dialogs still apply. The standard `npm run dev`, `npm run build:desktop` and `npm run build:web` commands enable all six. To test read-only access, run `npm run build:gpui -- both` without feature overrides.
 
 ```sh
 npm run build:gpui -- --print-features --full
 npm run build:gpui -- both --full
-cargo run --locked -p kubecmdr-server --features gpui-only -- local
+cargo run --locked -p kubecmdr-server -- local
 ```
 
 Use these npm commands from the repository root in PowerShell or a macOS shell. The older `build-live.sh` commands call the same [builder](../../scripts/build-gpui.mjs). Substitute `desktop` or `web` for `both` to build one target. Explicit flags override the combined option. For example, `GPUI_WORKLOAD_ACTIONS=0 GPUI_YAML_EDITS=0 bash experiments/gpui-pods/build-live.sh web --full` leaves those two workflows out. The remaining features can still have side effects. Run `bash experiments/gpui-pods/tests/build-profile.sh` to check the resolved options without launching the app.
@@ -284,7 +284,7 @@ An identity check failure returns to the chooser. The live target ignores fixtur
 
 ### Panel settings
 
-The local web preview reads sidebar visibility, both sidebar widths and the details height from the [same server profile](../../docs/guides/local-web.md#choose-a-connection) for this browser. Changes apply to new tabs on either client, including after a server restart on another port. Existing tabs keep their own layout. A drag saves on release or when the sidebar switches between docked and overlay modes. The two widths stay independent. Double-clicking a divider resets that panel. A failed save leaves the current tab usable.
+The local web client reads sidebar visibility, both sidebar widths and the details height from the [same server profile](../../docs/guides/local-web.md#choose-a-connection) for this browser. Changes apply to new tabs, including after a server restart on another port. Existing tabs keep their own layout. A drag saves on release or when the sidebar switches between docked and overlay modes. The two widths stay independent. Double-clicking a divider resets that panel. A failed save leaves the current tab usable.
 
 Desktop uses the separate `.kubecmdr-gpui-layout` file. Hosted web and browser log wrapping use `kubecmdr-gpui-layout` in browser storage. Run `node tests/connected.mjs --layout` to check a local profile, resizing, resets, changes from another tab and a fresh launch.
 
@@ -360,7 +360,7 @@ From `experiments/gpui-pods`, run `cargo test --locked --release --features work
 
 ### Optional port forwarding
 
-Run `GPUI_PORT_FORWARDS=1 bash experiments/gpui-pods/build-live.sh` from the repository root. Rebuild and restart the feature-enabled server for the web preview. Availability follows the host capability. The current engine offers this on Mac desktop and local web. Hosted web and Windows desktop keep forwarding disabled.
+Standard builds include forwarding on macOS, Windows and local web. Hosted web keeps forwarding disabled. To test forwarding alone, run `GPUI_PORT_FORWARDS=1 bash experiments/gpui-pods/build-live.sh` from the repository root. For local web, rebuild and restart the server to embed the new client. Availability follows the host capability.
 
 1. In Pods or Services, select a TCP port. Scroll the Ports cell horizontally to reach additional ports. UDP and other protocols have no forwarding action.
 2. Check the cluster, namespace, resource and remote port. Leave the local port blank for automatic assignment or enter a value from 1 through 65535. Select TCP, HTTP or HTTPS. Web ports can open automatically if you choose that option.
@@ -421,7 +421,7 @@ Run `node tests/connected.mjs --trends` for Pod Metrics, `--info` for the cluste
 
 Run `node tests/connected.mjs --events` to check a synthetic 2,000-event response, visible row formatting, keyboard navigation, narrow layouts, failed refreshes and replacement results.
 
-Run `node tests/connected.mjs --yaml-copy` with the connected browser build. The fixture checks clipboard feedback, the keyboard fallback, filtered content and stale replies using synthetic YAML and a simulated clipboard.
+Run `node tests/connected.mjs --yaml-copy` with the connected browser build. Rebuild with `GPUI_POD_FILES=1` and repeat to check the tab order with Files next to YAML. The fixture checks clipboard feedback, the keyboard fallback, filtered content and stale replies using synthetic YAML and a simulated clipboard.
 
 Run `node tests/connected.mjs --scalers` to check target changes, denied workload reads, refresh and cancellation with 10,000 synthetic Pods. Run `cargo test --locked --release --test workload_usage repeated_targets -- --nocapture` to time three membership and usage updates for 1,000 autoscalers sharing a CronJob with 10,000 Jobs.
 
@@ -471,7 +471,7 @@ From this directory, after building web and installing the Chrome test dependenc
 ```sh
 cargo test --release --locked --features live
 node tests/connected.mjs
-cargo test --manifest-path ../../Cargo.toml --locked -p kubecmdr-server --features gpui-ui --lib
+cargo test --manifest-path ../../Cargo.toml --locked -p kubecmdr-server --lib
 ```
 
 A passing synthetic run does not demonstrate production memory savings, accessibility parity, Windows compatibility or support across browsers. Keep the experiment out of release artifacts.
@@ -489,7 +489,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory "$CARGO_TARGET_DIR/pods
 
 Use port 4173 for the synthetic preview. WebKit blocks port 4190. The connected app continues to use its existing private session URL.
 
-Open [the browser preview](http://127.0.0.1:4173/). The desktop command blocks until you close the window. Start the server in a second terminal to use both. Build artifacts are local and unshipped. On Windows use the native Rust toolchain with the [repository prerequisites](../../docs/guides/windows.md) and a Bash shell. Windows verification is outstanding.
+Open [the browser preview](http://127.0.0.1:4173/). The desktop command blocks until you close the window. Start the server in a second terminal to use both. Build artifacts are local and unshipped. On Windows use the native Rust toolchain with the [repository prerequisites](../../docs/guides/windows.md) and a Bash shell. Use the native replay below to verify the prototype independently on each desktop.
 
 Try [stale data](http://127.0.0.1:4173/?scenario=stale), [GKE history](http://127.0.0.1:4173/?gke) or [a larger list](http://127.0.0.1:4173/?count=100000). Use the equivalent desktop arguments `--scenario=stale`, `--gke` and `--count=100000`. The default count is 10,000, bounded to 1–100,000. The default scenario is live. Other scenarios are pending, empty, denied, namespace-denied, error, expired, replacement, partial and metrics-denied. Use the last two with GKE. A stale snapshot fails its first detail refresh and can be retried. Replacement changes the selected identity after opening the panel. All log, event and metrics data is synthetic.
 
@@ -500,6 +500,8 @@ Select a row or use the up and down keys with the workspace focused. Escape clea
 ```sh
 cargo test --release --locked
 cargo fmt -- --check
+node --test tests/native-replay.test.mjs
+node tests/native-replay.mjs
 npm install --prefix ../../target/browser --ignore-scripts --no-audit playwright-core@1.66.1
 node tests/browser.mjs
 node tests/benchmark.mjs

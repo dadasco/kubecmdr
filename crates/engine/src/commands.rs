@@ -80,7 +80,7 @@ impl Engine {
                 return self.end_volume(id, owner, handle.as_str()).await
             }
             Command::Capabilities => Reply::Capabilities {
-                port_forwarding: forwards::supported(r.mode()),
+                port_forwarding: owner.port_forwarding,
                 mode: r.mode(),
                 providers: r.providers(),
                 yaml_edits: owner.yaml_edits,

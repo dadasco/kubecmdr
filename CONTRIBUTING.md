@@ -4,6 +4,8 @@ External merges are on hold. Opening a PR gives no assent. Discuss scope with a 
 
 Read the [CLA](CLA.md), [privacy notice](docs/contributor-privacy.md) and [activation record](docs/cla-activation.md). For new ready fork PRs targeting main, sign each commit yourself as its primary author, use GitHub-linked coauthor identities and wait for an invitation in the current `kubecmdr-policy` check. The failed verdict reflects the external merge hold. Only follow the [confirmation procedure](CLA.md#acceptance-on-github) after the published start and when that check says collection is open for your PR. Do not post private information, signatures or employer records. Contact Dadasco privately about company authority.
 
+The [source review policy](docs/guides/cla-review.md#source-review-policy) requires independent human approval for other contributors and mandatory native Codex review for every signed integration. A maintainer contributing alone through the designated linked fork account may rely on the verified Codex review of the unchanged tree. This exception does not waive CLA requirements or any of the six checks.
+
 ## Start a change
 
 Use a repository clone with upstream as `origin`. If contributing through an authorized fork, name the fork remote `fork` and push your topic there. Keep private code within authorized boundaries. Configure Git commit signing with a key registered to your GitHub account and a verified email.
@@ -58,7 +60,7 @@ If the browser build fails at the binding step, verify `wasm-bindgen --version` 
 
 Every new or changed feature must work equivalently on Windows and macOS, including defaults, protections and recovery. Before introducing any difference, obtain explicit maintainer agreement. Document each exception, its scope and the approval in the PR and review evidence. Missing tests or an unavailable runner grant no exception.
 
-On each native system run `npm run build:desktop`, `npm run build:web`, `npm test -- --run` and `node scripts/parity.mjs` after setup. Use a private user temp directory for Windows fixtures. The default parity command first runs the full locked GPUI suite. The private credential store pass skips that repeat. Versioned jobs run GPUI separately before the broader host suites. The script runs local, desktop and server tests and checks for successful desktop, two-tab, revocation and profile isolation scenarios. Require both [native checks](docs/guides/branch-protection.md#native-parity-checks) on the current revision before merging, alongside all existing requirements.
+On each native system run `npm run build:desktop`, `npm run build:web`, `npm test -- --run` and `node scripts/parity.mjs` after setup. Use a private user temp directory for Windows fixtures. Keep the desktop unlocked while the [synthetic Pods replay](experiments/gpui-pods/tests/parity.md#reproduce) opens three windows in sequence. A locked session can prevent frame updates and cause a timeout. The default parity command also tests the connected GPUI client with optional actions disabled and then with all six features enabled. The private store pass skips both GPUI suites and the replay. Versioned jobs run the full GPUI suite separately before their broader host tests. The script runs local, desktop and server tests and checks for successful desktop, two-tab, revocation and profile isolation scenarios. Require both [native checks](docs/guides/branch-protection.md#native-parity-checks) on the current revision before merging, alongside all existing requirements.
 
 ### Native test caches
 
@@ -81,7 +83,7 @@ Review-OpenAI: native
 Review-Request: 123
 ```
 
-Mark the PR ready and leave the branch and comments unchanged while the Mac agent sends the request. For [manual delivery](docs/guides/review-operations.md#request-a-review-manually), omit `Review-Request` and follow the pause and reservation procedure. Never send a parallel request.
+Mark the PR ready and leave the branch and comments unchanged while the Mac agent sends the request. For ordinary maintainer PRs using [manual delivery](docs/guides/review-operations.md#request-a-review-manually), omit `Review-Request` and follow the pause and reservation procedure. Signed integrations must retain their request line and follow the integration instructions in that same procedure. Never send a parallel request.
 
 If main advances or the head changes, follow [Review after a branch update](docs/guides/review-refresh.md#review-after-a-branch-update). Even a documentation-only merge or empty consent commit changes the SHA. Check the [summary and receipt](docs/guides/review-operations.md#how-to-verify-a-receipt) for that exact commit.
 

@@ -229,8 +229,18 @@ export function verifyRestrictions(
   dir,
   builds = [],
   home = process.env.CARGO_HOME || join(homedir(), ".cargo"),
+  hostedCi = false,
 ) {
-  return verifyGraphs(rows, approvals, dir, builds, home, normalPins());
+  const pins = normalPins();
+  if (hostedCi) {
+    const proposed = JSON.parse(
+      readFileSync(new URL("../policy/gpui-intake/ci.json", import.meta.url)),
+    );
+    for (const [target, app] of targets) {
+      if (app !== "kubecmdr-desktop") pins[target] = proposed.graphs[target];
+    }
+  }
+  return verifyGraphs(rows, approvals, dir, builds, home, pins);
 }
 
 function normalPins() {

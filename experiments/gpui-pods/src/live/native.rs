@@ -116,11 +116,12 @@ impl Host {
         };
         #[cfg(not(feature = "volume-browser"))]
         let policy = kubecmdr_engine::VolumePolicy::Disabled;
-        let owner = engine.register_with_volume(
+        let owner = engine.register_with_desktop_options(
             local.registry().map_err(|_| ())?,
             cfg!(feature = "yaml-edits"),
             cfg!(feature = "pod-files"),
             policy,
+            cfg!(feature = "port-forwards"),
         );
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -480,6 +481,7 @@ fn isolated_desktop_profile_and_read_boundary() {
         assert!(host.call(json!({"type":"logout"})).await.is_err());
         let capabilities = host.call(json!({"type":"capabilities"})).await.unwrap();
         assert_eq!(capabilities["yamlEdits"], cfg!(feature="yaml-edits"));
+        assert_eq!(capabilities["portForwarding"], cfg!(feature="port-forwards"));
         let cmd=json!({"type":"cancelYaml","edit": kubecmdr_core::EditId::new()});
         assert_eq!(host.operation(cmd).await.unwrap_err(),if cfg!(feature="yaml-edits"){"editExpired"}else{""});
         assert_eq!(
@@ -609,9 +611,10 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
     }));
     std::fs::write(dir.join("ca.pem"), &api.ca).unwrap();
     let config = include_str!("../../../../fixtures/local/mixed.yaml")
+        // Match the key alone so CRLF checkouts also get the second context.
         .replace(
-            "clusters:\n",
-            "- name: stage\n  context: {cluster: fixture, user: synthetic}\nclusters:\n",
+            "clusters:",
+            "- name: stage\n  context: {cluster: fixture, user: synthetic}\nclusters:",
         )
         .replace("    exec: {command: never-run}", "")
         .replace(
@@ -649,9 +652,8 @@ fn desktop_profile_discovers_lists_and_watches_pods() {
         {
             let capabilities=host.call(json!({"type":"capabilities"})).await.unwrap();
             let state=host.operation(json!({"type":"listForwards","connection":id})).await;
-            if capabilities["portForwarding"]==true{
-                assert!(gpui_pods::forwarding::Snapshot::parse(state.unwrap()).unwrap().items.is_empty());
-            }else{assert!(state.is_err());}
+            assert_eq!(capabilities["portForwarding"],true);
+            assert!(gpui_pods::forwarding::Snapshot::parse(state.unwrap()).unwrap().items.is_empty());
         }
         let mut reply = host
             .call(json!({"type":"kinds","connection":id}))
@@ -1143,10 +1145,7 @@ fn desktop_forward_round_trip() {
         let result = host
             .operation(target.start("", Scheme::Http).unwrap())
             .await;
-        if capabilities["portForwarding"] != true {
-            assert_eq!(result.unwrap_err(), "forwardUnsupported");
-            return;
-        }
+        assert_eq!(capabilities["portForwarding"], true);
         let mut reply = result.unwrap();
         let f = serde_json::from_value(reply["forward"].take()).unwrap();
         assert!(target.matches(&f));

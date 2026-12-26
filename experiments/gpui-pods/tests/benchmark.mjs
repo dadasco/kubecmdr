@@ -1,9 +1,10 @@
+import { verifyNativeRuns } from "./native-replay.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const [file = "tests/measurements.jsonl", mode, target, ...extra] =
   process.argv.slice(2);
-const platforms = ["macOS", "Chrome"];
 const strict = mode === "--matrix";
+const platforms = strict ? ["macOS", "Chrome"] : ["macOS", "Windows", "Chrome"];
 assert.ok(mode === undefined || strict, "Use FILE --matrix [macOS|Chrome]");
 assert.ok(
   target === undefined || platforms.includes(target),
@@ -45,6 +46,7 @@ if (strict) {
   }
 }
 
+if (!strict) verifyNativeRuns(runs);
 for (const platform of target ? [target] : platforms) {
   const relevant = runs.filter(
     (r) =>

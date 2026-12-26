@@ -3,10 +3,6 @@ use crate::forward_listener::{self, LinkState};
 use std::{collections::VecDeque, sync::Weak, time::Duration};
 use tokio::{sync::watch, time::timeout};
 
-pub(super) fn supported(mode: Mode) -> bool {
-    mode == Mode::LocalWeb || (mode == Mode::Desktop && cfg!(target_os = "macos"))
-}
-
 #[derive(Default)]
 pub(super) struct ForwardRegistry {
     entries: Vec<Entry>,
@@ -83,7 +79,7 @@ impl Engine {
         owner: &Owner,
         cmd: Command,
     ) -> KResult<Reply> {
-        if !supported(owner.registry.mode()) {
+        if !owner.port_forwarding {
             return Err(AppError::new(
                 "forwardUnsupported",
                 "portForward",

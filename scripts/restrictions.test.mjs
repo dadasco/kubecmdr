@@ -225,3 +225,14 @@ test("Mac inventory changes only the three reviewed non-desktop graphs", () => {
       assert.throws(() => reviewGraph(target, ordinary[target], hash));
   }
 });
+
+test("the browser requires the full GPUI graph and rejects the former client", () => {
+  const wasm = "wasm32-unknown-unknown";
+  const old = "kubecmdr-wasm v0.3.3\nkubecmdr-model v0.1.0";
+  const gpui =
+    "gpui-pods v0.1.0 live,pod-files,pod-shells,port-forwards,volume-browser,workload-actions,yaml-edits\ngpui v0.3.0";
+  checkGraph(wasm, gpui);
+  assert.throws(() => checkGraph(wasm, old));
+  assert.throws(() => checkGraph(wasm, gpui.replace("pod-files,", "")));
+  assert.throws(() => checkGraph(wasm, gpui + "\ndbus v0.9.12"));
+});

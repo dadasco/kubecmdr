@@ -1,0 +1,32 @@
+{
+  "candidate": "522188356174a86d3d2e24d4f957eb3230a1337f",
+  "scope": "hosted-ci-only",
+  "inputs": {
+    "Cargo.lock": "c4dd8e630316c1e651d18c111f07a10b68e4936c9e7c9d48d58def07a029a091",
+    "Cargo.toml": "954ce594cfd0de5c003be208004dbb12b9143f9d806c78c219736be00da9824c",
+    "Dockerfile": "fff526ecc2ff14acd50b2bcce124fc6124f2b0e059f269e461f23ed7c34f339a",
+    "crates/cluster/Cargo.toml": "6d7b71f0ef60098ee75a5c5004a0898b9f4fa2417ad4a074052da593bf5127bb",
+    "crates/core/Cargo.toml": "724110d3451938a69fe49b8988ab5fe595dd4035471cc7bbf797afa2eae54919",
+    "crates/engine/Cargo.toml": "0160ad98337dac2919cf25c38352cbe22b3ebbcd2025565d95da6b8d402e5aee",
+    "crates/google/Cargo.toml": "7579dd2b2f27aee60fd67caa4cd14b3e6b06aafe8da358febc7e1917023866a8",
+    "crates/local/Cargo.toml": "600ddeb07c8f6ee13ee97b83e279429bbb4114d477e05989f9f5b83a08f0afa3",
+    "crates/model/Cargo.toml": "4179c34a4def6dc6df44ab34e60360ce6c2afdc10b7c022c54db5dd714e0f18d",
+    "crates/server/Cargo.toml": "b59123c5e89208e45e5c6905d091c0f6eb4c11356c6e651ee5f70fe72f20cb83",
+    "crates/server/build.rs": "e79fbbd3f3bbaa6619b83e6e52e62ab255f0a425f3ecd714bf14e8ed5c5ba859",
+    "experiments/gpui-pods/Cargo.lock": "0689dc2d01f946245dfe060668fa0b5444411c3dceed84df6e64f67474b5bceb",
+    "experiments/gpui-pods/Cargo.toml": "43bdda4ed0e9e5ecc050389cc5a473c7747639f74fb069b284017c60bc91f58d",
+    "experiments/gpui-pods/build.rs": "aebde983d970903fb2c1020da10b7db91e11b7101abab76baadd247e8079340e",
+    "experiments/gpui-pods/bundle.mjs": "ae56b14417d1eeea345d33e9bdc009830592854944fed5f5daa59070a3e4a9d9",
+    "experiments/gpui-pods/fonts/Inter-LICENSE": "5cfd4b1a4302f0828b4d2756b7927f37008767a0f1ec2c30f1238cbc9c43fdea",
+    "package-lock.json": "e9791da5564b7bc92759916ab8af334c3c793ff301cd8d95c86cf78e461fd1d8",
+    "package.json": "1c874834b1141e20ffa06ee4a58edb0bb41caf05f99c696f623b1a287cf0c4b9",
+    "scripts/build-gpui.mjs": "d008a5049b2200523039a6987dfa763d559a3099b86666d7f7df18f4c2c67fb2",
+    "scripts/ci-tool.mjs": "d329847cc9150de25e8ac7237ab5df11d4f35c4ea1b989b9e11af28adf5af545",
+    "src-tauri/Cargo.toml": "4016f7a8bf2a458a5a1db39b30f5bfb984f3963c718956a93d3ee4b0e5e4fea3"
+  },
+  "graphs": {
+    "aarch64-unknown-linux-musl": "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
+    "x86_64-unknown-linux-musl": "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
+    "wasm32-unknown-unknown": "aea53ee05976b7c2a65fcf5407d26b3f568bfbc87fe820c0fd2c6c6c1f8e4527"
+  }
+}
