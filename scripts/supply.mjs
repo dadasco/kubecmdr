@@ -286,6 +286,7 @@ function inventoryFindings(
   today,
   verifiedTargets,
   previewNotices,
+  advisoryIds = [],
 ) {
   const errors = [];
   for (const row of consolidate(inventory))
@@ -300,7 +301,7 @@ function inventoryFindings(
   )
     errors.push("License allowlist requires dated review");
   if (!inventory.length) errors.push("Empty inventory");
-  const ids = new Set();
+  const ids = new Set(advisoryIds);
   for (const row of inventory) {
     const {
       id,
@@ -592,6 +593,21 @@ export function vendoredInventory(files, locked, root = process.cwd()) {
       return invalid;
     return { ...source, vendored: { path, changes, digest } };
   });
+}
+
+// These static icons have a pinned upstream archive and notice. No npm
+// installation is needed to verify the two reviewed files in the checkout.
+export function artworkSource(root = process.cwd()) {
+  const { id, integrity, license, assets } = json(
+    new URL("../policy/lucide-source.json", import.meta.url),
+  );
+  const source = { id, integrity, license, npmDev: false };
+  const copies = vendoredInventory(assets, [source], root);
+  if (copies.length !== 2 || copies.some((copy) => copy.coverage))
+    throw Error("Unverified GPUI artwork");
+  const notice = readFileSync(join(root, assets[1].path), "utf8");
+  const attribution = notice.match(/^Copyright .+$/m)?.[0];
+  return { ...source, notice, attribution };
 }
 
 export function inventoryFromLocks(evidence = {}) {
@@ -931,6 +947,13 @@ async function main() {
     throw Error(
       "prepare requires a hosted-only scan, trusted default policy and a fresh output directory",
     );
+  // The cutover drops crates/wasm. Never consult a PR-supplied policy to
+  // select the alternate checker or to approve a different browser build.
+  const ci =
+    hosted && !existsSync("crates/wasm/Cargo.toml")
+      ? await import("./gpui-ci.mjs")
+      : null;
+  ci?.requireCiContext({ hosted, desktop, prepare, policyPath });
   const policy = json(policyPath);
   const dir = mkdtempSync(join(tmpdir(), "kubecmdr-scan-"));
   mkdirSync(out, { recursive: true });
@@ -941,6 +964,8 @@ async function main() {
   }
   const evidence = { ...loadAttributions(), ...policy.evidence };
   const inventory = inventoryFromLocks(evidence);
+  const browser = ci?.browserInventory(dir, out, inventory);
+  if (browser) inventory.push(artworkSource());
   verifyGrants(inventory, policy.approvals);
   const copies = vendoredInventory(policy.vendored, inventory);
   let runtimeProof;
@@ -950,6 +975,18 @@ async function main() {
     : undefined;
   const errors = [];
   const scans = [];
+  if (browser) {
+    scans.push(save("gpui-ci.cdx.json", browser.bill));
+    writeFileSync(
+      join(out, "GPUI-CI-NOTICES.txt"),
+      "CI inventory only. Distribution blocked.\n" + browser.notices,
+    );
+    try {
+      ci.ciDecision();
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
   const builds = [];
   function compiler(kind) {
     if (!evidenceDir) throw Error("missing --evidence directory");
@@ -1001,7 +1038,9 @@ async function main() {
           throw Error("hosted compiler target mismatch");
         checkOccurrences(result.components, triple);
         const bytes = readFileSync(join(dir, "server"));
-        verifyEmbeddedWasm(bytes, server, wasm);
+        verifyEmbeddedWasm(bytes, server, wasm, !!browser);
+        if (browser)
+          ci.matchBrowserUnits(browser.full, wasm.units, browser.buildScripts);
         checkNative(bytes);
         builds.push(server, wasm);
         save("hosted-compiler.json", { server, wasm });
@@ -1041,7 +1080,14 @@ async function main() {
   try {
     save(
       "restricted-graphs.json",
-      verifyRestrictions(inventory, policy.approvals, dir, builds),
+      verifyRestrictions(
+        inventory,
+        policy.approvals,
+        dir,
+        builds,
+        undefined,
+        !!browser,
+      ),
     );
     if (builds.length === (desktop ? 1 : 0) + (hosted ? 2 : 0))
       verifiedTargets = builds.map((b) => b.target);
@@ -1116,16 +1162,20 @@ async function main() {
     errors.push(e.message);
   }
   errors.push(
-    ...findings(
+    ...inventoryFindings(
       inventory,
       advisories,
       policy,
       new Date().toISOString().slice(0, 10),
       verifiedTargets,
+      false,
+      browser?.bill.components.map((c) => c.purl),
     ),
   );
   save("report.json", {
-    verifiedTargets,
+    ...(browser
+      ? { ciTargets: verifiedTargets, verifiedTargets: [] }
+      : { verifiedTargets }),
     macosDistributionHolds,
     advisories,
     errors,
@@ -1156,4 +1206,10 @@ async function main() {
     }
   }
 }
-if (import.meta.main) await main();
+// Preview helpers reuse the exports above. Finish evaluating this module
+// before awaiting their dynamic import on the hosted CI path.
+if (import.meta.main)
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
