@@ -11,6 +11,170 @@ const targets = {
   server: ["aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"],
   wasm: ["wasm32-unknown-unknown"],
 };
+export const gpuiFeatures = [
+  "live",
+  "pod-files",
+  "pod-shells",
+  "port-forwards",
+  "volume-browser",
+  "workload-actions",
+  "yaml-edits",
+];
+// Third-party declarations only. Activation requires a separate source review.
+const inventorySelections = new Map([
+  ["pkg:cargo/dwrote@0.11.5", "MPL-2.0"],
+  ["pkg:cargo/freetype-sys@0.20.1", "MIT"],
+  ["pkg:cargo/gl_generator@0.14.0", "Apache-2.0"],
+  ["pkg:cargo/khronos-egl@6.0.0", "Apache-2.0"],
+  ["pkg:cargo/khronos_api@3.1.0", "Apache-2.0"],
+  ["pkg:cargo/libfuzzer-sys@0.4.13", "MIT AND NCSA"],
+  ["pkg:cargo/nom@8.0.0", "MIT"],
+  ["pkg:cargo/ntapi@0.4.3", "MIT"],
+  ["pkg:cargo/smol@2.0.2", "MIT"],
+  ["pkg:cargo/sysinfo@0.31.4", "MIT"],
+  ["pkg:cargo/tauri-winrt-notification@0.8.1", "MIT"],
+  ["pkg:cargo/zbus@6.7.0", "MIT"],
+  ["pkg:cargo/zgvariant@2.0.0", "MIT"],
+]);
+export function inventorySelection(id) {
+  return inventorySelections.get(id);
+}
+
+// These GPUI decisions cover inventory only. An active build or runtime
+// edge needs a separate review of the patent terms before use.
+const aomInventoryOnly = new Set([
+  "pkg:cargo/av1-grain@0.2.5",
+  "pkg:cargo/av-scenechange@0.14.1",
+  "pkg:cargo/rav1e@0.8.1",
+  "pkg:cargo/v_frame@0.3.9",
+]);
+
+export function isAomInventoryOnly(id) {
+  return aomInventoryOnly.has(id);
+}
+
+// The notification wrapper imports SDK headers at build time. Its
+// third-party source review covers the inactive archive only.
+export function isPreviewInventoryOnly(id) {
+  return (
+    !!inventorySelection(id) ||
+    isAomInventoryOnly(id) ||
+    id === "pkg:cargo/mac-notification-sys@0.6.16"
+  );
+}
+
+export function matchesLibraryFeatures(id, line) {
+  const expected =
+    id.slice(10).replace("@", " v") + " features=" + libraryRule(id).features;
+  return line === expected || line === expected + " (*)";
+}
+
+export function checkInventoryEdges(graph) {
+  const lines = graph.trim().split(/\r?\n/);
+  if (!lines[0].startsWith("gpui-pods v"))
+    throw Error("Unexpected GPUI build graph");
+  for (const line of lines) {
+    const [name, version] = line.split(" ", 2);
+    if (!version?.startsWith("v")) throw Error("Invalid GPUI build graph");
+    const id = "pkg:cargo/" + name + "@" + encodeURIComponent(version.slice(1));
+    if (isPreviewInventoryOnly(id))
+      throw Error("Inventory-only dependency in build graph: " + id);
+    if (libraryRule(id) && !matchesLibraryFeatures(id, line))
+      throw Error("Outside approved library scope for " + id);
+  }
+}
+
+// Exact preview scopes. A package upgrade or feature change needs a new review.
+const libraryRules = new Map([
+  [
+    "pkg:cargo/gpui@0.3.0",
+    {
+      integrity:
+        "92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c",
+      license: "Apache-2.0",
+      selected: "Apache-2.0",
+      features: "default,font-kit,wayland,windows-manifest,x11",
+      buildScript: true,
+    },
+  ],
+  [
+    "pkg:cargo/read-fonts@0.41.0",
+    {
+      integrity:
+        "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709",
+      license: "MIT OR Apache-2.0",
+      selected: "MIT",
+      features: "experimental_font_api,std",
+    },
+  ],
+  [
+    "pkg:cargo/read-fonts@0.37.0",
+    {
+      integrity:
+        "7b634fabf032fab15307ffd272149b622260f55974d9fad689292a5d33df02e5",
+      license: "MIT OR Apache-2.0",
+      selected: "MIT",
+      features: "libm,std",
+    },
+  ],
+  [
+    "pkg:cargo/read-fonts@0.47.0",
+    {
+      integrity:
+        "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897",
+      license: "MIT OR Apache-2.0",
+      selected: "MIT",
+      features: "std",
+    },
+  ],
+  [
+    "pkg:cargo/winnow@0.7.15",
+    {
+      license: "MIT",
+      selected: "MIT",
+      features: "alloc,default,std",
+      integrity:
+        "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945",
+    },
+  ],
+]);
+export function libraryRule(id) {
+  return libraryRules.get(id);
+}
+
+export function checkLibraryUnit(id, message) {
+  const rule = libraryRule(id);
+  if (!rule) return;
+  const [kind] = message.target.kind;
+  if (
+    message.profile?.test !== false ||
+    message.target.kind.length !== 1 ||
+    !(kind === "lib" || (kind === "custom-build" && rule.buildScript)) ||
+    !Array.isArray(message.features) ||
+    message.features.join(",") !== rule.features
+  )
+    throw Error("Outside approved library scope for " + id);
+}
+
+export function checkLibraryBuild(log) {
+  const libraries = new Set();
+  for (const line of log.trim().split(/\r?\n/)) {
+    const message = JSON.parse(line);
+    if (message.reason !== "compiler-artifact") continue;
+    const [source, key] = message.package_id.split("#");
+    const id = "pkg:cargo/" + key;
+    if (isPreviewInventoryOnly(id))
+      throw Error("Inventory-only compiler artifact: " + id);
+    if (!libraryRule(id)) continue;
+    if (source !== "registry+https://github.com/rust-lang/crates.io-index")
+      throw Error("Unexpected source for " + id);
+    checkLibraryUnit(id, message);
+    if (message.target.kind[0] === "lib") libraries.add(id);
+  }
+  if (!libraries.has("pkg:cargo/gpui@0.3.0"))
+    throw Error("Missing reviewed GPUI library");
+}
+
 const restricted = new Set([
   "dbus",
   "libdbus-sys",
@@ -30,14 +194,17 @@ function requireEvidence(ok, reason) {
   if (!ok) throw Error("Compiler evidence: " + reason);
 }
 
-export function verifyCompiler(evidence, kind, binarySha256) {
+export function verifyCompiler(evidence, kind, binarySha256, gpui = false) {
+  requireEvidence(!gpui || kind === "wasm", "wrong GPUI target");
   const { target, features, units, lockSHA256, sha256 } = evidence;
   requireEvidence(
     targets[kind]?.includes(target) && evidence.kind === kind,
     "unsupported target",
   );
   requireEvidence(
-    sha(readFileSync("Cargo.lock")) === lockSHA256,
+    sha(
+      readFileSync(gpui ? "experiments/gpui-pods/Cargo.lock" : "Cargo.lock"),
+    ) === lockSHA256,
     "wrong lockfile",
   );
   requireEvidence(
@@ -45,15 +212,19 @@ export function verifyCompiler(evidence, kind, binarySha256) {
     "wrong binary",
   );
   requireEvidence(Array.isArray(units) && units.length, "missing artifacts");
-  const expected = kind === "desktop" ? ["custom-protocol"] : [];
+  const expected = gpui
+    ? gpuiFeatures
+    : kind === "desktop"
+      ? ["custom-protocol"]
+      : [];
   requireEvidence(
     JSON.stringify(features) === JSON.stringify(expected),
     "unexpected root features",
   );
   const roots = units.filter(
     (u) =>
-      u.name === "kubecmdr-" + kind &&
-      u.kind === (kind === "wasm" ? "cdylib" : "bin"),
+      u.name === (gpui ? "gpui-pods" : "kubecmdr-" + kind) &&
+      u.kind === (!gpui && kind === "wasm" ? "cdylib" : "bin"),
   );
   requireEvidence(
     roots.length === 1 &&
@@ -72,6 +243,18 @@ export function verifyCompiler(evidence, kind, binarySha256) {
         u.features.every((x) => typeof x === "string"),
       "invalid unit",
     );
+    if (gpui) {
+      const id = "pkg:cargo/" + u.name + "@" + encodeURIComponent(u.version);
+      requireEvidence(!isPreviewInventoryOnly(id), "inventory-only unit " + id);
+      const rule = libraryRule(id);
+      if (rule)
+        requireEvidence(
+          (u.kind === "lib" ||
+            (u.kind === "custom-build" && rule.buildScript)) &&
+            u.features.join(",") === rule.features,
+          "unreviewed GPUI library " + id,
+        );
+    }
     requireEvidence(
       !restricted.has(u.name.replaceAll("_", "-")),
       "restricted unit " + u.name,
@@ -80,7 +263,11 @@ export function verifyCompiler(evidence, kind, binarySha256) {
   const required = {
     desktop: ["tauri", "kubecmdr-core"],
     server: ["kubecmdr-core", "kubecmdr-engine"],
-    wasm: ["wasm-bindgen", "kubecmdr-model"],
+    wasm: [
+      "wasm-bindgen",
+      "kubecmdr-model",
+      ...(gpui ? ["gpui", "gpui_platform_web"] : []),
+    ],
   };
   for (const name of required[kind])
     requireEvidence(
@@ -89,7 +276,7 @@ export function verifyCompiler(evidence, kind, binarySha256) {
     );
 }
 
-export function verifyEmbeddedWasm(bytes, server, wasm) {
+export function verifyEmbeddedWasm(bytes, server, wasm, gpui = false) {
   verifyCompiler(server, "server", sha(bytes));
   const { offset, size, sha256 } = server.wasm;
   requireEvidence(
@@ -105,7 +292,7 @@ export function verifyEmbeddedWasm(bytes, server, wasm) {
     module.readUInt32LE(0) === 0x6d736100 && sha(module) === sha256,
     "embedded module mismatch",
   );
-  verifyCompiler(wasm, "wasm", sha256);
+  verifyCompiler(wasm, "wasm", sha256, gpui);
 }
 
 function parse(log, kind, target) {

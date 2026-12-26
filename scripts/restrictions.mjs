@@ -1,3 +1,4 @@
+import { gpuiFeatures } from "./compiler.mjs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
@@ -90,8 +91,11 @@ export function restrictedScope(row, a) {
   );
 }
 
-export function checkGraph(target, output) {
-  const app = targets.get(target);
+export function checkGraph(target, output, gpui = false) {
+  const app =
+    gpui && target === "wasm32-unknown-unknown"
+      ? "gpui-pods"
+      : targets.get(target);
   const lines = output.trimEnd().split(/\r?\n/);
   const root = lines
     .shift()
@@ -103,7 +107,11 @@ export function checkGraph(target, output) {
     root[0] !== app ||
     !lines.length ||
     root.slice(2).join(" ") !==
-      (app === "kubecmdr-desktop" ? "custom-protocol" : "")
+      (app === "kubecmdr-desktop"
+        ? "custom-protocol"
+        : app === "gpui-pods"
+          ? gpuiFeatures.join(",")
+          : "")
   )
     throw Error("unexpected Cargo graph for " + target);
   for (const line of lines) {
@@ -115,12 +123,17 @@ export function checkGraph(target, output) {
   }
 }
 
-function cargoTree(dir, target, edges) {
-  const app = targets.get(target);
+function cargoTree(dir, target, edges, gpui) {
+  const app =
+    gpui && target === "wasm32-unknown-unknown"
+      ? "gpui-pods"
+      : targets.get(target);
   const args = [
     "tree",
     "--manifest-path",
-    resolve("Cargo.toml"),
+    resolve(
+      app === "gpui-pods" ? "experiments/gpui-pods/Cargo.toml" : "Cargo.toml",
+    ),
     "--offline",
     "--locked",
     "-p",
@@ -136,20 +149,21 @@ function cargoTree(dir, target, edges) {
     "--color=never",
   ];
   if (app === "kubecmdr-desktop") args.push("--features", "custom-protocol");
+  if (app === "gpui-pods") args.push("--all-features");
   // Run outside the candidate checkout to avoid its Cargo configuration.
   const output = execFileSync("cargo", args, {
     cwd: dir,
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
   });
-  checkGraph(target, output);
+  checkGraph(target, output, gpui);
   return output;
 }
 
 // Exclude host proc macros here so cross-target checks are reproducible.
 // The broader graph and compiler checks above still cover host dependencies.
-export function runtimeUnits(dir, target) {
-  const output = cargoTree(dir, target, "normal,no-proc-macro");
+export function runtimeUnits(dir, target, gpui = false) {
+  const output = cargoTree(dir, target, "normal,no-proc-macro", gpui);
   return [
     ...new Set(
       output
@@ -221,14 +235,23 @@ export function verifyRestrictions(
   dir,
   builds = [],
   home = process.env.CARGO_HOME || join(homedir(), ".cargo"),
+  gpui = false,
 ) {
   const graphs = {};
   const pins = JSON.parse(
     readFileSync(new URL("../policy/runtime-graphs.json", import.meta.url)),
   );
+  if (gpui) {
+    const proposed = JSON.parse(
+      readFileSync(new URL("../policy/gpui-intake/ci.json", import.meta.url)),
+    );
+    for (const [target, app] of targets) {
+      if (app !== "kubecmdr-desktop") pins[target] = proposed.graphs[target];
+    }
+  }
   for (const target of targets.keys()) {
-    cargoTree(dir, target, "normal,build");
-    const units = runtimeUnits(dir, target);
+    cargoTree(dir, target, "normal,build", gpui);
+    const units = runtimeUnits(dir, target, gpui);
     const digest = graphHash(units);
     reviewGraph(target, pins[target], digest);
     for (const build of builds.filter((b) => b.target === target))

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added [hosted GPUI transition checks](docs/open-source-policy.md#hosted-gpui-transition-checks) alongside the original browser checks. The approval covers only the reviewed CI inputs and leaves distribution blocked.
+
+- Extended the [GPUI intake checks](docs/open-source-policy.md#gpui-preview-intake) to verify archive credits, library exclusions and SDK holds across all 738 locked registry entries. Distribution remains blocked.
+
 - The [GPUI inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) can now verify archive declarations and collect the original MPL-2.0 sources for private review.
 
 - Added an [offline notice check](experiments/gpui-pods/README.md#inspect-preview-notices) for reviewed GPUI crates. It reads the verified archives directly and includes author lists, asset licenses, supplemental credits and nested notices.

@@ -1,0 +1,148 @@
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import {
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+  symlinkSync,
+  readFileSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import {
+  verifyInputs,
+  requireCiContext,
+  matchBrowserUnits,
+  checkInventory,
+  ciDecision,
+} from "./gpui-ci.mjs";
+
+test("the alternate profile requires an independent base and cannot prepare a release", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gpui-check-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const ci = {
+    hosted: "local",
+    policyPath: resolve("policy/dependencies.json"),
+    candidate: dir,
+    ref: "branch",
+  };
+  requireCiContext(ci);
+  for (const patch of [
+    { hosted: "" },
+    { prepare: true },
+    { desktop: "payload" },
+    { candidate: process.cwd() },
+    { policyPath: "package.json" },
+    { ref: "tag" },
+  ])
+    assert.throws(() => requireCiContext({ ...ci, ...patch }));
+  const ciOnly = JSON.parse(readFileSync("policy/gpui-intake/ci.json", "utf8"));
+  assert.equal(ciOnly.scope, "hosted-ci-only");
+  ciDecision();
+  for (const patch of [
+    { scope: "pending" },
+    { scope: "distribution" },
+    { inputs: {} },
+    { graphs: {} },
+    { candidate: "another" },
+  ])
+    assert.throws(() => ciDecision({ ...ciOnly, ...patch }), /scope/);
+});
+
+test("input checks reject missing, changed or linked dependencies", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gpui-input-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "input");
+  const inputs = { input: createHash("sha256").update("ok").digest("hex") };
+  assert.throws(() => verifyInputs(dir, inputs));
+  writeFileSync(file, "ok");
+  verifyInputs(dir, inputs);
+  writeFileSync(file, "stale");
+  assert.throws(() => verifyInputs(dir, inputs));
+  if (process.platform !== "win32") {
+    writeFileSync(join(dir, "other"), "ok");
+    rmSync(file);
+    symlinkSync(join(dir, "other"), file);
+    assert.throws(() => verifyInputs(dir, inputs));
+  }
+});
+
+test("all normal and build identities and their feature sets must match the browser trace", () => {
+  const graph =
+    "gpui-pods v0.1.0 (/build) features=live\nfoo v0.1.0 features=one,two\nfoo v0.1.0 features=one,two (*)\n";
+  const root = {
+    name: "gpui-pods",
+    version: "0.1.0",
+    features: ["live"],
+    kind: "bin",
+  };
+  const lib = {
+    name: "foo",
+    version: "0.1.0",
+    features: ["one", "two"],
+    kind: "lib",
+  };
+  const scripts = new Set(["foo v0.1.0"]);
+  const build = { ...lib, kind: "custom-build" };
+  matchBrowserUnits(graph, [root, lib], new Set());
+  matchBrowserUnits(graph, [root, lib, build], scripts);
+  assert.throws(
+    () => matchBrowserUnits(graph, [root, lib], scripts),
+    /Missing GPUI build script/,
+  );
+  assert.throws(
+    () => matchBrowserUnits(graph, [root, lib, build], new Set()),
+    /Unexpected GPUI build script/,
+  );
+  for (const units of [
+    [root],
+    [root, lib, { ...lib, name: "other" }],
+    [root, { ...lib, features: [] }],
+    [root, { ...lib, kind: "example" }],
+    [root, { ...lib, kind: "bin" }],
+    [root, { ...lib, kind: "custom-build" }],
+  ])
+    assert.throws(() => matchBrowserUnits(graph, units, new Set()));
+});
+
+test("inactive holds stay in inventory, with missing decisions and activated holds blocked", () => {
+  const c = {
+    purl: "pkg:cargo/test@1.2.3",
+    properties: [{ name: "kubecmdr:intake", value: "held" }],
+  };
+  checkInventory([c]);
+  for (const value of ["missing", "mismatch", "unknown"])
+    assert.throws(() =>
+      checkInventory([{ ...c, properties: [{ ...c.properties[0], value }] }]),
+    );
+  const active = {
+    name: "kubecmdr:wasm32-unknown-unknown",
+    value: "build-only",
+  };
+  assert.throws(() =>
+    checkInventory([{ ...c, properties: [...c.properties, active] }]),
+  );
+  assert.throws(() => checkInventory([]));
+});
+
+test("the hosted CLI rejects a candidate policy before starting a scan", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gpui-cli-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "Cargo.lock"), "package = []\n");
+  writeFileSync(join(dir, "policy.json"), "{}");
+  const r = spawnSync(
+    process.execPath,
+    [
+      resolve("scripts/supply.mjs"),
+      "--hosted",
+      "test",
+      "--policy",
+      "policy.json",
+    ],
+    { cwd: dir, encoding: "utf8", timeout: 10000 },
+  );
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /independent CI checkout/);
+});
