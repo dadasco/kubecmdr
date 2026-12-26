@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added [hosted GPUI transition checks](docs/open-source-policy.md#hosted-gpui-transition-checks) alongside the original browser checks. The new CI scope awaits review and cannot authorize distribution.
+
 - Extended the [GPUI intake checks](docs/open-source-policy.md#gpui-preview-intake) to verify archive credits, library exclusions and SDK holds across all 738 locked registry entries. Distribution remains blocked.
 
 - The [GPUI inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) can now verify archive declarations and collect the original MPL-2.0 sources for private review.

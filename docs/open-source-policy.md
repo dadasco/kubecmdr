@@ -65,6 +65,16 @@ Keep the [preview credits and supplemental notices](../policy/gpui-intake/attrib
 
 These decisions apply only to GPUI intake. They leave the application policy, Apple holds, compiler restrictions and release gates unchanged. Keep packages with separate embedded terms or unresolved provenance under review. A distribution still requires a trusted scan of the preview lock and the actual payload.
 
+### Hosted GPUI transition checks
+
+The [CI input record](../policy/gpui-intake/ci.json) describes the proposed change from the original browser client to GPUI. Its scope is pending. Until the maintainer separately reviews those inputs for hosted CI, the scanner reports a blocker even when all other checks pass. Never use the CI report to approve a release.
+
+The original client still uses the root Cargo lock and the existing five runtime graphs. For a hosted candidate without the original browser manifest, run the scanner from the trusted base checkout against the candidate. Keep both checkouts separate and supply the base policy, the test image and its two compiler records as in the [dependency workflow](../.github/workflows/dependencies.yml). A tag, desktop scan, release preparation or candidate policy cannot select the alternate path.
+
+The [GPUI verifier](../scripts/gpui-ci.mjs) checks the pinned build inputs, both Cargo locks, active features, archives, static artwork and font notices. It fetches the GPUI dependencies from the trusted checkout and compares the candidate graphs offline. The two Linux graphs and the browser graph have separate proposed CI digests. Both desktop pins remain unchanged. The browser compiler trace must contain the expected library and build script feature combinations. The hosted check compares the embedded module with the trace and exercises its entry point over HTTPS.
+
+Keep the additional GPUI inventory, notices, MPL sources and advisory results private. The report lists CI targets separately and supplies no verified distribution targets. Missing scans, scope changes, input drift and active holds block verification. For a change to the checker or its inputs, run the [focused tests](../scripts/gpui-ci.test.mjs) and repeat the image checks against both clients. The pinned workflow pair is unchanged. Review its dependency selection separately before the cutover so that changes to the GPUI verifier, browser bundler and bridge continue to trigger a full scan.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.
