@@ -30,9 +30,9 @@
 
 - Added a [GPUI window check](experiments/gpui-pods/tests/parity.md#desktop-window-check) for keyboard navigation and wide and compact desktop layouts on macOS and Windows.
 
-- Native PR checks on Windows and macOS now exercise the GPUI preview with optional actions disabled and with all six features enabled.
+- Native PR checks on Windows and macOS now exercise the GPUI client with optional actions disabled and with all six features enabled.
 
-- The [GPUI preview](experiments/gpui-pods/README.md#optional-port-forwarding) now supports opt-in TCP forwarding on Windows and macOS. Both desktops leave it off unless built with `GPUI_PORT_FORWARDS=1`.
+- Standard Windows, macOS and local web builds include [TCP forwarding](experiments/gpui-pods/README.md#optional-port-forwarding). Hosted web keeps it disabled.
 
 - Updated [fork review requirements](docs/guides/cla-review.md#source-review-policy) for sole maintainer contributions through the linked account. Independent human approval remains mandatory for other contributors.
 
@@ -113,7 +113,7 @@
 
 - Distinguished GitHub Actions retention, Cloudflare R2 deletion and provider backups from Dadasco’s retention schedule in the [privacy notice](docs/contributor-privacy.md#retention-schedule). CLA collection remains closed.
 
-- Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
+- Added the [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and web.
   - Find GKE clusters by project or enter a location, cluster name and endpoint manually in GPUI. Review partial results and choose when to connect. Failed connections keep the submitted details for retry. Navigate long lists with the keyboard, including after scrolling with the mouse or pressing End and Enter in quick succession.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
   - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
@@ -150,7 +150,7 @@
   - Restore [local web panel settings](experiments/gpui-pods/README.md#panel-settings) across React and GPUI tabs. Narrow sidebar drags now save on release.
   - Match the [desktop explorer](experiments/gpui-pods/README.md#connected-preview) window limits and give macOS window controls space in the header.
   - Keep the cluster picker and hosted Sign out visible in the [GPUI header](experiments/gpui-pods/README.md#cluster-menu) on small screens.
-  - Build all six optional GPUI workflows together with the [combined desktop and web build](experiments/gpui-pods/README.md#combined-development-build). They remain opt-in.
+  - Build all six optional GPUI workflows together with the [combined desktop and web build](experiments/gpui-pods/README.md#combined-development-build). Omit `--full` from `npm run build:gpui -- both --full` to test the read-only configuration.
   - Release the browser’s [volume window](experiments/gpui-pods/README.md#optional-volume-browser) channel and unused ticket when the child renderer fails to initialize.
   - Sign out from the [hosted GPUI explorer](experiments/gpui-pods/README.md#cluster-menu) without first returning to Connections.
   - Show mode-specific [session recovery instructions](experiments/gpui-pods/README.md#connections-screen) after sign-out or expiry without automatically opening a new tab session.
