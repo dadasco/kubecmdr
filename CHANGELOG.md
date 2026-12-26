@@ -20,6 +20,8 @@
 
 - The local and hosted servers now serve GPUI at the root and embed one browser module. Existing GPUI links and sign-in callbacks still work.
 
+- Added [hosted GPUI transition checks](docs/open-source-policy.md#hosted-gpui-transition-checks). Windows and macOS now test rejection of linked build inputs. The approval covers only the reviewed CI inputs and leaves distribution blocked.
+
 - The [GPUI inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) can now verify archive declarations and collect the original MPL-2.0 sources for private review.
 
 - Added an [offline notice check](experiments/gpui-pods/README.md#inspect-preview-notices) for reviewed GPUI crates. It reads the verified archives directly and includes author lists, asset licenses, supplemental credits and nested notices.

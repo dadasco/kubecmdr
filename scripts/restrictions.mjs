@@ -229,11 +229,20 @@ export function verifyRestrictions(
   dir,
   builds = [],
   home = process.env.CARGO_HOME || join(homedir(), ".cargo"),
+  hostedCi = false,
 ) {
   const graphs = {};
   const pins = JSON.parse(
     readFileSync(new URL("../policy/runtime-graphs.json", import.meta.url)),
   );
+  if (hostedCi) {
+    const proposed = JSON.parse(
+      readFileSync(new URL("../policy/gpui-intake/ci.json", import.meta.url)),
+    );
+    for (const [target, app] of targets) {
+      if (app !== "kubecmdr-desktop") pins[target] = proposed.graphs[target];
+    }
+  }
   for (const target of targets.keys()) {
     cargoTree(dir, target, "normal,build");
     const units = runtimeUnits(dir, target);

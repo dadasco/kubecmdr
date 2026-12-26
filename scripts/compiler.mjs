@@ -243,6 +243,18 @@ export function verifyCompiler(evidence, kind, binarySha256) {
         u.features.every((x) => typeof x === "string"),
       "invalid unit",
     );
+    if (kind === "wasm") {
+      const id = "pkg:cargo/" + u.name + "@" + encodeURIComponent(u.version);
+      requireEvidence(!isPreviewInventoryOnly(id), "inventory-only unit " + id);
+      const rule = libraryRule(id);
+      if (rule)
+        requireEvidence(
+          (u.kind === "lib" ||
+            (u.kind === "custom-build" && rule.buildScript)) &&
+            u.features.join(",") === rule.features,
+          "unreviewed GPUI library " + id,
+        );
+    }
     requireEvidence(
       !restricted.has(u.name.replaceAll("_", "-")),
       "restricted unit " + u.name,

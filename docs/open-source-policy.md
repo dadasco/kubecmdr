@@ -191,6 +191,18 @@ For `gpui_platform_apple` 0.3.0 the Apache-2.0 internal decision includes the bu
 
 For `gpui_platform_macos` 0.3.0 the Apache-2.0 internal decision covers the library with `font-kit,runtime_shaders`. The archive matches GPUI revision `531fd5d`. Preserve the Chromium screen reference at 66.0.3359.158 with both its 2012 source credit and 2015 license. Keep the [Ghostty terms](../policy/notices/ghostty-MIT-386211873e5b.txt) from the cited pull request and the [keyboard inspector terms](../policy/notices/keyboard-inspector-MIT-691756526c86.txt) for the mapping generator. The display-link MIT text matches the existing [MIT document](../policy/notices/dispatch2-MIT-30fefc3a7d6a.txt). Keep its own authors and source in the record. The unversioned references use comparison revisions `3278013` for display-link and `d812893` for keyboard-inspector.
 
+### Hosted GPUI transition checks
+
+On 26 December 2026 the maintainer approved the [exact inputs](../policy/gpui-intake/ci.json) from `5221883` for hosted CI only. The decision covers 21 input hashes and three runtime graph hashes. Any change to these inputs or graphs requires a new review. Existing license decisions and restrictions remain in force. The scanner must still verify the image, compiler records, notices and advisories. The CI report cannot approve distribution.
+
+Both native PR jobs run the hosted input tests. They check that the verifier accepts an ordinary file and rejects a symbolic link to it or a path through a linked directory, even when the bytes match the approved digest. The Windows test uses a directory junction for the linked parent. Creating the file link requires permission to create symbolic links.
+
+The server uses the root Cargo lock. The GPUI browser has its own lock and CI inventory. Run the hosted scanner from the trusted base checkout against the candidate. Keep both checkouts separate and supply the base policy, the test image and its two compiler records as in the [dependency workflow](../.github/workflows/dependencies.yml). A tag, desktop scan, release preparation or candidate policy cannot use this CI scope.
+
+The [GPUI verifier](../scripts/gpui-ci.mjs) checks the pinned build inputs, both Cargo locks, active features, archives, static artwork and font notices. It fetches the GPUI dependencies from the trusted checkout and compares the candidate graphs offline. The two Linux graphs and the browser graph have separate CI digests. Both desktop pins remain unchanged. The browser compiler trace must contain the expected library and build script feature combinations. The hosted check compares the embedded module with the trace and exercises its entry point over HTTPS.
+
+Keep the additional GPUI inventory, notices, MPL sources and advisory results private. The report lists CI targets separately and supplies no verified distribution targets. Missing scans, scope changes, input drift and active holds block verification. For a change to the checker or its inputs, run the [focused tests](../scripts/gpui-ci.test.mjs) and repeat the HTTPS and authenticated stream checks against the GPUI client. The pinned workflow pair is unchanged. Review its dependency selection separately so that changes to the GPUI verifier, browser bundler and bridge continue to trigger a full scan.
+
 ### Cargo inventory restrictions
 
 The [scope rules](../scripts/restrictions.mjs) apply to the following exact records. An inventory exception grants no permission to compile, link, vendor or redistribute the dependency code or sources.

@@ -97,6 +97,13 @@ export function verifyPrivateStore(output) {
     throw Error("Missing private store test");
 }
 
+export function runGpuiInputChecks(mode, privateStore, run = execFileSync) {
+  if (mode !== undefined || privateStore) return;
+  run(process.execPath, ["--test", "scripts/gpui-ci.test.mjs"], {
+    stdio: "inherit",
+  });
+}
+
 // Keep the fixture in the two native checks. The merge verifier requires
 // exactly six checks, and private-store is a second pass in the same job.
 export function runPodsReplay(platform, privateStore, run = execFileSync) {
@@ -139,6 +146,7 @@ if (import.meta.main) {
     .filter((arg) => arg !== "--private-store");
   const privateStore = process.argv.includes("--private-store");
   const args = testArgs(mode, privateStore);
+  runGpuiInputChecks(mode, privateStore);
   runPodsReplay(process.platform, privateStore);
   for (const suite of gpuiSuites(mode, privateStore)) await runTests(suite);
   await runTests({
