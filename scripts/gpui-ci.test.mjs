@@ -38,11 +38,9 @@ test("the alternate profile requires an independent base and cannot prepare a re
     { ref: "tag" },
   ])
     assert.throws(() => requireCiContext({ ...ci, ...patch }));
-  const proposed = JSON.parse(
-    readFileSync("policy/gpui-intake/ci.json", "utf8"),
-  );
-  const ciOnly = { ...proposed, scope: "hosted-ci-only" };
-  ciDecision(ciOnly);
+  const ciOnly = JSON.parse(readFileSync("policy/gpui-intake/ci.json", "utf8"));
+  assert.equal(ciOnly.scope, "hosted-ci-only");
+  ciDecision();
   for (const patch of [
     { scope: "pending" },
     { scope: "distribution" },

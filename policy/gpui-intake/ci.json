@@ -1,6 +1,6 @@
 {
   "candidate": "522188356174a86d3d2e24d4f957eb3230a1337f",
-  "scope": "pending",
+  "scope": "hosted-ci-only",
   "inputs": {
     "Cargo.lock": "c4dd8e630316c1e651d18c111f07a10b68e4936c9e7c9d48d58def07a029a091",
     "Cargo.toml": "954ce594cfd0de5c003be208004dbb12b9143f9d806c78c219736be00da9824c",

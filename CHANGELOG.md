@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added [hosted GPUI transition checks](docs/open-source-policy.md#hosted-gpui-transition-checks) alongside the original browser checks. The new CI scope awaits review and cannot authorize distribution.
+- Added [hosted GPUI transition checks](docs/open-source-policy.md#hosted-gpui-transition-checks) alongside the original browser checks. The approval covers only the reviewed CI inputs and leaves distribution blocked.
 
 - Extended the [GPUI intake checks](docs/open-source-policy.md#gpui-preview-intake) to verify archive credits, library exclusions and SDK holds across all 738 locked registry entries. Distribution remains blocked.
 
