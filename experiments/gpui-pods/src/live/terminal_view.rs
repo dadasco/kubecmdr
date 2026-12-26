@@ -4,18 +4,8 @@ use gpui_pods::terminal::{Button, Mouse};
 use std::ops::Range;
 use vt100::Color;
 
-const CELL: f32 = 7.;
+use crate::style::console::{BACK, CELL, FONT, FOREGROUND, RADIUS, SIZE};
 const ROW: f32 = 14.;
-const FONT: &str = if cfg!(target_family = "wasm") {
-    "Fira Mono"
-} else if cfg!(target_os = "macos") {
-    "Menlo"
-} else if cfg!(target_os = "windows") {
-    "Consolas"
-} else {
-    "monospace"
-};
-const BACK: u32 = 0x211e27;
 const PALETTE: [u32; 16] = [
     0x29252f, 0xe77875, 0x88cc98, 0xeac079, 0x85afff, 0xd18cda, 0x77c8ce, 0xe7dfe1, 0x877b8a,
     0xff9790, 0xacf2bc, 0xffdb94, 0xafcfff, 0xf3affc, 0x92eef6, 0xffffff,
@@ -110,6 +100,10 @@ impl Tab {
             }
         } else if m.platform || m.alt || !self.marked.is_empty() {
             return;
+        } else if m.shift && matches!(key, "pageup" | "pagedown") {
+            let step = i32::from(self.term.screen().size().0) - 1;
+            self.term.scroll(if key == "pageup" { step } else { -step });
+            self.selection = None;
         } else if let Some(data) = gpui_pods::terminal::key(
             key,
             m.control,
@@ -135,11 +129,12 @@ impl Tab {
     ) {
         let delta = position - self.bounds.origin;
         let (rows, cols) = self.term.screen().size();
-        let col = ((f32::from(delta.x) / CELL) as u16).min(cols - 1);
-        let row = ((f32::from(delta.y) / ROW) as u16).min(rows - 1);
+        let x = (f32::from(delta.x) as u16).min((f32::from(cols) * CELL) as u16 - 1);
+        let y = (f32::from(delta.y) as u16).min((f32::from(rows) * ROW) as u16 - 1);
+        let cell = ((f32::from(x) / CELL) as u16, (f32::from(y) / ROW) as u16);
         let overflow = self.term.overflow();
         self.term
-            .mouse(action, col, row, modifiers.control, modifiers.alt);
+            .mouse_at(action, cell, (x, y), modifiers.control, modifiers.alt);
         self.flush(cx);
         if overflow != self.term.overflow() {
             cx.notify();
@@ -242,7 +237,7 @@ impl Tab {
                     continue;
                 }
                 let pos = b.origin + point(px(f32::from(c) * CELL), px(f32::from(r) * ROW));
-                let mut fg = color(cell.fgcolor(), 0xfff4ea);
+                let mut fg = color(cell.fgcolor(), FOREGROUND);
                 let mut bg = color(cell.bgcolor(), BACK);
                 if cell.inverse() {
                     std::mem::swap(&mut fg, &mut bg)
@@ -278,7 +273,7 @@ impl Tab {
                 }
                 let line =
                     w.text_system()
-                        .shape_line(content.to_owned().into(), px(11.), &[run], None);
+                        .shape_line(content.to_owned().into(), px(SIZE), &[run], None);
                 let _ = line.paint(pos, px(ROW), TextAlign::Left, None, w, cx);
                 if cell.underline() {
                     w.paint_quad(fill(
@@ -350,14 +345,24 @@ impl Render for Tab {
         let mut surface = div()
             .id("shell-terminal")
             .role(accesskit::Role::Terminal)
-            .aria_label("Pod shell")
+            .focus_label("Pod shell", "terminal")
             .size_full()
             .track_focus(&self.focus)
             .font_family(FONT)
-            .text_size(px(11.))
+            .text_size(px(SIZE))
             .when(!self.term.tracking_mouse(), |el| el.cursor_text())
             .overflow_hidden()
             .on_key_down(cx.listener(Self::keyboard))
+            .map(|el| {
+                #[cfg(all(feature = "live", target_os = "macos"))]
+                let el = crate::mac_menu::edit_target(
+                    el,
+                    crate::mac_menu::Target::Terminal,
+                    Self::keyboard,
+                    cx,
+                );
+                el
+            })
             .on_any_mouse_down(cx.listener(Self::down))
             .on_mouse_move(cx.listener(Self::motion))
             .on_scroll(cx.listener(Self::wheel));
@@ -381,7 +386,7 @@ impl Render for Tab {
                     .min_h_0()
                     .relative()
                     .bg(rgb(BACK))
-                    .rounded(px(7.))
+                    .rounded(px(RADIUS))
                     .px(px(9.))
                     .py(px(6.))
                     .child(

@@ -53,7 +53,7 @@ function certificate(dir) {
   return proxy;
 }
 
-async function checkImage(image, stream) {
+async function checkImage(image, stream, gpui = false) {
   const [info] = JSON.parse(docker("image", "inspect", image));
   assert.equal(info.Os, "linux");
   assert.equal(info.Config.User, "65532:65532");
@@ -106,7 +106,7 @@ async function checkImage(image, stream) {
       "node:24-trixie-slim",
       "node",
       "check-image.mjs",
-      "--proxy",
+      gpui ? "--gpui-proxy" : "--proxy",
     );
     const proxy = certificate(dir);
     copyFileSync(import.meta.filename, join(proxy, "check-image.mjs"));
@@ -133,7 +133,7 @@ async function listen(server) {
   return server.address().port;
 }
 
-async function testProxy(dir, upstreamPort, streamCheck) {
+async function testProxy(dir, upstreamPort, streamCheck, gpui = false) {
   const cert = read(join(dir, "cert.pem"));
   const proxy = https.createServer(
     { key: read(join(dir, "key.pem")), cert },
@@ -195,17 +195,32 @@ async function testProxy(dir, upstreamPort, streamCheck) {
     const css = await request(html.match(/href="(\/assets\/[^"]+\.css)"/)[1]);
     assert.equal(css.headers["content-type"], "text/css");
     assert.ok((await bytes(css)).length);
-    const wasm = await request(js.match(/\/assets\/[\w.-]+\.wasm/)[0]);
+    if (gpui) {
+      assert.match(js, /\/assets\/gpui-pods\.js/);
+      const binding = await request("/assets/gpui-pods.js");
+      assert.equal(binding.headers["content-type"], "text/javascript");
+      assert.match(String(await bytes(binding)), /gpui-pods_bg\.wasm/);
+      for (const asset of ["Inter", "FiraMono", "Lucide"]) {
+        const notice = await request("/assets/gpui-" + asset + "-LICENSE.txt");
+        assert.ok((await bytes(notice)).length);
+      }
+    }
+    const wasm = await request(
+      gpui
+        ? "/assets/gpui-pods_bg.wasm"
+        : js.match(/\/assets\/[\w.-]+\.wasm/)[0],
+    );
     assert.equal(wasm.headers["content-type"], "application/wasm");
     await WebAssembly.compile(await bytes(wasm));
     assert.equal(
       JSON.parse(await bytes(await request("/api/v1/mode"))),
       "hosted",
     );
-    await request("/oauth/start", 403, "POST", {
+    const loginPath = gpui ? "/oauth/start?ui=gpui" : "/oauth/start";
+    await request(loginPath, 403, "POST", {
       origin: "https://other.invalid",
     });
-    const start = await request("/oauth/start", 200, "POST");
+    const start = await request(loginPath, 200, "POST");
     assert.match(start.headers["set-cookie"][0], /^__Host-kubecmdr=/);
     const url = new URL(JSON.parse(await bytes(start)).url);
     assert.equal(url.origin, "https://accounts.google.com");
@@ -225,7 +240,7 @@ async function testProxy(dir, upstreamPort, streamCheck) {
   }
 }
 
-async function checkHostedStream(dir, workspace = false) {
+async function checkHostedStream(dir, workspace = false, gpui = false) {
   const cert = read(join(dir, "cert.pem"));
   const { changes } = JSON.parse(read("fixtures/parity.json"));
   const [snapshot, upsert, deleted] = changes;
@@ -288,6 +303,7 @@ async function checkHostedStream(dir, workspace = false) {
       "test",
       "--locked",
       ...(workspace ? ["--workspace"] : ["-p", "kubecmdr-server"]),
+      ...(gpui ? ["--features", "kubecmdr-server/gpui-only"] : []),
       "--lib",
       "image::hosted_stream",
       "--",
@@ -311,7 +327,7 @@ async function checkHostedStream(dir, workspace = false) {
       const match = line.match(/HOSTED_PORT=(\d+)/);
       if (!match) continue;
       await testProxy(dir, Number(match[1]), (request, bytes) =>
-        verifySubscription(request, bytes, changes),
+        verifySubscription(request, bytes, changes, gpui),
       );
       tested = true;
       child.stdin.end();
@@ -329,22 +345,26 @@ async function checkHostedStream(dir, workspace = false) {
   );
 }
 
-async function verifySubscription(request, bytes, changes) {
+async function verifySubscription(request, bytes, changes, gpui) {
   const [snapshot] = changes;
   const json = async (response) => JSON.parse(await bytes(await response));
   const cookie = (res) => res.headers["set-cookie"][0].split(";")[0];
   async function login(who) {
-    const start = await request("/oauth/start", 200, "POST");
+    const start = await request(
+      gpui ? "/oauth/start?ui=gpui" : "/oauth/start",
+      200,
+      "POST",
+    );
     const params = new URL((await json(start)).url).searchParams;
     const query = new URLSearchParams({
       state: params.get("state"),
       code: who + "." + params.get("nonce"),
     });
-    const session = cookie(
-      await request("/oauth/callback?" + query, 303, "GET", {
-        cookie: cookie(start),
-      }),
-    );
+    const callback = await request("/oauth/callback?" + query, 303, "GET", {
+      cookie: cookie(start),
+    });
+    assert.equal(callback.headers.location, gpui ? "/assets/gpui.html" : "/");
+    const session = cookie(callback);
     const { tab, csrf } = await json(
       request("/api/v1/session", 200, "POST", { cookie: session }),
     );
@@ -422,7 +442,15 @@ async function verifySubscription(request, bytes, changes) {
     },
   };
   const subscribe = (user, status) =>
-    request("/api/v1/subscribe", status, "POST", user.headers, body);
+    request(
+      "/api/v1/subscribe",
+      status,
+      "POST",
+      gpui
+        ? { ...user.headers, "x-kubecmdr-snapshot": "pages-v1" }
+        : user.headers,
+      body,
+    );
   const watch = await subscribe(alice, 200);
   assert.equal(watch.headers["content-type"], "application/x-ndjson");
   assert.equal(watch.headers["x-accel-buffering"], "no");
@@ -434,15 +462,37 @@ async function verifySubscription(request, bytes, changes) {
       expired = true;
       continue;
     }
-    if (frame.payload.type !== "change") continue;
-    events.push(frame.payload.change);
+    if (gpui && frame.payload.type === "snapshotPage") {
+      // The fixture fits in a single page. Paged snapshots carry no resourceVersion.
+      assert.equal(events.length, 0);
+      assert.equal(frame.generation, snapshot.generation);
+      assert.deepEqual(frame.payload, {
+        type: "snapshotPage",
+        offset: 0,
+        total: snapshot.objects.length,
+        objects: snapshot.objects,
+      });
+      events.push(frame.payload);
+    } else {
+      if (frame.payload.type !== "change") continue;
+      assert.ok(!gpui || events.length > 0, "missing initial snapshot page");
+      events.push(frame.payload.change);
+    }
     if (events.length === 1) await subscribe(bob, 403);
     if (events.length === changes.length) await alice.call({ type: "logout" });
   }
-  assert.deepEqual(events, changes);
+  assert.equal(events.length, changes.length);
+  assert.deepEqual(
+    gpui ? events.slice(1) : events,
+    gpui ? changes.slice(1) : changes,
+  );
   assert.equal(expired, true);
 }
-if (process.argv[2] === "--proxy") await testProxy(".", 8080);
+if (process.argv[2] === "--gpui-proxy")
+  await testProxy(".", 8080, undefined, true);
+else if (process.argv[2] === "--gpui-image-only")
+  await checkImage(process.argv[3], false, true);
+else if (process.argv[2] === "--proxy") await testProxy(".", 8080);
 else if (process.argv[2] === "--image-only")
   await checkImage(process.argv[3], false);
 else if (process.argv[2] === "--stream-only") {
@@ -451,6 +501,7 @@ else if (process.argv[2] === "--stream-only") {
     await checkHostedStream(
       certificate(dir),
       process.argv.includes("--workspace"),
+      process.argv.includes("--gpui"),
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

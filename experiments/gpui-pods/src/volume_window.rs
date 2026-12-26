@@ -50,6 +50,19 @@ impl Browser {
             }
         })
         .detach();
+        #[cfg(target_family = "wasm")]
+        {
+            let window = w.window_handle().downcast::<Self>().expect("volume window");
+            let mut app = cx.to_async();
+            crate::adapter::observe_copy(move || {
+                window
+                    .update(&mut app, |this, w, cx| {
+                        this.files.as_ref()?.read(cx).selected_text(w)
+                    })
+                    .ok()
+                    .flatten()
+            });
+        }
         let focus = cx.focus_handle();
         w.focus(&focus, cx);
         Self {
@@ -251,7 +264,9 @@ impl Browser {
 }
 
 impl Render for Browser {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_family = "wasm")]
+        crate::web_focus::after_render(_w, cx);
         use Phase::*;
         let info = &self.info;
         let title = format!("{} / {} / {}", info.cluster, info.namespace, info.claim);

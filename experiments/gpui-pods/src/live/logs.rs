@@ -1,8 +1,10 @@
 //! An inspector owns exactly one log subscription. Changing tabs drops the stream.
 use super::*;
+use crate::style::console;
 use gpui_pods::pod_logs::Tail;
 
 pub(super) struct Logs {
+    pub(super) selection: Selection,
     request: Option<Request>,
     container: String,
     previous: bool,
@@ -30,10 +32,10 @@ impl Logs {
         }
     }
     pub(super) fn resize(&mut self, width: f32) {
-        if self
-            .tail
-            .wrap(self.wrap.then_some(((width - 32.) / 9.).max(12.) as usize))
-        {
+        let available = width - 2. * (console::MARGIN + console::PAD);
+        let columns = (available / console::CELL).max(12.) as usize;
+        if self.tail.wrap(self.wrap.then_some(columns)) {
+            self.selection.clear();
             self.show_tail()
         }
     }
@@ -74,6 +76,7 @@ impl Explorer {
         })
         .detach();
         p.logs = Some(Logs {
+            selection: Selection::new(cx),
             request: None,
             container,
             previous,
@@ -110,6 +113,7 @@ impl Explorer {
             return;
         };
         logs.request = None;
+        logs.selection.clear();
         logs.tail = Tail::default();
         logs.search_changed(cx);
         logs.menu = false;
@@ -138,7 +142,12 @@ impl Explorer {
                                     let Some(logs) = this.active_logs(&expected, generation) else {
                                         return false;
                                     };
-                                    if logs.tail.append(&chunk) {
+                                    let offset = logs.tail.offset();
+                                    let follow = logs.tail.append(&chunk);
+                                    if logs.tail.offset() != offset {
+                                        logs.selection.clear();
+                                    }
+                                    if follow {
                                         logs.show_tail();
                                     }
                                     cx.notify();
@@ -275,6 +284,7 @@ impl Explorer {
                     .child("Log stream interrupted. Check access and refresh."),
             )
         }
+        let console = console::inspector().px(px(console::PAD));
         if logs.tail.is_empty() {
             let msg = if !logs.search.read(cx).text.is_empty() {
                 "No matching lines."
@@ -283,7 +293,7 @@ impl Explorer {
             } else {
                 "No log output."
             };
-            body = body.child(div().px_3().text_color(rgb(MUTED)).child(msg));
+            body = body.child(console.child(msg));
         } else {
             let list = uniform_list(
                 "log-lines",
@@ -292,23 +302,37 @@ impl Explorer {
                     let Some(logs) = this.logs_mut() else {
                         return Vec::new();
                     };
+                    logs.selection.begin(
+                        w,
+                        gpui_pods::selection::Span::all(logs.tail.len(), |row| {
+                            logs.tail.raw_row(row)
+                        }),
+                    );
                     range.map(|pos| logs.render_line(pos, w)).collect()
                 }),
             )
             .track_scroll(&logs.scroll)
             .size_full();
-            let content_width = if logs.wrap {
-                width
-            } else {
-                search::scroll_width(width, logs.tail.longest(), 12.)
-            };
+            let content = div().h_full().w_full().when(!logs.wrap, |el| {
+                el.w(px(search::scroll_width(
+                    width - 2. * (console::MARGIN + console::PAD),
+                    logs.tail.longest(),
+                    0.,
+                )))
+            });
             body = body.child(
-                column()
-                    .id("log-scroll")
-                    .track_scroll(&logs.horizontal)
-                    .overflow_x_scroll()
-                    .flex_1()
-                    .child(div().pl_3().h_full().w(px(content_width)).child(list)),
+                console.child(
+                    logs.selection
+                        .bind(
+                            column().id("log-scroll").track_scroll(&logs.horizontal),
+                            cx,
+                            |this| Some(&mut this.logs_mut()?.selection),
+                            Self::selected_text,
+                        )
+                        .overflow_x_scroll()
+                        .flex_1()
+                        .child(content.child(list)),
+                ),
             )
         }
         if logs.menu {
@@ -364,6 +388,7 @@ impl Logs {
     pub(super) fn search_changed(&mut self, cx: &App) {
         let query = &self.search.read(cx).text;
         if self.tail.search(query, self.sensitive, self.filter) {
+            self.selection.clear();
             if self.filter || query.is_empty() {
                 self.horizontal.set_offset(point(px(0.), px(0.)));
             }
@@ -375,11 +400,11 @@ impl Logs {
         let hits = self.tail.highlights(pos);
         if self.reveal && self.tail.active_row() == Some(pos) {
             self.reveal = false;
-            search::reveal(&self.horizontal, text, &hits, 12., w);
+            search::reveal(&self.horizontal, text, &hits, 0., w);
         }
         div()
-            .h(px(20.))
+            .h(px(console::ROW))
             .whitespace_nowrap()
-            .child(search::marked(text, hits))
+            .child(self.selection.row(pos, search::marked(text, hits)))
     }
 }

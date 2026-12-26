@@ -5,6 +5,9 @@ let page;
 const calls = [],
   views = [],
   errors = [];
+const layoutTest = process.argv.includes("--layout");
+const savedPanels = { open: false, sidebar: 300, overlay: 200, details: 280 };
+const panelWrites = [];
 const graphTest =
   process.argv.includes("--graph") ||
   process.argv.includes("--graph-timers") ||
@@ -19,7 +22,9 @@ const fluxTest =
   process.argv.includes("--flux-stall");
 const fluxRequests = [];
 let fluxScenario = "ready";
-const forwardTest = process.argv.includes("--forwards");
+const forwardAlerts = process.argv.includes("--forward-alerts");
+const forwardTest = forwardAlerts || process.argv.includes("--forwards");
+let forwardFailures = [];
 const fileTest = process.argv.includes("--files");
 const accessDisabled = process.argv.includes("--access-disabled");
 const localOps = [];
@@ -27,17 +32,24 @@ let fileScenario = "";
 let enabled = false,
   fileAllowed = true,
   listeners = [];
+const consoleWrap = process.argv.includes("--console-wrap");
 const shellTest = process.argv.includes("--shells");
 const shellDisabled = process.argv.includes("--shells-disabled");
+// Enabling Pod files inserts a tab immediately before YAML.
+const withFiles = process.argv.includes("--with-files");
 const yamlCopy = process.argv.includes("--yaml-copy");
 const stallApply = process.argv.includes("--yaml-stall");
 const discardDraft = process.argv.includes("--yaml-discard");
 const invalidDraft = process.argv.includes("--yaml-invalid");
 const tallDraft = process.argv.includes("--yaml-find-long");
 const draftFind = tallDraft || process.argv.includes("--yaml-find");
+const editTime = process.argv.includes("--yaml-time");
+const timeKey = "kubecmdr.io/last-edited-at";
+const serverTime = "2026-12-19T14:32:08Z";
 const localReview = process.argv.includes("--yaml-local");
 const longReview = process.argv.includes("--yaml-long");
 const yamlEdit =
+  editTime ||
   discardDraft ||
   invalidDraft ||
   draftFind ||
@@ -87,6 +99,7 @@ const infoTest =
 const actionTest = process.argv.includes("--workload-actions");
 const actionsDisabled = process.argv.includes("--actions-disabled");
 let denied = true;
+let holdRestart, holdWorkloadRefresh;
 const actionCalls = [];
 const workloadTimers = process.argv.includes("--related-timers");
 const workloadTest = workloadTimers || process.argv.includes("--related");
@@ -237,6 +250,31 @@ function installSpies() {
       JSON.parse(init.body).follow
     ) {
       window.following++;
+      if (window.streamFixture) {
+        const generation = JSON.parse(init.body).object.view.generation;
+        let sequence = 0;
+        return Promise.resolve(
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                window.appendLog = (chunk) => {
+                  const frame = {
+                    generation,
+                    subscription: "logs",
+                    sequence: ++sequence,
+                    payload: { type: "log", chunk },
+                  };
+                  controller.enqueue(
+                    new TextEncoder().encode(JSON.stringify(frame) + "\n"),
+                  );
+                };
+                window.appendLog("first\nsecond");
+              },
+            }),
+            { headers: { "Content-Type": "application/x-ndjson" } },
+          ),
+        );
+      }
       return new Promise((_, reject) => {
         init.signal.addEventListener(
           "abort",
@@ -272,7 +310,9 @@ function installSpies() {
   });
 }
 const volumesDisabled = process.argv.includes("--volumes-disabled");
-const volumeTest = volumesDisabled || process.argv.includes("--volumes");
+const volumeStartup = process.argv.includes("--volume-startup");
+const volumeTest =
+  volumesDisabled || volumeStartup || process.argv.includes("--volumes");
 const volumeCalls = [];
 let volumeMode = "bound";
 const kinds = [
@@ -525,7 +565,11 @@ async function handleRoute(route) {
     return reply({ tab: "webtab", csrf: "fixture", remaining: 300 });
   if (path === "/api/v1/close") return route.fulfill({ status: 204 });
   if (path === "/api/v1/launch")
-    return reply({ token: "fixture", csrf: "fixture" });
+    return reply({
+      token: "fixture",
+      csrf: "fixture",
+      layout: layoutTest ? savedPanels : {},
+    });
   const body = req.postDataJSON();
   if (
     (hosted
@@ -535,6 +579,17 @@ async function handleRoute(route) {
   )
     errors.push("missing authentication");
   if (expire) return route.fulfill({ status: 401 });
+  if (path === "/api/v1/layout") {
+    if (
+      hosted ||
+      (!layoutTest && !process.argv.includes("--catalog")) ||
+      req.method() !== "POST"
+    )
+      errors.push("unexpected layout request");
+    panelWrites.push(body);
+    Object.assign(savedPanels, body);
+    return route.fulfill({ status: 204 });
+  }
   if (volumeTest && /[vV]olume/.test(body.type)) {
     volumeCalls.push(body);
     const temporaryClaim = volumeMode === "released";
@@ -730,7 +785,11 @@ async function handleRoute(route) {
     }
     if (body.type === "stopForward")
       listeners = listeners.filter((f) => f.id !== body.id);
-    return reply({ type: "forwards", items: listeners, failures: [] });
+    return reply({
+      type: "forwards",
+      items: listeners,
+      failures: forwardFailures,
+    });
   }
   if (body.type?.endsWith("Yaml") || body.type === "acceptYamlCurrent") {
     edits.push(body);
@@ -740,6 +799,20 @@ async function handleRoute(route) {
         (body.type === "reviewYaml" ? "/api/v1/yaml/review" : "/api/v1/call")
     )
       errors.push("unexpected YAML command");
+    if (editTime && [2, 3, 5].includes(edits.length)) {
+      const altered = edits.length === 3;
+      return route.fulfill({
+        status: 403,
+        json: {
+          code: altered ? "invalidFields" : "editUnavailable",
+          operation: "edit_yaml",
+          retryable: false,
+          message: altered
+            ? "Kubernetes removed or changed kubecmdr.io/last-edited-at during preview. Cannot apply this YAML edit."
+            : "Cannot timestamp this edit. The Kubernetes Date header is missing or invalid.",
+        },
+      });
+    }
     const rows = [
       {
         path: "/metadata/labels/app",
@@ -853,9 +926,13 @@ async function handleRoute(route) {
               uid: "id-example-pod",
               namespace: "default",
               name: "example-pod",
+              labels: { app: "demo" },
+              annotations: { [timeKey]: serverTime },
             },
           },
-          yaml: baseline,
+          yaml:
+            baseline +
+            `  labels: {app: demo}\n  annotations:\n    ${timeKey}: "${serverTime}"\n`,
           written: true,
           adjusted: false,
         });
@@ -1017,6 +1094,65 @@ async function handleRoute(route) {
       const response = profileReply(body);
       if (response) return reply(response);
     }
+    if (
+      process.argv.includes("--gke-picker") &&
+      body.type === "projects" &&
+      rejectChoice !== "projects"
+    )
+      return reply({
+        type: "projects",
+        projects: [
+          { id: "project-a", name: "Team" },
+          ...Array.from({ length: 1000 }, (_, i) => ({
+            id: "project-" + i,
+            name: "Project " + i,
+          })),
+        ],
+      });
+    if (process.argv.includes("--gke-picker") && body.type === "clusters") {
+      if (body.project === "project-999")
+        return reply({
+          type: "clusters",
+          page: {
+            clusters: Array.from({ length: 1000 }, (_, i) => ({
+              project: body.project,
+              location: "europe-central2-a",
+              name: "long-running-example-cluster-per-team-" + i,
+              status: "RUNNING",
+              endpoints: ["dns", "ip"],
+            })),
+            unreachable: [],
+          },
+        });
+      if (body.project === "empty")
+        return reply({
+          type: "clusters",
+          page: { clusters: [], unreachable: [] },
+        });
+      if (body.project === "partial")
+        return reply({
+          type: "clusters",
+          page: {
+            clusters: [
+              {
+                project: "partial",
+                location: "west",
+                name: "demo",
+                status: "ERROR",
+                endpoints: [],
+              },
+              {
+                project: "partial",
+                location: "east",
+                name: "demo",
+                status: "RUNNING",
+                endpoints: ["ip"],
+              },
+            ],
+            unreachable: ["zone-b"],
+          },
+        });
+    }
     if (body.type === rejectChoice)
       return reply({ type: "error", message: "Fixture denied" });
     if (
@@ -1026,6 +1162,13 @@ async function handleRoute(route) {
       )
     ) {
       actionCalls.push(body);
+      if (body.type === "checkDeploymentRestart" && holdRestart)
+        await holdRestart;
+      if (body.type === "restartStatefulSet")
+        return route.fulfill({
+          status: 409,
+          json: { code: "rejected", message: "fixture failure" },
+        });
       const kind = body.object.view.resource;
       const prefix = kind === "Deployment" ? "deployment" : "statefulSet";
       for (const action of ["Restart", "Scale", "Delete"]) {
@@ -1361,11 +1504,14 @@ async function handleRoute(route) {
         page: {
           clusters: [
             {
+              project: "project-a",
               name: "fixture-cluster",
               location: "location-a",
+              status: "RUNNING",
               endpoints: ["dns"],
             },
           ],
+          unreachable: [],
         },
       },
       capabilities: {
@@ -1852,6 +1998,15 @@ async function handleRoute(route) {
   if (path === "/api/v1/subscribe" && body.type === "podLogs") {
     logRequests.push(body);
     const frames = [
+      ...(consoleWrap
+        ? [
+            {
+              type: "log",
+              chunk:
+                "界".repeat(48) + "wide-hit\n" + "W".repeat(280) + "far-hit\n",
+            },
+          ]
+        : []),
       { type: "log", chunk: "one🌱\npar" },
       { type: "log", chunk: "tial\nlast\n" },
       { type: "end" },
@@ -1892,7 +2047,7 @@ async function handleRoute(route) {
     const k = kinds.find((k) => k.id === resource);
     const objects = (
       k.kind === "Namespace"
-        ? namespaceTest
+        ? namespaceTest || forwardAlerts
           ? Array.from(
               { length: 10000 },
               (_, i) => "team-" + String(i).padStart(5, "0"),
@@ -2109,6 +2264,17 @@ async function handleRoute(route) {
           { port: 53, protocol: "UDP" },
         ],
       };
+    if (actionTest && k.kind === "Deployment") {
+      const first = objects[0];
+      objects.push({
+        ...first,
+        metadata: {
+          ...first.metadata,
+          name: "second-deployment",
+          uid: "second",
+        },
+      });
+    }
     if (largeSnapshot && k.kind === "Pod") {
       if (tableTest)
         objects[0].metadata.name =
@@ -2145,6 +2311,8 @@ async function handleRoute(route) {
         };
       }
     }
+    if (holdWorkloadRefresh && resource === "StatefulSet")
+      await holdWorkloadRefresh;
     const requested = req.headers()["x-kubecmdr-snapshot"] === "pages-v1";
     if (!benchmark && ["Pod", "Namespace"].includes(resource))
       assert(requested);
@@ -2261,7 +2429,14 @@ async function handleRoute(route) {
                 type: "upsert",
                 generation,
                 resourceVersion: "6",
-                object: objects[0],
+                object: {
+                  ...objects[0],
+                  metadata: {
+                    ...objects[0].metadata,
+                    uid: "middle",
+                    name: "middle",
+                  },
+                },
               },
             },
           ]
@@ -2359,9 +2534,9 @@ async function handleRoute(route) {
   return route.abort();
 }
 const pause = (ms) => page.waitForTimeout(ms);
-async function hasColors(png, colors) {
+async function hasColors(png, colors, tolerance = 0) {
   return page.evaluate(
-    async ({ data, colors }) => {
+    async ({ data, colors, tolerance }) => {
       const img = await createImageBitmap(
         new Blob([Uint8Array.fromBase64(data)], { type: "image/png" }),
       );
@@ -2376,11 +2551,28 @@ async function hasColors(png, colors) {
         missing.delete(
           (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2],
         );
+        if (tolerance) {
+          for (const color of missing) {
+            if (
+              Math.abs(pixels[i] - (color >> 16)) <= tolerance &&
+              Math.abs(pixels[i + 1] - ((color >> 8) & 255)) <= tolerance &&
+              Math.abs(pixels[i + 2] - (color & 255)) <= tolerance
+            )
+              missing.delete(color);
+          }
+        }
         if (!missing.size) return true;
       }
       return false;
     },
-    { data: png.toString("base64"), colors },
+    { data: png.toString("base64"), colors, tolerance },
+  );
+}
+async function hasYamlPalette(png) {
+  // At 11 px even the thickest part of a glyph may be antialiased.
+  return (
+    (await hasColors(png, [0x211e27])) &&
+    (await hasColors(png, [0xffbc7a, 0x84e3c2], 16))
   );
 }
 async function shot(name) {
@@ -3045,10 +3237,7 @@ async function cloudInteractions() {
   await page.goto("http://127.0.0.1:4197/assets/gpui.html");
   for (let n = 0; n < 60 && calls.length === before; n++) await pause(200);
   await pause(500);
-  for (const step of ["projects", "clusters", "connect"]) {
-    await click(430, 192);
-    assert(calls.slice(before).includes(step));
-  }
+  await connectGoogle();
   await click(39, 126);
   await shot("info-cloud");
   assert.deepEqual(historyRequests, [
@@ -3264,6 +3453,10 @@ async function namespaceInteractions() {
   await pause(300);
   await page.keyboard.press("ArrowUp");
   await shot("namespace-end");
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /team-09999, unchecked/,
+  );
   await page.keyboard.press("Enter");
   await pause(650);
   assert.deepEqual(views.at(-1).namespaces, ["default", "team-09999"]);
@@ -3420,6 +3613,11 @@ async function catalogInteractions() {
   assert(
     !(await hasColors(closed, [0x29252f])),
     "second toggle click should close sidebar",
+  );
+  assert.deepEqual(
+    panelWrites,
+    [{ open: false }],
+    "only collapsing the wide sidebar persists",
   );
   assert.deepEqual(errors, []);
 }
@@ -3849,7 +4047,21 @@ async function idleInteractions() {
   await click(1140, 65);
   const recent = await sample();
   await page.setViewportSize({ width: 540, height: 800 });
+  await pause(500);
+  const age = page
+    .getByRole("table")
+    .getByRole("row")
+    .nth(1)
+    .getByRole("cell")
+    .last();
+  const firstAge = await age.textContent();
   const clipped = await sample();
+  assert.match(firstAge, /^\d+s$/);
+  assert.notEqual(
+    await age.textContent(),
+    firstAge,
+    "offscreen Age stays current without GPU redraws",
+  );
   await page.mouse.move(312, 280);
   await page.mouse.wheel(1140, 0);
   const revealed = await sample();
@@ -3887,6 +4099,11 @@ async function idleInteractions() {
   assert.deepEqual(errors, []);
 }
 async function configurationInteractions() {
+  // The Files button adds a tab stop before YAML in a combined build.
+  const focusBody = async (count) => {
+    for (let i = 0; i < count + Number(withFiles); i++)
+      await page.keyboard.press("Tab");
+  };
   await click(265, 142);
   await click(1140, 477);
   const body = () =>
@@ -3908,7 +4125,7 @@ async function configurationInteractions() {
   await click(290, 181);
   const small = () =>
     capture(page, { clip: { x: 18, y: 233, width: 493, height: 390 } });
-  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+  await focusBody(6);
   await pause(500);
   const firstVolume = await small();
   await page.keyboard.press("End");
@@ -3928,7 +4145,7 @@ async function configurationInteractions() {
   await pause(500);
   assert.equal(reads.length, 2);
   await click(510, 163);
-  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+  await focusBody(6);
   await shot("storage-grid");
   const start = await body();
   assert(!start.equals(storage));
@@ -3964,7 +4181,7 @@ async function configurationInteractions() {
     [435, 8, 734, "ports"],
   ]) {
     await click(x, 163);
-    for (let i = 0; i < tabs; i++) await page.keyboard.press("Tab");
+    await focusBody(tabs);
     await shot("many-" + name);
     const group = () =>
       capture(page, { clip: { x: side, y: 335, width: 275, height: 203 } });
@@ -4062,6 +4279,10 @@ async function eventInteractions() {
   eventMode = "many";
   await click(52, 434);
   await click(265, 142);
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /Ready: False, 1 of 1$/,
+  );
   await reset();
   await click(401, 515);
   await shot("events-resource");
@@ -4222,6 +4443,23 @@ async function metadataInteractions() {
   assert.deepEqual(errors, []);
 }
 async function tableInteractions() {
+  const table = page.getByRole("table", { name: "Pods", exact: true });
+  assert.equal(await table.count(), 1);
+  assert.equal(await table.getAttribute("aria-rowcount"), "514");
+  const rows = table.getByRole("row");
+  assert((await rows.count()) > 2 && (await rows.count()) < 50);
+  assert.equal(await rows.nth(1).getAttribute("aria-rowindex"), "2");
+  assert.match(
+    await rows.nth(1).getByRole("cell").first().innerText(),
+    /checkout-api-.*s7nzh/,
+  );
+  assert.match(
+    await rows.nth(2).getByRole("cell").nth(2).innerText(),
+    /bootstrap/,
+  );
+  const heading = (name) =>
+    table.getByRole("columnheader", { name, exact: true });
+  assert.equal(await heading("Name").getAttribute("aria-sort"), "ascending");
   await page.mouse.move(258, 169);
   await pause(900);
   const clip = { x: 235, y: 152, width: 440, height: 151 };
@@ -4234,6 +4472,9 @@ async function tableInteractions() {
   await shot("name-tip");
   const popup = await capture(page, { clip });
   assert(await hasColors(popup, [0x29252f]), "Reveal clipped names");
+  await page.setViewportSize({ width: 1200, height: 150 });
+  await pause(350);
+  assert.equal(await rows.count(), 2, "one visible resource and the header");
   await page.setViewportSize({ width: 650, height: 800 });
   await pause(450);
   await click(42, 115);
@@ -4244,6 +4485,10 @@ async function tableInteractions() {
   };
   for (let i = 0; i < 9; i++) await page.keyboard.press("Tab");
   await shot("heading-age");
+  assert.equal(
+    await page.getByRole("status").textContent(),
+    "Age, sort button",
+  );
   assert(await hasColors(await header(), [0xffebdb]), "Tab should reveal Age");
   await page.keyboard.press("Enter");
   await pause(250);
@@ -4253,6 +4498,12 @@ async function tableInteractions() {
       [0xac400f],
     ),
     "Activate Age sort with Enter",
+  );
+  assert.equal(await heading("Age").getAttribute("aria-sort"), "ascending");
+  assert.equal(await heading("Name").getAttribute("aria-sort"), "none");
+  assert.equal(
+    await page.getByRole("status").textContent(),
+    "Age, ascending, sort button",
   );
   for (let i = 0; i < 9; i++) await page.keyboard.press("Shift+Tab");
   await shot("heading-name");
@@ -4274,6 +4525,11 @@ async function tableInteractions() {
   await releasePrimaryChange();
   await page.keyboard.press("Enter");
   await shot("heading-status");
+  assert.equal(await table.count(), 0);
+  assert.equal(
+    await page.getByRole("columnheader", { name: "Status" }).count(),
+    1,
+  );
   assert(
     await hasColors(
       await capture(page, {
@@ -4311,7 +4567,121 @@ async function newProfile(token) {
   assert(calls.includes(ready, start), "Missing profile response");
   await pause(500);
 }
+async function layoutInteractions() {
+  const drag = async (x, y, dx, dy) => {
+    const count = panelWrites.length;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 5 });
+    await pause(250);
+    assert.equal(panelWrites.length, count, "no requests while dragging");
+    await page.mouse.up();
+    await pause(450);
+  };
+  await page.evaluate(() => {
+    window.gpuiSavePanel("unknown", 310);
+    window.gpuiSavePanel("open", 2);
+    window.gpuiSavePanel("sidebar", 521);
+    window.gpuiSavePanel("overlay", -1);
+    window.gpuiSavePanel("details", 65536);
+  });
+  assert.deepEqual(
+    panelWrites,
+    [],
+    "loading a profile and invalid values do not save it",
+  );
+  await click(25, 65);
+  assert.deepEqual(panelWrites, [{ open: true }]);
+  await drag(297, 260, 32, 0);
+  assert.deepEqual(panelWrites.at(-1), { sidebar: 332 });
+  // Another tab changed this setting since launch.
+  savedPanels.sidebar = 412;
+  await click(367, 142);
+  await drag(470, 522, 0, -36);
+  assert.deepEqual(panelWrites.at(-1), { details: 316 });
+  await page.mouse.dblclick(470, 486);
+  await pause(450);
+  assert.deepEqual(panelWrites.at(-1), { details: null });
+  await page.setViewportSize({ width: 740, height: 800 });
+  await pause(400);
+  await click(25, 65);
+  await drag(197, 260, 22, 0);
+  assert.deepEqual(panelWrites.at(-1), { overlay: 222 });
+  await drag(219, 260, -38, 0);
+  assert.deepEqual(panelWrites.at(-1), { overlay: 184 });
+  assert.equal(panelWrites.length, 6);
+  assert.deepEqual(savedPanels, {
+    open: true,
+    sidebar: 412,
+    overlay: 184,
+    details: null,
+  });
+  // A new launch must use the profile over this origin's earlier 332px width.
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await newProfile("b");
+  await openContext();
+  await drag(409, 260, -22, 0);
+  assert.deepEqual(panelWrites.slice(6), [{ sidebar: 390 }]);
+
+  // While the mouse is held, cross the breakpoint that swaps the handles.
+  const crossBreakpoint = async (x, width) => {
+    await page.mouse.move(x, 260);
+    await page.mouse.down();
+    await page.mouse.move(x + 24, 260);
+    await pause(250);
+    await page.setViewportSize({ width, height: 800 });
+    await pause(400);
+    await page.mouse.move(x + 36, 260);
+    await page.mouse.up();
+    await pause(400);
+  };
+  await crossBreakpoint(387, 910);
+  assert.deepEqual(panelWrites.slice(7), [{ sidebar: 414 }]);
+  await click(25, 65);
+  await crossBreakpoint(181, 1200);
+  assert.deepEqual(panelWrites.slice(8), [{ overlay: 208 }]);
+  assert.deepEqual(errors, []);
+}
+
 async function volumeInteractions() {
+  if (volumeStartup) {
+    await page.context().route("**/assets/gpui-pods.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: 'export default function init(){throw Error("synthetic")}',
+      }),
+    );
+    const opening = page.waitForEvent("popup", { timeout: 8000 });
+    const id = await page.evaluate(() => window.gpuiReserveVolume());
+    const child = await opening;
+    await page.evaluate(
+      (id) => window.gpuiDeliverVolume(id, "synthetic-ticket", "{}"),
+      id,
+    );
+    await child
+      .getByText("Could not start the resource explorer", { exact: false })
+      .waitFor({ timeout: 5000 });
+    const cleanup = await page.evaluate(
+      (id) =>
+        Promise.race([
+          window.gpuiVolumeCleanup(id),
+          new Promise((resolve) =>
+            setTimeout(() => resolve("still active"), 2500),
+          ),
+        ]),
+      id,
+    );
+    assert.equal(await child.evaluate(() => window.gpuiVolumeBootstrap()), "");
+    assert.equal(
+      cleanup,
+      "null",
+      "release a failed volume child without waiting for window close",
+    );
+    assert.deepEqual(volumeCalls, []);
+    assert.deepEqual(errors, []);
+    await child.close();
+    return;
+  }
   const denied = (type) =>
     assert.rejects(
       page.evaluate(
@@ -4435,6 +4805,21 @@ async function volumeInteractions() {
     await snap("folder");
     await choose(328, 205);
     await snap("preview");
+    await child.evaluate(captureCopy);
+    await checkConsoleCorner(child, 290, 224);
+    await selectText(child, 336, 238, 382, 238);
+    assert.equal(await keyboardCopy(child), "example");
+    await child.keyboard.press("ControlOrMeta+a");
+    assert.equal(
+      await keyboardCopy(child),
+      "example volume contents\n".repeat(500),
+    );
+    await choose(472, 202);
+    assert.equal(
+      await keyboardCopy(child),
+      null,
+      "page change clears selection",
+    );
     assert.deepEqual(
       operations("volumeRead").map((c) => [c.action, c.path]),
       [
@@ -4527,11 +4912,7 @@ async function volumeInteractions() {
   assert(await hasColors(await capture(page), [0xfff1ce]));
   volumeMode = "bound";
   await newProfile();
-  for (const step of ["projects", "clusters", "connect"]) {
-    const from = calls.length;
-    await click(430, 192);
-    assert(calls.includes(step, from));
-  }
+  await connectGoogle();
   for (const type of ["inspectReleasedVolume", "createVolumePriority"])
     await denied(type);
   await click(65, 412);
@@ -4844,10 +5225,7 @@ async function clusterInteractions() {
   await shot("cluster-invalidated");
   const before = clusterCalls.length;
   await newProfile();
-  for (const step of ["projects", "clusters", "connect"]) {
-    await click(430, 192);
-    assert(clusterCalls.slice(before).some((c) => c.type === step));
-  }
+  await connectGoogle();
   for (const type of ["saveConnection", "editConnection", "removeConnection"]) {
     await assert.rejects(
       page.evaluate(
@@ -4885,14 +5263,22 @@ async function clusterInteractions() {
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("cluster-narrow-manager");
   await key("Escape");
-  await click(160, 22);
+  await click(99, 22);
   await shot("cluster-narrow-menu");
   await key("End");
   await key("Enter");
   await page.setViewportSize({ width: 1200, height: 800 });
   await pause(500);
+  const chooserStart = clusterCalls.length;
   await click(430, 192);
-  assert.equal(clusterCalls.at(-1).type, "projects");
+  // A hosted capabilities poll can complete while the picker opens.
+  assert.deepEqual(
+    clusterCalls
+      .slice(chooserStart)
+      .filter((c) => c.type !== "capabilities")
+      .map((c) => c.type),
+    ["projects"],
+  );
   assert.equal(
     clusterCalls.slice(before).filter((c) => c.type === "disconnect").length,
     2,
@@ -5134,7 +5520,7 @@ async function credentialInteractions() {
     );
   }
   await click(1154, 22);
-  await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+  await checkSessionEnded("hosted");
   assert(calls.includes("logout"));
   assert.deepEqual(errors, []);
 }
@@ -5149,11 +5535,18 @@ async function aboutInteractions() {
   await shot("about");
   const heading = await header();
   assert(!heading.equals(first), "open About from Connections");
+  const announcement = page.getByRole("status");
+  assert.equal(await announcement.count(), 1);
+  assert.equal(await announcement.textContent(), "Close, button");
   const terms = await panel();
   await page.keyboard.press("Tab");
   await page.keyboard.press("End");
   await shot("about-notices");
   assert(!terms.equals(await panel()), "reach the third-party notices");
+  assert.equal(
+    await announcement.textContent(),
+    "License and third-party notices",
+  );
   await page.keyboard.press("Home");
   await pause(300);
   assert(terms.equals(await panel()), "return to the license");
@@ -5161,6 +5554,7 @@ async function aboutInteractions() {
   await page.keyboard.press("Escape");
   await pause(350);
   assert(first.equals(await header()), "restore the chooser");
+  assert.equal(await announcement.textContent(), "About kubecmdr, button");
   await page.keyboard.press("Enter");
   await pause(350);
   assert(
@@ -5175,6 +5569,15 @@ async function aboutInteractions() {
   await shot("about-connected");
   await click(266, 142);
   await pause(300);
+  assert.match(await announcement.textContent(), /^Pod example-pod, default, /);
+  assert.equal(
+    await page
+      .getByRole("table")
+      .getByRole("row")
+      .nth(1)
+      .getAttribute("aria-current"),
+    "true",
+  );
   const subscriptions = views.length;
   const details = reads.length;
   const inspector = () =>
@@ -5182,6 +5585,7 @@ async function aboutInteractions() {
   const before = await inspector();
   await click(32, 22);
   await shot("about-inspector");
+  assert.equal(await page.getByRole("table").count(), 0);
   assert(!before.equals(await inspector()));
   await click(1151, 64);
   await click(1172, 477);
@@ -5197,6 +5601,21 @@ async function aboutInteractions() {
   );
   assert.equal(reads.length, details, "no additional Pod reads");
   assert.equal(calls.filter((c) => c === "connect").length, 1);
+  await click(266, 142);
+  await page.keyboard.press("ArrowDown");
+  await pause(300);
+  assert.match(
+    await announcement.textContent(),
+    /^Pod zz-extra-0, default, .*2 of 513$/,
+  );
+  assert.equal(
+    await page
+      .getByRole("table")
+      .getByRole("row")
+      .nth(2)
+      .getAttribute("aria-current"),
+    "true",
+  );
   await page.setViewportSize({ width: 390, height: 640 });
   await newProfile();
   const compact = () =>
@@ -5263,9 +5682,382 @@ async function chooserInteractions() {
   assert.equal(calls.at(-1), "projects");
   assert.deepEqual(errors, []);
 }
+async function checkSessionEnded(mode) {
+  await page.waitForURL(
+    "http://127.0.0.1:4197/assets/gpui.html?ended=" + mode,
+    { timeout: 5000 },
+  );
+  const main = page.getByRole("main");
+  await main.waitFor({ timeout: 5000 });
+  assert.equal(await page.locator("canvas").count(), 0);
+  assert.equal(await page.getByRole("status").count(), 0);
+  assert.equal(await page.evaluate(() => typeof window.gpuiCall), "undefined");
+  if (mode === "hosted") {
+    assert.equal(
+      await main
+        .getByRole("link", { name: "Reopen kubecmdr" })
+        .getAttribute("href"),
+      "/assets/gpui.html",
+    );
+  } else {
+    assert.match(await main.innerText(), /Press Enter in the server terminal/);
+    assert.equal(await main.getByRole("link").count(), 0);
+  }
+}
+async function connectGoogle() {
+  const captureStep = (name) =>
+    process.argv.includes("--gke-picker") ? shot(name) : undefined;
+  const start = calls.length;
+  await click(430, 192);
+  assert(calls.includes("projects", start));
+  await captureStep("gke-project");
+  await click(756, 214);
+  await captureStep("gke-suggestions");
+  await click(423, 263);
+  await captureStep("gke-chosen");
+  await click(824, 214);
+  await captureStep("gke-results");
+  assert(calls.includes("clusters", start));
+  await click(431, 263);
+  if (process.argv.includes("--gke-picker")) await page.mouse.move(22, 319);
+  await captureStep("gke-details");
+  assert(!calls.includes("connect", start));
+  await click(739, 438);
+  assert(calls.includes("connect", start));
+}
 async function interactions() {
+  if (process.argv.includes("--gke-picker")) {
+    await newProfile();
+    await connectGoogle();
+    assert.deepEqual(selection, {
+      type: "google",
+      account: "g",
+      project: "project-a",
+      location: "location-a",
+      cluster: "fixture-cluster",
+      endpoint: "dns",
+    });
+    const key = async (value) => {
+      await page.keyboard.press(value);
+      await pause(180);
+    };
+    const project = async (name) => {
+      await click(420, 215);
+      await key("ControlOrMeta+a");
+      await page.keyboard.type(name);
+      await key("Enter");
+      await pause(400);
+    };
+    await click(247, 22);
+    await key("End");
+    await key("ArrowUp");
+    const focus = () => page.getByRole("status").textContent();
+    assert.match(await focus(), /Add cluster/);
+    await key("Enter");
+    await shot("gke-add");
+    await click(430, 425);
+    await shot("gke-add-form");
+    assert.equal(calls.filter((c) => c === "projects").length, 2);
+    assert.equal(calls.filter((c) => c === "connect").length, 1);
+    await key("Escape");
+    assert(!calls.includes("disconnect"));
+    await newProfile();
+    await click(430, 192);
+    await page.evaluate(() => {
+      const original = window.fetch;
+      window.fetch = (url, init) => {
+        if (
+          url === "/api/v1/call" &&
+          JSON.parse(init.body).project === "pending"
+        ) {
+          window.pendingClusters = true;
+          return new Promise((_, reject) => {
+            init.signal.addEventListener("abort", () => {
+              window.cancelledClusters = true;
+              reject(new DOMException("cancelled", "AbortError"));
+            });
+          });
+        }
+        return original(url, init);
+      };
+    });
+    await project("pending");
+    assert(await page.evaluate(() => window.pendingClusters));
+    await click(382, 90);
+    assert(await page.evaluate(() => window.cancelledClusters));
+    await click(430, 192);
+    await project("empty");
+    await shot("gke-empty");
+    await project("partial");
+    await shot("gke-partial");
+    assert(await hasColors(await capture(page), [0xfff8ed]));
+    await click(420, 305);
+    await shot("gke-unsupported");
+    await click(740, 534);
+    assert.equal(selection, undefined);
+    await click(420, 357);
+    await shot("gke-ip");
+    await click(740, 534);
+    assert.deepEqual(selection, {
+      type: "google",
+      account: "g",
+      project: "partial",
+      location: "east",
+      cluster: "demo",
+      endpoint: "ip",
+    });
+
+    rejectChoice = "projects";
+    await newProfile();
+    await click(430, 192);
+    await shot("gke-project-failure");
+    assert(await hasColors(await capture(page), [0xfff8ed]));
+    rejectChoice = "clusters";
+    await project(" manual-team ");
+    await shot("gke-failure");
+    assert(await hasColors(await capture(page), [0xfff8ed]));
+    await page.setViewportSize({ width: 390, height: 720 });
+    await shot("gke-narrow");
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await pause(350);
+    await click(402, 359);
+    await page.keyboard.type(" west ");
+    await key("Tab");
+    await page.keyboard.type(" manual ");
+    await shot("gke-manual");
+    await click(409, 416);
+    await shot("gke-endpoints");
+    await click(423, 488);
+    await page.evaluate(() => {
+      const original = window.fetch;
+      window.fetch = (url, init) => {
+        if (url !== "/api/v1/call" || JSON.parse(init.body).type !== "connect")
+          return original(url, init);
+        window.fetch = original;
+        return new Promise((resolve) => {
+          window.denyConnect = () =>
+            resolve(
+              Response.json({ type: "error", message: "Fixture denied" }),
+            );
+        });
+      };
+    });
+    await click(701, 359);
+    await key("Enter");
+    await page.waitForFunction(() => !!window.denyConnect, null, {
+      timeout: 3000,
+    });
+    await page.keyboard.type("changed");
+    await click(402, 359);
+    await page.keyboard.type("changed");
+    await shot("gke-connecting");
+    await page.evaluate(() => window.denyConnect());
+    await pause(450);
+    await shot("gke-retry");
+    await click(736, 417);
+    assert.deepEqual(selection, {
+      type: "google",
+      account: "g",
+      project: "manual-team",
+      location: "west",
+      cluster: "manual",
+      endpoint: "ip",
+    });
+    rejectChoice = undefined;
+    await newProfile();
+    await click(430, 192);
+    await click(422, 214);
+    await key("ArrowDown");
+    await key("End");
+    await shot("gke-last-project");
+    assert.match(await focus(), /project-999.*1001 of 1001/);
+    await key("Enter");
+    await key("Enter");
+    await pause(450);
+    await shot("gke-many");
+    await key("Tab");
+    await key("Tab");
+    await key("Tab");
+    await key("End");
+    await key("Enter");
+    await key("ArrowUp");
+    await shot("gke-selected");
+    await page.setViewportSize({ width: 390, height: 720 });
+    await shot("gke-long");
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await pause(400);
+    await key("Home");
+    await key("Shift+Tab");
+    await page.mouse.move(434, 316);
+    await page.mouse.wheel(0, 100000);
+    await pause(450);
+    await page.mouse.move(22, 319);
+    await key("Tab");
+    await shot("gke-wheel-focus");
+    assert.match(await focus(), /cluster-per-team-996.*997 of 1000/);
+    await key("Space");
+    await shot("gke-wheel-selected");
+    assert.equal(selection, undefined);
+    await click(740, 603);
+    assert.deepEqual(selection, {
+      type: "google",
+      account: "g",
+      project: "project-999",
+      location: "europe-central2-a",
+      cluster: "long-running-example-cluster-per-team-996",
+      endpoint: "dns",
+    });
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (process.argv.includes("--hosted-logout")) {
+    await newProfile();
+    await connectGoogle();
+    await shot("hosted-connected");
+    assert.equal(
+      await page.evaluate(() => window.gpuiPanelLayout()),
+      undefined,
+    );
+    await page.evaluate(() => window.gpuiSavePanel("sidebar", 410));
+    assert.equal(views.at(-1).view.resource, "Pod");
+    await page.setViewportSize({ width: 390, height: 720 });
+    await shot("hosted-connected-narrow");
+    await page.setViewportSize({ width: 740, height: 540 });
+    await shot("hosted-connected-minimum");
+    await page.setViewportSize({ width: 320, height: 640 });
+    await shot("hosted-connected-small");
+    const start = calls.length;
+    // Hosted sessions check capabilities every five seconds until logout.
+    const commands = () =>
+      calls.slice(start).filter((c) => c !== "capabilities");
+    rejectChoice = "logout";
+    await click(289, 22);
+    await shot("hosted-logout-failure");
+    assert.deepEqual(commands(), ["disconnect", "logout"]);
+    rejectChoice = undefined;
+    await page.setViewportSize({ width: 390, height: 720 });
+    await pause(450);
+    await click(358, 22);
+    await checkSessionEnded("hosted");
+    assert.deepEqual(commands(), ["disconnect", "logout", "logout"]);
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (process.argv.includes("--session-ended")) {
+    for (const mode of ["localWeb", "hosted"]) {
+      await newProfile(mode === "localWeb" ? "a" : undefined);
+      expire = true;
+      await page.evaluate(() => {
+        void window
+          .gpuiCall(JSON.stringify({ type: "sources" }), 0, false)
+          .catch(() => {});
+      });
+      await checkSessionEnded(mode);
+      expire = false;
+      assert.equal(
+        await page.evaluate(() =>
+          performance
+            .getEntriesByType("resource")
+            .some(
+              (entry) =>
+                entry.name.includes("/api/v1/") || entry.name.endsWith(".wasm"),
+            ),
+        ),
+        false,
+      );
+    }
+    assert.deepEqual(errors, []);
+    return;
+  }
   // Start hosted checks directly. A local page can still be sending its
   // authenticated shutdown request while the next page is navigating.
+  if (process.argv.includes("--hosted-login")) {
+    hosted = true;
+    const attempts = [];
+    let redirected = false;
+    await page.route("**/api/v1/session", (route) =>
+      route.fulfill({ status: 401 }),
+    );
+    await page.route("**/oauth/start?*", (route) => {
+      const req = route.request();
+      attempts.push([req.method(), new URL(req.url()).search]);
+      return route.fulfill({
+        json: {
+          url:
+            attempts.length === 1
+              ? "https://example.invalid/rejected"
+              : "https://accounts.google.com/test-only",
+        },
+      });
+    });
+    await page.route("https://accounts.google.com/test-only", (route) => {
+      redirected = true;
+      return route.fulfill({
+        contentType: "text/html",
+        body: "Synthetic provider",
+      });
+    });
+    await page.goto("http://127.0.0.1:4197/assets/gpui.html");
+    await page.locator("canvas").first().waitFor({ timeout: 5000 });
+    await shot("hosted-login");
+    assert.equal(
+      await page.evaluate(async () => {
+        for (const type of [
+          "localChoices",
+          "logout",
+          "projects",
+          "connect",
+          "signInStart",
+        ]) {
+          try {
+            await window.gpuiCall(JSON.stringify({ type }), 0, false);
+            return false;
+          } catch {
+            /* signed-out tab */
+          }
+        }
+        return true;
+      }),
+      true,
+    );
+    await click(445, 233);
+    await shot("hosted-login-error");
+    assert.deepEqual(attempts, [["POST", "?ui=gpui"]]);
+    assert(!redirected);
+    await click(445, 233);
+    await page.getByText("Synthetic provider").waitFor({ timeout: 5000 });
+    assert(redirected);
+    assert.deepEqual(attempts, [
+      ["POST", "?ui=gpui"],
+      ["POST", "?ui=gpui"],
+    ]);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (process.argv.includes("--startup-failure")) {
+    hosted = true;
+    const releases = [];
+    await page.route("**/assets/gpui-pods.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: 'export default function init(){throw Error("synthetic")}',
+      }),
+    );
+    await page.route("**/api/v1/close", (route) => {
+      releases.push(route.request().headers()["x-kubecmdr-tab"] === "webtab");
+      return route.fulfill({ status: 204 });
+    });
+    await page.goto("http://127.0.0.1:4197/assets/gpui.html");
+    await page
+      .getByText("Could not start the resource explorer", { exact: false })
+      .waitFor({ timeout: 5000 });
+    await pause(5500);
+    assert.deepEqual(releases, [true]);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (cloudInfo) {
     largeSnapshot = false;
     return cloudInteractions();
@@ -5330,6 +6122,7 @@ async function interactions() {
     !views.some((v) => v.view.resource === "Namespace"),
     "discovery should wait for the namespace picker",
   );
+  if (layoutTest) return layoutInteractions();
   if (volumeTest) return volumeInteractions();
   if (secretTest) return secretInteractions();
   if (anchorTest) {
@@ -5337,6 +6130,16 @@ async function interactions() {
     await page.mouse.wheel(0, 2741);
     await page.mouse.move(110, 510);
     await shot("anchor-start");
+    const firstRow = await page
+      .getByRole("table")
+      .getByRole("row")
+      .nth(1)
+      .elementHandle();
+    const firstIndex = Number(await firstRow.getAttribute("aria-rowindex"));
+    assert(firstIndex > 2);
+    const firstName = await firstRow.evaluate(
+      (row) => row.cells[0].textContent,
+    );
     const names = () =>
       capture(page, { clip: { x: 226, y: 142, width: 101, height: 321 } });
     const cells = () =>
@@ -5345,6 +6148,14 @@ async function interactions() {
     const columns = await cells();
     await releasePrimaryChange();
     await shot("anchor-add");
+    assert.equal(
+      await firstRow.getAttribute("aria-rowindex"),
+      String(firstIndex + 1),
+    );
+    assert.equal(
+      await firstRow.evaluate((row) => row.cells[0].textContent),
+      firstName,
+    );
     assert(
       (await names()).equals(initial),
       "inserting above visible range must preserve names and fractional offset",
@@ -5363,16 +6174,36 @@ async function interactions() {
     assert((await names()).equals(initial), "recycle slot");
     await releasePrimaryChange();
     await shot("anchor-relist");
+    assert.equal(
+      await firstRow.getAttribute("aria-rowindex"),
+      String(firstIndex),
+    );
+    assert.equal(await firstRow.evaluate((row) => row.isConnected), true);
     assert((await names()).equals(initial), "reordered relist rebinds by UID");
     await page.mouse.move(311, 300);
     await page.mouse.wheel(0, -30000);
     await pause(450);
+    const second = await page
+      .getByRole("table")
+      .getByRole("row")
+      .nth(2)
+      .elementHandle();
+    assert.equal(await second.getAttribute("aria-rowindex"), "3");
+    await releasePrimaryChange();
+    assert.equal(await second.getAttribute("aria-rowindex"), "4");
+    assert.equal(
+      await second.evaluate(
+        (row) => row.isConnected && row.cells[0].textContent,
+      ),
+      "zz-extra-0",
+    );
     await click(271, 128);
     assert.equal(reads.at(-1)?.object.uid, "id-example-pod");
     assert.deepEqual(errors, []);
     return;
   }
   if (forwardTest || fileTest || accessDisabled) return accessInteractions();
+  if (consoleWrap) return consoleInteractions();
   if (shellTest || shellDisabled) return shellInteractions();
   if (yamlCopy) return yamlCopyInteractions();
   if (yamlEdit || yamlDenied) return yamlInteractions();
@@ -5439,10 +6270,13 @@ async function interactions() {
   await click(1160, 115); // Age is the last sortable column.
   await page.keyboard.press("Tab");
   const first = await indicators();
+  const indicatorName = await page.getByRole("status").textContent();
+  assert.match(indicatorName, /\(.+\) · .+, image$/);
   assert(await hasColors(first, tip));
   assert(await page.evaluate(() => document.hasFocus()));
   await page.keyboard.press("Tab");
   const next = await indicators();
+  assert.notEqual(await page.getByRole("status").textContent(), indicatorName);
   assert(await hasColors(next, tip));
   assert(!first.equals(next));
   await shot("indicator-keyboard");
@@ -5520,10 +6354,18 @@ async function interactions() {
     });
   };
   const cleanLogs = await logText();
+  assert(
+    await hasColors(cleanLogs, [0x211e27]),
+    "Logs use the React console background",
+  );
   await page.keyboard.press("Control+f");
   await page.keyboard.type("a");
   const firstHit = await logText();
   assert(!firstHit.equals(cleanLogs));
+  assert(
+    await hasColors(firstHit, [0x211e27, 0xff953c]),
+    "Selected search hit is visible on the console",
+  );
   await page.keyboard.press("Enter");
   const secondHit = await logText();
   assert(!secondHit.equals(firstHit));
@@ -5550,7 +6392,12 @@ async function interactions() {
   assert(!filteredLogs.equals(cleanLogs));
   await shot("log-search");
   await click(714, 585);
-  assert(!filteredLogs.equals(await logText()));
+  const noMatches = await logText();
+  assert(!filteredLogs.equals(noMatches));
+  assert(
+    await hasColors(noMatches, [0x211e27]),
+    "Empty log results keep the console",
+  );
   await click(904, 585);
   assert.deepEqual(await page.evaluate(() => window.copied), []);
   await click(714, 585);
@@ -5640,8 +6487,8 @@ async function interactions() {
   };
   const doc = await yamlText();
   assert(
-    await hasColors(doc, [0xac400f, 0x0a624f]),
-    "YAML keys and string values should use the React palette",
+    await hasYamlPalette(doc),
+    "YAML keys and string values should use the console palette",
   );
   await page.keyboard.press("Control+f");
   await page.keyboard.type("NAME");
@@ -5932,7 +6779,7 @@ async function interactions() {
   assert.deepEqual(errors, []);
   expire = true;
   await cancelRevokedConnection();
-  await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+  await checkSessionEnded("localWeb");
   assert.equal(await page.locator("canvas").count(), 0);
   assert.equal(historyRequests.length, 0);
   hosted = true;
@@ -5941,10 +6788,7 @@ async function interactions() {
   await page.goto("http://127.0.0.1:4197/assets/gpui.html");
   for (let n = 0; n < 60 && calls.length === before; n++) await pause(200);
   await pause(500);
-  for (const step of ["projects", "clusters", "connect"]) {
-    await click(430, 192);
-    assert(calls.slice(before).includes(step));
-  }
+  await connectGoogle();
   assert.deepEqual(selection, {
     type: "google",
     account: "g",
@@ -6017,43 +6861,92 @@ async function interactions() {
   assert.deepEqual(errors, []);
 }
 const browser = await launch();
+function captureCopy() {
+  // Capture the browser's real copy shortcut without touching the OS clipboard.
+  window.addEventListener(
+    "copy",
+    (event) => {
+      let value;
+      Object.defineProperties(event, {
+        clipboardData: {
+          value: {
+            setData(type, text) {
+              if (type === "text/plain") value = text;
+            },
+          },
+        },
+        preventDefault: {
+          value: () => {
+            window.manualCopy = value;
+          },
+        },
+      });
+    },
+    true,
+  );
+}
+async function keyboardCopy(target, trusted = true) {
+  await target.evaluate(() => {
+    window.manualCopy = null;
+  });
+  if (trusted) await target.keyboard.press("ControlOrMeta+c");
+  else
+    await target.evaluate(() =>
+      window.dispatchEvent(new ClipboardEvent("copy")),
+    );
+  return target.evaluate(() => window.manualCopy);
+}
+
+async function checkConsoleCorner(target, x, y) {
+  const dark = async (left) =>
+    hasColors(
+      await capture(target, { clip: { x: left, y, width: 2, height: 2 } }),
+      [0x211e27],
+    );
+  assert(!(await dark(x)), "rounded upper-left corner");
+  assert(await dark(x + 10), "dark console beside the corner");
+}
+
+async function selectText(target, x, y, endX, endY) {
+  await target.mouse.move(x, y);
+  await target.mouse.down();
+  await target.mouse.move(endX, endY, { steps: 6 });
+  await target.mouse.up();
+  await target.waitForTimeout(200);
+}
+
 async function openFixturePage(viewport) {
   page = await browser.newPage({ viewport });
   await page.addInitScript(installSpies);
-  if (yamlCopy)
-    await page.addInitScript(() => {
-      // Capture the browser's real copy shortcut without touching the OS clipboard.
-      window.addEventListener(
-        "copy",
-        (event) => {
-          let value;
-          Object.defineProperties(event, {
-            clipboardData: {
-              value: {
-                setData(type, text) {
-                  if (type === "text/plain") value = text;
-                },
-              },
-            },
-            preventDefault: {
-              value: () => {
-                window.manualCopy = value;
-              },
-            },
-          });
-        },
-        true,
-      );
-    });
+  if (yamlCopy || fileTest || consoleWrap)
+    await page.addInitScript(captureCopy);
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
+    if (process.argv.includes("--hosted-login") && m.text().includes("401"))
+      return;
     if (expire && m.text().includes("401 (Unauthorized)")) return;
     if (
-      invalidDraft &&
-      m.location().url.endsWith("/api/v1/yaml/review") &&
-      m.text().includes("403 (Forbidden)")
+      actionTest &&
+      actionCalls.at(-1)?.type === "restartStatefulSet" &&
+      m.location().url.endsWith("/api/v1/call") &&
+      m.text().includes("409 (Conflict)")
     )
       return;
+    if (m.text().includes("403 (Forbidden)")) {
+      const url = m.location().url;
+      if (
+        (invalidDraft || (editTime && [2, 3].includes(edits.length))) &&
+        url.endsWith("/api/v1/yaml/review")
+      )
+        return;
+      if (
+        editTime &&
+        edits.length === 5 &&
+        edits.at(-1)?.type === "applyYaml" &&
+        url.endsWith("/api/v1/call")
+      )
+        return;
+    }
     if (m.type() === "error" || m.text().startsWith("pods:"))
       errors.push(m.text().slice(0, 200));
   });
@@ -6064,7 +6957,11 @@ try {
   await openFixturePage({ width: 1200, height: 800 });
   if (benchmark) {
     const { measure } = await import("./paging.mjs");
-    await measure(page);
+    await measure(page, () => {
+      // Each navigation starts disconnected. An earlier OIDC selection
+      // would insert the storage controls above the context row.
+      selection = undefined;
+    });
     assert.deepEqual(errors, []);
   } else await interactions();
 } finally {
@@ -6122,7 +7019,7 @@ async function draftInteractions() {
   }
   await shot("draft-new");
   assert(
-    await hasColors(await block(), [0xedf9f3, 0x2eab76]),
+    await hasColors(await block(), [0x183f38, 0x2eab76]),
     "changed line in the gutter",
   );
   await page.keyboard.press("Control+f");
@@ -6217,7 +7114,7 @@ async function draftInteractions() {
 // The last Pod tab follows Logs or the optional Files tab. Try the
 // rightmost position first so the test never opens Files by mistake.
 async function selectPodYaml() {
-  for (const x of [875, 832]) {
+  for (const x of withFiles ? [875] : [875, 832]) {
     await page.mouse.click(x, 515);
     await page.mouse.move(1105, 477); // Remove the hover background.
     await pause(420);
@@ -6232,20 +7129,19 @@ async function yamlCopyInteractions() {
   await selectPodYaml();
   const originalReads = reads.length;
   const copy = () => click(280, 552);
-  const manual = async (trusted = true) => {
-    await page.evaluate(() => {
-      window.manualCopy = null;
-    });
-    if (trusted) await page.keyboard.press("ControlOrMeta+c");
-    else
-      await page.evaluate(() =>
-        window.dispatchEvent(new ClipboardEvent("copy")),
-      );
-    return page.evaluate(() => window.manualCopy);
-  };
+  const manual = (trusted) => keyboardCopy(page, trusted);
   const bar = () =>
     capture(page, { clip: { x: 364, y: 535, width: 427, height: 33 } });
   const idle = await bar();
+  await checkConsoleCorner(page, 232, 640);
+  await selectText(page, 400, 672, 264, 654);
+  await shot("yaml-range");
+  assert.equal(await manual(false), null);
+  assert.equal(await manual(), "apiVersion: v1\nkind: Pod");
+  await page.keyboard.press("ControlOrMeta+a");
+  assert.equal(await manual(), yaml);
+  await page.keyboard.press("Escape");
+  assert.equal(await manual(), null);
   await copy();
   await shot("yaml-copied");
   assert.deepEqual(await page.evaluate(() => window.copied), [yaml]);
@@ -6264,7 +7160,7 @@ async function yamlCopyInteractions() {
     "explain manual copy when permission is denied",
   );
   assert(
-    await hasColors(await capture(page), [0xc9defc]),
+    await hasColors(await capture(page), [0x375983]),
     "highlight selected YAML",
   );
   assert.equal(await manual(false), null);
@@ -6452,7 +7348,7 @@ async function yamlInteractions() {
     const gutter = () =>
       capture(page, { clip: { x: 45, y: 200, width: 60, height: 110 } });
     assert(
-      await hasColors(await gutter(), [0xc94855, 0xfff0ef]),
+      await hasColors(await gutter(), [0xc94855, 0x502e3a]),
       "show the invalid line with context",
     );
     await page.keyboard.press("Control+End");
@@ -6492,6 +7388,54 @@ async function yamlInteractions() {
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Tab");
   await page.keyboard.type("labels: {app: demo}");
+  if (editTime) {
+    const draft = baseline + "  labels: {app: demo}";
+    const review = async () => {
+      await click(1090, 697);
+      assert.deepEqual(edits.at(-1), {
+        type: "reviewYaml",
+        edit: "edit-1",
+        yaml: draft,
+      });
+    };
+    const failure = async (name) => {
+      await shot("editor-time-" + name);
+      assert(
+        await hasColors(await capture(page), [0xa72935], 5),
+        "show the timestamp failure",
+      );
+      assert(
+        await page.evaluate(
+          () =>
+            !window.dispatchEvent(
+              new Event("beforeunload", { cancelable: true }),
+            ),
+        ),
+      );
+    };
+    await review();
+    await failure("review");
+    await review();
+    await failure("admission");
+    await review();
+    await click(1105, 697);
+    assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-4" });
+    await failure("apply");
+    await review();
+    await click(1105, 697);
+    assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-6" });
+    await shot("editor-time-success");
+    await click(395, 552);
+    assert(
+      (await page.evaluate(() => window.copied.at(-1))).includes(
+        timeKey + ': "' + serverTime + '"',
+      ),
+    );
+    assert.equal(edits.length, 7);
+    assert.equal(reads.length, 1);
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (discardDraft) return discardInteractions();
   if (draftFind) {
     await draftInteractions();
@@ -6499,6 +7443,11 @@ async function yamlInteractions() {
   }
   if (!stallApply && (process.env.GPUI_ENGINE || "chromium") === "chromium") {
     await page.keyboard.press("Control+a");
+    await page.keyboard.press("ControlOrMeta+c");
+    assert.equal(
+      await page.evaluate(() => window.copied.at(-1)),
+      baseline + "  labels: {app: demo}",
+    );
     const paste = async (oversized) =>
       page.evaluate(
         ({ oversized, baseline }) => {
@@ -6525,7 +7474,7 @@ async function yamlInteractions() {
       clip: { x: 86, y: 148, width: 180, height: 96 },
     });
     assert(
-      await hasColors(selection, [0xffcf9a]),
+      await hasColors(selection, [0x375983]),
       "Oversized paste preserves selection",
     );
     assert(await paste(false));
@@ -6539,8 +7488,17 @@ async function yamlInteractions() {
   await pause(160);
   await page.mouse.click(1105, 697);
   await shot("editor-preview");
+  // Check for the muted explanatory paragraph beneath the resource scope.
+  // The field cards and conflict alerts use different foreground colors.
+  const timestampVisible = async () =>
+    hasColors(
+      await capture(page, { clip: { x: 400, y: 222, width: 280, height: 33 } }),
+      [0x6d6060],
+      5,
+    );
+  assert(await timestampVisible(), "server review explains the timestamp");
   assert(
-    await hasColors(await capture(page), [0xfff0ef, 0xe5f8ee]),
+    await hasColors(await capture(page), [0x502e3a, 0x183f38]),
     "before and after colors",
   );
   assert.deepEqual(edits[1], {
@@ -6582,6 +7540,10 @@ async function yamlInteractions() {
         await page.mouse.click(1105, 697);
       }
       await shot("editor-mode-" + review);
+      assert(
+        await timestampVisible(),
+        "timestamp survives a review mode change",
+      );
       assert.equal(
         edits.length,
         count + 1,
@@ -6634,11 +7596,12 @@ async function yamlInteractions() {
   decision = "conflict";
   await click(1090, 697);
   await shot("editor-conflict");
+  assert(!(await timestampVisible()), "no Apply notice for a conflict");
   const review = () =>
     capture(page, { clip: { x: 45, y: 155, width: 1100, height: 505 } });
   const first = await review();
   assert(
-    await hasColors(first, [0xfff8ed, 0xf3efed, 0xfff0ef, 0xe5f8ee]),
+    await hasColors(first, [0xfff8ed, 0x211e27, 0x502e3a, 0x183f38]),
     "conflict guidance and three values",
   );
   await click(1105, 697);
@@ -6691,7 +7654,7 @@ async function yamlInteractions() {
     assert.deepEqual(errors, []);
     return;
   }
-  await click(220, 565);
+  await click(220, 547);
   assert.deepEqual(edits.at(-1), {
     type: "acceptYamlCurrent",
     edit: "edit-1",
@@ -6713,11 +7676,15 @@ async function yamlInteractions() {
   await click(1105, 697);
   assert.deepEqual(edits.at(-1), { type: "applyYaml", review: "r-6" });
   await shot("editor-repreview");
+  assert(
+    await timestampVisible(),
+    "changed server review explains the timestamp",
+  );
   assert.equal(edits.length, 7);
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("editor-narrow-review");
   assert(
-    await hasColors(await capture(page), [0xfff0ef, 0xe5f8ee]),
+    await hasColors(await capture(page), [0x502e3a, 0x183f38]),
     "narrow review",
   );
   await page.setViewportSize({ width: 1200, height: 800 });
@@ -6752,7 +7719,87 @@ async function yamlInteractions() {
 }
 
 async function actionInteractions() {
+  // Sample the same edges of both banners so changing outcomes cannot move the table.
+  const checkNoticeLayout = async (color) => {
+    const sample = async (x, y, width, height) =>
+      hasColors(await capture(page, { clip: { x, y, width, height } }), [
+        color,
+      ]);
+    assert(await sample(905, 104, 8, 2), "Aligned top edge");
+    assert(await sample(905, 135, 8, 2), "Aligned bottom edge");
+    assert(!(await sample(905, 140, 8, 6)), "No extra height");
+    assert(!(await sample(221, 110, 10, 20)), "Left inset");
+    assert(!(await sample(1189, 110, 10, 20)), "Right inset");
+  };
+  const hasNotice = async (color) =>
+    hasColors(
+      await capture(page, { clip: { x: 235, y: 102, width: 900, height: 50 } }),
+      [color],
+    );
   await click(39, 320);
+  if (!actionsDisabled) {
+    let authorize;
+    holdRestart = new Promise((resolve) => {
+      authorize = resolve;
+    });
+    await click(1166, 142);
+    await shot("workload-row-menu");
+    assert.equal(reads.length, 0, "row actions leave the inspector closed");
+    assert.deepEqual(actionCalls.map((c) => c.type).sort(), [
+      "checkDeploymentDelete",
+      "checkDeploymentRestart",
+      "checkDeploymentScale",
+    ]);
+    const row = actionCalls[0].object;
+    assert.equal(row.uid, "id-example-deployment");
+    assert.equal(row.namespace, "default");
+    assert.equal(row.view.resource, "Deployment");
+    for (const cmd of actionCalls) assert.deepEqual(cmd.object, row);
+    const status = page.getByRole("status");
+    assert.match(await status.textContent(), /Scale/);
+    authorize();
+    holdRestart = undefined;
+    await pause(450);
+    assert.match(
+      await status.textContent(),
+      /Scale/,
+      "late authorization preserves the highlighted action",
+    );
+    await page.keyboard.press("ArrowUp");
+    await pause(250);
+    assert.match(await status.textContent(), /Restart/);
+    await page.keyboard.press("ArrowDown");
+    await pause(250);
+    assert.match(await status.textContent(), /Scale/);
+    await page.keyboard.press("Enter");
+    await pause(400);
+    assert.deepEqual(actionCalls.at(-1), {
+      type: "readDeploymentScale",
+      object: row,
+    });
+    await page.keyboard.press("Escape");
+    await pause(400);
+    assert.equal(reads.length, 0);
+    assert.match(
+      await status.textContent(),
+      /Actions for example-deployment in default/,
+    );
+    await page.keyboard.press("Enter");
+    await pause(400);
+    assert.equal(actionCalls.length, 7);
+    await click(410, 320);
+    assert.equal(reads.length, 0);
+    await click(1166, 142);
+    await page.keyboard.press("Escape");
+    await pause(400);
+    assert.equal(actionCalls.length, 10);
+    assert(
+      actionCalls.every(
+        (c) => c.type.startsWith("check") || c.type.startsWith("read"),
+      ),
+    );
+    actionCalls.length = 0;
+  }
   await click(285, 142);
   await shot("action-panel");
   assert.equal(reads.at(-1)?.object.view.resource, "Deployment");
@@ -6790,6 +7837,15 @@ async function actionInteractions() {
   const target = reads.at(-1).object;
   await page.keyboard.type("0");
   await shot("action-zero");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
+  await pause(250);
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /Scale Deployment example-deployment.*From 3 to 0 replicas.*stop all replicas/,
+  );
+  const deploymentViews = () =>
+    views.filter((request) => request.view.resource === "Deployment").length;
+  const beforeScale = deploymentViews();
   await click(785, 512);
   await shot("action-scaled");
   assert.deepEqual(actionCalls.at(-1), {
@@ -6799,8 +7855,11 @@ async function actionInteractions() {
     resourceVersion: "42",
   });
   assert.equal(actionCalls.length, 5);
-  await page.keyboard.press("Escape");
-  await pause(500);
+  assert.equal(deploymentViews(), beforeScale + 1, "Refresh once after submit");
+  assert(await hasNotice(0xebfaf5), "Scale status appears above the table");
+  await checkNoticeLayout(0xebfaf5);
+  await click(1164, 121);
+  assert(!(await hasNotice(0xebfaf5)), "Dismiss scale status");
   denied = false;
   await click(63, 406);
   await click(286, 142);
@@ -6817,15 +7876,36 @@ async function actionInteractions() {
   await page.keyboard.press("Control+a");
   await page.keyboard.type(set.name);
   await shot("action-confirm");
+  await page.keyboard.press("Tab");
+  await pause(250);
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /Delete StatefulSet .*persistent volume claims/,
+  );
+  let refreshed;
+  holdWorkloadRefresh = new Promise((resolve) => {
+    refreshed = resolve;
+  });
   await click(780, 520);
   assert.deepEqual(actionCalls.at(-1), {
     type: "deleteStatefulSet",
     object: set,
   });
   assert.equal(actionCalls.length, 9);
-  await page.keyboard.press("Escape");
-  await pause(500);
-  await click(1050, 477);
+  assert(await hasNotice(0xebfaf5), "Deletion status");
+  await page.keyboard.press("Enter");
+  await pause(250);
+  assert.equal(actionCalls.length, 9, "disabled while data is refreshing");
+  refreshed();
+  holdWorkloadRefresh = undefined;
+  await pause(450);
+  assert.equal(
+    await page.getByRole("status").textContent(),
+    "Workload actions, button",
+  );
+  await page.keyboard.press("Enter");
+  await pause(450);
+  assert.equal(actionCalls.length, 12, "Return focus to Actions after refresh");
   await click(433, 399);
   await shot("action-restart");
   const latest = reads.at(-1).object;
@@ -6836,6 +7916,16 @@ async function actionInteractions() {
     object: latest,
   });
   assert.equal(actionCalls.length, 13);
+  await shot("action-rejected");
+  assert(
+    await hasNotice(0xfff8ed),
+    "Rejected restart replaces deletion status",
+  );
+  assert(!(await hasNotice(0xebfaf5)));
+  await checkNoticeLayout(0xfff8ed);
+  await click(39, 320);
+  assert(!(await hasNotice(0xfff8ed)), "Clear notification on navigation");
+  assert.equal(actionCalls.length, 13, "Never retry a mutation");
   // A failed host response forwards the stable code only, never the body.
   const code = await page.evaluate(async (object) => {
     const original = window.fetch;
@@ -6865,6 +7955,94 @@ async function actionInteractions() {
     }
   }, latest);
   assert.equal(code, "rejected");
+
+  // Row actions must never switch to the object in the inspector.
+  await click(285, 142);
+  const inspected = reads.at(-1).object;
+  assert.equal(inspected.uid, "id-example-deployment");
+  const readCount = reads.length;
+  await click(1166, 169);
+  await shot("row-second-menu");
+  assert.equal(reads.length, readCount);
+  assert.equal(actionCalls.length, 16);
+  const second = actionCalls.at(-1).object;
+  assert.equal(second.uid, "second");
+  assert.equal(second.name, "second-deployment");
+  assert.deepEqual(second.view, inspected.view);
+  await click(1012, 205);
+  await shot("row-restart");
+  assert.match(
+    await page.getByRole("status").textContent(),
+    /^Cancel\. Restart Deployment second-deployment in namespace default, cluster sample · sandbox\..*rollout strategy/,
+  );
+  assert.equal(actionCalls.length, 16, "opening a confirmation never writes");
+  await click(780, 487);
+  await shot("row-restarted");
+  assert.deepEqual(actionCalls.at(-1), {
+    type: "restartDeployment",
+    object: second,
+  });
+  assert.equal(actionCalls.length, 17);
+  assert(reads.length > readCount, "refresh the inspector after a row action");
+  assert.equal(reads.at(-1).object.uid, inspected.uid);
+  assert.deepEqual(errors, []);
+}
+
+async function consoleInteractions() {
+  await click(265, 142);
+  await click(780, 515);
+  await shot("console-wide");
+  assert.equal(logRequests.length, 1);
+  await selectText(page, 241, 690, 261, 707);
+  await shot("console-range");
+  assert.equal(await keyboardCopy(page), "one🌱\npar");
+  await page.keyboard.press("ControlOrMeta+a");
+  assert.equal(
+    await keyboardCopy(page),
+    "界".repeat(48) +
+      "wide-hit\n" +
+      "W".repeat(280) +
+      "far-hit\none🌱\npartial\nlast\n",
+  );
+  await page.keyboard.press("Control+f");
+  await page.keyboard.type("wide-hit");
+  await page.setViewportSize({ width: 390, height: 800 });
+  await shot("console-wrap");
+  const highlighted = async (x, y, width, height) =>
+    hasColors(
+      await capture(page, { clip: { x, y, width, height } }),
+      [0xff953c],
+    );
+  assert(
+    await highlighted(12, 663, 365, 115),
+    "Full-width glyphs wrap before the hit",
+  );
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  await click(610, 550);
+  await page.keyboard.press("Control+f");
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("far-hit");
+  await shot("console-unwrapped");
+  assert(
+    await highlighted(750, 609, 438, 160),
+    "Reveal the distant hit in monospace text",
+  );
+  assert.equal(logRequests.length, 1, "Reflow keeps the stream");
+  await page.evaluate(() => {
+    window.streamFixture = true;
+  });
+  await page.keyboard.press("Control+f");
+  await page.keyboard.press("Escape");
+  await click(532, 550);
+  await shot("console-follow");
+  await click(247, 621);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.evaluate(() => window.appendLog(" part\nthird\n"));
+  await pause(350);
+  assert.equal(await keyboardCopy(page), "first\nsecond");
+  await page.keyboard.press("ControlOrMeta+a");
+  assert.equal(await keyboardCopy(page), "first\nsecond part\nthird\n");
   assert.deepEqual(errors, []);
 }
 
@@ -6959,6 +8137,8 @@ async function shellInteractions() {
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Control+c");
+  await page.keyboard.press("Control+Backspace");
+  await page.keyboard.press("Shift+F2");
   await page.keyboard.press("Enter");
   await pause(500);
   const controls = await commands();
@@ -6972,7 +8152,7 @@ async function shellInteractions() {
     .filter((c) => c.type === "shellInput")
     .map((c) => atob(c.data))
     .join("");
-  assert.equal(input, "abc\x1b[A\t\x03\r");
+  assert.equal(input, "abc\x1b[A\t\x03\x08\x1b[1;2Q\r");
   const inputs = async () =>
     (await commands()).filter((c) => c.type === "shellInput");
   await page.keyboard.press("Shift+Tab");
@@ -7048,6 +8228,36 @@ async function shellInteractions() {
     bottom.equals(await grid()),
     "the latest prompt survives local scrolling",
   );
+  const beforePixels = (await sent()).length;
+  await page.keyboard.press("Shift+PageUp");
+  await pause(250);
+  assert(!bottom.equals(await grid()), "Shift+PageUp reads older output");
+  await page.keyboard.press("Shift+PageDown");
+  await pause(250);
+  assert(bottom.equals(await grid()), "Shift+PageDown restores the prompt");
+  assert.equal((await sent()).length, beforePixels, "history keys stay local");
+  await output("\x1b[?1002;1016h");
+  await drag();
+  const pixels = (await sent()).slice(beforePixels);
+  const press = /^\x1b\[<0;(\d+);(\d+)M/.exec(pixels);
+  assert(press, "pixel drag starts with a button press");
+  const x = Number(press[1]);
+  const y = Number(press[2]);
+  assert(x < 7 && y < 14, "press is inside the first terminal cell");
+  const end = [x + 27, y + 14].join(";");
+  assert.equal(pixels, press[0] + "\x1b[<32;" + end + "M\x1b[<0;" + end + "m");
+  await output("\x1b[?1016l\x1b[?1002l");
+  const beforeFocus = (await sent()).length;
+  await output("\x1b[?1004h");
+  await page.keyboard.press("Shift+Tab");
+  await pause(250);
+  await click(24, 621);
+  assert.equal(
+    (await sent()).slice(beforeFocus),
+    "\x1b[I\x1b[O\x1b[I",
+    "focus mode reports the current state and both transitions",
+  );
+  await output("\x1b[?1004l");
   await click(605, 457);
   assert.equal((await launches()).length, 2);
   await page.evaluate(() => window.shells[1].ready());
@@ -7180,7 +8390,7 @@ async function shellInteractions() {
   await pause(450);
   expire = true;
   await cancelRevokedConnection();
-  await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+  await checkSessionEnded("localWeb");
   expire = false;
   assert(calls.includes("disconnect"));
   revoked = false;
@@ -7190,7 +8400,120 @@ async function shellInteractions() {
   await assertBlocked();
   assert.deepEqual(errors, []);
 }
+async function forwardAlertInteractions() {
+  const hasAlert = async (y) =>
+    hasColors(
+      await capture(page, { clip: { x: 2, y, width: 360, height: 24 } }),
+      [0xfff8ed],
+    );
+  const reads = () => localOps.filter((c) => c.type === "listForwards").length;
+  await click(955, 143);
+  await click(735, 550);
+  assert.equal(listeners.length, 1);
+  await page.keyboard.press("Escape");
+  await pause(450);
+  assert(!(await hasAlert(58)));
+  const before = reads();
+  forwardFailures = [
+    {
+      id: listeners[0].id,
+      message: "Port forward stopped. The selected Pod is unavailable.",
+    },
+    {
+      id: "other",
+      message: "Port forward stopped. Check port-forward permissions.",
+    },
+  ];
+  listeners = [];
+  for (let n = 0; n < 50 && reads() === before; n++) await pause(100);
+  assert(reads() > before);
+  await shot("port-failures");
+  assert(
+    await hasAlert(58),
+    "a stopped listener is visible outside Port Forwards",
+  );
+  assert(await hasAlert(111), "failures have separate alerts");
+  await page.setViewportSize({ width: 1200, height: 540 });
+  await pause(450);
+  await click(387, 151);
+  await page.mouse.move(900, 400);
+  await pause(650);
+  await page.keyboard.press("ArrowUp");
+  await shot("port-alert-picker");
+  assert(
+    await hasColors(
+      await capture(page, { clip: { x: 345, y: 465, width: 230, height: 72 } }),
+      [0xac400f],
+    ),
+    "Last highlighted namespace stays visible below stacked alerts",
+  );
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  const second = await capture(page, {
+    clip: { x: 12, y: 91, width: 480, height: 35 },
+  });
+  await click(1164, 67);
+  assert(await hasAlert(58));
+  assert(!(await hasAlert(111)));
+  assert(
+    (
+      await capture(page, { clip: { x: 12, y: 50, width: 480, height: 35 } })
+    ).equals(second),
+    "dismiss only the selected listener",
+  );
+  const count = reads();
+  await click(64, 340);
+  assert(reads() > count, "reopen Port Forwards to refresh the snapshot");
+  await page.keyboard.press("Escape");
+  await pause(450);
+  assert(!(await hasAlert(111)), "refresh keeps the first alert dismissed");
+  await page.setViewportSize({ width: 390, height: 720 });
+  await shot("port-failure-narrow");
+  await click(354, 76);
+  assert(!(await hasAlert(58)));
+
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await pause(450);
+  forwardFailures = Array.from({ length: 5 }, (_, i) => ({
+    id: "failure-" + i,
+    message: "Port forward stopped for Pod " + (i + 1) + ".",
+  }));
+  await click(64, 293);
+  await page.keyboard.press("Escape");
+  await pause(450);
+  assert(await hasAlert(58));
+  await click(250, 22);
+  await page.keyboard.press("Escape");
+  await page.mouse.move(900, 400);
+  const visibleFocus = async () =>
+    hasColors(
+      await capture(page, { clip: { x: 1140, y: 45, width: 48, height: 128 } }),
+      [0xffbc7a],
+    );
+  const tab = async (key) => {
+    await page.keyboard.press(key);
+    await pause(200);
+  };
+  for (let i = 0; i < 8 && !(await visibleFocus()); i++) await tab("Tab");
+  assert(await visibleFocus(), "Focus reaches the first dismiss button");
+  for (const key of ["Tab", "Shift+Tab"]) {
+    for (let i = 0; i < 4; i++) {
+      await tab(key);
+      assert(
+        await visibleFocus(),
+        key + " reveals the focused alert " + (i + 1),
+      );
+    }
+    await shot(key === "Tab" ? "port-alert-last" : "port-alert-first");
+  }
+  assert.equal(localOps.filter((c) => c.type === "startForward").length, 1);
+  assert(!localOps.some((c) => c.type === "stopForward"));
+  assert.deepEqual(errors, []);
+}
+
 async function accessInteractions() {
+  if (forwardAlerts) return forwardAlertInteractions();
   if (accessDisabled) {
     for (const type of [
       "fileAccess",
@@ -7312,7 +8635,7 @@ async function accessInteractions() {
     await pause(450);
     expire = true;
     await cancelRevokedConnection();
-    await page.waitForURL("http://127.0.0.1:4197/", { timeout: 5000 });
+    await checkSessionEnded("localWeb");
     expire = false;
     revoked = false;
     hosted = true;
@@ -7472,10 +8795,17 @@ async function accessInteractions() {
     await click(320, 647);
     await shot("file-yaml");
     assert.equal(localOps.at(-1).path, "/etc/demo.yaml");
-    assert(
-      await hasColors(await preview(), [0xac400f, 0x0a624f]),
-      "YAML palette",
-    );
+    assert(await hasYamlPalette(await preview()), "YAML palette");
+    await checkConsoleCorner(page, 545, 638);
+    await selectText(page, 617, 652, 710, 652);
+    assert.equal(await keyboardCopy(page), "example");
+    await page.keyboard.press("Shift+Tab");
+    await pause(120);
+    assert.equal(await keyboardCopy(page), null);
+    await page.keyboard.press("Tab");
+    await pause(120);
+    await page.keyboard.press("ControlOrMeta+a");
+    assert.equal(await keyboardCopy(page), "name: example\ncount: 2\n");
     const count = localOps.length;
     await click(299, 621);
     await click(283, 594);

@@ -4,14 +4,32 @@ React remains the supported default on desktop, local web and hosted web until f
 
 ## Connected preview
 
-Use the [workstation setup](../../CONTRIBUTING.md#prepare-a-workstation), including npm ci, a current Rust toolchain, the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130. From the repository root in Bash, build one or both targets. Use Git Bash with the native Rust toolchain on Windows. The desktop and local server require macOS or Windows.
+Use the [workstation setup](../../CONTRIBUTING.md#prepare-a-workstation). Desktop needs the native Rust toolchain and platform prerequisites. For web, also run `npm ci` and install the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130. From the repository root in Bash, build one or both targets. Use Git Bash with the native Rust toolchain on Windows. The desktop and local server require macOS or Windows.
 
 ```sh
-bash experiments/gpui-pods/build-live.sh desktop
+npm run build:gpui -- desktop
 experiments/gpui-pods/target/release/kubecmdr-gpui
 ```
 
+The same npm command works in PowerShell. To run the Windows launch checks and start directly with Cargo from the repository root, use the commands below. The release executable uses the Windows GUI subsystem. Debug builds keep the console for diagnostics.
+
+```powershell
+cargo test --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --features live --test windows_desktop
+cargo run --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --features live --bin kubecmdr-gpui
+```
+
 The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. Use the [cluster menu](#cluster-menu) to save or switch connections. Choose **Disconnect** to return to the chooser.
+
+For a standalone browser build, the server can embed only GPUI. This development configuration serves the same client at `/`, `/index.html` and `/assets/gpui.html`. It works without `dist/web`. It preserves the same authentication and host permissions.
+
+```sh
+npm run build:gpui -- web
+cargo run --locked -p kubecmdr-server --features gpui-only -- local
+```
+
+Use the [hosted image checks](../../docs/guides/hosted.md#test-the-standalone-gpui-image) to exercise the same standalone client in a Linux container with a synthetic HTTPS proxy.
+
+For side-by-side testing with React at the root, build both clients and select GPUI for the local launch link.
 
 ```sh
 npm run build:web
@@ -19,13 +37,98 @@ bash experiments/gpui-pods/build-live.sh web
 KUBECMDR_GPUI=1 cargo run --locked -p kubecmdr-server --features gpui-ui -- local
 ```
 
-Open the private, single-use link printed in the terminal. The local server uses its separate profile. Without the environment variable the terminal issues regular React links. Without the Cargo feature the server embeds only the regular web build. Rebuild the preview and restart the feature-enabled server after changes.
+Open the private, single-use link printed in the terminal. The local server uses its separate profile. In a dual build, omitting the environment variable issues regular React links. Without the Cargo feature the server embeds only the regular web build. Rebuild the preview and restart the feature-enabled server after changes.
 
-On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in returns to React at the root. Reopen the preview path after signing in. The browser uses the existing session and transport code. Never publish private launch links, captures of real workloads or credentials.
+If the renderer fails to load, the browser releases its tab and displays a startup error. Fix the build and open a fresh link. Use `node tests/connected.mjs --startup-failure` in this directory to simulate a failed initialization.
+
+On a development hosted server built with the same feature and both sets of web assets, open `/assets/gpui.html` on the existing origin. Hosted sign-in started in GPUI returns to the GPUI explorer. The standard client continues to return to the root. The browser shares session and transport code with React. GPUI links the model directly, so the browser loads a single WebAssembly module. The GPUI bundle can be built before the React client. Never publish private launch links, captures of real workloads or credentials.
+
+The standalone preview uses the same desktop icon as the main app. On macOS, look for kubecmdr in the Dock while the preview is running. On Windows, check the taskbar and window icon.
+
+The main desktop window opens at 1200 × 800 with a 740 × 540 minimum. On macOS, double-click the empty part of the top bar on Connections or in the explorer to maximize the window. Double-click again to restore its previous size. In full screen, the logo moves left when the window controls disappear. Click **Exit Full Screen** at the right of the header to return to the window. Move the pointer to the top edge to reveal the native controls. Windows uses a standard title bar. The browser continues to adapt to smaller viewports.
+
+### Local desktop packages
+
+Run `npm run bundle:gpui -- --full` from the repository root after `npm ci`. Omit `--full` for the read-only defaults. The script prints a new path under `target/gpui-preview-*` on each build. It uses the Tauri CLI to package the native GPUI executable without running the React build. The preview has its own app identifier and **still uses the Desktop profile**. Test with an isolated account when checking startup or credentials.
+
+- On Apple Silicon the output is an ad hoc signed **kubecmdr GPUI.app**. The script checks its signature, architecture, files and linked libraries.
+- On Windows x64 the command builds a portable executable and an NSIS installer with SHA-256 files. It runs the GUI subsystem and icon checks. The installer skips the WebView2 runtime because the GPUI window is native.
+
+Use these local packages for development only. The command removes release OAuth and signing variables from its build environment. The packages have no notarization or Windows release signature. Keep using the supported release jobs for distribution.
+
+### Check dependency intake
+
+After installing npm dependencies, run the following from the repository root. Populate an empty Cargo cache first with `cargo fetch --manifest-path experiments/gpui-pods/Cargo.toml --locked`.
+
+```sh
+node --test experiments/gpui-pods/tests/intake.test.mjs experiments/gpui-pods/tests/inventory.test.mjs experiments/gpui-pods/tests/notices.test.mjs
+node experiments/gpui-pods/tests/intake.mjs
+```
+
+Both the intake check and the full inventory read the application policy and the [separate GPUI decisions](../../docs/open-source-policy.md#gpui-preview-intake). Preview records cannot replace application approvals or override Apple holds or restricted scopes.
+
+The second command reads the locked normal and build graphs offline for Apple Silicon, Windows x64 and browser WebAssembly with all preview features. It prints a JSON list of active package versions missing from the repository policy, checksum mismatches, restricted scopes and Apple holds. Any finding sets exit status 1. See [current findings](tests/parity.md#distribution-checks). The report excludes unused lock entries and development-only edges. Release review still requires complete inventories, notices, compiler and payload scans under the [open source policy](../../docs/open-source-policy.md).
+
+### Inspect preview notices
+
+From the repository root, use the populated Cargo cache and system `tar` to generate a private report for the [reviewed GPUI versions](../../policy/gpui-intake/dependencies.json).
+
+```sh
+node experiments/gpui-pods/tests/notices.mjs
+```
+
+The [notice check](tests/notices.mjs) verifies each archive against its lock and policy checksums before unpacking it in a temporary directory. It checks the package declaration, combines root and nested notices with the [reviewed credits](../../policy/gpui-intake/attributions.json), and replaces `target/gpui-preview-notices.txt` in UTF-8 only after the whole set passes. A failed check leaves the previous report in place. The report includes author lists, alternative grants in `UNLICENSE` and notices named after individual assets. Inspect embedded source headers and generated assets separately. Application approvals, unreviewed packages, advisory findings and actual release payloads are outside this report.
+
+### Review the full dependency inventory
+
+From the repository root, run the [inventory generator](tests/inventory.mjs) with the default crates.io cache populated for the entire preview lockfile. Keep the output private.
+
+```sh
+node -e "require('node:fs').mkdirSync('target', {recursive:true})"
+node experiments/gpui-pods/tests/inventory.mjs > target/gpui.cdx.json
+```
+
+To prepare the [MPL source review](../../docs/releasing.md), add `--stage-mpl` before the redirection. This uses system `tar` to compare each archive’s package name, version and license declaration with the Cargo metadata. It then copies every original MPL-2.0 crate, including build tools and inactive versions, into a fresh private directory under `target`. The command prints the directory on standard error and keeps the inventory on standard output. Inspect the included license, extraction instructions and checksums. Compare generated and modified sources with the actual distribution separately.
+
+This offline command reconciles Cargo metadata with every locked identity and checks the SHA-256 of every registry archive. Missing or inconsistent inputs stop generation. Each CycloneDX component includes its declared license when available and a `kubecmdr:intake` property. A matching record covers the version, checksum, declaration and scope only. Check the records against trusted main. Keep missing or mismatched records, Apple holds and scope restrictions open for review.
+
+Target properties distinguish normal edges excluding host proc macros from entries found only when including build dependencies and proc macros. A crate can have both roles and will then show as normal. A missing target property means the package was absent from that graph. A declared build script can exist in either group. Use the private inventory with the [pinned advisory scanner](../../docs/open-source-policy.md#maintain-the-attribution-catalog). Inspect notices and embedded assets inside the verified archives separately. Successful generation grants no distribution approval.
+
+### Trace macOS platform dependencies
+
+After a GPUI upgrade, check which backend requests each [restricted binding](../../docs/open-source-policy.md#cargo-inventory-restrictions). Run this from the repository root with the preview cache populated. Use the versions from the [preview lockfile](Cargo.lock) if they change.
+
+```sh
+cargo tree --manifest-path experiments/gpui-pods/Cargo.toml --locked --offline --all-features --target aarch64-apple-darwin --edges normal,build --invert objc2-core-graphics@0.3.2 --invert objc2-core-text@0.3.2 --invert objc2-user-notifications@0.3.2
+```
+
+In GPUI 0.3.0 the window and Metal renderer use Core Graphics. The macOS backend compiles the User Notifications bindings even when the app never sends a notification. Both dependencies remain in the graph without the preview's direct AppKit dependencies. Core Text comes through `font-kit`. Keep that feature enabled because the macOS backend otherwise uses `NoopTextSystem` and renders no text.
+
+For any proposed backend change, compare the full graphs on all three targets and the native compiler records. Verify that text still renders in Connections, the explorer and the console. Check Apple holds separately from binding restrictions. Keep the notice and credit comparison private and retain the distribution block until the [policy review](../../docs/open-source-policy.md#record-a-license-decision) covers the actual compiled inputs.
+
+### Combined development build
+
+For parity testing, build all six optional workflows together. This includes YAML editing, workload restart, scaling and deletion, Pod shells, port forwarding, Pod files and persistent volume browsing. **These features can change live resources.** Use synthetic profiles for verification. The existing permission checks and confirmation dialogs still apply. The normal build keeps these options off.
+
+```sh
+npm run build:gpui -- --print-features --full
+npm run build:gpui -- both --full
+cargo run --locked -p kubecmdr-server --features gpui-only -- local
+```
+
+Use these npm commands from the repository root in PowerShell or a macOS shell. The older `build-live.sh` commands call the same [builder](../../scripts/build-gpui.mjs). Substitute `desktop` or `web` for `both` to build one target. Explicit flags override the combined option. For example, `GPUI_WORKLOAD_ACTIONS=0 GPUI_YAML_EDITS=0 bash experiments/gpui-pods/build-live.sh web --full` leaves those two workflows out. The remaining features can still have side effects. Run `bash experiments/gpui-pods/tests/build-profile.sh` to check the resolved options without launching the app.
+
+For a combined build, run `node tests/connected.mjs --yaml-edit --with-files` from the preview directory. Use `--with-files` with the other YAML checks too, since the Files tab changes the position of YAML.
+
+### Browser keyboard feedback
+
+When you move focus in the browser, the page announces the current control through a status region. This includes shared buttons, connection choices, text fields and the name, namespace and status of a selected resource. Arrow keys move the selection in the resource table. The cluster switcher, namespace picker and Google project and cluster lists announce the highlighted option, including its position in long Google lists. The status region contains one label at a time and clears on session expiry. It does not expose a navigable copy of the entire canvas. Desktop uses GPUI’s native accessibility support.
+
+Screen readers can browse the resource table by column, including the sort direction, selected row, row position and total size. The browser exposes only the rows rendered by GPUI. Use the explorer’s arrow keys or scroll the list to reach further rows. The table leaves the accessibility tree when a dialog covers it. This read-only table adds no tab stops. The canvas still handles selection and sorting.
 
 ### About kubecmdr
 
-Select the kubecmdr logo on Connections or in the resource explorer to see the application version, license and third-party notices. On desktop, About opens in a separate window. Selecting the logo again brings that window forward. The application menu also includes **About kubecmdr** on macOS. Closing the explorer closes About.
+Select the kubecmdr logo on Connections or in the resource explorer to see the application version, license and third-party notices. On desktop, About opens in a separate window. Selecting the logo again brings that window forward. On macOS, use **kubecmdr → About kubecmdr** or **Help → About kubecmdr**. **File → Close Window** closes the active window. Edit commands follow the focused text field, YAML editor or Pod shell. Use View to toggle full screen and Window to minimize or zoom. Closing the explorer closes About.
 
 On local and hosted web, About opens over the current screen. Use **Tab** to move between Close and the license. Scroll with the arrow keys, Page Up, Page Down, Home or End. Press **Escape** or select **Close** to return to the same view. An incoming Save cluster prompt waits until About closes.
 
@@ -33,7 +136,15 @@ Run `node tests/connected.mjs --about` for the chooser, an open Pod inspector an
 
 ### Connections screen
 
+On expiry, GPUI clears the canvas and unloads the WebAssembly instance. Hosted users can choose **Reopen kubecmdr**. For local web, press Enter in the server terminal and open a fresh link. The session-ended page does not start another session.
+
+Before hosted sign-in, Connections shows the Google panel expanded. Select **Sign in with Google** to leave the page for the provider. A failed start offers a retry without exposing local credentials or cluster controls. Run `node tests/connected.mjs --hosted-login` for the synthetic sign-in, rejected destination and retry checks.
+
 Open a saved cluster directly or expand **Kubeconfig** to choose a context under its source file. Each context shows its default namespace when available. Choose an account to browse projects and cluster endpoints. Larger lists include a search field. Use **Reload connections** inside a provider after updating the profile. A failed connection leaves the choices available.
+
+For **Google Kubernetes Engine**, select a project or type its ID and choose **Find clusters**. Selecting a result fills in the location and cluster name. Choose DNS or IP when both are available. If project or cluster discovery fails or some locations are unreachable, enter the details yourself. Your account still needs access. While connecting, the fields are locked. If the connection fails, you can retry or edit the details. **Add cluster** keeps the current inventory open until you choose **Connect**.
+
+Press **Down** from the project field to browse suggestions. Use **Tab** to reach the cluster list, **Up** and **Down** to move, **Home** or **End** to jump and **Enter** or **Space** to select. A checkmark identifies the selected result. If you scroll past the keyboard cursor, focus follows the nearest fully visible row. Hover over a shortened name to see the full text.
 
 Desktop and local web use separate profiles. Changes here apply to the same profile in React.
 
@@ -47,7 +158,7 @@ For [OIDC kubeconfigs](../../docs/guides/oidc.md), check the context and issuer 
 
 An active session can show a sign-in or storage warning while watches continue. Choose the warning to disconnect and recover. A revoked binding disconnects automatically and clears the old cluster view. A token without refresh support needs a new sign-in when it expires.
 
-Hosted sessions show Google accounts and **Sign out**. The YAML indicator reflects the current build and host capability. After connecting, the header lists enabled preview features.
+Hosted sessions show Google accounts and **Sign out**. The YAML indicator reflects the current build and host capability. After connecting, hover over the shield to see the enabled preview features. At narrow widths the cluster name shortens and Sign out uses an icon.
 
 #### Cluster menu
 
@@ -57,6 +168,7 @@ Select the cluster name in the header to switch to a saved cluster or another ku
 - **Manage clusters…** lets you rename a saved entry, change its context within the same source file or confirm removal. These changes leave the current connection, credentials and kubeconfig files intact.
 - **Add cluster…** keeps the current view open while you browse. Choosing a new target switches connections and offers to save it.
 - **Disconnect** returns to Connections. Hosted saved entries stay in this tab until reload or sign-out.
+- On hosted web, **Sign out** in the header ends the hosted session, including other tabs. You can sign out from the explorer or Connections. Close any edit or workload dialog first. If the server does not confirm sign-out, the explorer clears the open cluster and offers a retry.
 
 Run `node tests/connected.mjs --clusters` to exercise these controls with simulated local and hosted profiles, including a failed save, a pending write and identity loss during sign-in.
 
@@ -112,6 +224,12 @@ Pod Overview shows the Pod, its configuration and conditions side by side when s
 
 Overview lists the first 12 labels and annotations in each group. Choose **Show more** to scroll through the rest. Long values and the last applied configuration start collapsed. **Show value** opens a scrollable block. Use Tab to focus a group or block, then the arrow keys, Page Up, Page Down, Home or End. Switching tabs or refreshing collapses expanded values. Small JSON objects and arrays are indented without rewriting number or string tokens. Large, deeply nested and malformed values use the original text.
 
+Logs, read-only YAML, the YAML draft and review values, and Pod and volume file previews share the shell’s dark background and 11 px monospace text with 17 px line spacing. The panels have rounded corners. Line numbers take only the space needed for the largest number in the document, filtered results or current file page. Review highlights removed values in red and added values in green.
+
+Drag across text to select it in Logs, YAML, the YAML draft or a file preview. Press **Cmd+C** on macOS or **Ctrl+C** on Windows to copy. In read-only views, **Shift+click** extends a selection and **Escape** clears it. You can also Tab into the text and use **Cmd+A** or **Ctrl+A**. Select All includes offscreen rows, respects the current filter and stops at the end of the current file page. Line numbers and visual wrapping stay out of the clipboard. Use **Copy YAML** for the full document even when filtered.
+
+While following logs, Select All stops at the last byte received when you select. Copy promptly because a selection clears when older output leaves the retained log buffer.
+
 In YAML and Logs, press **Cmd+F** or **Ctrl+F** to search for up to 4,096 UTF-8 bytes of literal text. **Find** highlights literal matches and keeps the surrounding lines visible. Press **Enter** or **Shift+Enter** to move between results, use **Aa** to match case and **Escape** to clear. **Filter** shows only matching lines. YAML keeps the original line numbers, including when a long line spans several rows of up to 4,096 characters. Keys, values and comments use the same colors as in React. Large or densely formatted documents switch to plain text and retain search highlighting. **Copy YAML** always copies the complete host document, including lines hidden by the filter.
 
 The YAML tab shows **Edit YAML** when editing is available and **Copy YAML** beside it. In a narrow window, look for the pencil and copy icons. If your browser blocks clipboard access, the viewer selects the YAML. Press **Cmd+C** or **Ctrl+C** while the selection is highlighted. **Escape**, moving focus, changing tabs or refreshing clears the selection. The manifest may contain sensitive values and the clipboard can retain them after the panel closes.
@@ -120,7 +238,7 @@ Networking lists Pod and host addresses, DNS settings, aliases and port bindings
 
 In Containers, expand an application, init, sidecar or ephemeral container for its runtime, health and configuration. The first failing container opens automatically. Use Current logs, Previous logs or View metrics to follow that container into the corresponding tab. Environment literals in this view stay hidden until you select Reveal. Opening another literal, collapsing a container, refreshing or leaving the tab hides them again. Secret and ConfigMap references show names and keys only. The full YAML can still contain sensitive literals.
 
-Open Logs to read the last 200 lines for a container. Switch between Current and Previous instance. Follow streams new output for the current instance until you stop or leave Logs. The view retains at most 2,000 lines and 1 MiB. Wrap lines persists in the layout preferences. Very long lines break after 4,096 characters even with wrapping off.
+Open Logs to read the last 200 lines for a container. Search highlights stay visible in the console. Switch between Current and Previous instance. Follow streams new output for the current instance until you stop or leave Logs. The view retains at most 2,000 lines and 1 MiB. If a single line exceeds that limit, the first visible row can start partway through the line. Wrap lines persists in the layout preferences. Wide characters such as Chinese ideographs use two columns when wrapping. For supported Chinese, Japanese and Korean characters missing from the bundled fonts, GPUI uses the browser’s installed fonts. Run `node tests/connected.mjs --console-wrap` to check reflow and horizontal search with synthetic logs. Very long lines break after 4,096 characters even with wrapping off.
 
 Copy all lines includes the entire retained output in Find. Copy matching lines includes every filtered line, including those outside the viewport. Both preserve original line endings. Treat log output as sensitive.
 
@@ -152,7 +270,13 @@ Open Metrics for a selected Pod to see millicores and memory working set per con
 
 On Google connections, Cluster Info and Pod Metrics request an hour of Cloud Monitoring history in one-minute intervals. Cluster charts show ready nodes, CPU cores and GiB of memory. Choose Live to cancel history reads and display local readings. Missing history falls back to live data. The per-container table always uses the Metrics API. If access is denied, use Refresh after resolving permissions.
 
-Use React for supported YAML editing, resource operations, routing and account recovery. An identity check failure returns to the chooser. Only layout preferences persist in the GPUI layout file `.kubecmdr-gpui-layout` or browser key `kubecmdr-gpui-layout`. The live target ignores fixture parameters and has no benchmark telemetry.
+Use React for supported YAML editing, resource operations, routing and account recovery. An identity check failure returns to the chooser. The live target ignores fixture parameters and has no benchmark telemetry.
+
+### Panel settings
+
+The local web preview reads sidebar visibility, both sidebar widths and the details height from the [same server profile](../../docs/guides/local-web.md#choose-a-connection) as React. Changes apply to new tabs on either client, including after a server restart on another port. Existing tabs keep their own layout. A drag saves on release or when the sidebar switches between docked and overlay modes. The two widths stay independent. Double-clicking a divider resets that panel. A failed save leaves the current tab usable.
+
+Desktop uses the separate `.kubecmdr-gpui-layout` file. Hosted web and browser log wrapping use `kubecmdr-gpui-layout` in browser storage. Run `node tests/connected.mjs --layout` to check a local profile, resizing, resets, changes from another tab and a fresh launch.
 
 ### Secret details
 
@@ -182,6 +306,10 @@ If **Review changes** finds a YAML error, read the message above the footer stat
 
 **Review changes** requests a Kubernetes dry run when needed. Confirm the resource and cluster again. Each field shows its old and new values. The review groups **Additional server changes** below your edits. Use the arrow keys, Page Up, Page Down, Home or End to read a long review. Tab to a field and use Left and Right to read wide values. Inspect each field before choosing **Apply**. Use **Back to editor** to revise the draft.
 
+Both review modes explain that Apply sets [`kubecmdr.io/last-edited-at`](../../docs/guides/yaml-editing.md#latest-yaml-edit-time) using the Kubernetes API server time. The key stays out of editable YAML and the field count. Check the returned YAML after Apply to see the timestamp. Reviewing or cancelling leaves the saved time unchanged.
+
+If the API response lacks a valid Date header or the server preview changes the timestamp, the editor keeps your draft and explains why the change stopped. Review again after the server issue is resolved. If you added the managed key yourself, remove it before reviewing.
+
 **Local review only** means kubecmdr could not verify the API server for an eligible namespaced resource. The [local comparison](../../docs/guides/yaml-editing.md#local-review-only) sends no patch. **Apply without preview** sends a live change that the server may reject or modify. Choose **Back to editor** if you need a server preview. A change to the review mode or local patch requires a new confirmation.
 
 If a field conflicts, compare **Original**, **Current** and **Draft**. Choose **Use current value** to keep the live value in your draft. Under **Edits changed by Kubernetes**, compare your draft with the Kubernetes preview and revise those edits in the editor. Apply stays disabled until you have a review without conflicts. A changed or expired review needs fresh confirmation. If the result is uncertain, check the resource before trying again. Copy a draft before closing a stale editor. Authentication loss can end the session without saving.
@@ -192,6 +320,7 @@ For isolated verification, run the following in `experiments/gpui-pods` after th
 cargo test --locked --release --features yaml-edits
 node tests/connected.mjs --yaml-edit
 node tests/connected.mjs --yaml-invalid
+node tests/connected.mjs --yaml-time
 node tests/connected.mjs --yaml-discard
 node tests/connected.mjs --yaml-find
 node tests/connected.mjs --yaml-find-long
@@ -207,13 +336,15 @@ Run `bash build-live.sh` with the flag unset to restore the read-only builds. Re
 
 Build from the repository root with `GPUI_WORKLOAD_ACTIONS=1 bash experiments/gpui-pods/build-live.sh`. This switch is independent of `GPUI_YAML_EDITS`. Rebuild the feature-enabled server for the web preview. Use a disposable environment. **These actions can stop or delete workloads and may lead to data loss.**
 
-Select an apps/v1 Deployment or StatefulSet and open **Actions** in the inspector. Each permission is checked separately. Verify the cluster, namespace and name before confirming.
+Open the three-dot **Actions** menu at the end of an apps/v1 Deployment or StatefulSet row. The menu targets that row even if the inspector shows another workload. Tab to a row’s menu button and press Enter to open it. Use Up and Down to move between permitted commands. Escape dismisses the menu or cancels a confirmation. You can also use **Actions** in the inspector for the selected workload.
+
+Each command gets its own permission check. A late reply preserves the highlighted command. Verify the cluster, namespace and name before confirming. The confirmation buttons include the target and relevant warnings in their accessible names.
 
 - **Restart** updates the Pod template. Paused deployments, rolling update partitions and the StatefulSet OnDelete strategy affect replacement.
 - **Scale** loads the current count and version. Scaling to zero stops all replicas. Scaling down a StatefulSet can delete persistent volume claims under its retention policy.
 - **Delete** requires typing the name exactly. Deletion affects managed resources and may also remove claims.
 
-If the watch becomes stale, reopen the dialog after refreshing. If a submission times out, check the workload before trying again. Closing the result refreshes the list. Restore standard builds by unsetting both switches, rebuilding the preview and rebuilding the web server.
+If the watch becomes stale, reopen the dialog after refreshing. If a submission times out, check the workload before trying again. After submission, the dialog closes and the list refreshes automatically. A green message above the table means Kubernetes accepted the request. An amber alert explains a failure or an uncertain result. Both messages use the same layout and wrap on narrow screens. Use **Dismiss notification** to clear it. Changing resource, namespace scope or connection also clears it. Restore standard builds by unsetting both switches, rebuilding the preview and rebuilding the web server.
 
 From `experiments/gpui-pods`, run `cargo test --locked --release --features workload-actions` against the temporary profile. Use `node tests/connected.mjs --workload-actions` with the enabled browser build and `node tests/connected.mjs --actions-disabled` with the standard build. Both use a synthetic host.
 
@@ -225,6 +356,10 @@ Run `GPUI_PORT_FORWARDS=1 bash experiments/gpui-pods/build-live.sh` from the rep
 2. Check the cluster, namespace, resource and remote port. Leave the local port blank for automatic assignment or enter a value from 1 through 65535. Select TCP, HTTP or HTTPS. Web ports can open automatically if you choose that option.
 3. Choose **Start forwarding**. **Other processes on this computer can access the listener** on `127.0.0.1`. Forward trusted applications only.
 4. Select the active port or open **Network → Port Forwards** to copy the local address, open an active web port or stop forwarding. Browser pop-up blocking can prevent automatic opening. If the reply is lost, check the list before trying again.
+
+If a listener fails in the background, its message appears above the workspace. Select the × beside the message to dismiss it here and in Port Forwards. Other listeners keep running. Scroll the alert area if several listeners stop together. Tab and Shift+Tab bring the focused dismiss button into view.
+
+Run `node tests/connected.mjs --forward-alerts` to check a background failure, individual dismissal and refresh in a synthetic local session.
 
 For [permissions and session lifetime](../../docs/guides/local-web.md#port-forwarding), the existing host rules apply. Disconnecting or switching clusters stops the forwards.
 
@@ -244,12 +379,12 @@ From `experiments/gpui-pods`, run `cargo test --locked --release --features port
 
 ### Optional volume browser
 
-Build with `GPUI_VOLUME_BROWSER=1 bash experiments/gpui-pods/build-live.sh`. You can also set `GPUI_PORT_FORWARDS=1` and `GPUI_POD_FILES=1`. Rebuild and restart the [preview server](#connected-preview) for browser access. Hosted sessions require [operator approval](../../docs/guides/hosted.md#volume-browser) and support bound volumes only.
+Build with `GPUI_VOLUME_BROWSER=1 bash experiments/gpui-pods/build-live.sh`. If a child renderer fails to initialize, it releases its private channel and clears the unused ticket. Run `node tests/connected.mjs --volume-startup` here to check that the parent can finish cleanup while the child still displays the startup error. You can also set `GPUI_PORT_FORWARDS=1` and `GPUI_POD_FILES=1`. Rebuild and restart the [preview server](#connected-preview) for browser access. Hosted sessions require [operator approval](../../docs/guides/hosted.md#volume-browser) and support bound volumes only.
 
 1. Open **Storage → PersistentVolumes** or **PersistentVolumeClaims**. Choose **… → Browse Files** beside a row. Opening the same binding from either list focuses its existing window.
 2. Check the cluster, namespace, claim, volume, active consumers and helper image. Review the [permissions and storage risks](../../README.md#browse-persistent-volumes). **Read-only applies to the mount.** Your account creates a temporary Job and the helper can see the entire claim. A missing PriorityClass may require separate approval for a lasting cluster-wide change.
 3. Choose **Open browser**. Allow pop-ups in the browser. Use the tree, path bar, **Show hidden** and **Refresh** to inspect folders. Select a regular file for a preview up to 1 MiB. Links and special files show metadata only. Large text previews use pages of 500 lines. **Extend** adds 30 minutes when the server permits it.
-4. Choose **End session** or close the window. If cleanup is pending, check the named Job. For a [released volume](../../README.md#browse-a-released-volume), confirm the recovery namespace and replacement of the stale claim reference separately. Check both the Job and temporary PVC after interruption. **Verify the PV still uses Retain before removing the PVC.** See [cleanup verification](../../docs/guides/acceptance.md#verify-volume-cleanup).
+4. Choose **End session** or close the window. On macOS, **File → Close Window** (Command-W) also closes the active volume browser. If cleanup is pending, check the named Job. For a [released volume](../../README.md#browse-a-released-volume), confirm the recovery namespace and replacement of the stale claim reference separately. Check both the Job and temporary PVC after interruption. **Verify the PV still uses Retain before removing the PVC.** See [cleanup verification](../../docs/guides/acceptance.md#verify-volume-cleanup).
 
 Run `cargo test --locked --release --features volume-browser` and `node tests/connected.mjs --volumes` from `experiments/gpui-pods` with the enabled web bundle. The desktop tests use a local simulated Kubernetes API. The browser checks use a synthetic host and a separate window. Rebuild without the flag to remove the action.
 
@@ -260,15 +395,17 @@ From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/buil
 **A shell can change the container and access its data and credentials.** Use a disposable environment. Follow the [Pod shell prerequisites](../../README.md#pod-shells). In Pods, select a Pod, open Containers and expand a running container. Choose **Start Pod Shell**. Verify the cluster, namespace, Pod and container in the dock before typing or pasting. Local web allows two active sessions.
 
 - Each tab shows the Pod and container. Duplicate sessions are numbered. Focus a tab and use Left, Right, Home or End to move between tabs. Enter activates the focused tab. Delete closes it.
-- Tab sends completion. Shift+Tab leaves the terminal. Drag to select text or scroll to read history. When a terminal program requests mouse input, hold Shift to keep selection and scrolling local. Use platform copy and paste shortcuts. Ctrl+C interrupts the running process when the shortcut is not copying a selection.
+- Tab sends completion. Shift+Tab leaves the terminal. Drag to select text. Use the wheel or Shift+Page Up and Shift+Page Down to read shell history without sending input to the container. When a terminal program requests mouse input, hold Shift to keep selection and scrolling local. Use platform copy and paste shortcuts. Ctrl+C interrupts the running process when the shortcut is not copying a selection.
 - Drag the top edge of the dock or focus it and use Up and Down. Home sets the minimum height and End sets the maximum. Maximize keeps the cluster header visible. Collapse shows the session count. A collapsed or background shell remains connected while you browse other resources.
 - Close each tab when done. A connection change or loss of identity drops sessions. The client never reconnects a shell automatically. Closing the stream cannot guarantee that remote processes exit.
 
-The Rust terminal keeps 2,000 scrollback rows per tab. It reports mouse buttons, movement and wheel events in terminal cells according to the mode requested by the program. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement full xterm compatibility, pixel mouse coordinates or terminal search. Keep using React for the supported terminal.
+The Rust terminal keeps 2,000 scrollback rows per tab. Programs that request focus reporting receive the current state and changes when you enter or leave their terminal. It reports mouse buttons, movement and wheel events in cells or logical pixels according to the mode requested by the program. Hold Shift to select text locally. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement all xterm escape sequences or terminal search. Keep using React for the supported terminal.
 
 From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the standard bundle. Both use a synthetic host.
 
 ### Verify connected behavior
+
+When testing a build that includes Pod Files, add `--with-files` to the connected checks. For example, `node tests/connected.mjs --with-files --configuration` accounts for the Files tab when navigating from Storage to its page and long values.
 
 Run `node tests/connected.mjs --trends` for Pod Metrics, `--info` for the cluster dashboard and `--info-cloud` for one-hour history, keyboard inspection and fallback to live readings.
 
@@ -396,4 +533,4 @@ The Firefox test process uses a disposable home directory. WebKit captures read 
 
 ## Dependencies and notices
 
-The separate [lockfile](Cargo.lock) records source checksums. The regex crate provides Unicode case matching for escaped literals. [GPUI and gpui_platform](https://github.com/zed-industries/gpui) 0.3.0 provide rendering and windowing. The web build embeds Inter Regular from cosmic-text 0.19.0 under the SIL Open Font License. Lucide icons come from the repository's locked lucide-react dependency. Node and React generate the SVG bytes at build time only. The web build copies the Inter and Lucide license files. The desktop and browser Pod shell builds add [vt100 0.16.2](https://github.com/doy/vt100-rust) (MIT) and its parser [vte 0.15.0](https://github.com/alacritty/vte) (Apache-2.0 or MIT) to the preview lockfile. They reuse [base64 0.22.1](https://github.com/marshallpierce/rust-base64) (MIT or Apache-2.0) for shell frames. The browser build also embeds Fira Mono Medium from cosmic-text and copies its SIL Open Font License. The wheel is the project's own artwork. Complete the [intake and distribution review](../../docs/open-source-policy.md) before adoption, including transitive dependencies, native notices, compatibility and advisories.
+The separate [lockfile](Cargo.lock) records source checksums. The regex crate provides Unicode case matching for escaped literals. [GPUI and gpui_platform](https://github.com/zed-industries/gpui) 0.3.0 provide rendering and windowing. The web build embeds Inter Regular from cosmic-text 0.19.0 under the SIL Open Font License. The [54 Lucide icons](assets/lucide.json) are static SVGs rendered from the locked lucide-react 1.91.0 package with black strokes at width 1.75. Cargo embeds the same strings in desktop and web without loading Node or React. Keep the [Lucide and Feather notices](assets/Lucide-LICENSE) with the artwork and check both digests in the [dependency inventory](../../policy/dependencies.json). The connected app includes the notice in About. The native synthetic executable prints it with `--icon-license`. The web builds also copy it alongside the Inter license. A GPUI-enabled server serves the notices at `/assets/gpui-Lucide-LICENSE.txt`, `/assets/gpui-Inter-LICENSE.txt` and `/assets/gpui-FiraMono-LICENSE.txt`. The desktop and browser Pod shell builds add [vt100 0.16.2](https://github.com/doy/vt100-rust) (MIT) and its parser [vte 0.15.0](https://github.com/alacritty/vte) (Apache-2.0 or MIT) to the preview lockfile. They reuse [base64 0.22.1](https://github.com/marshallpierce/rust-base64) (MIT or Apache-2.0) for shell frames. The browser build also embeds Fira Mono Medium from cosmic-text and copies its SIL Open Font License. The wheel is the project's own artwork. Complete the [intake and distribution review](../../docs/open-source-policy.md) before adoption, including transitive dependencies, native notices, compatibility and advisories.

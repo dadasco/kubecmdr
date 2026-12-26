@@ -200,6 +200,28 @@ impl Explorer {
         true
     }
 
+    #[cfg(target_family = "wasm")]
+    pub(in crate::workspace) fn namespace_focus(&self, query: &crate::web_focus::DescribeFocus) {
+        let Some(p) = &self.state.namespaces else {
+            return;
+        };
+        let (name, checked) = match p.options.cursor() {
+            Cursor::Search => return,
+            Cursor::All => ("All namespaces", self.state.scope.is_empty()),
+            Cursor::Row(index) => {
+                let Some(row) = p.options.row(index) else {
+                    return;
+                };
+                if row.manual {
+                    query.label(row.name, "use typed namespace");
+                    return;
+                }
+                (row.name, row.selected)
+            }
+        };
+        query.label(name, if checked { "checked" } else { "unchecked" });
+    }
+
     fn namespace_button(
         &self,
         name: &str,

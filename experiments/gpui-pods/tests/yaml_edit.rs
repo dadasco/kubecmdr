@@ -563,3 +563,86 @@ fn no_change_review_preserves_a_pending_or_already_kept_draft() {
     s.request(Review, text, 2).unwrap();
     assert!(matches!(s.finish(Ok(result), 3), Effect::Finished(_)));
 }
+
+#[test]
+fn edit_timestamp_is_disclosed_for_each_applicable_review_only() {
+    let mut s = draft();
+    let mut local = preview("local");
+    local["localOnly"] = json!(true);
+    let mut conflict = preview("blocked");
+    conflict["type"] = json!("yamlConflict");
+    conflict["conflictSet"] = conflict["review"].take();
+    let mut action = Review;
+    for (reply, next) in [
+        (preview("server"), Apply),
+        (local, ApplyLocal),
+        (conflict, Back),
+    ] {
+        s.request(action, "x: 2", 0).unwrap();
+        s.finish(Ok(reply), 1);
+        let p = s.preview.as_ref().unwrap();
+        assert_eq!(p.timestamp_notice(), (next != Back).then_some(
+            "Applying these changes sets kubecmdr.io/last-edited-at to the Kubernetes API server time."
+        ));
+        assert_eq!(p.rows.len(), 1);
+        action = next;
+    }
+}
+
+#[test]
+fn timestamp_errors_keep_the_draft_and_require_a_new_review() {
+    use gpui_pods::yaml_edit::edit_error;
+    let date = "Cannot timestamp this edit. The Kubernetes Date header is missing or invalid.";
+    let changed = "Kubernetes removed or changed kubecmdr.io/last-edited-at during preview. Cannot apply this YAML edit.";
+    let managed = "Remove kubecmdr.io/last-edited-at from the draft. kubecmdr sets it on Apply.";
+    for (code, message) in [
+        ("editUnavailable", date),
+        ("invalidFields", changed),
+        ("invalid_yaml", managed),
+        ("invalid_yaml", "Resource annotations must be a mapping."),
+    ] {
+        for action in [Review, Apply, ApplyLocal] {
+            if action != Review && code == "invalid_yaml" {
+                continue;
+            }
+            let mut s = draft();
+            s.request(Review, "x: 2", 0).unwrap();
+            if action != Review {
+                let mut reply = preview("r");
+                reply["localOnly"] = json!(action == ApplyLocal);
+                s.finish(Ok(reply), 1);
+                s.request(action, "x: 2", 2).unwrap();
+            }
+            let result = s.finish(Err(edit_error(code, message, action == Review)), 3);
+            let Effect::Invalid(error) = result else {
+                panic!("missing diagnostic")
+            };
+            assert_eq!(error.to_string(), message);
+            assert!(error.row().is_none());
+            assert!(s.preview.is_none());
+            assert!(s.dirty("x: 2"));
+            assert!(s.request(Apply, "x: 2", 4).is_none());
+            assert!(s.request(ApplyLocal, "x: 2", 4).is_none());
+            assert!(s.request(Review, "x: 2", 5).is_some());
+        }
+    }
+
+    for reviewing in [true, false] {
+        assert_eq!(
+            edit_error("editUnavailable", "private", reviewing),
+            "editUnavailable"
+        );
+        assert_eq!(
+            edit_error("outcomeUnknown", date, reviewing),
+            "outcomeUnknown"
+        );
+        assert_eq!(
+            edit_error("invalid_yaml:private", "private", reviewing),
+            "invalid_yaml"
+        );
+        assert!(
+            !edit_error("invalidFields", &format!("{changed} private"), reviewing)
+                .contains("private")
+        );
+    }
+}

@@ -108,6 +108,12 @@ impl Snapshot {
         {
             return None;
         }
+        if s.failures
+            .iter()
+            .any(|f| f.id.is_empty() || !ids.insert(&f.id))
+        {
+            return None;
+        }
         Some(s)
     }
 }

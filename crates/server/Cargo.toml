@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+gpui-only = ["gpui-ui"]
 gpui-ui = ["kubecmdr-engine/snapshot-pages", "kubecmdr-core/snapshot-pages"]
 
 [dependencies]

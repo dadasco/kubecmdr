@@ -1,6 +1,6 @@
 // Test-page instrumentation only. Compare the same release bundle, feed and renderer.
 import assert from "node:assert/strict";
-export async function measure(page) {
+export async function measure(page, resetConnection) {
   await page.addInitScript(() => {
     for (const name of ["instantiate", "instantiateStreaming"]) {
       const original = WebAssembly[name];
@@ -30,6 +30,7 @@ export async function measure(page) {
     "transport",
     "full",
   ]) {
+    resetConnection();
     await page.goto("http://127.0.0.1:4197/assets/gpui.html#" + "a".repeat(64));
     await page.waitForFunction(
       () => window.gpuiNext && document.querySelector("canvas") && window.heap,
@@ -112,6 +113,13 @@ export async function measure(page) {
         longestGapMs: Math.round(run.longestGapMs),
       });
       await page.waitForTimeout(350);
+      const table = page.getByRole("table", { name: "Pods", exact: true });
+      assert.equal(await table.getAttribute("aria-rowcount"), "10001");
+      const mounted = await table.getByRole("row").count();
+      assert(
+        mounted > 1 && mounted < 50,
+        "only viewport rows enter the accessibility tree",
+      );
     }
   }
   console.log(

@@ -87,7 +87,7 @@ impl Explorer {
         }
         area = area.child(head);
         if !self.state.expanded {
-            let mut height = self.height - 44. - 42.;
+            let mut height = self.height - crate::HEADER_HEIGHT - 42.;
             if self.inv.selected().is_some() {
                 height -= self.panel_height();
             }

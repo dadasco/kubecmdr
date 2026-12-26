@@ -22,11 +22,12 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { parse } from "smol-toml";
 
@@ -457,6 +458,40 @@ export function isDistribution(c) {
   );
 }
 
+// Bind copies to the same locked runtime package. Never take license or
+// approval metadata from the file declaration or a scanned application.
+export function vendoredInventory(files, locked, root = process.cwd()) {
+  const base = realpathSync(root);
+  return files.map(({ id, path, changes, digest }) => {
+    const source = locked.find((row) => row.id === id);
+    const invalid = { id, coverage: "unverified vendored changes" };
+    if (
+      !source ||
+      source.coverage ||
+      source.npmDev !== false ||
+      !id.startsWith("pkg:npm/") ||
+      !text(changes) ||
+      !text(path) ||
+      path
+        .split("/")
+        .some(
+          (part) =>
+            !part || part === "." || part === ".." || /[\\:]/.test(part),
+        )
+    )
+      return invalid;
+    const file = resolve(base, path);
+    if (
+      !file.startsWith(base + sep) ||
+      !lstatSync(file).isFile() ||
+      realpathSync(file) !== file ||
+      sha(readFileSync(file)) !== digest
+    )
+      return invalid;
+    return { ...source, vendored: { path, changes, digest } };
+  });
+}
+
 export function inventoryFromLocks(evidence = {}) {
   const rows = [];
   for (const [path, pkg] of Object.entries(
@@ -805,6 +840,7 @@ async function main() {
   const evidence = { ...loadAttributions(), ...policy.evidence };
   const inventory = inventoryFromLocks(evidence);
   verifyGrants(inventory, policy.approvals);
+  const copies = vendoredInventory(policy.vendored, inventory);
   let runtimeProof;
   const systems = [];
   const runtime = hosted
@@ -897,15 +933,7 @@ async function main() {
         rmSync(join(dir, "hosted.tar"), { force: true });
     }
   }
-  for (const { id, path, changes, digest } of policy.vendored) {
-    inventory.push({
-      id,
-      coverage:
-        text(changes) && sha(readFileSync(path)) === digest
-          ? undefined
-          : "unverified vendored changes",
-    });
-  }
+  inventory.push(...copies);
   for (const row of inventory) supplement(row, evidence[row.id], runtime);
   let verifiedTargets = null;
   try {

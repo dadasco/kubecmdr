@@ -22,6 +22,12 @@ pub(super) struct Browser {
     pending: Option<Task<()>>,
     files: Option<Entity<Files>>,
 }
+#[cfg(target_family = "wasm")]
+impl Browser {
+    pub(super) fn selected_text(&self, w: &Window, cx: &App) -> Option<String> {
+        self.files.as_ref()?.read(cx).selected_text(w)
+    }
+}
 impl Panel {
     pub(super) fn suspend_files(&mut self, cx: &App) {
         if let Some(view) = self.files.take() {

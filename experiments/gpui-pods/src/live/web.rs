@@ -15,8 +15,8 @@ extern "C" {
     pub fn secret_visible() -> bool;
     #[wasm_bindgen(js_name=gpuiCopyText)]
     fn write_text(text: &str) -> web_sys::js_sys::Promise;
-    #[wasm_bindgen(js_name=gpuiOnYamlCopy)]
-    fn on_yaml_copy(callback: JsValue);
+    #[wasm_bindgen(js_name=gpuiOnCopy)]
+    fn on_copy(callback: JsValue);
     #[wasm_bindgen(js_name=gpuiProtectDraft)]
     fn protect(active: bool);
     #[wasm_bindgen(js_name=gpuiTimestamp)]
@@ -37,8 +37,8 @@ extern "C" {
 pub fn copy_text(text: &str) -> wasm_bindgen_futures::JsFuture {
     write_text(text).into()
 }
-pub fn observe_yaml_copy(callback: impl FnMut() -> Option<String> + 'static) {
-    on_yaml_copy(
+pub fn observe_copy(callback: impl FnMut() -> Option<String> + 'static) {
+    on_copy(
         Closure::wrap(Box::new(callback) as Box<dyn FnMut() -> Option<String>>).into_js_value(),
     );
 }
@@ -136,7 +136,7 @@ impl Host {
     pub async fn call(&self, command: Value) -> Result<Value, ()> {
         let read = matches!(
             command["type"].as_str(),
-            Some("details" | "events" | "revealSecret")
+            Some("details" | "events" | "revealSecret" | "projects" | "clusters")
         )
         .then(|| Cancel(begin_read()));
         let data = call_host(command.to_string(), read.as_ref().map_or(0, |c| c.0), false)

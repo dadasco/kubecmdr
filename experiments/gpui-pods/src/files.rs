@@ -145,6 +145,10 @@ impl Preview {
         let rows = self.page(page);
         &self.text[self.offset(rows.start)..self.offset(rows.end)]
     }
+    pub fn raw_row(&self, i: usize) -> Option<&str> {
+        let start = self.starts.get(i)?.0 as usize;
+        self.text.get(start..self.offset(i + 1))
+    }
     pub fn rows(&self) -> usize {
         self.starts.len()
     }

@@ -7,14 +7,8 @@ pub const TITLE: &str = "About kubecmdr";
 const VERSION: &str = concat!("Version ", env!("KUBECMDR_VERSION"));
 const TERMS: &str = concat!(
     include_str!("../../../LICENSE"),
-    "\n\n@xterm/xterm ",
-    env!("XTERM_VERSION"),
-    "\n",
-    include_str!("../../../node_modules/@xterm/xterm/LICENSE"),
-    "\n@xterm/addon-fit ",
-    env!("FIT_VERSION"),
-    "\n",
-    include_str!("../../../node_modules/@xterm/addon-fit/LICENSE"),
+    "\n\nLucide 1.91.0\n",
+    include_str!("../assets/Lucide-LICENSE"),
 );
 const MONO: &str = if cfg!(target_family = "wasm") {
     "Fira Mono"
@@ -131,7 +125,7 @@ impl Render for About {
         let terms = column()
             .id("about-license")
             .track_focus(&self.terms)
-            .aria_label("License and third-party notices")
+            .focus_label("License and third-party notices", "")
             .border_t_1()
             .border_color(rgb(LINE))
             .overflow_y_scroll()
@@ -188,7 +182,7 @@ impl Render for About {
 pub use desktop::install_menu;
 
 #[cfg(not(target_family = "wasm"))]
-mod desktop {
+pub(crate) mod desktop {
     use super::{About, TITLE};
     use crate::workspace::Explorer;
     use gpui::*;
@@ -267,11 +261,56 @@ mod desktop {
             });
         });
         app.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-        app.set_menus([Menu::new("kubecmdr").items([
+        #[cfg(target_os = "macos")]
+        crate::mac_menu::install(app);
+        app.set_menus(menus());
+    }
+    #[cfg(target_os = "macos")]
+    fn menus() -> Vec<Menu> {
+        crate::mac_menu::menus()
+    }
+    #[cfg(not(target_os = "macos"))]
+    fn menus() -> Vec<Menu> {
+        vec![Menu::new("kubecmdr").items([
             MenuItem::action(TITLE, ShowAbout),
             MenuItem::Separator,
             MenuItem::action("Quit kubecmdr", Quit),
-        ])]);
+        ])]
+    }
+    #[cfg(all(test, target_os = "macos"))]
+    mod tests {
+        use super::{MenuItem, Quit, menus};
+        #[test]
+        fn macos_menu_matches_the_desktop_sections_and_protected_actions() {
+            let sections = menus();
+            assert_eq!(
+                sections
+                    .iter()
+                    .map(|m| m.name.as_ref())
+                    .collect::<Vec<&str>>(),
+                ["kubecmdr", "File", "Edit", "View", "Window", "Help"]
+            );
+            let actions = |index: usize| {
+                sections[index]
+                    .items
+                    .iter()
+                    .filter_map(|item| match item {
+                        MenuItem::Action { name, .. } => Some(name.to_string()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                actions(2),
+                ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"]
+            );
+            assert!(
+                matches!(sections[0].items.last(),Some(MenuItem::Action {action,..}) if action.as_any().is::<Quit>())
+            );
+            for index in [1, 4] {
+                assert_eq!(actions(index).last().unwrap(), "Close Window");
+            }
+        }
     }
 }
 
@@ -286,14 +325,9 @@ mod tests {
             VERSION,
             format!("Version {}", manifest["version"].as_str().unwrap())
         );
-        assert_eq!(
-            TERMS,
-            format!(
-                "{}\n\n@xterm/xterm 6.0.0\n{}\n@xterm/addon-fit 0.11.0\n{}",
-                include_str!("../../../LICENSE"),
-                include_str!("../../../node_modules/@xterm/xterm/LICENSE"),
-                include_str!("../../../node_modules/@xterm/addon-fit/LICENSE")
-            )
-        );
+        assert!(TERMS.starts_with(include_str!("../../../LICENSE")));
+        assert!(TERMS.contains("Lucide 1.91.0"));
+        assert!(TERMS.contains("2026 Lucide Icons and Contributors"));
+        assert!(TERMS.contains("2013-present Cole Bemis"));
     }
 }

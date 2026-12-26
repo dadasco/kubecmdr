@@ -1,7 +1,7 @@
 import { formatTimestamp } from "../../../src/timestamp";
 import { openWebVolume, receiveVolume } from "../../../src/volumeWeb";
 import type { VolumeLauncher } from "../../../src/host";
-import { createHost } from "../../../src/web";
+import { createHost } from "../../../src/webTransport";
 import type {
   Forward,
   Command,
@@ -16,29 +16,105 @@ declare const __GPUI_POD_FILES__: boolean;
 declare const __GPUI_PORT_FORWARDS__: boolean;
 declare const __GPUI_POD_SHELLS__: boolean;
 declare const __GPUI_YAML_EDITS__: boolean;
+// Render expiry in a fresh document with no transport, renderer or credentials.
+function sessionEnded(hosted: boolean) {
+  const main = document.createElement("main");
+  main.textContent = "Session ended. ";
+  if (hosted) {
+    const link = document.createElement("a");
+    link.href = "/assets/gpui.html";
+    link.textContent = "Reopen kubecmdr";
+    main.append(link);
+  } else {
+    main.append("Press Enter in the server terminal and open a fresh link.");
+  }
+  document.body.replaceChildren(main);
+}
+
+// Keep the virtual cursor on unchanged rows during watches and age ticks.
+// The canvas owns input and focus. This table adds no extra tab stops.
+function resourceTable() {
+  let previous = "";
+  let visible = new Map<string, HTMLTableRowElement>();
+  return (data: string) => {
+    if (previous === data) return;
+    previous = data;
+    const container = document.getElementById("resource-table");
+    if (!container) return;
+    if (!data) {
+      visible.clear();
+      container.replaceChildren();
+      return;
+    }
+    const [name, count, columns, rows]: [
+      string,
+      number,
+      [string, string][],
+      [[string, string | null, string], number, boolean, string[]][],
+    ] = JSON.parse(data);
+    let table = container.querySelector("table");
+    if (!table || table.getAttribute("aria-label") !== name) {
+      visible.clear();
+      table = document.createElement("table");
+      table.setAttribute("aria-label", name);
+      table.createTHead().insertRow().setAttribute("aria-rowindex", "1");
+      table.createTBody();
+      container.replaceChildren(table);
+    }
+    table.setAttribute("aria-rowcount", String(count));
+    const head = table.tHead!.rows[0];
+    while (head.cells.length > columns.length) head.deleteCell(-1);
+    columns.forEach(([title, sort], index) => {
+      const cell =
+        head.cells[index] ?? head.appendChild(document.createElement("th"));
+      cell.scope = "col";
+      cell.setAttribute("aria-sort", sort);
+      if (cell.textContent !== title) cell.textContent = title;
+    });
+    const body = table.tBodies[0];
+    const next = new Map<string, HTMLTableRowElement>();
+    for (const [identity] of rows) {
+      const key = JSON.stringify(identity);
+      next.set(key, visible.get(key) ?? document.createElement("tr"));
+    }
+    for (const [key, row] of visible) if (!next.has(key)) row.remove();
+    visible = next;
+    rows.forEach(([identity, position, current, values], index) => {
+      const row = visible.get(JSON.stringify(identity))!;
+      if (body.rows[index] !== row)
+        body.insertBefore(row, body.rows[index] ?? null);
+      row.setAttribute("aria-rowindex", String(position));
+      row.setAttribute("aria-current", String(current));
+      while (row.cells.length > values.length) row.deleteCell(-1);
+      values.forEach((value, i) => {
+        const cell = row.cells[i] ?? row.insertCell();
+        if (cell.textContent !== value) cell.textContent = value;
+      });
+    });
+  };
+}
+
 async function start() {
+  if (
+    location.search === "?ended=hosted" ||
+    location.search === "?ended=localWeb"
+  ) {
+    if (location.hash)
+      history.replaceState(null, "", location.pathname + location.search);
+    return sessionEnded(location.search === "?ended=hosted");
+  }
   const child =
     __GPUI_VOLUME_BROWSER__ && location.search === "?volume"
       ? await receiveVolume()
       : undefined;
-  const host = child?.host ?? (await createHost());
-  if (!child && !host.session) {
-    const signIn = document.createElement("button");
-    signIn.textContent = "Sign in to kubecmdr";
-    signIn.onclick = async () => {
-      try {
-        const reply = await host.call({ type: "signInStart" });
-        if (reply.type === "signInStart")
-          await host.openSignIn?.(reply.attempt);
-      } catch {
-        signIn.textContent = "Sign-in failed. Try again";
-      }
-    };
-    document.body.replaceChildren(signIn);
-    return;
-  }
-  const signal = child ? host.volumeClosed! : host.session!.signal;
-  const mode = child ? "volume" : host.session!.mode;
+  const transport = child ? undefined : await createHost("gpui");
+  const host = child?.host ?? transport!;
+  // A signed-out hosted page can render Connections and start the fixed
+  // Google redirect. It owns neither a tab credential nor an engine.
+  const mode = child ? "volume" : (host.session?.mode ?? "signedOut");
+  const signal = child
+    ? host.volumeClosed!
+    : (host.session?.signal ?? new AbortController().signal);
   let volumeOwner = new AbortController();
   const windows = new Map<number, VolumeLauncher>();
   if (__GPUI_VOLUME_BROWSER__)
@@ -126,20 +202,29 @@ async function start() {
   window.addEventListener("pagehide", () => conceal());
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) conceal();
+    else if (signal.aborted) expired();
   });
+  let startupFailed = false;
+  const updateTable = resourceTable();
   function expired() {
+    updateTable("");
+    if (startupFailed) return;
     conceal();
     window.removeEventListener("beforeunload", guard);
     for (const id of reads.keys()) gpuiCancel(id);
     for (const id of streams.keys()) gpuiCancel(id);
     document.body.replaceChildren("Session ended. Open kubecmdr again.");
     // Unload the WASM heap and detached input handlers, including on history restores.
-    if (!child && document.visibilityState !== "hidden") location.replace("/");
+    if (!child && document.visibilityState !== "hidden") {
+      location.replace("/assets/gpui.html?ended=" + mode);
+    }
   }
   if (signal.aborted) return expired();
   signal.addEventListener("abort", expired, { once: true });
-  window.addEventListener("pageshow", () => {
-    if (signal.aborted) expired();
+  window.addEventListener("pageshow", (event) => {
+    // A cached sign-in screen may still be waiting for a redirect after Back.
+    if (event.persisted && mode === "signedOut") location.reload();
+    else if (signal.aborted) expired();
   });
   const commands = new Set([
     "capabilities",
@@ -199,12 +284,45 @@ async function start() {
     "applyYaml",
   ]);
   let editable = false;
+  const panels = mode === "localWeb" ? host.layout : undefined;
   Object.assign(globalThis, {
+    gpuiResourceTable(data: string) {
+      if (!signal.aborted) updateTable(data);
+    },
+    gpuiAnnounceFocus(label: string) {
+      if (signal.aborted) return;
+      const status = document.getElementById("focus-label");
+      if (status && status.textContent !== label) status.textContent = label;
+    },
+    gpuiPanelLayout() {
+      if (panels && !signal.aborted) return JSON.stringify(panels.values);
+    },
+    gpuiSavePanel(name: string, value?: number) {
+      if (!panels || signal.aborted) return;
+      if (name === "open") {
+        if (value === 0 || value === 1) panels.save({ open: value === 1 });
+        return;
+      }
+      if (name !== "sidebar" && name !== "overlay" && name !== "details")
+        return;
+      if (
+        value !== undefined &&
+        (!Number.isInteger(value) ||
+          value < 1 ||
+          value > (name === "details" ? 65535 : 520))
+      )
+        return;
+      panels.save({ [name]: value ?? null });
+    },
     // Use the browser host's popup reservation and URL check. Never accept
     // a URL from the view or return the authorization URL to WASM.
     async gpuiStartLogin() {
       const owner = connection;
-      if (mode !== "localWeb" || signal.aborted || !host.openSignIn)
+      if (
+        (mode !== "localWeb" && mode !== "signedOut") ||
+        signal.aborted ||
+        !host.openSignIn
+      )
         throw new Error("Unavailable");
       const reply = await host.call({ type: "signInStart" });
       if (reply.type !== "signInStart") throw new Error("Unavailable");
@@ -242,7 +360,7 @@ async function start() {
       conceal = callback;
     },
     gpuiSecretVisible: visible,
-    gpuiOnYamlCopy(selection: () => string | undefined) {
+    gpuiOnCopy(selection: () => string | undefined) {
       // GPUI paints a canvas, so the browser has no DOM range to copy.
       // Resolve the current selection only inside an actual copy gesture.
       window.addEventListener(
@@ -268,6 +386,15 @@ async function start() {
     },
     async gpuiCall(input: string, id: number, presenceOnly: boolean) {
       const command: Command = JSON.parse(input);
+      if (mode === "signedOut") {
+        if (command.type === "capabilities") {
+          const caps = await host.call(command);
+          return JSON.stringify({ ...caps, signedOut: true });
+        }
+        if (command.type === "sources")
+          return JSON.stringify(await host.call(command));
+        throw new Error("Sign in first.");
+      }
       const volume =
         __GPUI_VOLUME_BROWSER__ &&
         (child
@@ -335,6 +462,10 @@ async function start() {
         }
         const before = revision;
         const reply = await host.call(command, read?.signal);
+        // webTransport expires the tab synchronously on this acknowledgement.
+        // Return just the acknowledgement, never other data from a closed tab.
+        if (command.type === "logout" && reply.type === "loggedOut")
+          return JSON.stringify({ type: "loggedOut" });
         if (command.type === "oidcBegin" && reply.type === "oidcStarted")
           loginAttempts.add(reply.attempt);
         if (
@@ -402,18 +533,19 @@ async function start() {
             typeof error.code === "string"
               ? error.code
               : "";
-          if (edit && command.type === "reviewYaml") {
-            if (
-              (code === "invalid_yaml" || code === "invalidFields") &&
+          if (
+            edit &&
+            (command.type === "reviewYaml" || command.type === "applyYaml")
+          ) {
+            const message =
               error &&
               typeof error === "object" &&
               "message" in error &&
               typeof error.message === "string" &&
               error.message.length <= 256
-            )
-              throw reviewError(error.message);
-            // The tagged form is reserved for the Rust diagnostic formatter.
-            if (code.startsWith("invalid_yaml:")) throw "invalid_yaml";
+                ? error.message
+                : "";
+            throw editError(code, message, command.type === "reviewYaml");
           }
           throw code;
         }
@@ -436,6 +568,7 @@ async function start() {
       }
     },
     gpuiSubscribe(input: string, pages: boolean) {
+      if (mode === "signedOut") throw new Error("Sign in first.");
       const request: Subscription = JSON.parse(input);
       if (
         signal.aborted ||
@@ -522,10 +655,23 @@ async function start() {
     },
     gpuiCancel,
   });
-  const { default: init, reviewError } = await import(
+  function failed(error: unknown): never {
+    // Suppress the normal expiry redirect to avoid a reload loop on a bad build.
+    startupFailed = true;
+    if (child) {
+      child.ticket = "";
+      child.release();
+    }
+    transport?.closeTab?.();
+    throw error;
+  }
+  const { default: init, editError } = await import(
     /* @vite-ignore */ "/assets/gpui-pods.js" as string
-  );
-  if (!signal.aborted) await init();
+  ).catch(failed);
+  if (!signal.aborted)
+    await Promise.resolve()
+      .then(() => init())
+      .catch(failed);
 }
 start().catch(() => {
   document.body.textContent =

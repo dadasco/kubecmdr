@@ -54,8 +54,12 @@ impl Field {
     }
     #[cfg(feature = "live")]
     pub fn display_name(cx: &mut Context<Self>) -> Self {
+        Self::form_input("Display name", cx)
+    }
+    #[cfg(feature = "live")]
+    pub fn form_input(placeholder: &'static str, cx: &mut Context<Self>) -> Self {
         let mut f = Self::value(cx);
-        f.placeholder = "Display name";
+        f.placeholder = placeholder;
         f.clear_on_escape = false;
         f
     }
@@ -381,9 +385,15 @@ impl Render for Field {
         line()
             .id("edit")
             .role(accesskit::Role::TextInput)
-            .aria_label(self.placeholder)
+            .focus_label(self.placeholder, "text field")
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .map(|el| {
+                #[cfg(all(feature = "live", target_os = "macos"))]
+                let el =
+                    crate::mac_menu::edit_target(el, crate::mac_menu::Target::Field, Self::key, cx);
+                el
+            })
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &MouseDownEvent, w, cx| {

@@ -4,6 +4,8 @@ use gpui_pods::live_protocol::connections::{Connections, Entry, Provider};
 
 #[path = "clusters.rs"]
 pub(super) mod clusters;
+#[path = "gke.rs"]
+mod gke;
 #[path = "profile.rs"]
 mod profile;
 #[path = "recovery.rs"]
@@ -26,10 +28,11 @@ pub(super) struct Chooser {
     recovery: Option<recovery::Page>,
     oauth: Option<(bool, bool, bool)>,
     mode: Mode,
+    signed_out: bool,
     yaml: bool,
     open: Option<Provider>,
     pub(super) license: bool,
-    pub(super) cloud: Option<Vec<Choice>>,
+    cloud: Option<gke::Picker>,
 }
 
 impl Chooser {
@@ -95,11 +98,19 @@ impl Chooser {
         let oauth = Some(host.oauth_status().await?);
         #[cfg(target_family = "wasm")]
         let oauth = None;
+        let signed_out =
+            cfg!(target_family = "wasm") && mode == Mode::Hosted && caps["signedOut"] == true;
+        let mut directory = Connections::new(&caps, &sources, &local);
+        if signed_out {
+            directory.providers = vec![Provider::Google];
+        }
         Ok(Self {
             mode,
+            signed_out,
+            open: signed_out.then_some(Provider::Google),
             oauth,
             yaml: cfg!(feature = "yaml-edits") && caps["yamlEdits"] == true,
-            directory: Connections::new(&caps, &sources, &local),
+            directory,
             ..Default::default()
         })
     }
@@ -142,8 +153,22 @@ fn row(
     symbol: Option<&'static str>,
     expanded: Option<bool>,
 ) -> Stateful<Div> {
+    row_button(id, title, detail, symbol, expanded, None)
+}
+
+// Virtual lists have a fixed row height. Keep both lines visible and use
+// the full strings for the accessible label, even when the text is clipped.
+fn row_button(
+    id: impl Into<ElementId>,
+    title: &str,
+    detail: &str,
+    symbol: Option<&'static str>,
+    expanded: Option<bool>,
+    selected: Option<bool>,
+) -> Stateful<Div> {
     let tint = 0xfff6ef;
     let arrow = match expanded {
+        None if selected == Some(true) => "Check",
         None => "ArrowRight",
         Some(true) => "ChevronUp",
         Some(false) => "ChevronDown",
@@ -151,11 +176,18 @@ fn row(
     line()
         .id(id)
         .role(accesskit::Role::Button)
-        .aria_label(if detail.is_empty() {
-            title.to_owned()
-        } else {
-            format!("{title}, {detail}")
-        })
+        .focus_label(
+            if detail.is_empty() {
+                title.to_owned()
+            } else {
+                format!("{title}, {detail}")
+            },
+            match expanded {
+                Some(true) => "button, expanded",
+                Some(false) => "button, collapsed",
+                None => "button",
+            },
+        )
         .focusable()
         .tab_index(0)
         .cursor_pointer()
@@ -180,8 +212,10 @@ fn row(
         .child(
             column()
                 .flex_1()
+                .when(selected.is_some(), |el| el.min_w_0())
                 .child(
                     div()
+                        .when(selected.is_some(), |el| el.truncate())
                         .text_size(px(14.))
                         .line_height(px(18.))
                         .font_weight(FontWeight::MEDIUM)
@@ -191,6 +225,7 @@ fn row(
                 .when(!detail.is_empty(), |el| {
                     el.child(
                         div()
+                            .when(selected.is_some(), |el| el.truncate())
                             .text_size(px(12.))
                             .line_height(px(16.))
                             .text_color(rgb(MUTED))
@@ -208,7 +243,7 @@ impl Explorer {
     pub(in crate::workspace) fn show_connections(&self) -> bool {
         self.state.connection.is_none()
     }
-    fn connection_header(&self, cx: &mut Context<Self>) -> Div {
+    fn connection_header(&self, header: crate::WindowHeader, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
         let mode = match page.mode {
             Mode::Hosted => Some("Hosted"),
@@ -218,8 +253,9 @@ impl Explorer {
         let compact = self.width <= 540.;
         let web = cfg!(target_family = "wasm");
         line()
-            .h(px(if web { 44. } else { 42. }))
-            .px(px(12.))
+            .h(px(crate::HEADER_HEIGHT))
+            .pl(px(header.inset()))
+            .pr(px(12.))
             .bg(rgb(CHROME))
             .border_b_1()
             .border_color(rgb(0x514853))
@@ -247,7 +283,7 @@ impl Explorer {
                     cx,
                 ),
             )
-            .child(div().flex_1())
+            .child(header.titlebar_space())
             .when(page.mode != Mode::Unknown, |el| {
                 el.child(icon("ShieldCheck").text_color(rgb(0xcebfb8)))
             })
@@ -258,18 +294,45 @@ impl Explorer {
                     "YAML editing disabled"
                 })
             })
-            .when(page.mode == Mode::Hosted, |el| {
-                el.child(
-                    control("sign-out", "Sign out")
-                        .bg(rgb(RAISED))
-                        .text_color(rgb(LIGHT))
-                        .border_color(rgb(0x514853))
-                        .hover(|el| el.bg(rgb(0x514853)))
-                        .child(icon("LogOut").text_color(rgb(LIGHT)))
-                        .when(self.width > 500., |el| el.child("Sign out"))
-                        .on_click(cx.listener(|this, _, _, cx| this.sign_out(cx))),
-                )
-            })
+            .children(self.sign_out_button(cx))
+            .children(header.exit_button())
+    }
+
+    pub(in crate::workspace) fn sign_out_button(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let page = &self.state.chooser;
+        if page.mode != Mode::Hosted || page.signed_out {
+            return None;
+        }
+        let button = control("sign-out", "Sign out")
+            .bg(rgb(RAISED))
+            .text_color(rgb(LIGHT))
+            .border_color(rgb(0x514853))
+            .hover(|el| el.bg(rgb(0x514853)))
+            .child(icon("LogOut").text_color(rgb(LIGHT)))
+            .when(self.width > 680., |el| el.child("Sign out"))
+            .tooltip(|_, cx| cx.new(|_| Tip("Sign out".into())).into());
+        if self.state.busy || self.state.editor.is_some() || self.state.actions.is_some() {
+            return Some(inactive(button));
+        }
+        Some(button.on_click(cx.listener(|this, _, _, cx| {
+            if this.state.chooser.mode == Mode::Hosted
+                && !this.state.chooser.signed_out
+                && this.state.editor.is_none()
+                && this.state.actions.is_none()
+            {
+                this.navigate(
+                    Choice {
+                        label: "Sign out".into(),
+                        command: json!({"type":"logout"}),
+                    },
+                    None,
+                    cx,
+                );
+            }
+        })))
     }
     fn select_entry(
         &self,
@@ -404,7 +467,9 @@ impl Explorer {
         } else {
             panel = self.google_panel(panel, cx);
         }
-        panel.child(line().child(self.reload_sources(cx)))
+        panel.when(!page.signed_out, |el| {
+            el.child(line().child(self.reload_sources(cx)))
+        })
     }
     fn providers(&self, cx: &mut Context<Self>) -> Div {
         let page = &self.state.chooser;
@@ -496,7 +561,7 @@ impl Explorer {
                 cx,
             ));
         }
-        if page.mode == Mode::Hosted {
+        if page.mode == Mode::Hosted && !page.signed_out {
             body = body.child(
                 div()
                     .mt_2()
@@ -523,55 +588,13 @@ impl Explorer {
         body
     }
 
-    fn cloud_choices(&self, body: Div, choices: &[Choice], cx: &mut Context<Self>) -> Div {
-        let mut body = body
-            .child(
-                line().child(
-                    control("back-connections", "Back to connections")
-                        .child(icon("ArrowLeft"))
-                        .child("Connections")
-                        .on_click(cx.listener(|this, _, _, cx| this.reload_chooser(cx))),
-                ),
-            )
-            .child(section(
-                if choices
-                    .first()
-                    .is_some_and(|c| c.command["type"] == "clusters")
-                {
-                    "PROJECTS"
-                } else {
-                    "CLUSTERS"
-                },
-            ))
-            .child(self.picker.clone());
-        let q = self.picker.read(cx).text.trim().to_lowercase();
-        let mut list = group();
-        let mut shown = 0;
-        for (i, c) in choices.iter().enumerate() {
-            if !q.is_empty() && !c.label.to_lowercase().contains(&q) {
-                continue;
-            }
-            let button = row(("cloud", i), &c.label, "", Some("Cloud"), None);
-            list = list.child(divider(div(), shown).child(self.select_entry(button, c, cx)));
-            shown += 1;
-        }
-        if shown > 0 {
-            body = body.child(div().mt_2().child(list));
-        } else if !choices.is_empty() {
-            body = body.child(div().mt_2().text_color(rgb(MUTED)).child("No matches."));
-        }
-        body
-    }
-
-    pub(in crate::workspace) fn connections(&self, cx: &mut Context<Self>) -> Div {
+    pub(in crate::workspace) fn connections(
+        &self,
+        header: crate::WindowHeader,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let page = &self.state.chooser;
-        let h = (self.height
-            - if cfg!(target_family = "wasm") {
-                44.
-            } else {
-                42.
-            })
-        .max(0.);
+        let h = (self.height - crate::HEADER_HEIGHT).max(0.);
         let mut body = column()
             .flex_shrink_0()
             .w_full()
@@ -585,7 +608,7 @@ impl Explorer {
         } else if let Some(recovery) = &page.recovery {
             self.recovery_panel(body, recovery, cx)
         } else if let Some(cloud) = &page.cloud {
-            self.cloud_choices(body, cloud, cx)
+            self.gke_form(body, cloud, cx)
         } else {
             self.directory(body, cx)
         };
@@ -618,7 +641,12 @@ impl Explorer {
                             }),
                     ),
             );
-            if !busy && page.recovery.is_none() && page.open.is_none() && page.cloud.is_none() {
+            if !busy
+                && !page.signed_out
+                && page.recovery.is_none()
+                && page.open.is_none()
+                && page.cloud.is_none()
+            {
                 body = body.child(line().child(self.reload_sources(cx)));
             }
         }
@@ -630,7 +658,7 @@ impl Explorer {
                     .mt(px(20.))
                     .id("license")
                     .role(accesskit::Role::Button)
-                    .aria_label(label)
+                    .focus_label(label, "button")
                     .focusable()
                     .tab_index(0)
                     .cursor_pointer()
@@ -665,7 +693,7 @@ impl Explorer {
             .when(cfg!(target_family = "wasm"), |el| el.font_family("Inter"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::tab_focus))
-            .child(self.connection_header(cx));
+            .child(self.connection_header(header, cx));
         #[cfg(feature = "volume-browser")]
         let root = root.children(self.volume_notices(cx));
         root.child(

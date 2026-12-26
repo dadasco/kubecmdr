@@ -1,5 +1,7 @@
 use crate::{style::*, workspace::Explorer};
 pub(crate) mod nodes;
+#[cfg(all(feature = "live", target_family = "wasm"))]
+pub(crate) mod web;
 use gpui::{prelude::*, *};
 use gpui_pods::inventory::{Column, Entry};
 const ROW_HEIGHT: f32 = 27.;
@@ -138,7 +140,7 @@ fn indicators(
             // The row already scopes this ID by UID.
             .id(tip.clone())
             .role(accesskit::Role::Image)
-            .aria_label(tip.clone())
+            .focus_label(tip.clone(), "image")
             .track_focus(&focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, w, cx| {
                 if event.keystroke.key == "escape" {
@@ -173,7 +175,7 @@ fn indicators(
 }
 impl Explorer {
     pub fn table(
-        &self,
+        &mut self,
         width: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -196,7 +198,12 @@ impl Explorer {
         let actions = self.volume_kind();
         #[cfg(not(feature = "volume-browser"))]
         let actions = false;
+        #[cfg(feature = "live")]
+        let workload_actions = self.workload_column();
+        #[cfg(not(feature = "live"))]
+        let workload_actions = false;
         let action_width = if actions { 44. } else { 0. };
+        let trailing = if workload_actions { 70. } else { 0. };
         let columns = self.inv.columns();
         let w = if self.inv.kind.as_ref().is_none_or(|k| k.pods()) {
             widths(width, self.inv.max_containers).to_vec()
@@ -213,6 +220,7 @@ impl Explorer {
                     Column::Name if workload => 182.,
                     Column::Namespace if workload => 116.,
                     Column::Status if workload => 103.,
+                    Column::Cpu | Column::Memory if workload_actions => 158.,
                     Column::Cpu | Column::Memory if workload => 193.,
                     Column::Conditions => 252.,
                     Column::Cpu | Column::Memory => 204.,
@@ -224,14 +232,14 @@ impl Explorer {
                     _ => 150f32.max(title.len() as f32 * 8. + 40.),
                 })
                 .collect();
-            let extra =
-                (width - action_width - widths.iter().sum::<f32>()).max(0.) / widths.len() as f32;
+            let extra = (width - action_width - trailing - widths.iter().sum::<f32>()).max(0.)
+                / widths.len() as f32;
             for w in &mut widths {
                 *w += extra;
             }
             widths
         };
-        let table_width = action_width + w.iter().sum::<f32>();
+        let table_width = action_width + trailing + w.iter().sum::<f32>();
         #[cfg(feature = "live")]
         let age_span = columns
             .iter()
@@ -274,7 +282,21 @@ impl Explorer {
                 cell(w[index])
                     .id(("heading", stable))
                     .role(accesskit::Role::Button)
-                    .aria_label(title.clone())
+                    .focus_label(
+                        if self.inv.column == key {
+                            format!(
+                                "{title}, {}",
+                                if self.inv.descending {
+                                    "descending"
+                                } else {
+                                    "ascending"
+                                }
+                            )
+                        } else {
+                            title.clone()
+                        },
+                        "sort button",
+                    )
                     .track_focus(&focus)
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(TINT)))
@@ -297,6 +319,14 @@ impl Explorer {
                         cx.notify()
                     })),
             );
+        }
+        if workload_actions {
+            header = header.child(cell(trailing).px_0().justify_center().child("Actions"));
+        }
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        {
+            // Empty lists have no row processor invocation.
+            self.web_table = Some(web::Table::default());
         }
         let list = uniform_list(
             "pods",
@@ -323,6 +353,11 @@ impl Explorer {
                     if range.start != 0 || range.len() > 1 || this.inv.visible.len() <= 1 {
                         this.viewport.capture(&this.inv, range.start);
                     }
+                    // Save the final layout range, even if only row zero fits.
+                    #[cfg(target_family = "wasm")]
+                    if let Some(table) = &mut this.web_table {
+                        table.range = range.clone();
+                    }
                     this.ages = gpui_pods::inventory::AgeClock::new(now);
                     let left: f32 = (-this.table_horizontal.offset().x).into();
                     age_span
@@ -342,12 +377,7 @@ impl Explorer {
                             .w_full()
                             .id(SharedString::from(uid.clone()))
                             .role(accesskit::Role::Row)
-                            .aria_label(format!(
-                                "{} {} {}",
-                                r.name,
-                                r.namespace.as_deref().unwrap_or_default(),
-                                e.list_status().label
-                            ))
+                            .aria_label(e.row_label())
                             .cursor_pointer()
                             .h(px(ROW_HEIGHT))
                             .border_b_1()
@@ -432,6 +462,16 @@ impl Explorer {
                                         .unwrap_or_else(|| "—".into()),
                                 ),
                                 _ => value_cell(base, index, w[index], e.value(*key)),
+                            });
+                        }
+                        #[cfg(feature = "live")]
+                        if workload_actions {
+                            let (button, focused) = this.workload_button(id, window, cx);
+                            let cell = cell(trailing).px_0().justify_center().child(button);
+                            item = item.child(if focused {
+                                reveal_child(cell, "reveal-workload", 0, &this.table_horizontal)
+                            } else {
+                                cell
                             });
                         }
                         item

@@ -1,6 +1,10 @@
-//! Only carry known parser messages and checked coordinates across the host bridge.
+//! Only carry known YAML diagnostics and checked coordinates across the host bridge.
 use super::MAX_BYTES;
 use std::fmt;
+
+const MISSING_DATE: &str =
+    "Cannot timestamp this edit. The Kubernetes Date header is missing or invalid.";
+const TIMESTAMP_CHANGED: &str = "Kubernetes removed or changed kubecmdr.io/last-edited-at during preview. Cannot apply this YAML edit.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Diagnostic {
@@ -29,6 +33,10 @@ impl Diagnostic {
         // Match the engine's edit/document.rs diagnostics without echoing arbitrary
         // server text, field values or excerpts from a draft.
         const MESSAGES: &[&str] = &[
+            MISSING_DATE,
+            TIMESTAMP_CHANGED,
+            "Remove kubecmdr.io/last-edited-at from the draft. kubecmdr sets it on Apply.",
+            "Resource annotations must be a mapping.",
             "Keep the metadata mapping in the draft.",
             "Keep apiVersion, kind, metadata.name and metadata.namespace unchanged.",
             "Remove the protected status field from the draft.",
@@ -107,10 +115,23 @@ impl fmt::Display for Diagnostic {
     }
 }
 
+/// Only the formatter can issue tagged diagnostics. Apply can repeat the
+/// server checks, but an uncertain write must retain its original error code.
 #[cfg_attr(
     all(target_family = "wasm", feature = "yaml-edits"),
-    wasm_bindgen::prelude::wasm_bindgen(js_name = reviewError)
+    wasm_bindgen::prelude::wasm_bindgen(js_name = editError)
 )]
+pub fn edit_error(code: &str, message: &str, reviewing: bool) -> String {
+    match (code, message) {
+        ("editUnavailable", MISSING_DATE) | ("invalidFields", TIMESTAMP_CHANGED) => {
+            review_error(message)
+        }
+        ("invalid_yaml" | "invalidFields", _) if reviewing => review_error(message),
+        _ if code.starts_with("invalid_yaml:") => "invalid_yaml".into(),
+        _ => code.into(),
+    }
+}
+
 pub fn review_error(message: &str) -> String {
     Diagnostic::parse(message)
         .map_or_else(|| "invalid_yaml".into(), |d| format!("invalid_yaml:{d}"))

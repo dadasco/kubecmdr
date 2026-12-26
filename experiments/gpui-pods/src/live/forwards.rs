@@ -8,6 +8,7 @@ use gpui_pods::{
 #[derive(Default)]
 pub(in crate::workspace::connected) struct Manager {
     snapshot: Snapshot,
+    alert_scroll: ScrollHandle,
     dialog: Option<Dialog>,
     notice: &'static str,
     busy: bool,
@@ -15,6 +16,10 @@ pub(in crate::workspace::connected) struct Manager {
     poll: Option<Task<()>>,
     operation: Option<Task<()>>,
     dismissed: std::collections::HashSet<String>,
+}
+struct AlertFocus {
+    handle: FocusHandle,
+    revealed: Option<(usize, f32, f32)>,
 }
 enum Dialog {
     List,
@@ -277,6 +282,75 @@ impl Explorer {
             }
         }))
     }
+    fn dismiss_forward_button(&self, id: &str, cx: &mut Context<Self>) -> Stateful<Div> {
+        let owner = self.state.connection.clone();
+        let id = id.to_owned();
+        control(
+            SharedString::from(format!("dismiss-forward-{id}")),
+            "Dismiss forward failure",
+        )
+        .tooltip(|_, cx| cx.new(|_| Tip("Dismiss forward failure".into())).into())
+        .on_click(cx.listener(move |this, _, _, cx| {
+            if this.state.connection != owner {
+                return;
+            }
+            let m = &mut this.state.forwards;
+            m.snapshot.failures.retain(|f| f.id != id);
+            m.dismissed.insert(id.clone());
+            cx.notify()
+        }))
+    }
+
+    pub(in crate::workspace) fn forward_alerts(
+        &self,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let manager = &self.state.forwards;
+        let failures = &manager.snapshot.failures;
+        if failures.is_empty() {
+            return None;
+        }
+        // Keep the workspace usable if several listeners stop together.
+        Some(
+            column()
+                .id("forward-alerts")
+                .pt(px(6.))
+                .max_h(px((self.height * 0.25).clamp(47., 129.)))
+                .flex_shrink_0()
+                .overflow_y_scroll()
+                .track_scroll(&manager.alert_scroll)
+                .children(failures.iter().enumerate().map(|(index, f)| {
+                    let id = SharedString::from(format!("forward-alert-{}", f.id));
+                    let focus = w.with_global_id(id.clone().into(), |key, w| {
+                        w.with_element_state(key, |previous: Option<AlertFocus>, w| {
+                            let mut state = previous.unwrap_or_else(|| AlertFocus {
+                                handle: cx.focus_handle().tab_index(0).tab_stop(true),
+                                revealed: None,
+                            });
+                            // Reveal once on focus, reordering or resize. Leave wheel scrolling alone.
+                            let target = state.handle.is_focused(w).then_some((
+                                index,
+                                self.width,
+                                self.height,
+                            ));
+                            if target.is_some() && state.revealed != target {
+                                manager.alert_scroll.scroll_to_item(index);
+                            }
+                            state.revealed = target;
+                            (state.handle.clone(), state)
+                        })
+                    });
+                    notice_bar(
+                        id,
+                        f.message.clone(),
+                        true,
+                        self.dismiss_forward_button(&f.id, cx).track_focus(&focus),
+                    )
+                })),
+        )
+    }
+
     fn start_forward(&mut self, cx: &mut Context<Self>) {
         let m = &self.state.forwards;
         let Some(Dialog::Port {
@@ -513,8 +587,7 @@ impl Explorer {
                     panel = panel
                         .child("No active port forwards. Select a TCP port in Pods or Services.")
                 }
-                for (i, f) in m.snapshot.failures.iter().enumerate() {
-                    let id = f.id.clone();
+                for f in &m.snapshot.failures {
                     panel = panel.child(
                         line()
                             .child(
@@ -523,16 +596,7 @@ impl Explorer {
                                     .text_color(rgb(ACCENT))
                                     .child(f.message.clone()),
                             )
-                            .child(
-                                control(("dismiss-forward", i), "Dismiss failure")
-                                    .child("Dismiss")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        let m = &mut this.state.forwards;
-                                        m.snapshot.failures.retain(|f| f.id != id);
-                                        m.dismissed.insert(id.clone());
-                                        cx.notify()
-                                    })),
-                            ),
+                            .child(self.dismiss_forward_button(&f.id, cx).child("Dismiss")),
                     );
                 }
                 footer = footer.child(

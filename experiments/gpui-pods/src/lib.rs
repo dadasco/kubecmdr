@@ -16,6 +16,7 @@ pub mod pod_containers;
 pub mod pod_logs;
 pub mod pod_metrics;
 pub mod resources;
+pub mod selection;
 pub mod status;
 #[cfg(feature = "pod-shells")]
 pub mod terminal;

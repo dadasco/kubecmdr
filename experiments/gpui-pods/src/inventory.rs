@@ -68,6 +68,20 @@ pub struct Entry {
     ready: Option<(u32, u32)>,
 }
 impl Entry {
+    pub fn row_label(&self) -> String {
+        let mut name = self.row.name.clone();
+        if let Some(namespace) = &self.row.namespace {
+            name.push_str(", ");
+            name.push_str(namespace);
+        }
+        let status = self.list_status();
+        if !status.label.is_empty() {
+            name.push_str(", ");
+            name.push_str(status.description().as_deref().unwrap_or(status.label));
+        }
+        name
+    }
+
     pub fn list_status(&self) -> crate::status::Status<'_> {
         use crate::status::Status;
         let r = &self.row;

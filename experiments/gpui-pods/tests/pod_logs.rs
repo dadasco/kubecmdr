@@ -39,8 +39,9 @@ fn wraps_at_character_boundaries_and_filters_across_chunks() {
     assert_eq!(tail.row(0), Some("warning: boom"));
     tail.filter("");
     tail.wrap(Some(2));
-    assert_eq!(tail.row(0), Some("a🌱"));
-    assert_eq!(tail.row(1), Some("b"));
+    assert_eq!(tail.row(0), Some("a"));
+    assert_eq!(tail.row(1), Some("🌱"));
+    assert_eq!(tail.row(2), Some("b"));
     tail.wrap(None);
     assert_eq!(tail.row(1), Some("warning: boom"));
 }
@@ -94,17 +95,19 @@ fn wrapped_rows_match_retained_text_after_repeated_utf8_evictions() {
             let mut rows = 0;
             for line in reference.split_inclusive('\n') {
                 let visible = line.trim_end_matches(['\n', '\r']);
-                let count = visible.chars().count().div_ceil(width).max(1);
                 let mut actual = String::new();
-                for n in 0..count {
-                    let row = tail.row(rows + n).unwrap();
-                    if n + 1 < count {
-                        assert_eq!(row.chars().count(), width)
-                    }
+                loop {
+                    let row = tail.row(rows).unwrap();
+                    let cells = unicode_width::UnicodeWidthStr::width(row);
+                    assert!(cells <= width);
+                    rows += 1;
                     actual.push_str(row);
+                    if actual.len() >= visible.len() {
+                        break;
+                    }
+                    assert!(cells >= width - 1);
                 }
                 assert_eq!(actual, visible);
-                rows += count;
             }
             assert_eq!(tail.len(), rows);
             assert!(tail.row(rows).is_none());
@@ -190,11 +193,12 @@ fn highlight_across_wraps_uses_original_utf8_offsets_and_partial_chunks() {
     assert_eq!(t.status(), "No matches");
     t.append("🌱!\nΨk🌱");
     assert_eq!(t.status(), "1 of 2");
-    assert_eq!(t.highlights(0), vec![(4..9, true)]);
-    assert_eq!(t.highlights(1), vec![(0..4, true)]);
-    assert_eq!(t.highlights(2), vec![(0..7, false)]);
+    assert_eq!(t.highlights(0), vec![(4..6, true)]);
+    assert_eq!(t.highlights(1), vec![(0..7, true)]);
+    assert_eq!(t.highlights(3), vec![(0..3, false)]);
+    assert_eq!(t.highlights(4), vec![(0..4, false)]);
     t.advance(false);
-    assert_eq!(t.active_row(), Some(2));
+    assert_eq!(t.active_row(), Some(3));
     t.wrap(None);
     assert_eq!(t.active_row(), Some(1));
 }
@@ -285,4 +289,81 @@ fn batched_lines_trim_once_and_retain_the_correct_number_of_hits() {
     t.append(&"🌱a".repeat(300000));
     assert_eq!(t.status(), "1 of 209716");
     assert!(t.text().starts_with("a🌱"));
+}
+
+#[test]
+fn wrap_keeps_wide_characters_and_the_active_match_in_view() {
+    let mut tail = Tail::default();
+    tail.wrap(Some(49));
+    tail.append(&"界".repeat(47));
+    tail.append("終!\n");
+    assert_eq!(tail.row(0), Some("界".repeat(24).as_str()));
+    assert_eq!(
+        tail.row(1),
+        Some(format!("{}終!", "界".repeat(23)).as_str())
+    );
+    tail.search("終!", true, false);
+    assert_eq!(tail.active_row(), Some(1));
+    assert_eq!(tail.highlights(1), vec![(69..73, true)]);
+    tail.wrap(Some(48));
+    assert_eq!(tail.highlights(2), vec![(0..1, true)]);
+    tail.wrap(None);
+    assert_eq!(tail.active_row(), Some(0));
+    assert_eq!(tail.text(), format!("{}終!\n", "界".repeat(47)));
+}
+
+#[test]
+fn streaming_evictions_keep_complete_unicode_rows_in_place() {
+    for wrap in [Some(77), None] {
+        let mut tail = Tail::default();
+        tail.wrap(wrap);
+        let mut text = "a".repeat(1024 * 1024 - 4);
+        text.push('🌱');
+        tail.append(&text);
+        let second = tail.row(1).unwrap().to_owned();
+        let original = tail.row(0).unwrap().len();
+        for _ in 0..128 {
+            tail.append("b");
+        }
+        let trimmed = if wrap.is_some() { 128 % original } else { 0 };
+        assert_eq!(tail.row(0).unwrap().len(), original - trimmed);
+        assert_eq!(tail.row(1), Some(second.as_str()));
+        tail.search("🌱b", true, false);
+        assert_eq!(tail.status(), "1 of 1");
+        assert!(tail.row(tail.active_row().unwrap()).unwrap().contains('🌱'));
+        let retained = text[128..].to_owned() + &"b".repeat(128);
+        assert_eq!(tail.text(), retained);
+        let mut displayed = String::new();
+        for i in 0..tail.len() {
+            displayed.push_str(tail.row(i).unwrap());
+        }
+        assert_eq!(displayed, retained);
+    }
+}
+
+#[test]
+fn copy_selection_rejoins_wraps_and_skips_filtered_lines() {
+    use gpui_pods::selection::Span;
+    let mut tail = Tail::default();
+    tail.append("key🌱a\r\nhidden\nkey-b\n");
+    tail.search("key", false, true);
+    tail.wrap(Some(3));
+    let copy = |s: Span| s.text(tail.len(), |row| tail.raw_row(row));
+    assert_eq!(
+        copy(Span::all(tail.len(), |row| tail.raw_row(row)).unwrap()).unwrap(),
+        "key🌱a\r\nkey-b\n"
+    );
+    assert_eq!(copy(Span::new((2, 2), (0, 3))).unwrap(), "🌱a\r\nke");
+    assert_eq!(copy(Span::new((1, 1), (2, 1))), None);
+    assert_eq!(copy(Span::new((2, 0), (2, 0))), None);
+    let offset = tail.offset();
+    let selected = Span::all(tail.len(), |row| tail.raw_row(row)).unwrap();
+    tail.append("key-more\n");
+    assert_eq!(
+        selected.text(tail.len(), |row| tail.raw_row(row)).unwrap(),
+        "key🌱a\r\nkey-b\n"
+    );
+    assert_eq!(tail.offset(), offset);
+    tail.append(&"x".repeat(1024 * 1024));
+    assert!(tail.offset() > offset);
 }

@@ -1,6 +1,6 @@
 //! Both file views share presentation, navigation, and bounded preview indexing.
 //! The source owns its target for the entire lifetime of this view.
-use crate::style::*;
+use crate::{console_selection::Selection, style::*};
 use gpui::{prelude::*, *};
 use gpui_pods::files::{self, Preview, Tree};
 use serde_json::Value;
@@ -123,6 +123,7 @@ pub struct Files {
     message: Option<&'static str>,
     retry: bool,
     branches: std::collections::HashMap<String, Result<Task<()>, String>>,
+    selection: Selection,
     preview: Option<Preview>,
     page: usize,
     syntax: gpui_pods::inspection::Syntax,
@@ -144,7 +145,11 @@ fn modified(time: i64) -> String {
 }
 impl Files {
     pub fn scroll(&mut self, key: &str, cx: &mut Context<Self>) {
-        let row_height = if self.preview.is_some() { 18. } else { 32. };
+        let row_height = if self.preview.is_some() {
+            console::ROW
+        } else {
+            32.
+        };
         let (top, step) = {
             let list = self.right.0.borrow();
             let top = (f32::from(-list.base_handle.offset().y) / row_height) as usize;
@@ -188,6 +193,7 @@ impl Files {
             message: None,
             retry: false,
             branches: Default::default(),
+            selection: Selection::new(cx),
             preview: None,
             page: 0,
             syntax: Default::default(),
@@ -231,6 +237,7 @@ impl Files {
             Some(e)
         };
         self.pending = None;
+        self.selection.clear();
         self.preview = None;
         self.page = 0;
         self.syntax = Default::default();
@@ -305,6 +312,7 @@ impl Files {
         let name = name.to_owned();
         let source = self.source.clone();
         let generation = self.generation;
+        self.selection.clear();
         self.preview = None;
         self.syntax = Default::default();
         self.message = None;
@@ -755,6 +763,7 @@ impl Files {
     }
     fn set_page(&mut self, page: usize, cx: &mut Context<Self>) {
         let Some(p) = &self.preview else { return };
+        self.selection.clear();
         self.page = page.min(p.pages().saturating_sub(1));
         self.right = Default::default();
         if self.path.rsplit_once('.').is_some_and(|(_, ext)| {
@@ -763,6 +772,12 @@ impl Files {
             self.syntax = gpui_pods::inspection::Syntax::new(p.page_text(self.page));
         }
         cx.notify()
+    }
+    pub(crate) fn selected_text(&self, w: &Window) -> Option<String> {
+        let span = self.selection.selected(w)?;
+        let p = self.preview.as_ref()?;
+        let page = self.page_range(p);
+        span.text(page.len(), |row| p.raw_row(page.start + row))
     }
     fn pane(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = column().flex_1().p_2().gap_2();
@@ -826,34 +841,36 @@ impl Files {
                 }
                 pane = pane.child(nav);
             }
+            let page = self.page_range(p);
+            let last = page.clone().next_back().map_or(0, |i| p.line(i).0);
+            let gutter = console::gutter_width(last as usize);
             let rows = uniform_list(
                 "preview",
-                self.page_range(p).len(),
-                cx.processor(|this, range: std::ops::Range<usize>, _, _| {
+                page.len(),
+                cx.processor(move |this, range: std::ops::Range<usize>, w, _| {
+                    let Some(preview) = this.preview.as_ref() else {
+                        return Vec::new();
+                    };
+                    let page = this.page_range(preview);
+                    this.selection.begin(
+                        w,
+                        gpui_pods::selection::Span::all(page.len(), |row| {
+                            preview.raw_row(page.start + row)
+                        }),
+                    );
                     range
-                        .filter_map(|i| {
-                            let p = this.preview.as_ref()?;
-                            let range = this.page_range(p);
-                            let i = range.clone().nth(i)?;
-                            let (n, text) = p.line(i);
-                            let start = p.offset(i) - p.offset(range.start);
+                        .filter_map(|row| {
+                            let i = page.clone().nth(row)?;
+                            let (n, text) = preview.line(i);
+                            let start = preview.offset(i) - preview.offset(page.start);
                             let marks = this
                                 .syntax
                                 .row(start..start + text.len())
                                 .map(|(range, token)| (range, yaml_token(token)));
                             let content = StyledText::new(text.to_owned()).with_highlights(marks);
                             Some(
-                                line()
-                                    .h(px(18.))
-                                    .text_size(px(12.))
-                                    .whitespace_nowrap()
-                                    .child(
-                                        div()
-                                            .w(px(54.))
-                                            .text_color(rgb(MUTED))
-                                            .child(n.to_string()),
-                                    )
-                                    .child(content),
+                                console::numbered(n, gutter)
+                                    .child(this.selection.row(row, content)),
                             )
                         })
                         .collect::<Vec<_>>()
@@ -862,13 +879,21 @@ impl Files {
             .track_scroll(&self.right)
             .size_full();
             return pane.child(
-                column()
-                    .id("preview-scroll")
+                self.selection
+                    .bind(
+                        console::surface().id("preview-scroll"),
+                        cx,
+                        |this| Some(&mut this.selection),
+                        Self::selected_text,
+                    )
                     .flex_1()
                     .overflow_x_scroll()
                     .child(
                         div()
-                            .w(px(72. + p.longest as f32 * 13.))
+                            .w(px(gutter
+                                + console::GAP
+                                + console::PAD
+                                + p.longest as f32 * 13.))
                             .min_w_full()
                             .h_full()
                             .child(rows),

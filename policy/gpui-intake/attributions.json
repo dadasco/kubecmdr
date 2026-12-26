@@ -1,0 +1,521 @@
+{
+  "documents": {
+    "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e": "lyon_path-MIT-80f275e90d79.txt",
+    "0621878e61f0d0fda054bcbe02df75192c28bde1ecc8289cbd86aeba2dd72720": "pathfinder_simd-MIT-0621878e61f0.txt",
+    "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333": "profiling-procmacros-MIT-c8167fdeeed4.txt",
+    "74285857e260109ddfc04409eff411057c0158ee831038ce9fb1782d16ddc3d7": "simd-helpers-THIRD-PARTY-NOTICES-74285857e260.txt",
+    "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3": "rust-MIT-23f18e03dc49.txt",
+    "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a": "taffy-MIT-f97daf1a0124.txt",
+    "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb": "num-traits-MIT-6485b8ed310d.txt",
+    "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1": "rust-LICENSE-MIT-b71bd43a069c.txt",
+    "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab": "crossbeam-utils-MIT-5734ed989dfc.txt"
+  },
+  "packages": {
+    "pkg:cargo/aes@0.9.4": {
+      "attribution": "Original C code author: Alexandre Adomnicai, Nanyang Technological University, Singapore <alexandre.adomnicai@ntu.edu.sg>",
+      "source": "src/backends/fixslice/mod.rs",
+      "integrity": "fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/aligned-vec@0.6.4": {
+      "attribution": "Copyrights in the Rust project are retained by their contributors.\nCopyright (c) 2019 The Crossbeam Project Developers",
+      "source": "src/lib.rs, crossbeam-utils 0.8.23 comparison src/cache_padded.rs, Rust 1.72 library/alloc/src/vec/mod.rs comparison, https://raw.githubusercontent.com/rust-lang/rust/5680fa18feaa87f3ff04063800aec256c3d4b4be/COPYRIGHT",
+      "integrity": "dc890384c8602f339876ded803c97ad529f3842aba97f6392b3dba0dd171769b",
+      "license": "MIT",
+      "documents": [
+        {
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/5680fa18feaa87f3ff04063800aec256c3d4b4be/LICENSE-MIT"
+        },
+        {
+          "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab",
+          "source": "https://raw.githubusercontent.com/crossbeam-rs/crossbeam/2920c984290229ab4e0ca0452ef09e48a82063f3/crossbeam-utils/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/arbitrary@1.5.0": {
+      "attribution": "Copyright © 2019 The Rust Fuzz Project Developers.",
+      "source": "src/lib.rs",
+      "integrity": "3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/arrayvec@0.7.9": {
+      "attribution": "Copyright (c) Ulrik Sverdrup \"bluss\" 2015-2023\nCopyright 2012-2016 The Rust Project Developers",
+      "source": "LICENSE-MIT, src/char.rs",
+      "integrity": "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/ashpd@0.14.3": {
+      "attribution": "Copyright (C) 2024-2025 GNOME Foundation",
+      "source": "src/desktop/usb.rs",
+      "integrity": "b60a01f4fbcba6a522ec4d285893bd0ce36f5987a8b3bf636e6aeb2d2acdf8ac",
+      "license": "MIT"
+    },
+    "pkg:cargo/avif-serialize@0.8.9": {
+      "attribution": "Copyright (c) 2020, Cloudflare, Inc.",
+      "source": "LICENSE",
+      "integrity": "e7178fe5f7d460b13895ebb9dcb28a3a6216d2df2574a0806cb51b555d297f38",
+      "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/built@0.8.1": {
+      "attribution": "Copyright (c) Lukas Lueg <lukas.lueg@gmail.com>",
+      "source": "src/lib.rs",
+      "integrity": "5c0e531d93d39c34eef561e929e8a7f86d77a5af08aac4f6d6e39976c51858e9",
+      "license": "MIT"
+    },
+    "pkg:cargo/calloop@0.14.5": {
+      "attribution": "async-signal package authors: John Nunley <dev@notgull.net>\nCopyrights in the `rustix` project are retained by their contributors.\nrustix package authors: Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>\nasync-io package author: Stjepan Glavina <stjepang@gmail.com>",
+      "source": "src/sources/signals.rs (comparison archives for the signal macro and enum, Cargo.toml authors and rustix COPYRIGHT): https://docs.rs/crate/async-signal/0.2.10/source/ and https://docs.rs/crate/rustix/0.36.17/source/ and src/io.rs (set_nonblocking, async-io author from https://raw.githubusercontent.com/smol-rs/async-io/6499077421495f2200d5b86918399f3a84bbe8e4/Cargo.toml)",
+      "integrity": "43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e",
+      "license": "MIT",
+      "documents": [
+        {
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "source": "https://docs.rs/crate/async-signal/0.2.10/source/LICENSE-MIT and https://docs.rs/crate/rustix/0.36.17/source/LICENSE-MIT and https://raw.githubusercontent.com/smol-rs/async-io/6499077421495f2200d5b86918399f3a84bbe8e4/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/cc@1.15.0": {
+      "attribution": "Copyrights in the Rust project are retained by their contributors.",
+      "source": "src/lib.rs (compiler/rustc_codegen_ssa/src/back/linker.rs and link.rs), https://raw.githubusercontent.com/rust-lang/rust/5db81020006d2920fc9c62ffc0f4322f90bffa04/COPYRIGHT",
+      "integrity": "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/5db81020006d2920fc9c62ffc0f4322f90bffa04/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/core-graphics@0.24.0": {
+      "attribution": "Copyright 2013 The Servo Project Developers\nCopyright 2015 The Servo Project Developers\nCopyright 2017 The Servo Project Developers\nCopyright 2016 The Servo Project Developers\nCopyright 2018 The Servo Project Developers",
+      "source": "src/base.rs, src/color_space.rs, src/path.rs, src/private.rs, src/window.rs",
+      "integrity": "fa95a34622365fa5bbf40b20b75dba8dfa8c94c734aea8ac9a5ca38af14316f1",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/core-text@21.0.0": {
+      "attribution": "Copyright 2013 The Servo Project Developers",
+      "source": "src/font.rs",
+      "integrity": "a593227b66cbd4007b2a050dfdd9e1d1318311409c8d600dc82ba1b15ca9c130",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/core_maths@0.1.1": {
+      "attribution": "Copyrights in the Rust project are retained by their contributors.",
+      "source": "src/lib.rs (library/std/src/f32.rs, library/std/src/f64.rs), https://raw.githubusercontent.com/rust-lang/rust/5680fa18feaa87f3ff04063800aec256c3d4b4be/COPYRIGHT",
+      "integrity": "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30",
+      "license": "MIT",
+      "documents": [
+        {
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/5680fa18feaa87f3ff04063800aec256c3d4b4be/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/crossbeam-epoch@0.9.21": {
+      "attribution": "Copyrights in the Rust project are retained by their contributors.",
+      "source": "src/sync/once_lock.rs (library/std/src/sync/once_lock.rs), https://raw.githubusercontent.com/rust-lang/rust/8e9c93df464b7ada3fc7a1c8ccddd9dcb24ee0a0/COPYRIGHT",
+      "integrity": "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/8e9c93df464b7ada3fc7a1c8ccddd9dcb24ee0a0/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/document-features@0.2.12": {
+      "attribution": "Copyright © SixtyFPS GmbH <info@sixtyfps.io>",
+      "source": "lib.rs",
+      "integrity": "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/euclid@0.22.14": {
+      "attribution": "Copyright 2013 The Servo Project Developers\nCopyright 2018 The Servo Project Developers\nCopyright 2014 The Servo Project Developers",
+      "source": "src/angle.rs, src/homogen.rs, src/length.rs",
+      "integrity": "f1a05365e3b1c6d1650318537c7460c6923f1abdd272ad6842baa2b509957a06",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/exr@1.74.3": {
+      "attribution": "Copyright (c) Contributors to the OpenEXR Project. All rights reserved.\nCopyright (c) Contributors to the exrs Project. All rights reserved.",
+      "source": "LICENSE.md",
+      "integrity": "cb29d0be702adf92c645d9b2f93472906ba83d400e59f98adb3770ce5c18c2f6",
+      "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/float-cmp@0.9.0": {
+      "attribution": "Copyright 2014-2020 Optimal Computing (NZ) Ltd.",
+      "source": "src/eq.rs",
+      "integrity": "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4",
+      "license": "MIT"
+    },
+    "pkg:cargo/linebender_resource_handle@0.1.1": {
+      "attribution": "Copyright 2022 the Raw Resource Handle Authors\nCopyright 2024 the Raw Resource Handle Authors",
+      "source": "src/blob.rs, src/lib.rs",
+      "integrity": "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4",
+      "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/loop9@0.1.5": {
+      "attribution": "© Kornel Lesiński",
+      "source": "LICENSE",
+      "integrity": "0fae87c125b03c1d2c0150c90365d7d6bcc53fb73a9acaef207d2d065860f062",
+      "license": "MIT"
+    },
+    "pkg:cargo/lyon_path@1.0.19": {
+      "attribution": "Copyright (c) 2013 Nicolas Silva",
+      "source": "https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT",
+      "integrity": "5c463f9c428b7fc5ec885dcd39ce4aa61e29111d0e33483f6f98c74e89d8621e",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "sha256": "80f275e90d799911ed3830a7f242a2ef5a4ade2092fe0aa07bfb2d2cf2f2b95e",
+          "source": "https://raw.githubusercontent.com/nical/lyon/56219c95c658d4f39de7b190d98e57d5773ba241/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/memmap2@0.9.12": {
+      "attribution": "Copyright (c) 2015 Dan Burkert",
+      "source": "README.md",
+      "integrity": "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/multiversion@0.8.1": {
+      "attribution": "Adapted from David Tolnay's async-trait.",
+      "source": "tests/async_fn.rs, async-trait 0.1.92 comparison tests/executor/mod.rs",
+      "integrity": "eb8a68be21d0755f83bfe47e79b896cc732687cf1903f0e50585e8d6ecc53076",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "source": "https://raw.githubusercontent.com/dtolnay/async-trait/82e7e9edd60f622294373a23c0ce9c0077ad0263/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/num-complex@0.4.6": {
+      "attribution": "Copyright 2013 The Rust Project Developers",
+      "source": "src/lib.rs",
+      "integrity": "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/num-derive@0.4.2": {
+      "attribution": "Copyright 2012-2015 The Rust Project Developers",
+      "source": "src/lib.rs",
+      "integrity": "ed3955f1a9c7c0c15e092f9c887db08b1fc683305fdf6eb6684f22555355e202",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/num-rational@0.4.2": {
+      "attribution": "Copyright 2013-2014 The Rust Project Developers",
+      "source": "src/lib.rs",
+      "integrity": "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/num@0.4.3": {
+      "attribution": "Copyright 2014-2016 The Rust Project Developers",
+      "source": "src/lib.rs",
+      "integrity": "35bd024e8b2ff75562e5f34e7f4905839deb4b22955ef5e73d2fea1b9813cb23",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/pathfinder_simd@0.5.7": {
+      "attribution": "Copyright (c) 2010 The Rust Project Developers\nCopyright © 2019 The Pathfinder Project Developers.",
+      "source": "https://raw.githubusercontent.com/servo/pathfinder/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT, src/arm/mod.rs",
+      "integrity": "866282e66a5609f51217181eecb81cf4f2bf78c79d41b662f9cf711e0fcb60ff",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "sha256": "0621878e61f0d0fda054bcbe02df75192c28bde1ecc8289cbd86aeba2dd72720",
+          "source": "https://raw.githubusercontent.com/servo/pathfinder/c1baff34ca00e0fa77d9f5ca015dbbdc0b5268c0/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/polycool@0.4.0": {
+      "attribution": "Copyright 2025 the Kurbo Authors",
+      "source": "src/arbitrary.rs",
+      "integrity": "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/profiling-procmacros@1.0.18": {
+      "attribution": "Copyright (c) 2020 Philip Degarmo and other contributors",
+      "source": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT",
+      "integrity": "4488a4a36b9a4ba6b9334a32a39971f77c1436ec82c38707bce707699cc3bbcb",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "sha256": "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333",
+          "source": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/profiling@1.0.18": {
+      "attribution": "Copyright (c) 2020 Philip Degarmo and other contributors",
+      "source": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT",
+      "integrity": "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "sha256": "c8167fdeeed46d3f244d3f85c5bf998ce889343691c32be2c61a8bc4b5c08333",
+          "source": "https://raw.githubusercontent.com/aclysma/profiling/8271551172eb6fa4cba47369aedd93790c623df9/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/ravif@0.13.0": {
+      "attribution": "Copyright (c) 2020, Kornel",
+      "source": "LICENSE",
+      "integrity": "e52310197d971b0f5be7fe6b57530dcd27beb35c1b013f29d66c1ad73fbbcc45",
+      "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/schemars_derive@1.2.3": {
+      "attribution": "Package authors (syn): David Tolnay <dtolnay@gmail.com>\nPackage authors (serde_derive): Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>",
+      "source": "src/attr/custom_meta.rs, syn 3.0.10 comparison Cargo.toml, src/bound.rs, https://github.com/serde-rs/serde/blob/a1ddb18c92f32d64b2ccaf31ddd776e56be34ba2/serde_derive/Cargo.toml, https://raw.githubusercontent.com/serde-rs/serde/a1ddb18c92f32d64b2ccaf31ddd776e56be34ba2/LICENSE-MIT",
+      "integrity": "e1c3a92094fa7d61aa124645844facb6b554dfc797136d0f5fd1f890e2bffc69",
+      "license": "MIT",
+      "documents": [
+        {
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "source": "https://raw.githubusercontent.com/dtolnay/syn/97ec37dda8a893a460066da694fd1eb7cb30538a/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/serde_spanned@0.6.9": {
+      "attribution": "Copyright (c) Individual contributors",
+      "source": "LICENSE-MIT",
+      "integrity": "bf41e0cfaf7226dca15e8197172c295a782857fcb97fad1808a166870dee75a3",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/simd_helpers@0.1.1": {
+      "attribution": "Copyright (c) 2019 Luca Barbato",
+      "source": "LICENSE",
+      "integrity": "f48ea32978b7ad365bd1ecce83827746d5d50dc006a8c85112b7acc3c716e3e7",
+      "license": "MIT",
+      "documents": [
+        {
+          "sha256": "74285857e260109ddfc04409eff411057c0158ee831038ce9fb1782d16ddc3d7",
+          "source": "THIRD_PARTY_NOTICES.md"
+        }
+      ]
+    },
+    "pkg:cargo/simplecss@0.2.2": {
+      "attribution": "Copyright 2016 the SimpleCSS Authors\nCopyright 2019 the SimpleCSS Authors",
+      "source": "src/lib.rs, src/selector.rs",
+      "integrity": "7a9c6883ca9c3c7c90e888de77b7a5c849c779d25d74a1269b0218b14e8b136c",
+      "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/spin@0.10.1": {
+      "attribution": "Copyright 2014 The Rust Project Developers",
+      "source": "src/barrier.rs",
+      "integrity": "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3",
+      "license": "MIT"
+    },
+    "pkg:cargo/svgtypes@0.16.2": {
+      "attribution": "Copyright 2018 the SVG Types Authors\nCopyright 2021 the SVG Types Authors\nCopyright 2023 the SVG Types Authors\nCopyright 2024 the SVG Types Authors\nCopyright 2022 the SVG Types Authors",
+      "source": "src/angle.rs, src/color.rs, src/directional_position.rs, src/font.rs, src/paint_order.rs",
+      "integrity": "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e",
+      "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/taffy@0.16.1": {
+      "attribution": "Copyright (c) 2018 Visly Inc.\nCopyright (c) 2026 Taffy Authors\nCopyright (c) 2014 The Rust Project Developers\nCopyright 2013-2014 The Rust Project Developers. See the COPYRIGHT file at the top-level directory of this distribution and at http://rust-lang.org/COPYRIGHT.",
+      "source": "Upstream LICENSE, src/util/sys.rs, num-traits 0.2.19 comparison LICENSE-MIT and src/lib.rs",
+      "integrity": "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b",
+      "license": "MIT",
+      "documents": [
+        {
+          "sha256": "f97daf1a0124413dccf399a4e6626b4b74acd05282f80b6d64ac82225650b77a",
+          "source": "https://raw.githubusercontent.com/DioxusLabs/taffy/d0ab9cf7344d702d2d24774d31e5237bde989c14/LICENSE"
+        },
+        {
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+          "source": "https://raw.githubusercontent.com/rust-num/num-traits/7ec3d41d39b28190ec1d42db38021107b3951f3a/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/tiff@0.11.3": {
+      "attribution": "Benchmark images excluded from the crate archive\nCopyrights:\n\nkodim*.png: Eastman Kodak Company, released for unrestricted use\nTransparency.png: Public Domain, according to Wikimedia",
+      "source": "tests/benches/README.md",
+      "integrity": "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52",
+      "license": "MIT"
+    },
+    "pkg:cargo/tiny-skia-path@0.12.0": {
+      "attribution": "Copyright 2014 Google Inc.\nCopyright 2020 Yevhenii Reizner\nCopyright 2006 The Android Open Source Project\nCopyright 2008 The Android Open Source Project",
+      "source": "src/dash.rs, src/floating_point.rs, src/stroker.rs",
+      "integrity": "edca365c3faccca67d06593c5980fa6c57687de727a03131735bb85f01fdeeb9",
+      "license": "BSD-3-Clause"
+    },
+    "pkg:cargo/toml@0.8.23": {
+      "attribution": "Copyright (c) Individual contributors\nCopyright 2017 Serde Developers",
+      "source": "LICENSE-MIT, src/map.rs",
+      "integrity": "dc1beb996b9d83529a9e75c17a1686767d148d70663143c7854d8b4a09ced362",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/toml_datetime@0.6.11": {
+      "attribution": "Copyright (c) Individual contributors",
+      "source": "LICENSE-MIT",
+      "integrity": "22cddaf88f4fbc13c51aebbf5f8eceb5c7c5a9da2ac40a13519eb5b0a0e8f11c",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/toml_edit@0.22.27": {
+      "attribution": "Upstream project: https://github.com/serde-rs/json",
+      "source": "src/index.rs, serde_json 1.0.157 comparison src/value/index.rs",
+      "integrity": "41fe8c660ae4257887cf66394862d21dbca4a6ddd26f04a3560410406a2f819a",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "source": "https://raw.githubusercontent.com/serde-rs/json/fb0e0849a5f39efdf2847519d762fd130ec9f290/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/toml_write@0.1.2": {
+      "attribution": "Copyright (c) Individual contributors",
+      "source": "LICENSE-MIT",
+      "integrity": "5d99f8c9a7727884afe522e9bd5edbfc91a3312b36a77b5fb8926e4c31a41801",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/unicode-bidi@0.3.18": {
+      "attribution": "Copyright 2015 The Servo Project Developers\nCopyright 2017 The Servo Project Developers\nCopyright 2023 The Mozilla Foundation",
+      "source": "src/char_data/mod.rs, src/format_chars.rs, src/utf16.rs",
+      "integrity": "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/unicode-script@0.5.9": {
+      "attribution": "Copyright 2012-2018 The Rust Project Developers\nCopyright 2011-2015 The Rust Project Developers",
+      "source": "src/tables.rs, scripts/unicode.py",
+      "integrity": "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/unicode-width@0.2.3": {
+      "attribution": "Copyright 2012-2025 The Rust Project Developers\nCopyright 2012-2026 The Rust Project Developers",
+      "source": "src/gen/lookup.rs, src/lookup.rs",
+      "integrity": "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/usvg@0.49.0": {
+      "attribution": "Copyright 2018 the Resvg Authors\nCopyright 2022 the Resvg Authors\nCopyright 2021 the Resvg Authors\nCopyright 2019 the Resvg Authors\nCopyright 2024 the Resvg Authors\nCopyright 2025 the Resvg Authors\nCopyright 2023 the Resvg Authors",
+      "source": "src/lib.rs, src/parser/filter.rs, src/parser/svgtree/mod.rs, src/parser/svgtree/names.rs, src/text/colr.rs, src/text/transform.rs, src/writer.rs",
+      "integrity": "d09b73ee83641d390ad7ffd9000f347b16eb128e437675b6ff277ea5c7fcf22c",
+      "license": "Apache-2.0 OR MIT"
+    },
+    "pkg:cargo/wgpu-types@31.0.1": {
+      "attribution": "Copyright (c) The Rust Project Contributors\nThe Rust Project Developers (see https://thanks.rust-lang.org)",
+      "source": "src/write_only.rs, https://raw.githubusercontent.com/rust-lang/rust/254b59607d4417e9dffbc307138ae5c86280fe4c/COPYRIGHT, https://raw.githubusercontent.com/rust-lang/rust/254b59607d4417e9dffbc307138ae5c86280fe4c/REUSE.toml",
+      "integrity": "0862eb6089dfbf04cf0a669346e700bd80299dba6c523c648b0d3fa57b155878",
+      "license": "MIT OR Apache-2.0",
+      "documents": [
+        {
+          "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+          "source": "https://raw.githubusercontent.com/rust-lang/rust/254b59607d4417e9dffbc307138ae5c86280fe4c/LICENSE-MIT"
+        }
+      ]
+    },
+    "pkg:cargo/windows-collections@0.2.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "3beeceb5e5cfd9eb1d76b381630e82c4241ccd0d27f1a39ed41b2760b255c5e8",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-core@0.57.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "d2ed2439a290666cd67ecce2b0ffaad89c2a56b976b736e6ece670297897832d",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-core@0.61.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "c0fdd3ddb90610c7638aa2b3a3ab2904fb9e5cdbecc643ddb3647212781c4ae3",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-future@0.2.1": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "fc6a41e98427b19fe4b73c550f060b59fa592d7d686537eebf9385621bfbad8e",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-implement@0.57.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "9107ddc059d5b6fbfbffdfa7a7fe3e22a226def0b2608f72e9d552763d3e1ad7",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-interface@0.57.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "29bee4b38ea3cde66011baa44dba677c432a78593e202392d1e9070cf2a7fca7",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-link@0.1.3": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "5e6ad25900d524eaabdbbb96d20b4311e1e7ae1699af4fb28c17ae66c80d798a",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-numerics@0.2.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "9150af68066c4c5c07ddc0ce30421554771e528bde427614c61038bc2c92c2b1",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-registry@0.6.1": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-result@0.1.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "5e383302e8ec8515204254685643de10811af0ed97ea37210dc26fb0032647f8",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-result@0.3.4": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "56f42bd332cc6c8eac5af113fc0c1fd6a8fd2aa08a0119358686e5160d0586c6",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-strings@0.4.2": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "56e6c93f3a0c3b36176cb1327a4958a0353d5d166c2a35cb268ace15e91d3b57",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows-threading@0.1.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "b66463ad2e0ea3bbf808b7f1d371311c80e115c0b71d60efc142cafbcfb057a6",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows@0.57.0": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "12342cb4d8e3b046f3d80effd474a7a02447231330ef77d71daa6fbc40681143",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/windows@0.61.3": {
+      "attribution": "Copyright (c) Microsoft Corporation.",
+      "source": "license-apache-2.0",
+      "integrity": "9babd3a767a4c1aef6900409f85f5d53ce2544ccdfaa86dad48c91782c6d6893",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/yeslogic-fontconfig-sys@6.0.2": {
+      "attribution": "Copyright 2013 The Servo Project Developers",
+      "source": "src/lib.rs",
+      "integrity": "b2232035104db97d8ded0e24a20d6ba61a0f904e5830d437f411d9a499336224",
+      "license": "MIT"
+    },
+    "pkg:cargo/zed-font-kit@0.3.0": {
+      "attribution": "Copyright © 2018 The Pathfinder Project Developers.\nCopyright © 2020 The Pathfinder Project Developers.",
+      "source": "src/canvas.rs, src/outline.rs",
+      "integrity": "45d338313a83b800bcf8a90080799024d0dcab5785127b2f2c28e5863c908c74",
+      "license": "MIT OR Apache-2.0"
+    },
+    "pkg:cargo/zune-core@0.5.5": {
+      "attribution": "Copyright (c) zune-image developers",
+      "source": "LICENSE-MIT",
+      "integrity": "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453",
+      "license": "MIT OR Apache-2.0 OR Zlib"
+    },
+    "pkg:cargo/zune-inflate@0.2.55": {
+      "attribution": "Copyright (c) zune-image developers",
+      "source": "LICENSE-MIT",
+      "integrity": "486bacec05a987e052652dcf937e695b83e3920e19c02e01836b2d2dc561eac9",
+      "license": "MIT OR Apache-2.0 OR Zlib"
+    }
+  }
+}

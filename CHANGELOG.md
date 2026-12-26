@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- The [GPUI inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) can now verify archive declarations and collect the original MPL-2.0 sources for private review.
+
+- Added an [offline notice check](experiments/gpui-pods/README.md#inspect-preview-notices) for reviewed GPUI crates. It reads the verified archives directly and includes author lists, asset licenses, supplemental credits and nested notices.
+
+- Recorded [license selections and supplemental credits](docs/open-source-policy.md#gpui-preview-intake) for 171 exact GPUI preview dependencies, including inherited Rust standard library and third-party credits. The [intake checks](experiments/gpui-pods/README.md#check-dependency-intake) now apply those decisions to desktop and browser inventories. Distribution remains on hold.
+
+- Include the shared runtime dependency policy when building the hosted web client in Docker.
+
+- Added a [private dependency inventory](experiments/gpui-pods/README.md#review-the-full-dependency-inventory) for the GPUI preview. It checks every locked registry archive and distinguishes desktop and browser build dependencies. The [macOS guide](experiments/gpui-pods/README.md#trace-macos-platform-dependencies) shows how to trace the bindings required for rendering and notifications.
+
 - Added a [GPUI window check](experiments/gpui-pods/tests/parity.md#desktop-window-check) for keyboard navigation and wide and compact desktop layouts on macOS and Windows.
 
 - Native PR checks on Windows and macOS now exercise the GPUI preview with optional actions disabled and with all six features enabled.
@@ -48,6 +58,8 @@
 
 - Scheduled [CLA collection](docs/cla-activation.md) for eligible new fork PRs from 19 December 2026 at 23:00 UTC. Confirm only when invited by the policy App. External merges remain blocked.
 
+- Check copied runtime assets against both their file digests and the [locked source package](docs/open-source-policy.md#run-and-interpret-the-checks).
+
 - Added [protected initialization](docs/guides/cla-review.md#initial-suspended-order) for a suspended CLA order with independent readback before activation.
 
 - Exercise the decision withdrawal adapter in the [isolated CLA rehearsal](docs/guides/cla-review.md#private-storage-rehearsal) and verify that repeat requests preserve the original marker.
@@ -86,8 +98,52 @@
 - Distinguished GitHub Actions retention, Cloudflare R2 deletion and provider backups from Dadasco’s retention schedule in the [privacy notice](docs/contributor-privacy.md#retention-schedule). CLA collection remains closed.
 
 - Added an opt-in [GPUI resource explorer](experiments/gpui-pods/README.md#connected-preview) for desktop and browser development. React remains the default.
+  - Find GKE clusters by project or enter a location, cluster name and endpoint manually in GPUI. Review partial results and choose when to connect. Failed connections keep the submitted details for retry. Navigate long lists with the keyboard, including after scrolling with the mouse or pressing End and Enter in quick succession.
   - Set up Google Sign-In, use Application Default Credentials, review kubeconfig token sharing and confirm account removal in [Connections](experiments/gpui-pods/README.md#connections-screen). Hosted users can sign out.
   - Use the arrow keys and Space to select namespaces in the [GPUI explorer](experiments/gpui-pods/README.md#connected-preview). Escape returns to the namespace button, even with a search in progress.
+  - Reuse GPUI log row positions when long Unicode streams roll past the 1 MiB retention limit.
+  - Use the browser’s local fonts for supported Chinese, Japanese and Korean characters missing from the GPUI preview fonts.
+  - Wrap wide characters by their console width in GPUI Pod logs and keep the active search result in view as the window changes size.
+  - Close the active GPUI volume browser with Command-W on macOS and run the same session cleanup as the native close button.
+  - Read the highlighted cluster, namespace and Google picker choices during GPUI browser keyboard navigation.
+  - Open Restart, Scale and Delete directly from GPUI Deployment and StatefulSet rows when workload actions are enabled. Confirmation buttons announce the target and warnings.
+  - Expose visible GPUI resource rows, sort direction, container descriptions and selection to browser screen readers.
+  - Announce GPUI browser focus changes and selected resources through a single status region.
+  - Test a standalone [hosted GPUI image](docs/guides/hosted.md#test-the-standalone-gpui-image) with the existing HTTPS and authorization fixtures.
+  - Check active GPUI crate versions on macOS, Windows and WebAssembly against existing dependency approvals and distribution holds.
+  - Package a local native GPUI preview with `npm run bundle:gpui` in a separate directory from release builds.
+  - Build the GPUI desktop and browser previews from PowerShell or a Mac shell with `npm run build:gpui`.
+  - Read GPUI shell history with Shift+Page Up and Shift+Page Down. Forward modified function and editing keys to terminal programs.
+  - Report focus changes and pixel mouse positions to GPUI Pod shell programs that request them.
+  - Explain the [automatic edit timestamp](docs/guides/yaml-editing.md#latest-yaml-edit-time) in both server and local GPUI YAML reviews. The editor keeps the draft and explains failures caused by an invalid server date or a changed timestamp.
+  - Round the corners of GPUI YAML and file previews to match Logs and size the line-number gutter to fit the displayed numbers.
+  - Select and copy passages from GPUI logs, YAML and file previews on desktop and web. Select All respects filters and file pages.
+  - Match GPUI YAML, draft and review text and Pod and volume file previews to the dark 11 px monospace log console.
+  - Restore the dark console and 11 px monospace type in GPUI Pod logs on desktop and web, including filtered and empty output.
+  - Restore the kubecmdr, File, Edit, View, Window and Help menus in the GPUI macOS preview. Close and Quit keep the existing draft and pending write checks.
+  - Double-click the empty part of the GPUI title bar on macOS to maximize or restore the window.
+  - Scroll stacked GPUI port forward warnings to keep the focused dismiss button visible during keyboard navigation.
+  - Keep GPUI resource and namespace pickers within short windows when alerts appear above the toolbar.
+  - Align GPUI warning and confirmation banners so the table and dismiss button stay in place when the outcome changes.
+  - Show [workload action results](experiments/gpui-pods/README.md#optional-workload-actions) above the GPUI table. Scale, restart and delete requests now close the dialog and refresh the list automatically.
+  - Show [port forward failures](experiments/gpui-pods/README.md#optional-port-forwarding) above the GPUI workspace. Dismiss individual alerts without opening Port Forwards.
+  - Show the kubecmdr icon in the Dock and Windows taskbar when running the [GPUI desktop preview](experiments/gpui-pods/README.md#connected-preview).
+  - Reclaim the space beside the [GPUI logo](experiments/gpui-pods/README.md#connected-preview) in full screen and show an Exit Full Screen button.
+  - Preserve the [other sidebar width](experiments/gpui-pods/README.md#panel-settings) when the window changes size mid-drag.
+  - Launch the Windows [GPUI desktop preview](experiments/gpui-pods/README.md#connected-preview) without an extra console window in release builds.
+  - Restore [local web panel settings](experiments/gpui-pods/README.md#panel-settings) across React and GPUI tabs. Narrow sidebar drags now save on release.
+  - Match the [desktop explorer](experiments/gpui-pods/README.md#connected-preview) window limits and give macOS window controls space in the header.
+  - Keep the cluster picker and hosted Sign out visible in the [GPUI header](experiments/gpui-pods/README.md#cluster-menu) on small screens.
+  - Build all six optional GPUI workflows together with the [combined desktop and web build](experiments/gpui-pods/README.md#combined-development-build). They remain opt-in.
+  - Release the browser’s [volume window](experiments/gpui-pods/README.md#optional-volume-browser) channel and unused ticket when the child renderer fails to initialize.
+  - Sign out from the [hosted GPUI explorer](experiments/gpui-pods/README.md#cluster-menu) without first returning to Connections.
+  - Show mode-specific [session recovery instructions](experiments/gpui-pods/README.md#connections-screen) after sign-out or expiry without automatically opening a new tab session.
+  - Start hosted sign-in from the [GPUI Connections screen](experiments/gpui-pods/README.md#connections-screen) with the Google panel open.
+  - Return to GPUI after hosted Google sign-in when the user starts in the [GPUI browser explorer](experiments/gpui-pods/README.md#connected-preview).
+  - Release the browser tab’s session when either renderer fails to start. Hosted sessions in other tabs stay open.
+  - Use the [standalone browser build](experiments/gpui-pods/README.md#connected-preview) to run GPUI without building or embedding the React client.
+  - Load one WebAssembly module in the [GPUI browser explorer](experiments/gpui-pods/README.md#connected-preview). The desktop and web builds now share the embedded Rust model.
+  - Build the [GPUI desktop explorer](experiments/gpui-pods/README.md#connected-preview) with Cargo alone. About now includes the Lucide and Feather icon notices.
   - Open [About kubecmdr](experiments/gpui-pods/README.md#about-kubecmdr) from the GPUI header to check the application version, license and third-party notices without interrupting the current connection.
   - Expand folders in [Pod Files](experiments/gpui-pods/README.md#optional-pod-files) while keeping a file open. The GPUI preview now pages long files and highlights YAML on desktop and web.
   - [Browse persistent volumes and claims](experiments/gpui-pods/README.md#optional-volume-browser) in a separate GPUI window. The optional preview uses a temporary Job for read-only access. Local sessions can also recover eligible released volumes with explicit approval.

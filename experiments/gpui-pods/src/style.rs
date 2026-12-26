@@ -1,5 +1,81 @@
 use gpui::{prelude::*, *};
 include!(concat!(env!("OUT_DIR"), "/icons.rs"));
+#[cfg(feature = "live")]
+pub mod console {
+    use super::{Div, column, div, line, prelude::*, px, rgb};
+    pub const CELL: f32 = 7.;
+    pub const FONT: &str = if cfg!(target_family = "wasm") {
+        "Fira Mono"
+    } else if cfg!(target_os = "macos") {
+        "Menlo"
+    } else if cfg!(target_os = "windows") {
+        "Consolas"
+    } else {
+        "monospace"
+    };
+    pub const BACK: u32 = 0x211e27;
+    pub const FOREGROUND: u32 = 0xfff4ea;
+    pub const SIZE: f32 = 11.;
+    pub const ROW: f32 = 17.;
+    pub const RADIUS: f32 = 7.;
+    pub const MARGIN: f32 = 12.;
+    pub const GAP: f32 = 7.;
+    pub const PAD: f32 = 9.;
+    pub const GUTTER: u32 = 0xb7afbe;
+    pub const SELECTED: u32 = 0x375983;
+    pub const REMOVED: u32 = 0x502e3a;
+    pub const ADDED: u32 = 0x183f38;
+
+    pub fn surface() -> Div {
+        column()
+            .rounded(px(RADIUS))
+            .py(px(6.))
+            .overflow_hidden()
+            .bg(rgb(BACK))
+            .text_color(rgb(FOREGROUND))
+            .font_family(FONT)
+            .text_size(px(SIZE))
+            .line_height(px(ROW))
+    }
+
+    pub fn inspector() -> Div {
+        surface().flex_1().mx(px(MARGIN)).mt(px(6.)).mb(px(10.))
+    }
+
+    pub fn gutter_width(last_line: usize) -> f32 {
+        let digits = last_line.max(1).ilog10() + 1;
+        2. * PAD + CELL * digits as f32
+    }
+
+    pub fn numbered(n: impl ToString, gutter: f32) -> Div {
+        line().h(px(ROW)).gap(px(GAP)).whitespace_nowrap().child(
+            div()
+                .w(px(gutter))
+                .flex_shrink_0()
+                .pr(px(PAD))
+                .text_right()
+                .text_color(rgb(GUTTER))
+                .child(n.to_string()),
+        )
+    }
+
+    #[test]
+    fn gutter_grows_only_when_the_line_number_needs_another_digit() {
+        assert_eq!(gutter_width(0), gutter_width(9));
+        assert_eq!(gutter_width(9), 25.);
+        assert_eq!(gutter_width(10), gutter_width(9) + CELL);
+        assert_eq!(gutter_width(999_999), 2. * PAD + 6. * CELL);
+    }
+
+    #[test]
+    fn console_matches_react_terminal_theme() {
+        let css = include_str!("../../../src/app.css");
+        assert!(css.contains(&format!("--terminal-bg: #{BACK:06x};")));
+        assert!(css.contains(&format!("--terminal-fg: #{FOREGROUND:06x};")));
+        assert!(css.contains(&format!("--terminal-font-size: {SIZE}px;")));
+    }
+}
+
 pub const CHROME: u32 = 0x29252f;
 pub const PEACH: u32 = 0xffbc7a;
 pub const LIGHT: u32 = 0xf7f1ed;
@@ -26,11 +102,28 @@ pub fn line() -> Div {
 pub fn column() -> Div {
     div().flex().flex_col().min_h_0().min_w_0()
 }
+pub trait FocusLabel: StatefulInteractiveElement + Sized {
+    fn focus_label(self, label: impl Into<SharedString>, _role: &'static str) -> Self {
+        let label = label.into();
+        #[cfg(all(feature = "live", target_family = "wasm"))]
+        let element = {
+            let name = label.clone();
+            self.on_action(move |query: &crate::web_focus::DescribeFocus, _, _| {
+                query.label(&name, _role);
+            })
+        };
+        #[cfg(not(all(feature = "live", target_family = "wasm")))]
+        let element = self;
+        element.aria_label(label)
+    }
+}
+impl<T: StatefulInteractiveElement> FocusLabel for T {}
+
 pub fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
     line()
         .id(id)
         .role(accesskit::Role::Button)
-        .aria_label(label)
+        .focus_label(label, "button")
         .focusable()
         .tab_index(0)
         .cursor_pointer()
@@ -44,6 +137,43 @@ pub fn control(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stat
         .hover(|el| el.bg(rgb(0xfff6ef)).border_color(rgb(0xba9f90)))
         .focus_visible(|el| el.border_color(rgb(ACCENT)))
 }
+#[cfg(feature = "live")]
+pub fn notice_bar(
+    id: SharedString,
+    text: String,
+    error: bool,
+    dismiss: Stateful<Div>,
+) -> Stateful<Div> {
+    let (role, foreground, background) = if error {
+        (accesskit::Role::Alert, 0x794610, 0xfff8ed)
+    } else {
+        (accesskit::Role::Status, 0x12604c, 0xebfaf5)
+    };
+    line()
+        .id(id)
+        .role(role)
+        .aria_label(text.clone())
+        .justify_between()
+        .mx(px(12.))
+        .mb(px(6.))
+        .py(px(6.))
+        .px(px(10.))
+        .rounded(px(6.))
+        .text_size(px(13.))
+        .text_color(rgb(foreground))
+        .bg(rgb(background))
+        .child(div().min_w_0().flex_1().whitespace_normal().child(text))
+        .child(
+            dismiss
+                .h(px(23.))
+                .px(px(6.))
+                .border_0()
+                .bg(transparent_black())
+                .focus_visible(|el| el.bg(rgb(PEACH)))
+                .child(icon("X")),
+        )
+}
+
 #[cfg(feature = "live")]
 pub fn inactive(button: Stateful<Div>) -> Stateful<Div> {
     button
@@ -147,12 +277,12 @@ pub fn yaml_token(token: gpui_pods::inspection::Token) -> HighlightStyle {
     HighlightStyle {
         color: Some(
             rgb(match token {
-                Token::Key => ACCENT,
-                Token::String => 0x0a624f,
-                Token::Number => 0x884069,
-                Token::Literal => 0x753bb5,
-                Token::Marker => 0xa42a5d,
-                Token::Comment => MUTED,
+                Token::Key => PEACH,
+                Token::String => 0x84e3c2,
+                Token::Number => 0xffabd6,
+                Token::Literal => 0xc9acff,
+                Token::Marker => 0xff90a4,
+                Token::Comment => console::GUTTER,
             })
             .into(),
         ),

@@ -2,21 +2,11 @@
 use super::*;
 use gpui_pods::yaml_edit::{Preview, field_label};
 
-const MONO: &str = if cfg!(target_family = "wasm") {
-    "Fira Mono"
-} else if cfg!(target_os = "macos") {
-    "Menlo"
-} else if cfg!(target_os = "windows") {
-    "Consolas"
-} else {
-    "monospace"
-};
-
 fn value(width: Pixels, sign: &'static str, label: &'static str, text: &Option<String>) -> Div {
     let (fg, bg) = match sign {
-        "−" => (0x97252c, 0xfff0ef),
-        "+" => (0x06643e, 0xe5f8ee),
-        _ => (INK, 0xf3efed),
+        "−" => (0xffadc0, console::REMOVED),
+        "+" => (0x84e3c2, console::ADDED),
+        _ => (console::FOREGROUND, console::BACK),
     };
     line()
         .items_start()
@@ -28,6 +18,14 @@ fn value(width: Pixels, sign: &'static str, label: &'static str, text: &Option<S
         .gap(px(9.))
         .text_color(rgb(fg))
         .bg(rgb(bg))
+        .when(sign == "−", |el| {
+            el.rounded_tl(px(console::RADIUS))
+                .rounded_tr(px(console::RADIUS))
+        })
+        .when(sign == "+", |el| {
+            el.rounded_bl(px(console::RADIUS))
+                .rounded_br(px(console::RADIUS))
+        })
         .child(
             div()
                 .w(px(18.))
@@ -47,9 +45,9 @@ fn value(width: Pixels, sign: &'static str, label: &'static str, text: &Option<S
                 )
                 .child(
                     div()
-                        .font_family(MONO)
-                        .text_size(px(14.))
-                        .line_height(px(23.))
+                        .font_family(console::FONT)
+                        .text_size(px(console::SIZE))
+                        .line_height(px(console::ROW))
                         .whitespace_nowrap()
                         .when(text.is_none(), |el| el.italic())
                         .child(text.clone().unwrap_or_else(|| "Absent".into())),
@@ -83,7 +81,16 @@ impl Editor {
                 div()
                     .text_color(rgb(MUTED))
                     .child(format!("{}{scope} on {}", self.kind, self.cluster)),
-            );
+            )
+            .when_some(preview.timestamp_notice(), |el, message| {
+                el.child(
+                    div()
+                        .mt(px(15.))
+                        .text_size(px(13.))
+                        .text_color(rgb(MUTED))
+                        .child(message),
+                )
+            });
         if preview.local_only || preview.conflict {
             let mut messages = vec![];
             let label = if preview.local_only {
@@ -157,13 +164,13 @@ impl Editor {
         .flat_map(str::lines)
         .map(|line| {
             if line.is_ascii() && !line.contains('\t') {
-                line.len() as f32 * 8.5
+                line.len() as f32 * console::CELL
             } else {
                 line.chars()
                     .map(|c| match c {
-                        '\t' => 68.,
-                        c if c.is_ascii() => 8.5,
-                        _ => 17.,
+                        '\t' => console::CELL * 8.,
+                        c if c.is_ascii() => console::CELL,
+                        _ => console::CELL * 2.,
                     })
                     .sum()
             }
@@ -186,7 +193,7 @@ impl Editor {
                     .bg(rgb(BG))
                     .border_b_1()
                     .border_color(rgb(LINE))
-                    .font_family(MONO)
+                    .font_family(console::FONT)
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(field_label(&row.path)),

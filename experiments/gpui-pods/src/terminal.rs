@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 
+mod modes;
 mod mouse;
 pub use mouse::{Button, Mouse};
 
@@ -78,6 +79,9 @@ pub fn clipboard_modifier(mac: bool, platform: bool, control: bool, alt: bool) -
 
 pub struct Terminal {
     pointer: mouse::Pointer,
+    modes: modes::Modes,
+    mode_parser: vte::Parser,
+    focused: bool,
     filter: Filter,
     parser: vt100::Parser<Reports>,
     connection: String,
@@ -95,6 +99,9 @@ impl Terminal {
     pub fn new(connection: String, generation: u64) -> Self {
         Self {
             pointer: Default::default(),
+            modes: Default::default(),
+            mode_parser: vte::Parser::new(),
+            focused: false,
             filter: Filter::default(),
             parser: vt100::Parser::new_with_callbacks(24, 80, 2000, Reports::default()),
             connection,
@@ -169,10 +176,10 @@ impl Terminal {
                 }
                 bytes.retain(|b| self.filter.retain(*b));
                 let mode = self.screen().mouse_protocol_mode();
-                let encoding = self.screen().mouse_protocol_encoding();
-                self.parser.process(&bytes);
+                let encoding = (self.modes.encoding, self.modes.pixels);
+                self.process_output(&bytes);
                 if mode != self.screen().mouse_protocol_mode()
-                    || encoding != self.screen().mouse_protocol_encoding()
+                    || encoding != (self.modes.encoding, self.modes.pixels)
                 {
                     self.reset_pointer();
                 }
@@ -288,28 +295,40 @@ pub fn key(key: &str, ctrl: bool, shift: bool, application: bool) -> Option<Stri
             return Some(char::from(c & 31).to_string());
         }
     }
-    let seq = match key {
-        "tab" if !shift => "\t",
-        "space" if ctrl => "\0",
-        "enter" => "\r",
-        "backspace" => "\x7f",
-        "escape" => "\x1b",
-        "delete" => "\x1b[3~",
-        "insert" => "\x1b[2~",
-        "pageup" => "\x1b[5~",
-        "pagedown" => "\x1b[6~",
-        "f1" => "\x1bOP",
-        "f2" => "\x1bOQ",
-        "f3" => "\x1bOR",
-        "f4" => "\x1bOS",
-        "f5" => "\x1b[15~",
-        "f6" => "\x1b[17~",
-        "f7" => "\x1b[18~",
-        "f8" => "\x1b[19~",
-        "f9" => "\x1b[20~",
-        "f10" => "\x1b[21~",
-        "f11" => "\x1b[23~",
-        "f12" => "\x1b[24~",
+    if ctrl
+        && !shift
+        && let [c @ b'3'..=b'8'] = key.as_bytes()
+    {
+        return Some(char::from(if *c == b'8' { 127 } else { c - b'3' + 27 }).to_string());
+    }
+    // Xterm adds one to the Shift (1) and Control (4) modifier bits.
+    let modifier = 1 + u8::from(shift) + 4 * u8::from(ctrl);
+    let tilde = |number| {
+        if modifier == 1 {
+            format!("\x1b[{number}~")
+        } else {
+            format!("\x1b[{number};{modifier}~")
+        }
+    };
+    Some(match key {
+        "tab" if !shift => "\t".into(),
+        "space" if ctrl => "\0".into(),
+        "enter" => "\r".into(),
+        "backspace" if ctrl => "\x08".into(),
+        "backspace" => "\x7f".into(),
+        "escape" => "\x1b".into(),
+        "delete" => tilde(3),
+        "insert" if !ctrl && !shift => tilde(2),
+        "pageup" if !shift => tilde(5),
+        "pagedown" if !shift => tilde(6),
+        "f5" => tilde(15),
+        "f6" => tilde(17),
+        "f7" => tilde(18),
+        "f8" => tilde(19),
+        "f9" => tilde(20),
+        "f10" => tilde(21),
+        "f11" => tilde(23),
+        "f12" => tilde(24),
         other => {
             let suffix = match other {
                 "up" => "A",
@@ -318,19 +337,21 @@ pub fn key(key: &str, ctrl: bool, shift: bool, application: bool) -> Option<Stri
                 "left" => "D",
                 "home" => "H",
                 "end" => "F",
+                "f1" => "P",
+                "f2" => "Q",
+                "f3" => "R",
+                "f4" => "S",
                 _ => return None,
             };
-            let prefix = match (ctrl, shift, application) {
-                (true, true, _) => "\x1b[1;6",
-                (true, _, _) => "\x1b[1;5",
-                (_, true, _) => "\x1b[1;2",
-                (_, _, true) => "\x1bO",
-                _ => "\x1b[",
-            };
-            return Some(format!("{prefix}{suffix}"));
+            if modifier != 1 {
+                format!("\x1b[1;{modifier}{suffix}")
+            } else if application || other.starts_with('f') {
+                format!("\x1bO{suffix}")
+            } else {
+                format!("\x1b[{suffix}")
+            }
         }
-    };
-    Some(seq.into())
+    })
 }
 
 #[cfg(test)]
