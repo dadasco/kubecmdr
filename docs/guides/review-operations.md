@@ -157,8 +157,15 @@ Only a zero exit permits dispatch to the private signed or guest workflow.
 
 Run `node .github/laptop-ci.mjs <daily-report-directory>` with GitHub CLI
 authenticated for ruleset read access. The command checks the live App
-requirements, dated marker, both target inventories and error list. It
-prints the scanned commit on success. It needs no private controller code
+requirements, dated marker and latest matching report. For the hosted
+GPUI scan, require exactly `aarch64-unknown-linux-musl` and
+`wasm32-unknown-unknown` in `ciTargets`. Both `verifiedTargets` and
+`errors` must be empty arrays. CI coverage grants no distribution rights.
+If the installed verifier still expects the targets in `verifiedTargets`,
+keep dispatch paused until the reviewed verifier and its pin are updated.
+Preserve the original scan report and marker.
+
+The check prints the scanned commit on success. It needs no private controller code
 and cannot launch a job. Install a reviewed, hash-pinned copy outside PR
 checkouts for unattended use. Never execute a candidate copy with credentials.
 
