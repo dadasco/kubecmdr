@@ -9,7 +9,7 @@ During a [source-only cutover](guides/publication.md#controlled-source-only-cuto
 | Platform | What you can check locally | What blocks distribution |
 | --- | --- | --- |
 | Apple Silicon | Use `npm run bundle:gpui -- --full` for the app or [audit a private DMG](#private-gpui-disk-image). | The direct DMG requires protected signing, notarization, verification and separate release clearance. |
-| Windows x64 | Build the [unsigned GPUI executable and installer](guides/windows.md#build-and-verification). | The preview and signing workflows still call the retired webview build. |
+| Windows x64 | Build the [unsigned GPUI executable and installer](guides/windows.md#build-and-verification). | The Windows GPUI graph and distribution terms need review. The hosted tag check also blocks versioned builds. |
 | Hosted Linux and browser | Test the [standalone image](guides/hosted.md) and [check the compiler records](#hosted-ci-evidence). | The approved GPUI scanner accepts CI builds only. It rejects release tags and release preparation. |
 
 The version and publication steps below apply once the affected workflows are ready and distribution has been cleared.
@@ -131,7 +131,12 @@ Follow the [third-party policy](open-source-policy.md). Fetch locked dependencie
 
 **Apple Silicon.** After signing, notarization and stapling, the protected workflow runs `node scripts/gpui-macos-release.mjs verify`. The [verifier](../scripts/gpui-macos-release.mjs) checks the mounted application against the candidate and writes `target/supply/desktop-compiler.json` and `target/supply/report.json`. Check the revision, disk image and notice hashes. The report must name `direct-dmg` as its channel, list only `aarch64-apple-darwin` in `verifiedTargets` and contain no errors. A private `review.json` cannot replace this evidence. The general desktop scanner still blocks Apple targets.
 
-**Windows x64.** Preserve the following checks when migrating the [Windows workflow](../.github/workflows/windows-exe.yml) to GPUI. The existing Tauri `--runner` wrapper calls `node scripts/compiler.mjs runner` to run the auditable build, inspect Cargo JSON messages and record the executable code hash. The final `node scripts/compiler.mjs finish BINARY` step binds the staged executable to `target/compiler/desktop.json`. Both downloads and the installed app need verification. The self-signed preview records the SHA-256 of the generated public certificate and verifies both copies during the payload scan. Tag builds reject these extra files. Keep Azure federation restricted to the protected `windows-signing` environment and release tags. Never authorize `windows-preview` for trusted signing.
+**Windows x64.** The [Windows workflow](../.github/workflows/windows-exe.yml) fetches both locked workspaces. For a tag, the Windows runtime graph must match the [reviewed pin](../policy/runtime-graphs.json) before the workflow supplies the Desktop client or logs in to Azure. The current pin covers the former desktop client. Review the GPUI graph, compiler units, archives, licensing and source obligations separately before authorizing distribution. Keep the existing source-only controls in place.
+
+1. The [builder](../scripts/gpui-windows.mjs) compiles `kubecmdr-gpui` from the GPUI lock with all six workflows enabled. The compiler record binds the revision, build mode, feature set and original executable hash. Keep the private build directory and Cargo output off the download path.
+2. Bundle the staged executable with NSIS and follow the [Windows verification steps](guides/windows.md#maintainer-builds). The tagged build receives the Google Desktop client only during compilation. Keep Azure federation restricted to the protected `windows-signing` environment and release tags. Never authorize `windows-preview` for trusted signing.
+3. After verification, `node scripts/gpui-windows.mjs finish` checks both download hashes and writes `target/compiler/desktop.json` for the final portable app. Self-signed previews require two matching public certificates. Tag builds reject them.
+4. The distribution scan uses `node scripts/supply.mjs --evidence target/compiler --out target/supply --desktop target/windows`. Require auditable `gpui-pods` metadata at `/portable/kubecmdr.exe`, a matching compiler record, the approved graph, complete notices and a clean advisory report. A successful unsigned PR test supplies no distribution clearance.
 
 ### Hosted CI evidence
 
