@@ -91,8 +91,16 @@ export function restrictedScope(row, a) {
   );
 }
 
-export function checkGraph(target, output) {
-  const app = targets.get(target);
+// Legacy inventory checks still use the original desktop pins. Only a
+// Windows GPUI build can select this separate application root.
+const windowsTarget = "x86_64-pc-windows-msvc";
+function graphRoot(target, windowsGpui) {
+  return windowsGpui && target === windowsTarget
+    ? "gpui-pods"
+    : targets.get(target);
+}
+export function checkGraph(target, output, windowsGpui = false) {
+  const app = graphRoot(target, windowsGpui);
   const lines = output.trimEnd().split(/\r?\n/);
   const root = lines
     .shift()
@@ -120,8 +128,8 @@ export function checkGraph(target, output) {
   }
 }
 
-function cargoTree(dir, target, edges) {
-  const app = targets.get(target);
+function cargoTree(dir, target, edges, windowsGpui) {
+  const app = graphRoot(target, windowsGpui);
   const args = [
     "tree",
     "--manifest-path",
@@ -150,14 +158,14 @@ function cargoTree(dir, target, edges) {
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
   });
-  checkGraph(target, output);
+  checkGraph(target, output, windowsGpui);
   return output;
 }
 
 // Exclude host proc macros here so cross-target checks are reproducible.
 // The broader graph and compiler checks above still cover host dependencies.
-export function runtimeUnits(dir, target) {
-  const output = cargoTree(dir, target, "normal,no-proc-macro");
+export function runtimeUnits(dir, target, windowsGpui = false) {
+  const output = cargoTree(dir, target, "normal,no-proc-macro", windowsGpui);
   return [
     ...new Set(
       output
@@ -243,6 +251,12 @@ export function verifyRestrictions(
   return verifyGraphs(rows, approvals, dir, builds, home, pins);
 }
 
+export function checkWindowsDistribution(dir) {
+  cargoTree(dir, windowsTarget, "normal,build", true);
+  const digest = graphHash(runtimeUnits(dir, windowsTarget, true));
+  reviewGraph(windowsTarget, normalPins()[windowsTarget], digest);
+}
+
 function normalPins() {
   return JSON.parse(
     readFileSync(new URL("../policy/runtime-graphs.json", import.meta.url)),
@@ -286,8 +300,14 @@ export function verifyMacInventoryRestrictions(rows, approvals, dir) {
 function verifyGraphs(rows, approvals, dir, builds, home, pins) {
   const graphs = {};
   for (const target of targets.keys()) {
-    cargoTree(dir, target, "normal,build");
-    const units = runtimeUnits(dir, target);
+    const windowsGpui = builds.some(
+      (b) =>
+        b.kind === "windows-gpui" &&
+        b.target === target &&
+        target === windowsTarget,
+    );
+    cargoTree(dir, target, "normal,build", windowsGpui);
+    const units = runtimeUnits(dir, target, windowsGpui);
     const digest = graphHash(units);
     reviewGraph(target, pins[target], digest);
     for (const build of builds.filter((b) => b.target === target))

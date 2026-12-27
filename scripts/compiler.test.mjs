@@ -381,3 +381,41 @@ test("winnow documentation and test units remain outside build intake", () => {
     /library scope/,
   );
 });
+
+test("Windows GPUI requires its own lock, full features and native platform", () => {
+  const wasm = fixture("wasm32-unknown-unknown");
+  const e = {
+    ...wasm,
+    kind: "windows-gpui",
+    target: "x86_64-pc-windows-msvc",
+    units: [
+      wasm.units[0],
+      lib("kubecmdr-core"),
+      lib("kubecmdr-engine"),
+      lib("kubecmdr-model"),
+      {
+        ...lib("gpui"),
+        version: "0.3.0",
+        features: ["default", "font-kit", "wayland", "windows-manifest", "x11"],
+      },
+      lib("gpui_platform_windows"),
+    ],
+  };
+  const check = (patch) => verifyCompiler({ ...e, ...patch }, e.kind, e.sha256);
+  check({});
+  for (const patch of [
+    { target: wasm.target },
+    { target: "aarch64-apple-darwin" },
+    { lockSHA256: lock },
+    { features: ["custom-protocol"] },
+    { features: ["live"] },
+    { units: e.units.slice(0, -1).concat(lib("gpui_platform_web")) },
+    { units: e.units.concat({ ...lib("dwrote"), version: "0.11.5" }) },
+    { units: e.units.concat(lib("tauri")) },
+    { units: e.units.concat({ ...lib("other"), kind: "bin" }) },
+    {
+      units: [{ ...e.units[0], name: "kubecmdr-desktop" }, ...e.units.slice(1)],
+    },
+  ])
+    assert.throws(() => check(patch));
+});

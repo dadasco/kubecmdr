@@ -8,6 +8,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const targets = {
   desktop: ["aarch64-apple-darwin", "x86_64-pc-windows-msvc"],
+  "windows-gpui": ["x86_64-pc-windows-msvc"],
   server: ["aarch64-unknown-linux-musl", "x86_64-unknown-linux-musl"],
   wasm: ["wasm32-unknown-unknown"],
 };
@@ -175,9 +176,10 @@ export function checkLibraryBuild(log) {
     throw Error("Missing reviewed GPUI library");
 }
 
+const gpuiBuild = (kind) => kind === "wasm" || kind === "windows-gpui";
 const lockfile = (kind) =>
-  kind === "wasm" ? "experiments/gpui-pods/Cargo.lock" : "Cargo.lock";
-const appName = (kind) => (kind === "wasm" ? "gpui-pods" : "kubecmdr-" + kind);
+  gpuiBuild(kind) ? "experiments/gpui-pods/Cargo.lock" : "Cargo.lock";
+const appName = (kind) => (gpuiBuild(kind) ? "gpui-pods" : "kubecmdr-" + kind);
 
 const restricted = new Set([
   "dbus",
@@ -216,7 +218,7 @@ export function verifyCompiler(evidence, kind, binarySha256) {
   const expected =
     kind === "desktop"
       ? ["custom-protocol"]
-      : kind === "wasm"
+      : gpuiBuild(kind)
         ? gpuiFeatures
         : [];
   requireEvidence(
@@ -243,7 +245,13 @@ export function verifyCompiler(evidence, kind, binarySha256) {
         u.features.every((x) => typeof x === "string"),
       "invalid unit",
     );
-    if (kind === "wasm") {
+    if (kind === "windows-gpui")
+      requireEvidence(
+        (u.kind !== "bin" || u.name === "gpui-pods") &&
+          !["tauri", "kubecmdr-desktop"].includes(u.name),
+        "unexpected Windows program",
+      );
+    if (gpuiBuild(kind)) {
       const id = "pkg:cargo/" + u.name + "@" + encodeURIComponent(u.version);
       requireEvidence(!isPreviewInventoryOnly(id), "inventory-only unit " + id);
       const rule = libraryRule(id);
@@ -262,6 +270,13 @@ export function verifyCompiler(evidence, kind, binarySha256) {
   }
   const required = {
     desktop: ["tauri", "kubecmdr-core"],
+    "windows-gpui": [
+      "gpui",
+      "gpui_platform_windows",
+      "kubecmdr-core",
+      "kubecmdr-engine",
+      "kubecmdr-model",
+    ],
     server: ["kubecmdr-core", "kubecmdr-engine"],
     wasm: ["wasm-bindgen", "kubecmdr-model", "gpui", "gpui_platform_web"],
   };

@@ -790,6 +790,12 @@ export function reconcile(
 ) {
   if (!components?.length) throw Error("No artifact packages detected");
   const known = new Map(inventory.map((row) => [row.id, row]));
+  const windowsRoot =
+    target === "desktop" && platform === "win32"
+      ? "pkg:cargo/gpui-pods@" +
+        parse(readFileSync("experiments/gpui-pods/Cargo.toml", "utf8")).package
+          .version
+      : null;
   if (target) {
     const hosted = target === "hosted";
     const path = hosted
@@ -812,9 +818,15 @@ export function reconcile(
         ),
     );
     if (
-      !audited.some(
-        (c) =>
-          internal.has(c.purl) && c.purl.startsWith("pkg:cargo/" + app + "@"),
+      windowsRoot &&
+      components.some((c) => c.purl?.startsWith("pkg:cargo/kubecmdr-desktop@"))
+    )
+      throw Error("Unexpected legacy Rust desktop package");
+    if (
+      !audited.some((c) =>
+        windowsRoot
+          ? c.purl === windowsRoot
+          : internal.has(c.purl) && c.purl.startsWith("pkg:cargo/" + app + "@"),
       ) ||
       !audited.some((c) => known.has(c.purl) && c.purl.startsWith("pkg:cargo/"))
     )
@@ -829,6 +841,7 @@ export function reconcile(
     .filter(
       (c) =>
         c.type !== "file" &&
+        !(windowsRoot && c.purl === windowsRoot) &&
         !internal.has(c.purl) &&
         !(target === "desktop" && platform === "win32" && desktopProduct(c)),
     )
@@ -1173,7 +1186,11 @@ async function main() {
             ? process.env.KUBECMDR_PREVIEW_CERT_SHA256
             : undefined,
         );
-        verifyCompiler(build, "desktop", payload.sha256);
+        verifyCompiler(
+          build,
+          process.platform === "win32" ? "windows-gpui" : "desktop",
+          payload.sha256,
+        );
         builds.push(build);
         save("desktop-compiler.json", { build, files: payload.hashes });
       }

@@ -218,9 +218,23 @@ test("OS or JS results alone do not prove Rust binary coverage", () => {
     ["darwin", "/Contents/MacOS/kubecmdr-desktop"],
     ["win32", "/portable/kubecmdr.exe"],
   ]) {
-    const app = audited(root("kubecmdr-desktop"), path);
+    const legacy = audited(root("kubecmdr-desktop"), path);
+    const app =
+      platform === "win32"
+        ? audited("pkg:cargo/gpui-pods@0.1.0", path)
+        : legacy;
     const dep = audited(rust.id, path);
     const helper = audited(rust.id, "/helper");
+    if (platform === "win32")
+      assert.throws(
+        () => reconcile([legacy, app, dep], [rust], "desktop", platform),
+        /legacy/,
+      );
+    if (platform === "win32")
+      assert.throws(
+        () => reconcile([legacy, dep], [rust], "desktop", platform),
+        /Rust/,
+      );
     assert.throws(
       () =>
         reconcile(
@@ -928,10 +942,7 @@ test("only Windows PE records for our exact app are first-party metadata", () =>
     ],
   });
   const dep = { id: "pkg:cargo/test@1.2.3" };
-  const rust = [
-    audited("pkg:cargo/kubecmdr-desktop@" + version),
-    audited(dep.id),
-  ];
+  const rust = [audited("pkg:cargo/gpui-pods@0.1.0"), audited(dep.id)];
   const scan = (components) =>
     reconcile([...rust, ...components], [dep], "desktop", "win32");
   const pe = (path) => ({
