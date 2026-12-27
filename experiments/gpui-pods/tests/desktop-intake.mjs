@@ -1,4 +1,4 @@
-// Local diagnostic only. Never feed this report into release approval.
+// Shared compiler checks. A standalone diagnostic does not authorize distribution.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -53,7 +53,7 @@ export function desktopTarget(bytes) {
   throw Error("Unexpected desktop executable format");
 }
 
-export function compareUnits(packages, graph, messages) {
+export function compareUnits(packages, graph, messages, localUnits = []) {
   const end = messages.at(-1);
   if (end?.reason !== "build-finished" || end.success !== true)
     throw Error("Incomplete desktop build");
@@ -96,6 +96,8 @@ export function compareUnits(packages, graph, messages) {
       : path.split("/").at(-1) + "@" + version;
     if (!path.startsWith("path+file:") || !local.has(name))
       throw Error("Compiler package outside the locked desktop graph");
+    if (kind === "bin" || kind === "lib")
+      localUnits.push({ id: "pkg:cargo/" + name, kind, features });
     if (kind === "bin") {
       if (
         !name.startsWith("gpui-pods@") ||
@@ -146,12 +148,13 @@ export function checkAssets(binary, packages, archive) {
   );
 }
 
-if (import.meta.main) {
-  const { values } = parseArgs({
-    options: { "internal-macos": { type: "boolean" } },
-  });
-  const internalOnly = values["internal-macos"];
-  const options = cargoOptions();
+export function inspectDesktop({
+  internalOnly = false,
+  auditable = false,
+  compilerLog,
+  env = process.env,
+} = {}) {
+  const options = cargoOptions(env);
   const target = execFileSync("rustc", ["-vV"], options).match(
     /^host: (\S+)/m,
   )?.[1];
@@ -166,17 +169,28 @@ if (import.meta.main) {
     checkMacGraph(target, graph, activePackages(packages, graph));
     checkMacNotices(appleNotices(noticeInputs(packages)).digests);
   }
-  const log = execFileSync(
-    "cargo",
-    [
-      ...binaryArgs(gpuiFeatures.join(",")),
-      "--offline",
-      "--target",
-      target,
-      "--message-format=json-render-diagnostics",
-    ],
-    { ...options, stdio: ["ignore", "pipe", "inherit"] },
-  );
+  const log =
+    compilerLog ??
+    execFileSync(
+      "cargo",
+      [
+        ...(auditable ? ["auditable"] : []),
+        ...binaryArgs(gpuiFeatures.join(",")),
+        "--offline",
+        "--target",
+        target,
+        "--message-format=json-render-diagnostics",
+      ],
+      {
+        ...options,
+        stdio: [
+          "ignore",
+          "pipe",
+          env.KUBECMDR_DESKTOP_OAUTH_JSON ? "pipe" : "inherit",
+        ],
+      },
+    );
+  const localUnits = [];
   const units = compareUnits(
     packages,
     graph,
@@ -184,6 +198,7 @@ if (import.meta.main) {
       .trim()
       .split(/\r?\n/)
       .map((line) => JSON.parse(line)),
+    localUnits,
   );
   const bytes = readFileSync(desktopArtifact(log));
   if (desktopTarget(bytes) !== target)
@@ -205,28 +220,40 @@ if (import.meta.main) {
   const assets = checkAssets(bytes, packages, archive);
   if (internalOnly) checkMacUnits(target, units);
   const internal = internalOnly ? internalMacReport(intake) : undefined;
-  console.log(
-    JSON.stringify(
-      {
-        target,
-        lockSHA256: sha(lock),
-        binarySHA256: sha(bytes),
-        assets,
-        intake,
-        internal,
-        units,
-      },
-      null,
-      2,
-    ),
-  );
-  if (
+  const report = {
+    target,
+    lockSHA256: sha(lock),
+    binarySHA256: sha(bytes),
+    assets,
+    intake,
+    internal,
+    units,
+  };
+  const blocked = Boolean(
     assets.some((asset) => asset.included) ||
     intake.missing.length ||
     (internal
       ? internal.unresolved.length
       : intake.held.length || intake.restricted.length) ||
-    intake.mismatch.length
-  )
-    process.exitCode = 1;
+    intake.mismatch.length,
+  );
+  return {
+    log,
+    report,
+    blocked,
+    packages,
+    graph,
+    localUnits,
+    binary: desktopArtifact(log),
+  };
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({
+    options: { "internal-macos": { type: "boolean" } },
+  });
+  const internalOnly = values["internal-macos"];
+  const { report, blocked } = inspectDesktop({ internalOnly });
+  console.log(JSON.stringify(report, null, 2));
+  if (blocked) process.exitCode = 1;
 }

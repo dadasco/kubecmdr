@@ -9,7 +9,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { preview, localEnv, stageWindows } from "./bundle-gpui.mjs";
+import {
+  preview,
+  localEnv,
+  stageWindows,
+  reviewImage,
+} from "./bundle-gpui.mjs";
 
 test("GPUI packages contain the native binary and have a separate preview identity", () => {
   const mac = preview("darwin", "arm64");
@@ -30,6 +35,8 @@ test("GPUI packages contain the native binary and have a separate preview identi
 test("local GPUI packaging excludes release credentials and configuration", () => {
   const env = localEnv({
     KUBECMDR_DESKTOP_OAUTH_JSON: "fixture",
+    MACOS_RELEASE_DESKTOP_OAUTH_JSON: "fixture",
+    WINDOWS_RELEASE_DESKTOP_OAUTH_JSON: "fixture",
     APPLE_ID: "fixture",
     apple_api_key_path: "fixture",
     TAURI_SIGNING_PRIVATE_KEY: "fixture",
@@ -62,3 +69,17 @@ test("Windows staging checks both payloads and refuses ambiguous installers", (t
   writeFileSync(join(nsis, "extra.exe"), "extra");
   assert.throws(() => stageWindows(stage, release, exe), /one NSIS/);
 });
+
+test(
+  "private disk images require the reviewed name, arm64 suffix and sibling stage",
+  { skip: process.platform === "win32" },
+  () => {
+    const app = "/private/stage/release/bundle/macos/kubecmdr.app";
+    assert.equal(
+      reviewImage(app, "1.2.3"),
+      "/private/stage/release/bundle/dmg/kubecmdr_1.2.3_aarch64.dmg",
+    );
+    assert.throws(() => reviewImage(app, "../image"));
+    assert.throws(() => reviewImage(app.replace("kubecmdr", "other"), "1.2.3"));
+  },
+);

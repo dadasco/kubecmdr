@@ -231,10 +231,7 @@ export function verifyRestrictions(
   home = process.env.CARGO_HOME || join(homedir(), ".cargo"),
   hostedCi = false,
 ) {
-  const graphs = {};
-  const pins = JSON.parse(
-    readFileSync(new URL("../policy/runtime-graphs.json", import.meta.url)),
-  );
+  const pins = normalPins();
   if (hostedCi) {
     const proposed = JSON.parse(
       readFileSync(new URL("../policy/gpui-intake/ci.json", import.meta.url)),
@@ -243,6 +240,51 @@ export function verifyRestrictions(
       if (app !== "kubecmdr-desktop") pins[target] = proposed.graphs[target];
     }
   }
+  return verifyGraphs(rows, approvals, dir, builds, home, pins);
+}
+
+function normalPins() {
+  return JSON.parse(
+    readFileSync(new URL("../policy/runtime-graphs.json", import.meta.url)),
+  );
+}
+
+// Only the private, lock-only DMG preflight uses these three inventory pins.
+// No caller can supply compiler evidence or a distribution target here.
+export function macInventoryPins() {
+  const inventory = JSON.parse(
+    readFileSync(
+      new URL(
+        "../policy/gpui-intake/macos-inventory-graphs.json",
+        import.meta.url,
+      ),
+    ),
+  );
+  const expected = [
+    "aarch64-unknown-linux-musl",
+    "wasm32-unknown-unknown",
+    "x86_64-unknown-linux-musl",
+  ];
+  if (
+    JSON.stringify(Object.keys(inventory).sort()) !== JSON.stringify(expected)
+  )
+    throw Error("Unexpected Mac inventory targets");
+  return { ...normalPins(), ...inventory };
+}
+
+export function verifyMacInventoryRestrictions(rows, approvals, dir) {
+  return verifyGraphs(
+    rows,
+    approvals,
+    dir,
+    [],
+    process.env.CARGO_HOME || join(homedir(), ".cargo"),
+    macInventoryPins(),
+  );
+}
+
+function verifyGraphs(rows, approvals, dir, builds, home, pins) {
+  const graphs = {};
   for (const target of targets.keys()) {
     cargoTree(dir, target, "normal,build");
     const units = runtimeUnits(dir, target);
