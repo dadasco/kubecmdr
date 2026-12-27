@@ -548,7 +548,7 @@ Open the full terminal link within 60 seconds. Keep it private because it grants
 
 ## Host for a team
 
-Build the Linux image with `docker build -t kubecmdr:test .`. The image builds its own web assets and runs `kubecmdr-server hosted --config /etc/kubecmdr/hosted.toml`. Configure a Web OAuth client, a mounted client secret, explicit allowlists and a private HTTPS proxy using the [hosted guide](docs/guides/hosted.md). Run one replica. Open the configured HTTPS origin and sign in with an allowed Google account. Hosted mode supports GKE only.
+Build the Linux image with `docker build -t kubecmdr:test .`. The image builds its own web assets and runs `kubecmdr-server hosted --config /etc/kubecmdr/hosted.toml`. Configure a Web OAuth client, a mounted client secret, explicit allowlists and a private HTTPS proxy using the [hosted guide](docs/guides/hosted.md). Run one replica. Open the configured HTTPS origin and sign in with an allowed Google account. Hosted mode supports GKE only. See the [current release status](docs/releasing.md#current-gpui-builds) before sharing an image.
 
 ## Verify the three builds
 
