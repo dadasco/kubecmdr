@@ -69,7 +69,9 @@ Expect-Failure { & "$PSScriptRoot/build-signed-windows.ps1" -TestThumbprint $pin
 'Preview policy checks passed'
 
 $env:KUBECMDR_DESKTOP_OAUTH_JSON = $null
-Expect-Failure { & "$PSScriptRoot/build-signed-windows.ps1" } 'Invalid Google Desktop OAuth client'
+$env:ARTIFACT_KIND = 'signed'
+Expect-Failure { & "$PSScriptRoot/build-windows-gpui.ps1" } 'Invalid Google Desktop OAuth client'
 $env:KUBECMDR_DESKTOP_OAUTH_JSON = '{"installed":{"client_id":"test","client_secret":"example"}}'
 node "$PSScriptRoot/check-desktop-oauth.mjs"
 if ($LASTEXITCODE -ne 0) { throw 'Expected a valid desktop client' }
+Expect-Failure { & "$PSScriptRoot/build-signed-windows.ps1" } 'Unexpected Windows signing context'

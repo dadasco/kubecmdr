@@ -49,6 +49,7 @@ jobs:
           rustup default stable-x86_64-pc-windows-msvc
           npm ci
           cargo fetch --locked
+          cargo fetch --locked --manifest-path experiments/gpui-pods/Cargo.toml
           node scripts/ci-tool.mjs cargo-auditable
       - &metadata
         name: Check release metadata
@@ -61,27 +62,23 @@ jobs:
             node scripts/release.mjs --base HEAD
           fi
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - run: ./scripts/private-temp.ps1
       - name: Check branch preview UI and native units
         shell: bash
         run: |
           rustup target add wasm32-unknown-unknown
           node scripts/ci-tool.mjs wasm-bindgen
           npm run build:web
-          node --test scripts/check-windows-binary.test.mjs
+          node --test scripts/check-windows-binary.test.mjs scripts/gpui-windows.test.mjs
           npm run typecheck
           npm test -- --run
           npm run test:gpui
           cargo test --lib --locked -p kubecmdr-desktop -p kubecmdr-local -p kubecmdr-engine -p kubecmdr-cluster -p kubecmdr-google -p kubecmdr-core
-      - &runner
-        name: Prepare auditable Cargo runner
-        shell: pwsh
-        run: |
-          # Tauri appends configured runner arguments after "build".
-          $runner = Join-Path $env:RUNNER_TEMP 'audit-runner.cmd'
-          Set-Content -Path $runner -Value '@node "%GITHUB_WORKSPACE%\scripts\compiler.mjs" runner %*' -Encoding ascii
-      - name: Build unsigned Windows preview
+      - name: Compile full GPUI preview with auditable Cargo metadata
+        run: ./scripts/build-windows-gpui.ps1
+      - name: Bundle unsigned Windows preview
         if: inputs.self_sign == false
-        run: npm run tauri build -- --runner "$env:RUNNER_TEMP/audit-runner.cmd" --bundles nsis -- --locked
+        run: node scripts/gpui-windows.mjs bundle
       - name: Build and verify self-signed Windows preview
         if: inputs.self_sign
         env:
@@ -95,7 +92,8 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: ./scripts/verify-windows.ps1 -Version $env:VERSION
       - &compiler
-        run: node scripts/compiler.mjs finish target/windows/portable/kubecmdr.exe
+        name: Bind Windows downloads to the verified GPUI compiler output
+        run: node scripts/gpui-windows.mjs finish
       - &inventory
         run: node scripts/supply.mjs --evidence target/compiler --out target/supply --desktop target/windows
       - &portable
@@ -146,7 +144,13 @@ jobs:
         run: ./scripts/prepare-windows-signing.ps1
       - *toolchain
       - *metadata
-      - *runner
+      - name: Check Windows GPUI distribution scope before using credentials
+        run: node scripts/gpui-windows.mjs distribution
+      - name: Compile full GPUI release with the Desktop client
+        if: github.ref_type == 'tag'
+        env:
+          KUBECMDR_DESKTOP_OAUTH_JSON: ${{ secrets.WINDOWS_RELEASE_DESKTOP_OAUTH_JSON }}
+        run: ./scripts/build-windows-gpui.ps1
       - name: Authenticate to Microsoft Artifact Signing
         if: github.ref_type == 'tag'
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -156,8 +160,6 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       - name: Sign NSIS payload, installer and portable app
         if: github.ref_type == 'tag'
-        env:
-          KUBECMDR_DESKTOP_OAUTH_JSON: ${{ secrets.WINDOWS_RELEASE_DESKTOP_OAUTH_JSON }}
         run: ./scripts/build-signed-windows.ps1
       - name: Verify startup, installation and removal
         timeout-minutes: 5
