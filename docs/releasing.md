@@ -4,6 +4,16 @@ The [changelog](../CHANGELOG.md) records dated release notes and pending changes
 
 During a [source-only cutover](guides/publication.md#controlled-source-only-cutover), suspend version preparation, tag pushes and release dispatches. Keep the macOS, Windows and versioned workflows disabled even after ordinary PR checks resume. Re-enabling distribution requires separate clearance for each platform. Use the [read-only Windows signing check](guides/windows.md#check-signing-while-releases-are-locked) to inspect configuration without enabling packaging or opening tag creation. Treat artifact uploads from this public repository as distribution.
 
+## Current GPUI builds
+
+| Platform | What you can check locally | What blocks distribution |
+| --- | --- | --- |
+| Apple Silicon | Use `npm run bundle:gpui -- --full` for the app or [audit a private DMG](#private-gpui-disk-image). | The direct DMG requires protected signing, notarization, verification and separate release clearance. |
+| Windows x64 | Build the [unsigned GPUI executable and installer](guides/windows.md#build-and-verification). | The preview and signing workflows still call the retired webview build. |
+| Hosted Linux and browser | Test the [standalone image](guides/hosted.md) and [check the compiler records](#hosted-ci-evidence). | The approved GPUI scanner accepts CI builds only. It rejects release tags and release preparation. |
+
+The version and publication steps below apply once the affected workflows are ready and distribution has been cleared.
+
 ## Prepare a version PR
 
 In **Actions → Prepare next release → Run workflow**, select `main`. Leave **Next version** blank to list tags without creating a branch. The form shows a snapshot. When adding or removing a `v` tag, update the version input description in the [workflow](../.github/workflows/prepare-release.yml). The [repository tags](https://github.com/dadasco/kubecmdr/tags) and each run summary show the live list.
@@ -28,13 +38,13 @@ The [Versioned build workflow](../.github/workflows/versioned.yml) starts on a `
 
 - The macOS runner checks the frontend, full Rust workspace and authenticated hosted stream. Run `node scripts/parity.mjs --workspace` to check the four required native scenarios in the full workspace output. The stream check uses `node scripts/check-image.mjs --stream-only --workspace` to retain the same Cargo package selection.
 - The Windows runner runs `node scripts/parity.mjs --windows` for the combined desktop, local, server, engine, cluster, Google and core suites, including integration tests.
-- The hosted job builds and scans the image and exercises its HTTPS endpoints, regardless of which files changed.
+- The hosted job calls the [dependency workflow](../.github/workflows/dependencies.yml). Its GPUI scan rejects a tag, so a successful PR scan cannot satisfy this release check.
 
-Both native jobs repeat their package selection with `--private-store` on a disposable runner. This separately exercises the ignored credential-store test and requires an explicit pass. The [native test caches](../CONTRIBUTING.md#native-test-caches) never supply signing inputs. All three jobs must pass before packaging or signing. The Windows and macOS workflows then verify the actual deliverables independently. A macOS distribution hold is recorded in the run summary and prevents the DMG job from starting. Windows remains eligible. For a manual Windows tag rebuild, select **Versioned build** and the existing tag. Branch previews retain their own smoke checks and artifact scans.
+Both native jobs repeat their package selection with `--private-store` on a disposable runner. This separately exercises the ignored credential-store test and requires an explicit pass. The [native test caches](../CONTRIBUTING.md#native-test-caches) never supply signing inputs. All three jobs must pass before packaging or signing. A macOS distribution hold skips the DMG job and appears in the run summary. Windows has a separate [packaging blocker](guides/windows.md#maintainer-builds).
 
 ## Collect release evidence
 
-**Public macOS distribution is on hold.** Keep packaging disabled pending review and merger of the channel controls, deployment protection and separate release clearance. A passing inventory or private disk image cannot lift this hold. The [direct GPUI DMG decision](open-source-policy.md#direct-apple-silicon-dmg) covers only the exact compiled dependencies and metadata for this channel. Keep the [general Apple holds](open-source-policy.md#cargo-inventory-restrictions) in place.
+**Public macOS distribution is on hold.** [PR #199](https://github.com/dadasco/kubecmdr/pull/199) added the direct DMG checks. Keep packaging disabled until the [release environment](#release-environment) passes its protection checks and maintainers separately clear distribution. A passing inventory or private disk image cannot lift this hold. The [direct GPUI DMG decision](open-source-policy.md#direct-apple-silicon-dmg) covers only the exact compiled dependencies and metadata for this channel. Keep the [general Apple holds](open-source-policy.md#cargo-inventory-restrictions) in place.
 
 The [direct DMG preflight](../scripts/gpui-macos-hold.mjs) checks the repository and owner IDs, protected ref, current main checkout, matching tag for a tag push and reviewed file hashes. It rejects PRs and local release commands. Versioned builds also read the DMG workflow status with read-only Actions access. A disabled workflow, missing evidence or unreadable status skips Mac packaging and records the hold in the summary. Check the workflow state and the protected revision before retrying. The deployment checks run again before requesting the release environment.
 
@@ -115,32 +125,49 @@ Both desktop workflows fetch full history and run `node scripts/release.mjs --ta
 
 ## Attach dependency evidence
 
-Follow the [third-party policy](open-source-policy.md). Use `cargo install cargo-auditable --locked --version '=0.7.8'` on local desktop builders and in the server build stage. Windows CI uses the [checksum-pinned upstream executable](../scripts/ci-tool.mjs) at that version. The self-signed branch preview records the SHA-256 of its generated public certificate and verifies both copies during the payload scan. Tag builds reject these extra files. Use `cargo auditable build` for the server and pass a wrapper path to Tauri with `--runner` to embed Rust package metadata. The [Mac builder](../scripts/gpui-macos-release.mjs) checks the GPUI compiler trace and matches the scanned application to the signed payload. The [Windows wrapper](../.github/workflows/windows-exe.yml) invokes `node scripts/compiler.mjs runner` with Tauri’s Cargo arguments. This runs the auditable build, checks Cargo JSON messages and records the executable code hash. After packaging, run `node scripts/compiler.mjs finish BINARY` with the actual staged executable to bind the final file and write `target/compiler/desktop.json`. Fetch locked dependencies for the scanner on each runner. Windows preview and tag builds use the same audit wrapper. The Windows job has OIDC token permission for Microsoft Artifact Signing. Keep Azure federation restricted to the protected `windows-signing` environment and release tags. Never authorize `windows-preview` for trusted signing.
+Follow the [third-party policy](open-source-policy.md). Fetch locked dependencies for the scanner on each runner. Use `cargo install cargo-auditable --locked --version '=0.7.8'` on local desktop builders and in the server build stage. Windows CI uses the [checksum-pinned upstream executable](../scripts/ci-tool.mjs) at that version.
 
-For hosted verification and script tests install Python 3.11 or later as `python3`. Allow temporary space for a Docker image archive. Check `runtime.json` against the immutable image ID, platform manifest and server checksum. Retain the report with the release evidence.
+### Desktop evidence
 
-Build the hosted image and export its compiler records from the same checkout and Docker build cache. Repeat separately for arm64 and amd64. Use fresh directories and keep each immutable image paired with its evidence. For example, run the following in a shell that stops on errors.
+**Apple Silicon.** After signing, notarization and stapling, the protected workflow runs `node scripts/gpui-macos-release.mjs verify`. The [verifier](../scripts/gpui-macos-release.mjs) checks the mounted application against the candidate and writes `target/supply/desktop-compiler.json` and `target/supply/report.json`. Check the revision, disk image and notice hashes. The report must name `direct-dmg` as its channel, list only `aarch64-apple-darwin` in `verifiedTargets` and contain no errors. A private `review.json` cannot replace this evidence. The general desktop scanner still blocks Apple targets.
+
+**Windows x64.** Preserve the following checks when migrating the [Windows workflow](../.github/workflows/windows-exe.yml) to GPUI. The existing Tauri `--runner` wrapper calls `node scripts/compiler.mjs runner` to run the auditable build, inspect Cargo JSON messages and record the executable code hash. The final `node scripts/compiler.mjs finish BINARY` step binds the staged executable to `target/compiler/desktop.json`. Both downloads and the installed app need verification. The self-signed preview records the SHA-256 of the generated public certificate and verifies both copies during the payload scan. Tag builds reject these extra files. Keep Azure federation restricted to the protected `windows-signing` environment and release tags. Never authorize `windows-preview` for trusted signing.
+
+### Hosted CI evidence
+
+For hosted verification and script tests install Python 3.11 or later as `python3`. Allow temporary space for a Docker image archive. Use the [dependency workflow](../.github/workflows/dependencies.yml) for untrusted changes. To reproduce the check on a trusted local revision, prepare the candidate and an independent checkout of the protected base in sibling directories. Name the base directory `trusted`. Follow the workflow’s tool installation, locked Cargo fetch and npm inventory steps.
+
+Run the following from the candidate root in a shell that stops on errors. Build one platform at a time, using the same Docker cache for the image and both compiler records. Repeat on arm64 and amd64 with fresh output directories.
 
 ```sh
 docker build -t kubecmdr:test .
 docker build --target evidence -t kubecmdr:evidence .
+mkdir -p target
 mkdir target/hosted-compiler
 id=$(docker create kubecmdr:evidence /bin/false)
 docker cp "$id:/server.json" target/hosted-compiler/server.json
 docker cp "$id:/wasm.json" target/hosted-compiler/wasm.json
 docker rm "$id"
 node scripts/check-image.mjs kubecmdr:test
+node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json \
+  --hosted kubecmdr:test --evidence target/hosted-compiler --out target/hosted-ci
 ```
+
+Check `target/hosted-ci/runtime.json` against the immutable image ID, platform manifest and server checksum. In `report.json`, expect zero errors, the matching Linux musl target and `wasm32-unknown-unknown` in `ciTargets`, and an empty `verifiedTargets` list. Keep the [hosted CI evidence](open-source-policy.md#hosted-gpui-transition-checks) private.
+
+### Distribution checklist
 
 Check the [filtered root](open-source-policy.md#exclude-media-types), graph checksums and compiler inventories. Verify the mounted DMG contains the same app as the staged directory and inspect the installed Windows payload as well as both downloads. Never attach build caches, raw compiler logs, SDK contents or dependency source exports outside the reviewed source kits.
 
 Use a fresh output directory for each scan. Ship the complete `MPL-SOURCES` folder alongside the notices. Verify its SHA256SUMS against the archives after downloading each release bundle. If any covered source differs from the original crate, stop and prepare the actual corresponding source before distribution.
 
-Run `node scripts/supply.mjs --evidence target/compiler --desktop target/release/bundle/macos/kubecmdr.app` on macOS, `node scripts/supply.mjs --evidence target/compiler --desktop target/windows` on Windows and `node scripts/supply.mjs --evidence target/hosted-compiler --hosted kubecmdr:test` against the final local image. Keep the results separate using `--out DIRECTORY` if sharing a workspace. Include the successful output directory (default `target/supply`) with each matching distribution, including both Windows downloads. Check the dependency and artifact CycloneDX files, THIRD-PARTY-NOTICES.txt and report.json. Bind them to the verified payload checksums or image digest. Retain failures privately and stop the release on any missing evidence or unresolved blocker.
+Include the successful distribution evidence with each matching download, including both Windows packages. Check the dependency and artifact CycloneDX files, `THIRD-PARTY-NOTICES.txt` and `report.json`. Bind them to the verified payload checksums or image digest. Retain failures privately and stop the release on any missing evidence or unresolved blocker.
 
 ## Verify hosted downloads
 
-1. From a clean, trusted release checkout, run `node scripts/supply.mjs --evidence target/hosted-compiler --hosted kubecmdr:test --prepare --out target/hosted-release` using a new directory per platform. This command requires the default reviewed policy. A scan with blockers cannot produce a release manifest. An ordinary scan or CI artifact alone cannot authorize release.
+**Hosted GPUI downloads are blocked.** The [CI verifier](../scripts/gpui-ci.mjs) rejects `--prepare` and tag scans. The following checks apply after a separate hosted release path is approved and implemented.
+
+1. From a clean, trusted release checkout, generate a distribution manifest with the reviewed release policy in a fresh directory per platform. Stop if any blockers remain.
 2. Record the printed manifest SHA-256 and the immutable image ID from `runtime.json` in the signed release evidence before staging. Inspect the complete source, build and installation instructions. Confirm that the independent Debian components remain separate from the application. Check the [distribution terms](open-source-policy.md#hosted-debian-source-and-notice-requirements). Verify that `DEBIAN-SOURCES`, `MPL-SOURCES`, notices, inventories, checksums and `image.tar` are all present.
 3. With authorization, stage the entire directory unchanged at one HTTPS location. Provide recipients direct access to the manifest, notices and source instructions alongside the image. Run `node scripts/hosted-delivery.mjs --url "$DOWNLOAD_DIRECTORY/" --sha256 "$RECORDED_SHA256" --image "$IMAGE_ID"` against the recipient path before promotion. Use the independently recorded values. The checker rejects redirects, inaccessible files, changed bytes and mismatched platforms. Keep the download path immutable and retain the verification result.
 4. Stop on any failure. A registry-only or other delivery method needs its own approved verification before use. This process performs no upload. Publication still needs separate authorization.

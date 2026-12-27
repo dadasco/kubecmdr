@@ -1,8 +1,20 @@
 # kubecmdr acceptance record
 
+## GPUI verification on 27 December 2026
+
+[PR #199](https://github.com/dadasco/kubecmdr/pull/199) completed the GPUI migration on [`main`](https://github.com/dadasco/kubecmdr/commit/3a4b7172a56fe1a728a438b4e2ec27ef11ddb749). The merged files match the tested revision `c838a5a`. Earlier dated entries below describe their original builds.
+
+| Check | Evidence | Scope |
+| --- | --- | --- |
+| [macOS](https://github.com/dadasco/kubecmdr/actions/runs/52069618946/job/161001190796) and [Windows](https://github.com/dadasco/kubecmdr/actions/runs/52069618946/job/161001190587) | Both passed the connected adapter and full GPUI suites, the desktop forwarding round trip and the disposable credential-store check. | Each runner completed three synthetic 10,000-Pod window trials. All six showed the changed row after 120 updates at scroll offset 180. |
+| [Browser and server](hosted.md#test-the-standalone-gpui-image) | The browser build, 64 Vitest tests and authenticated HTTPS stream check passed locally. | Synthetic users and cluster data covered subscription, cross-user denial, Pod changes and logout. |
+| [Private Apple Silicon DMG](../releasing.md#private-gpui-disk-image) | The local rehearsal verified the mounted app against compiler output and checked 385 runtime entries. | Ad hoc signing only. Developer ID signing, notarization and public distribution remain separate. |
+
+For a new revision, repeat [native parity](../../CONTRIBUTING.md#windows-and-macos-parity) and the [browser checks](../../experiments/gpui-pods/README.md#combined-development-build). Keep [authorized live checks](#authorized-live-checks), manual accessibility checks and signed installer testing separate from synthetic results.
+
 ## Desktop top bar
 
-Open Connections on Windows and macOS. Check that the logo starts 12 px from the left on Windows and clears the window controls on macOS (92 px from the left). Drag the window by the logo and check that the top bar buttons still respond.
+Open Connections on Windows and macOS. Check that the logo starts 12 px from the left on Windows and clears the window controls on macOS (92 px from the left). On macOS, double-click empty space in the top bar to maximize and restore. Enter full screen and check that the logo moves to the 12 px inset, **Exit Full Screen** is visible and leaving full screen restores the window controls. On Windows, maximize and restore with the native title bar. Verify the cluster menu stays aligned with its button on both platforms.
 
 ## Native OIDC
 
@@ -347,11 +359,11 @@ A local HTTP/1.1 fixture in Chrome accepted two of five launch attempts. With a 
 
 ## FluxCD Kustomization and HelmRelease graphs
 
-Run these checks in the packaged desktop WebView and hosted web build using the same synthetic host fixture. Repeat at desktop width and 375 px with a keyboard and a pointer.
+Use the same synthetic resources in the native GPUI app and the hosted web build. Test at desktop width with a keyboard and a pointer. Repeat at the 740 px desktop minimum and in a 375 px browser viewport.
 
-1. Expand a tree path, scroll, and open **Graph** for `default/checkout`. Confirm the graph loads only on activation and the local layout worker runs under the production content security policy without external requests or violations.
+1. Expand a tree path, scroll, and open **Graph** for `default/checkout`. Confirm the graph loads only on activation. In the browser, check that the GPUI canvas renders without external layout requests or content security policy violations.
    Choose **Expand** on a HelmRelease card. Verify its inventory opens in a box on the same canvas. Expand a Pod group within it, collapse the release, then open the same HelmRelease directly from the Flux tree. Verify a missing release inventory is distinguished from an empty one.
 2. Check that the root stays Ready. Follow the Deployment through its ReplicaSet to the crashing Pod. Verify the Service selects both Pods and there is one external ConfigMap. Check isolated objects, search, filters, minimap, pan, zoom and Fit.
 3. Open **Logs**, refresh graph health manually and wait for a 30-second refresh. Verify the same logs and viewport remain. Close Details and check focus returns to the card. Choose **Back** and verify expansion, scroll and focus on the original path. Remove that path and check focus falls back to the tree.
 4. Test denied and missing targets, absent inventory, remote inventory, a confirmed empty inventory and an interrupted refresh. Verify partial results identify their origin and Retry works. Replace a selected Pod or root with the same name and a new UID. Check the replacement never opens automatically.
-5. Generate 100 Deployments with one ReplicaSet and eight Pods each. Use Back during layout and confirm the worker stops promptly. Reopen, search, pan, fit and refresh statuses without restarting layout. Separately exceed the resolver edge limit and check the omission warning and Retry.
+5. Generate 100 Deployments with one ReplicaSet and eight Pods each. Use Back while a graph read is pending and check that late replies leave the tree unchanged. Reopen, search, pan, fit and refresh statuses without losing the viewport. Separately exceed the resolver edge limit and check the omission warning and Retry.

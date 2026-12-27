@@ -6,7 +6,9 @@ Copyright © 2026 Dadasco sp. z o.o. · [Business Source License 1.1](LICENSE)
 
 kubecmdr is a Kubernetes explorer. Inspect workloads, events, YAML, Pod logs and metrics in the Mac or Windows app, a local browser or a privately hosted browser session. Review and apply YAML edits to an existing resource using your Kubernetes permissions. [Pod Files](#pod-files) uses Kubernetes exec. [Browse Files](#browse-persistent-volumes) mounts persistent storage read-only in a temporary Job. The Rust host calls Kubernetes and Google APIs directly. You can connect without installing `kubectl` or `gcloud`.
 
-**Windows x64.** Check [Releases](https://github.com/dadasco/kubecmdr/releases) for signed downloads. The v0.3.0 build stopped before signing and has no Windows downloads. [Verify the publisher and checksum](docs/guides/windows.md#verify-a-signed-release) before running the installer or portable app. macOS downloads remain on hold. The [v0.1.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.1.0) and [v0.2.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) release pages retain third-party notices and source materials for earlier recipients.
+**GPUI is the current interface** on Apple Silicon, Windows x64 and the web. The desktop app runs natively. Local and hosted browsers load the same Rust interface as WebAssembly. Start with a source build below. The [GPUI verification record](docs/guides/acceptance.md) separates automated checks from live cluster and release testing.
+
+**Earlier downloads.** Check [Releases](https://github.com/dadasco/kubecmdr/releases) for signed downloads. The v0.3.0 build stopped before signing and has no Windows downloads. [Verify the publisher and checksum](docs/guides/windows.md#verify-a-signed-release) before running the installer or portable app. macOS downloads remain on hold. The [v0.1.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.1.0) and [v0.2.0](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) release pages retain third-party notices and source materials for earlier recipients.
 
 | Mode | Where credentials stay | Start here |
 | --- | --- | --- |
@@ -31,21 +33,28 @@ Use `exit` to end the shell. Its output stays visible until you close the tab. C
 
 ## Forward a TCP port
 
-In the Mac app or local browser, click a grey TCP port in **Pods** or **Services**. Check the destination, then leave the local port blank for automatic assignment or enter a port from 1 to 65535. Choose **Start forwarding**. HTTP and HTTPS enable browser actions. Automatic opening is optional.
+In the Mac or Windows app or a local browser, select a TCP port in **Pods** or **Network → Services**. Check the destination, then leave the local port blank for automatic assignment or enter a port from 1 to 65535. Choose **Start forwarding**. HTTP and HTTPS enable browser actions. Automatic opening is optional.
 
 A green port shows the assigned local port. Click it again or open **Network → Port Forwards** to copy the address, open a web port or stop forwarding. The list covers all namespaces on this connection. Switching clusters or disconnecting stops the forwards.
 
-**Other processes on this machine can use the listener** at `127.0.0.1`. Forward only trusted applications and stop when finished. See [permissions, Pod selection and session lifetime](docs/guides/local-web.md#port-forwarding). Hosted browser and Windows desktop sessions do not offer forwarding.
+**Other processes on this machine can use the listener** at `127.0.0.1`. Forward only trusted applications and stop when finished. See [permissions, Pod selection and session lifetime](docs/guides/local-web.md#port-forwarding). Hosted sessions do not offer forwarding.
 
 ## License
 
-Open **kubecmdr → About kubecmdr** on Mac or click the kubecmdr icon in the browser to read the full terms. The Mac window opens at 800 × 700. Resize the window or scroll through the license and third-party notices.
+Select the kubecmdr logo in the desktop app or browser to read the full terms. On Mac you can also choose **kubecmdr → About kubecmdr**. Resize the window or scroll through the license and third-party notices.
 
 The [license](LICENSE) permits non-production use and includes a personal-use grant and a 14-day evaluation for organizations. Other production use requires a commercial license from Dadasco sp. z o.o. The change license is AGPL v3 or later, effective December 10, 2029 or the fourth anniversary of the version’s first public distribution, whichever comes first.
 
 ## Build the Mac app
 
-Use macOS 13 or later with Apple Command Line Tools, stable Rust and Cargo, Node.js LTS and npm. For a local app, run `npm ci` and `npm run bundle:gpui -- --full` from the repository root. You can [import your own Google client](docs/guides/google.md#configure-a-desktop-client) in the app.
+On an Apple Silicon Mac with macOS 13 or later, install Apple Command Line Tools, stable Rust and Cargo, Node.js 24.2 or newer and npm. From the repository root, build and launch the app with
+
+```sh
+npm ci
+npm run dev
+```
+
+For a Finder or Dock launch, run `npm run bundle:gpui -- --full` and open **kubecmdr GPUI.app** at the path printed by the command. Each build creates a new folder under `target/gpui-preview-*`. The app uses your desktop profile. Local packages omit the built-in Google client. You can [import your own client](docs/guides/google.md#configure-a-desktop-client) in the app.
 
 For a private Apple Silicon DMG rehearsal, follow the [build and review instructions](docs/releasing.md#private-gpui-disk-image). Use `node scripts/gpui-macos-audit.mjs --dmg` after preparing the checked tools and archives. This checks an ad hoc disk image with no embedded OAuth client. The public workflow remains on hold. The protected workflow uses `npm run build:dmg` to prepare its GPUI candidate. Signing, notarization and final verification run in separate steps.
 
@@ -53,11 +62,11 @@ For a private Apple Silicon DMG rehearsal, follow the [build and review instruct
 
 On **Connections**, choose a saved cluster or a connection method under **Add cluster**. To use **Kubeconfig**, pick a trusted file or select a context from `~/.kube/config`. Use verified HTTPS. Current macOS and Windows x64 source builds support [OIDC kubeconfigs](docs/guides/oidc.md#check-an-existing-kubeconfig), static bearer tokens and client certificates in both the desktop app and local web server. OIDC can renew access automatically with a usable refresh token. If the app asks for a static token or certificate, [check the credential message](docs/guides/oidc.md#troubleshoot-a-credential-message). Refreshed tokens stay in [private storage](docs/guides/oidc.md#decide-whether-to-share-tokens) unless you enable sharing for an eligible file under `~/.kube/`. Executable credential plugins are unsupported.
 
-For GKE in a configured Mac build, select **Google Sign-In → Sign in with Google** and choose your account in the default browser. You can also use a local authorized-user ADC file. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
+For GKE in a configured Mac or Windows build, select **Google Sign-In → Sign in with Google** and choose your account in the default browser. You can also use a local authorized-user ADC file. Follow the [Google setup guide](docs/guides/google.md). Keep credential files outside this repository. Missing Google configuration leaves kubeconfig available.
 
 ## Switch and manage clusters
 
-On the Mac, click the cluster name in the window title bar. In a browser, click it in the top bar. Choose a saved cluster or trusted kubeconfig context to switch connections.
+Select the cluster name in the top bar on desktop or in a browser. Choose a saved cluster or trusted kubeconfig context to switch connections.
 
 **Save current cluster** gives this connection a display name. **Add cluster** opens the connection choices and offers to save a new entry after you connect. **Disconnect** returns to Connections.
 
@@ -144,7 +153,7 @@ A dash means the resource has no status to display. If every row in the current 
 
 ### Services
 
-Open **Network → Services** to compare addresses and ports. On Mac and local web, select an individual TCP port to [forward it locally](#forward-a-tcp-port). Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.
+Open **Network → Services** to compare addresses and ports. On desktop and local web, select an individual TCP port to [forward it locally](#forward-a-tcp-port). Select **Status** to sort by Service type. A load balancer keeps the **LoadBalancer** label while it waits for an address.
 
 | Column | How to read it |
 | --- | --- |
@@ -212,7 +221,7 @@ In **Logs**, use **Find** to see a match in context or **Filter** to show only m
 
 ### Edit resource YAML
 
-Select an existing resource, open **YAML** and choose **Edit YAML**. **Review changes** previews the patch with Kubernetes. Check the target and proposed field changes, then select **Apply** to send the patch. Mac and local browser sessions support editing by default. Hosted deployments require operator opt-in. See the [YAML editing guide](docs/guides/yaml-editing.md) for permissions, conflicts and limits.
+Select an existing resource, open **YAML** and choose **Edit YAML**. **Review changes** previews the patch with Kubernetes. Check the target and proposed field changes, then select **Apply** to send the patch. Desktop and local browser sessions support editing by default. Hosted deployments require operator opt-in. See the [YAML editing guide](docs/guides/yaml-editing.md) for permissions, conflicts and limits.
 
 ### Pod Files
 
@@ -397,7 +406,7 @@ If the Metrics API becomes available after you connect or API discovery failed t
 | Purple double check | Completed successfully |
 | Gray question mark | Status unknown |
 
-**Ports** lists unique declared container ports and protocols. Select a TCP button to [forward a port](#forward-a-tcp-port) on Mac or local web. **Controlled by** shows the immediate controller, so a Deployment-managed Pod typically shows its ReplicaSet.
+**Ports** lists unique declared container ports and protocols. Select a TCP button to [forward a port](#forward-a-tcp-port) on desktop or local web. **Controlled by** shows the immediate controller, so a Deployment-managed Pod typically shows its ReplicaSet.
 
 **CPU** and **Memory** show live usage in millicores and MiB. The list reads the Metrics API every 15 seconds and requires `list` on `pods` in the `metrics.k8s.io` API group. All namespaces uses one cluster-wide list. Selecting specific namespaces issues a list per namespace, with additional requests for pagination. Missing, stale or incomplete measurements appear as `—`. A zero is a measured value. Sort by usage to find the busiest Pods first or last. Missing values stay at the bottom.
 
@@ -465,20 +474,29 @@ If you cannot list namespaces, type an exact namespace name and press Enter. Up 
 
 For a clean native Windows build, follow the [PowerShell instructions](docs/guides/windows.md#build-and-verification). The Cargo path needs no browser assets or npm packages.
 
-After `npm ci`, use `npm run dev` to build and launch the native GPUI app. The desktop and browser builds enable the same six workflows. The host still checks permissions and capabilities for each operation. See the [GPUI guide](experiments/gpui-pods/README.md#connected-preview) for a read-only build and feature switches. Local builds are for development while [dependency review](docs/open-source-policy.md#gpui-preview-intake) continues.
+After `npm ci`, use `npm run dev` to build and launch the native GPUI app. The desktop and browser builds enable the same six workflows. The host still checks permissions and capabilities for each operation. See the [GPUI guide](experiments/gpui-pods/README.md#combined-development-build) for read-only builds and individual feature switches. To check both clients, install the [web tools](#build-the-browser-ui) first.
 
 ```sh
 npm run build:desktop
 npm run test:gpui
-npm test -- --run
+npm run build:web
 npm run typecheck
+npm test -- --run
 ```
 
 ## Build the browser UI
 
 The browser runs the shared Rust resource model as WebAssembly. Both browser modes use the Rust server for authentication, cluster reads, streaming, Deployment and StatefulSet actions and eligible YAML edits. The server embeds the web assets at build time.
 
-With `npm ci` complete, bootstrap the web tools once from the repository root on Apple Silicon. This installs a separate stable compiler and matching WASM standard library under `target/tools`, leaving Homebrew Rust and your shell profile unchanged. Repeat after `cargo clean`.
+After `npm ci`, choose one toolchain from the repository root.
+
+### Existing rustup installation on Mac or Windows
+
+Run `rustup target add wasm32-unknown-unknown`, then [install the binding tool and build](#install-the-binding-tool-and-build).
+
+### Isolated Apple Silicon toolchain
+
+Bootstrap the web tools once from the repository root. This installs a separate stable compiler and matching WASM standard library under `target/tools`, leaving Homebrew Rust and your shell profile unchanged. Repeat after `cargo clean`.
 
 ```sh
 (
@@ -493,17 +511,24 @@ With `npm ci` complete, bootstrap the web tools once from the repository root on
   RUSTUP_HOME="$PWD/rustup" CARGO_HOME="$PWD/cargo" RUSTUP_INIT_SKIP_PATH_CHECK=yes \
     ./rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.100.1 --target wasm32-unknown-unknown
 )
-cargo install wasm-bindgen-cli --version '=0.2.130' --locked --root target/tools --bin wasm-bindgen
 ```
 
-For a local Apple Silicon toolchain, run these exports from the repository root in each new shell before building. Skip them when using a system toolchain with the WASM target and matching CLI already on PATH.
+For this isolated setup, run the following in each new shell before installing tools or building.
 
 ```sh
 export RUSTUP_HOME="$PWD/target/tools/rustup"
 export PATH="$PWD/target/tools/cargo/bin:$PWD/target/tools/bin:$PATH"
 ```
 
-Build from the root. The browser bundles the GPUI view and Rust model in one WebAssembly module under `dist/gpui`. Rebuild the server after changing the web assets.
+### Install the binding tool and build
+
+Both toolchains need the CLI version that matches `wasm-bindgen` in the [GPUI lockfile](experiments/gpui-pods/Cargo.lock). Install it once from the repository root. The build looks in `target/tools/bin` before searching your PATH.
+
+```sh
+cargo install wasm-bindgen-cli --version '=0.2.130' --locked --root target/tools --bin wasm-bindgen
+```
+
+Build and test the shared GPUI view and Rust model. The browser loads one WebAssembly module from `dist/gpui`. Rebuild the server after changing the web assets.
 
 ```sh
 cargo test --locked -p kubecmdr-model --test parity
@@ -513,18 +538,17 @@ npm test -- --run
 
 ## Run in a local browser
 
-After building the browser UI on your Mac, run
+After building the browser UI, start the local server from the repository root on Mac or Windows. Repeat both steps after changing the web client.
 
 ```sh
-cargo build --locked --release -p kubecmdr-server
-target/release/kubecmdr-server local
+cargo run --locked --release -p kubecmdr-server -- local
 ```
 
 Open the full terminal link within 60 seconds. Keep it private because it grants access to the server's local profile. Press Enter for a fresh link for each tab or reload. Stop the server with Ctrl-C. The [local browser guide](docs/guides/local-web.md) covers trusted kubeconfig, ADC and Google Desktop client options.
 
 ## Host for a team
 
-Build the Linux image with `docker build -t kubecmdr:test .`. The image builds its own web assets and runs `kubecmdr-server hosted --config /etc/kubecmdr/hosted.toml`. Configure a Web OAuth client, a mounted client secret, explicit allowlists and a private HTTPS proxy using the [hosted guide](docs/guides/hosted.md). Run one replica. Open the configured HTTPS origin and sign in with an allowed Google account. Hosted mode supports GKE only.
+Build the Linux image with `docker build -t kubecmdr:test .`. The image builds its own web assets and runs `kubecmdr-server hosted --config /etc/kubecmdr/hosted.toml`. Configure a Web OAuth client, a mounted client secret, explicit allowlists and a private HTTPS proxy using the [hosted guide](docs/guides/hosted.md). Run one replica. Open the configured HTTPS origin and sign in with an allowed Google account. Hosted mode supports GKE only. See the [current release status](docs/releasing.md#current-gpui-builds) before sharing an image.
 
 ## Verify the three builds
 
