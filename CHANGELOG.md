@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Updated the [GPUI build guide](README.md#develop) for desktop and browser users. The [forwarding instructions](README.md#forward-a-tcp-port) now cover Windows x64 as well as macOS and local web.
+
 - Run the full GPUI suite inside the existing native PR checks on macOS and Windows. Keep the protected workflow definition unchanged.
 
 - Limit the Apple distribution exception to verified GPUI disk images for Apple Silicon. Skip Mac packaging when the release workflow is disabled or its status cannot be verified.

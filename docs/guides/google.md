@@ -20,7 +20,7 @@ The v0.2.0 Windows preview and the v0.3.1 release build omit the Google client. 
 
 To sign in now, choose **Advanced → Import client**, select a [Google Desktop OAuth client JSON file](#configure-a-desktop-client) and keep it in place. Choose **Sign in with Google** and complete consent in your browser. You can also connect with a trusted kubeconfig that works without Google Sign-In.
 
-The next signed Windows release after v0.3.1 will include the client. Once available, download the installer or extract the portable ZIP. [Verify the executable](windows.md#verify-a-signed-release) before running the installer or launching the new portable `kubecmdr.exe`. Both versions share settings on the same Windows account.
+For a signed Windows release, check the release notes for the included client. Download the installer or extract the portable ZIP. [Verify the executable](windows.md#verify-a-signed-release) before running the installer or launching the new portable `kubecmdr.exe`. Both versions share settings on the same Windows account.
 
 ## Google Sign-In on this Mac
 
@@ -28,7 +28,7 @@ With a configured Mac installer, no client import is required. In the Mac app, o
 
 **Advanced** shows which client is active. To override it, choose **Import client** and select a Google Desktop OAuth JSON file. Keep that file in place. Choose **Use built-in client** to reset future sign-ins. Saved accounts continue to use their original client. If a custom file is unavailable, restore it at the original path or sign in again with an available client.
 
-If the app says **No built-in client in this build**, import a custom client or [build locally](../../README.md#build-the-mac-app) with your client. Updating a GitHub Actions secret only affects future builds. It does not update an installed app.
+The [local Mac package](../../README.md#build-the-mac-app) omits the built-in client. If the app says **No built-in client in this build**, use **Advanced → Import client**. Rebuilding the local package does not embed the imported file.
 
 ### Configure a desktop client
 

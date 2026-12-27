@@ -2,9 +2,11 @@
 
 [Build locally](#build-and-verification) with the Windows toolchain. If you already have the v0.2.0 preview files, [verify them here](#verify-v020). The [v0.2.0 release page](https://github.com/dadasco/kubecmdr/releases/tag/v0.2.0) retains the third-party notices and source materials.
 
+The current Windows source build runs the native GPUI client. It supports [TCP port forwarding](../../README.md#forward-a-tcp-port), [Pod shells](../../README.md#pod-shells), [Pod Files](../../README.md#pod-files) and [volume browsing](../../README.md#browse-persistent-volumes) with the same permissions and confirmations as macOS. Historical installers may have different capabilities.
+
 ## Google Sign-In
 
-The next signed release after v0.3.1 will include a Google client in both the installer and the portable app. Existing downloads stay unchanged. See [how to sign in or recover from a missing client](google.md#google-sign-in-on-windows).
+Local GPUI packages omit the built-in Google client. Use **Google Sign-In → Advanced → Import client** to supply a Desktop OAuth client. See [how to sign in or recover from a missing client](google.md#google-sign-in-on-windows).
 
 ## Local OIDC in source builds
 
