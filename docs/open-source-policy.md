@@ -211,6 +211,16 @@ The approved direct DMG runtime graph contains 378 registry packages and seven l
 
 Keep Apple SDK files, dependency source exports, examples and tests outside this scope. The decision does not cover the Mac App Store, another architecture, the retired webview, publication or release credentials. The general [inventory controls](#cargo-inventory-restrictions) continue to apply outside this exact review.
 
+### Windows x64 portable and NSIS
+
+On 28 December 2026 Dadasco approved [113 exact GPUI decisions](../policy/gpui-intake/windows.json) at `ca60ebe` for the Windows x64 portable program and its NSIS installation. These cover 100 runtime and 13 build-only packages. Require the exact declarations, selections, notice hashes and archive checksums. Retain the GPUI and read-fonts library exclusions. Keep the two dual obligations and all supplementary credits, including the Windows renderer and AccessKit credits. Shared packages still require application approvals.
+
+The [Windows preflight](../scripts/windows-distribution.mjs) checks all five platform graphs. Only the Windows review uses the new GPUI desktop hashes. The runtime has 350 registry packages and seven local crates. The full graph has 410 registry packages and includes host tools and build scripts. Verify each feature combination against the trace. The three Linux and browser hashes cover inventory only. Preserve the general desktop pins, Apple holds and hosted release block.
+
+The same review allows 92 exact identifiers in the executable’s cargo-auditable metadata. Require the 70 normal identifiers in the portable Syft scan and the other 22 only with the embedded build label. Check that all 92 remain absent from the runtime and build graphs and the compiler trace. These entries grant no rights to use code or ship sources. The separately approved build dependency `unicode-ident` 1.0.27 carries a normal metadata label and must stay outside the runtime graph.
+
+Scan the complete lock inventory and the Windows package for advisories. Deliver verified notices for compiled packages and artwork with both downloads. No compiled package in this review requires an MPL source archive. Keep inactive archives out of the downloads. Any missing evidence, unexpected component, unresolved advisory or changed scope stops the [package check](../scripts/windows-supply.mjs). The decision excludes branch previews, other architectures, signing and publication.
+
 ### Hosted GPUI transition checks
 
 On 26 December 2026 the maintainer approved the [exact inputs](../policy/gpui-intake/ci.json) from `5221883` for hosted CI only. The decision covers 21 input hashes and three runtime graph hashes. Any change to these inputs or graphs requires a new review. Existing license decisions and restrictions remain in force. The scanner must still verify the image, compiler records, notices and advisories. The CI report cannot approve distribution.
