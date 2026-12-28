@@ -1,5 +1,6 @@
 // Private review of the separate GPUI decisions. This omits application
 // approvals except shared Apple evidence, and cannot authorize distribution.
+import { extraction } from "../../../scripts/ci-tool.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -134,7 +135,9 @@ function archiveComponent(id, pkg, bytes, credit, approval) {
   const temp = mkdtempSync(join(tmpdir(), "gpui-notice-"));
   try {
     const name = pkg.name + "-" + pkg.version;
-    execFileSync("tar", ["-xzf", "-", "-C", temp, name], { input: bytes });
+    // Keep drive letters out of archive arguments, including under Git Bash.
+    const { command, cwd } = extraction(temp, name);
+    execFileSync(command, ["-xzf", "-", name], { cwd, input: bytes });
     const dir = join(temp, name);
     const manifest = parse(
       readFileSync(join(dir, "Cargo.toml"), "utf8"),

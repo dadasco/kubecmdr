@@ -8,7 +8,7 @@ if ($env:GITHUB_EVENT_NAME -ne 'pull_request' -or $env:RUNNER_ENVIRONMENT -ne 'g
 
 pwsh -NoProfile -File "$PSScriptRoot/windows-signature.test.ps1"
 if ($LASTEXITCODE -ne 0) { throw 'Signing policy tests failed' }
-node --test scripts/check-windows-binary.test.mjs scripts/gpui-windows.test.mjs scripts/windows-distribution.test.mjs scripts/windows-embedded.test.mjs
+node --test scripts/check-windows-binary.test.mjs scripts/gpui-windows.test.mjs scripts/windows-distribution.test.mjs scripts/windows-embedded.test.mjs experiments/gpui-pods/tests/notices.test.mjs
 if ($LASTEXITCODE -ne 0) { throw 'GPUI packaging tests failed' }
 
 $env:ARTIFACT_KIND = 'unsigned'

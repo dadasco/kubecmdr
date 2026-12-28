@@ -8,6 +8,7 @@ import {
   scopes,
   verifyRestrictions,
 } from "./restrictions.mjs";
+import { extraction } from "./ci-tool.mjs";
 import { verifyCompiler, verifyEmbeddedWasm } from "./compiler.mjs";
 import { stageDebian, validDebian } from "./debian.mjs";
 import { seal } from "./hosted-delivery.mjs";
@@ -936,7 +937,7 @@ async function install(name, dir, archivePath) {
     throw Error("Download or checksum failure: " + archive);
   writeFileSync(join(dir, archive), bytes);
   const exe = name + (win ? ".exe" : "");
-  execute("tar", ["-xf", archive, exe], dir);
+  execute(extraction(dir, exe).command, ["-xf", archive, exe], dir);
   return join(dir, exe);
 }
 

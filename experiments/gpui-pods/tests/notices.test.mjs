@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { extraction } from "../../../scripts/ci-tool.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -109,7 +110,8 @@ function fixture(t, { license = "MIT", root = true } = {}) {
     join(dir, ".reuse/dep5"),
     "Copyright: Example\r\nLicense: MIT\r\n",
   );
-  const bytes = execFileSync("tar", ["-czf", "-", "-C", temp, name]);
+  const { command, cwd } = extraction(temp, name);
+  const bytes = execFileSync(command, ["-czf", "-", name], { cwd });
   const integrity = createHash("sha256").update(bytes).digest("hex");
   const pkg = {
     name: "example",
