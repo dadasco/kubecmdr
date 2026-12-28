@@ -251,12 +251,6 @@ export function verifyRestrictions(
   return verifyGraphs(rows, approvals, dir, builds, home, pins);
 }
 
-export function checkWindowsDistribution(dir) {
-  cargoTree(dir, windowsTarget, "normal,build", true);
-  const digest = graphHash(runtimeUnits(dir, windowsTarget, true));
-  reviewGraph(windowsTarget, normalPins()[windowsTarget], digest);
-}
-
 // A Windows-only review cannot replace any pin used by the general scanner.
 export function windowsInventoryPins() {
   const { inventoryGraphs, target, runtimeGraphSHA256, channel } =

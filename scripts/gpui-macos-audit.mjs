@@ -143,6 +143,18 @@ export function reviewMacPayload({
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 export function reviewMacArtwork(bytes, payload) {
+  const icon = readFileSync(
+    new URL("../src-tauri/icons/icon.icns", import.meta.url),
+  );
+  if (
+    !bytes.includes(icon) ||
+    payload.hashes["Contents/Resources/icon.icns"] !== hash(icon)
+  )
+    throw Error("Incomplete DMG artwork or credits");
+  return reviewDesktopArtwork(bytes);
+}
+
+export function reviewDesktopArtwork(bytes) {
   const root = resolve(import.meta.dirname, "..");
   const read = (name) => readFileSync(join(root, name));
   const source = artworkSource(root);
@@ -157,14 +169,11 @@ export function reviewMacArtwork(bytes, payload) {
   const svgs = Object.values(
     JSON.parse(read("experiments/gpui-pods/assets/lucide.json")),
   );
-  const icon = read("src-tauri/icons/icon.icns");
   if (
     svgs.length !== 54 ||
     svgs.some((svg) => !bytes.includes(svg)) ||
     !bytes.includes(source.notice) ||
-    !bytes.includes(read("src/port-side.svg")) ||
-    !bytes.includes(icon) ||
-    payload.hashes["Contents/Resources/icon.icns"] !== hash(icon)
+    !bytes.includes(read("src/port-side.svg"))
   )
     throw Error("Incomplete DMG artwork or credits");
   return {
@@ -214,7 +223,7 @@ export function checkDmgAdvisories(ids, reports) {
         errors.push([file, id, finding, severity].join(" "));
     }
   if (errors.length)
-    throw Error("DMG advisory review required: " + errors.join("\n"));
+    throw Error("Desktop advisory review required: " + errors.join("\n"));
 }
 
 // Normalize signatures on disposable copies only. Removing a signature alone

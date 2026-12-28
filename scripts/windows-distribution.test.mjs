@@ -161,3 +161,45 @@ test("Windows Syft requires exactly the normal labels at the portable executable
   ])
     assert.throws(() => check(rows));
 });
+
+test("only signed tags report verified targets and unsigned PRs are isolated", async () => {
+  const { windowsScanTargets } = await import("./windows-supply.mjs");
+  const revision = "2".repeat(40);
+  const tag = {
+    GITHUB_SHA: revision,
+    GITHUB_ACTIONS: "true",
+    GITHUB_REPOSITORY: "dadasco/kubecmdr",
+    RUNNER_OS: "Windows",
+    RUNNER_ARCH: "X64",
+    RUNNER_ENVIRONMENT: "github-hosted",
+    GITHUB_EVENT_NAME: "push",
+    ARTIFACT_KIND: "signed",
+    GITHUB_REF_TYPE: "tag",
+    GITHUB_REF: "refs/tags/v1.0.0",
+  };
+  const check = (env) => windowsScanTargets(env, revision, "1.0.0");
+  const pr = {
+    ...tag,
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_REF: "refs/pull/42/merge",
+    GITHUB_REF_TYPE: "branch",
+    ARTIFACT_KIND: "unsigned",
+  };
+  assert.deepEqual(check(tag), { verifiedTargets: [policy.target] });
+  assert.deepEqual(check(pr), {
+    ciTargets: [policy.target],
+    verifiedTargets: [],
+  });
+  for (const key of Object.keys(tag))
+    assert.throws(() => check({ ...tag, [key]: "wrong" }));
+  for (const kind of ["unsigned", "self-signed", "signed"])
+    assert.throws(() =>
+      check({
+        ...pr,
+        GITHUB_EVENT_NAME: "workflow_dispatch",
+        GITHUB_REF: "refs/heads/main",
+        ARTIFACT_KIND: kind,
+      }),
+    );
+  assert.throws(() => check({ ...pr, ARTIFACT_KIND: "signed" }));
+});

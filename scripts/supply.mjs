@@ -903,7 +903,8 @@ function execute(cmd, args, cwd) {
   });
 }
 
-export async function scanMacApp(app, dir, archivePath) {
+export { scanDesktopApp as scanMacApp };
+export async function scanDesktopApp(app, dir, archivePath) {
   const syft = await install("syft", dir, archivePath);
   return JSON.parse(execute(syft, ["dir:" + app, "-o", "cyclonedx-json"], dir));
 }
@@ -940,15 +941,16 @@ async function install(name, dir, archivePath) {
 }
 
 export function scanMacLocks(dir, archivePath) {
-  return scanMacBills(dir, archivePath, ["dependencies.cdx.json"]);
+  return scanDesktopBills(dir, archivePath, ["dependencies.cdx.json"]);
 }
-export function scanMacDependencies(dir, archivePath) {
-  return scanMacBills(dir, archivePath, [
+export { scanDesktopDependencies as scanMacDependencies };
+export function scanDesktopDependencies(dir, archivePath) {
+  return scanDesktopBills(dir, archivePath, [
     "app.cdx.json",
     "dependencies.cdx.json",
   ]);
 }
-async function scanMacBills(dir, archivePath, files) {
+async function scanDesktopBills(dir, archivePath, files) {
   const grype = await install("grype", dir, archivePath);
   const reports = [];
   for (const file of files) {
@@ -962,7 +964,7 @@ async function scanMacBills(dir, archivePath, files) {
       !Array.isArray(report.matches) ||
       report.ignoredMatches?.length
     )
-      throw Error("Incomplete DMG advisory scan for " + file);
+      throw Error("Incomplete desktop advisory scan for " + file);
     const matches = report.matches.map(({ artifact, vulnerability }) => ({
       id: artifact.purl,
       finding: vulnerability.id,
@@ -1071,6 +1073,19 @@ async function main() {
     throw Error(
       "prepare requires a hosted-only scan, trusted default policy and a fresh output directory",
     );
+  if (desktop && process.platform === "win32") {
+    if (
+      hosted ||
+      prepare ||
+      policyPath !== "policy/dependencies.json" ||
+      evidenceDir !== "target/compiler" ||
+      desktop !== "target/windows" ||
+      out !== "target/supply"
+    )
+      throw Error("Expected an isolated Windows package scan");
+    const { scanWindows } = await import("./windows-supply.mjs");
+    return scanWindows();
+  }
   // Hosted verification always uses the independent, CI-only GPUI checker.
   const ci = hosted ? await import("./gpui-ci.mjs") : null;
   ci?.requireCiContext({ hosted, desktop, prepare, policyPath });
@@ -1173,9 +1188,7 @@ async function main() {
         const triple =
           process.platform === "darwin" && process.arch === "arm64"
             ? "aarch64-apple-darwin"
-            : process.platform === "win32" && process.arch === "x64"
-              ? "x86_64-pc-windows-msvc"
-              : null;
+            : null;
         if (!triple || build.target !== triple)
           throw Error("unsupported desktop build");
         checkOccurrences(result.components, triple);
@@ -1186,11 +1199,7 @@ async function main() {
             ? process.env.KUBECMDR_PREVIEW_CERT_SHA256
             : undefined,
         );
-        verifyCompiler(
-          build,
-          process.platform === "win32" ? "windows-gpui" : "desktop",
-          payload.sha256,
-        );
+        verifyCompiler(build, "desktop", payload.sha256);
         builds.push(build);
         save("desktop-compiler.json", { build, files: payload.hashes });
       }
