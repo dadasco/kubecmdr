@@ -71,9 +71,9 @@ Reloading the page ends the local session and clears terminal scrollback. If the
 
 ## Port forwarding
 
-In the Mac app or local browser, click a grey TCP port in **Pods** or **Network → Services**. Check the cluster, namespace and destination before choosing **Start forwarding**. Hosted browser and Windows desktop sessions do not offer this action.
+On macOS or Windows, select a TCP port in **Pods** or **Network → Services** in the desktop app or local browser. Check the cluster, namespace and destination before choosing **Start forwarding**. Hosted sessions do not offer this action.
 
-For example, select Service port `80:30080/TCP` with target port `8080`. Set the local port to `8888` and choose HTTP. The green button shows `80:30080/TCP → :8888`. Open `http://127.0.0.1:8888` to reach port 8080 on the selected Pod. If 8888 is busy, leave the field blank for automatic assignment. HTTP and HTTPS choose the browser URL scheme. Select **TCP only** for other clients such as a database console.
+For example, select Service port `80:30080/TCP` with target port `8080`. Set the local port to `8888` and choose HTTP. The green button shows `80:30080/TCP → :8888`. Open `http://127.0.0.1:8888` to reach port 8080 on the selected Pod. If 8888 is busy, leave the field blank for automatic assignment. HTTP and HTTPS choose the browser URL scheme. Select **TCP** for other clients such as a database console.
 
 The Rust host listens on `127.0.0.1` only. Other processes on the same machine can connect to that address. Use **Copy** for the exact address and port. If the browser blocks automatic opening, choose **Open** on the active forward.
 

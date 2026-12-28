@@ -120,6 +120,29 @@ export function runPodsReplay(platform, privateStore, run = execFileSync) {
   run(process.execPath, ["tests/native-replay.mjs"], options);
 }
 
+// Exercise the actual NSIS payload once on the disposable hosted Windows runner.
+// Local development and the private credential-store pass never install software.
+export function runWindowsPackaging(
+  platform,
+  mode,
+  privateStore,
+  env,
+  run = execFileSync,
+) {
+  if (
+    platform !== "win32" ||
+    mode !== undefined ||
+    privateStore ||
+    env.GITHUB_ACTIONS !== "true" ||
+    env.GITHUB_EVENT_NAME !== "pull_request" ||
+    env.RUNNER_ENVIRONMENT !== "github-hosted"
+  )
+    return;
+  run("pwsh", ["-NoProfile", "-File", "scripts/test-windows-package.ps1"], {
+    stdio: "inherit",
+  });
+}
+
 async function runTests({ args, verify }) {
   console.log("cargo", ...args);
   const result = spawn("cargo", args, {
@@ -147,6 +170,7 @@ if (import.meta.main) {
   const privateStore = process.argv.includes("--private-store");
   const args = testArgs(mode, privateStore);
   runGpuiInputChecks(mode, privateStore);
+  runWindowsPackaging(process.platform, mode, privateStore, process.env);
   runPodsReplay(process.platform, privateStore);
   for (const suite of gpuiSuites(mode, privateStore)) await runTests(suite);
   await runTests({

@@ -4,7 +4,7 @@ GPUI is the desktop, local web and hosted web client. Use `npm run dev` to start
 
 ## Connected preview
 
-Use the [workstation setup](../../CONTRIBUTING.md#prepare-a-workstation). Desktop needs the native Rust toolchain and platform prerequisites. For web, also run `npm ci` and install the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130. Run the commands below from the repository root. Use Git Bash with the native Rust toolchain on Windows. The desktop and local server require macOS or Windows.
+Follow the [workstation setup](../../CONTRIBUTING.md#prepare-a-workstation) and run `npm ci` at the repository root. Install the [WebAssembly tools](../../README.md#build-the-browser-ui) for browser builds. On Windows, use Developer PowerShell for the native [Cargo build](../../docs/guides/windows.md#build-and-verification) or npm commands. The compatibility scripts ending in `.sh` require Bash.
 
 ```sh
 npm run build:desktop
@@ -18,7 +18,7 @@ cargo test --manifest-path experiments/gpui-pods/Cargo.toml --release --locked -
 cargo run --manifest-path experiments/gpui-pods/Cargo.toml --release --locked --all-features --bin kubecmdr-gpui
 ```
 
-The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The preview lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. Use the [cluster menu](#cluster-menu) to save or switch connections. Choose **Disconnect** to return to the chooser.
+The desktop executable reads the existing Desktop profile. If CARGO_TARGET_DIR is set, use its release directory instead. The app lists configured contexts, saved connections and Google projects. Select a context or choose a project, cluster and endpoint to connect. Use the [cluster menu](#cluster-menu) to save or switch connections. Choose **Disconnect** to return to the chooser.
 
 Build the browser assets before running the server. It serves the same client at `/`, `/index.html` and `/assets/gpui.html`.
 
@@ -44,7 +44,7 @@ Run `npm run bundle:gpui -- --full` from the repository root after `npm ci`. Omi
 - On Apple Silicon the output is an ad hoc signed **kubecmdr GPUI.app**. The script checks its signature, architecture, files and linked libraries.
 - On Windows x64 the command builds a portable executable and an NSIS installer with SHA-256 files. It runs the GUI subsystem and icon checks. The installer skips the WebView2 runtime because the GPUI window is native.
 
-Use these local packages for development only. The command removes release OAuth and signing variables from its build environment. The packages have no notarization or Windows release signature. Keep using the supported release jobs for distribution.
+Use these local packages for development only. The command removes release OAuth and signing variables from its build environment. The packages have no notarization or Windows release signature. Check the [release guide](../../docs/releasing.md) for the controls required before distribution.
 
 ### Check dependency intake
 
@@ -128,6 +128,23 @@ cargo run --locked -p kubecmdr-server -- local
 
 Use these npm commands from the repository root in PowerShell or a macOS shell. The older `build-live.sh` commands call the same [builder](../../scripts/build-gpui.mjs). Substitute `desktop` or `web` for `both` to build one target. Explicit flags override the combined option. For example, `GPUI_WORKLOAD_ACTIONS=0 GPUI_YAML_EDITS=0 bash experiments/gpui-pods/build-live.sh web --full` leaves those two workflows out. The remaining features can still have side effects. Run `bash experiments/gpui-pods/tests/build-profile.sh` to check the resolved options without launching the app.
 
+The connected browser checks use installed Chrome and intercepted responses. Install the test driver once from `experiments/gpui-pods`.
+
+```sh
+npm install --prefix ../../target/browser --ignore-scripts --no-audit playwright-core@1.66.1
+```
+
+To check that the client hides unavailable actions, clear the six feature overrides and run `npm run build:gpui -- web` from the repository root. From `experiments/gpui-pods`, run each check against that read-only bundle.
+
+```sh
+node tests/connected.mjs --yaml-disabled
+node tests/connected.mjs --actions-disabled
+node tests/connected.mjs --access-disabled
+node tests/connected.mjs --shells-disabled
+```
+
+Restore the full browser bundle with `npm run build:web` at the root. Rebuild and restart the local server to embed it.
+
 For a combined build, run `node tests/connected.mjs --yaml-edit --with-files` from the preview directory. Use `--with-files` with the other YAML checks too, since the Files tab changes the position of YAML.
 
 ### Browser keyboard feedback
@@ -198,7 +215,7 @@ The connected explorer supports discovery, name filtering, sorting, namespace se
 - If you scroll the focused checkbox out of view, the first Space or Enter brings it back. Press again to toggle it.
 - Escape closes the picker and returns focus to the toolbar button. Closing the picker cancels outstanding discovery.
 
-Generic kinds show their API group and version. Configuration headers stay visible even when the list is empty. The Status column on generic resources appears when a visible row has a status. Select a Secret to see its type and sorted key names. The preview renders only visible keys. The standard preview offers no editing, shells, forwarding or file operations. Standard host authorization still applies. The preview is not an authorization boundary.
+Generic kinds show their API group and version. Configuration headers stay visible even when the list is empty. The Status column on generic resources appears when a visible row has a status. Select a Secret to see its type and sorted key names. GPUI renders only visible keys. The read-only build omits editing, workload actions, shells, forwarding and file operations. The host enforces authorization independently of the UI.
 
 Open **Cluster → FluxCD** when a supported namespaced Flux API is discovered. The tree spans all namespaces. Counts include Flux objects once each. Expand a source, Kustomization, HelmRelease or controller to trace its children. Choose a resource name for details. Secret and undiscovered resource names have no detail action. Unlinked objects lack a reachable source or form a cycle.
 
@@ -324,7 +341,7 @@ If the API response lacks a valid Date header or the server preview changes the 
 
 If a field conflicts, compare **Original**, **Current** and **Draft**. Choose **Use current value** to keep the live value in your draft. Under **Edits changed by Kubernetes**, compare your draft with the Kubernetes preview and revise those edits in the editor. Apply stays disabled until you have a review without conflicts. A changed or expired review needs fresh confirmation. If the result is uncertain, check the resource before trying again. Copy a draft before closing a stale editor. Authentication loss can end the session without saving.
 
-For isolated verification, run the following in `experiments/gpui-pods` after the enabled build. The desktop adapter test uses a temporary profile and a loopback Kubernetes fixture. The browser tests intercept host requests. With the standard build, run `node tests/connected.mjs --yaml-disabled` to check that host permission alone cannot enable editing.
+For isolated verification, run the following in `experiments/gpui-pods` after the enabled build. The desktop adapter test uses a temporary profile and a loopback Kubernetes fixture. The browser tests intercept host requests. With the read-only browser build, run `node tests/connected.mjs --yaml-disabled` to check that host permission alone cannot enable editing.
 
 ```sh
 cargo test --locked --release --features yaml-edits
@@ -354,9 +371,9 @@ Each command gets its own permission check. A late reply preserves the highlight
 - **Scale** loads the current count and version. Scaling to zero stops all replicas. Scaling down a StatefulSet can delete persistent volume claims under its retention policy.
 - **Delete** requires typing the name exactly. Deletion affects managed resources and may also remove claims.
 
-If the watch becomes stale, reopen the dialog after refreshing. If a submission times out, check the workload before trying again. After submission, the dialog closes and the list refreshes automatically. A green message above the table means Kubernetes accepted the request. An amber alert explains a failure or an uncertain result. Both messages use the same layout and wrap on narrow screens. Use **Dismiss notification** to clear it. Changing resource, namespace scope or connection also clears it. Restore standard builds by unsetting both switches, rebuilding the preview and rebuilding the web server.
+If the watch becomes stale, reopen the dialog after refreshing. If a submission times out, check the workload before trying again. After submission, the dialog closes and the list refreshes automatically. A green message above the table means Kubernetes accepted the request. An amber alert explains a failure or an uncertain result. Both messages use the same layout and wrap on narrow screens. Use **Dismiss notification** to clear it. Changing resource, namespace scope or connection also clears it. To restore all workflows, clear the feature overrides, run `npm run build:gpui -- both --full` at the root and rebuild the server.
 
-From `experiments/gpui-pods`, run `cargo test --locked --release --features workload-actions` against the temporary profile. Use `node tests/connected.mjs --workload-actions` with the enabled browser build and `node tests/connected.mjs --actions-disabled` with the standard build. Both use a synthetic host.
+From `experiments/gpui-pods`, run `cargo test --locked --release --features workload-actions` against the temporary profile. Use `node tests/connected.mjs --workload-actions` with the enabled browser build and `node tests/connected.mjs --actions-disabled` with the read-only browser build. Both use a synthetic host.
 
 ### Optional port forwarding
 
@@ -385,7 +402,7 @@ Select a Pod and open **Files**. Review the warning before choosing **Enable Fil
 
 The tree loads folders on demand and reuses their listings until refreshed. Refreshing a folder clears its cached descendants. Changing containers clears the tree and preview. Container files and [volumes](#optional-volume-browser) share the view. Their permissions and sessions remain separate.
 
-From `experiments/gpui-pods`, run `cargo test --locked --release --features port-forwards,pod-files`. Use `node tests/connected.mjs --forwards` and `node tests/connected.mjs --files` with both switches enabled. Rebuild without the switches and run `node tests/connected.mjs --access-disabled`. These checks use synthetic hosts.
+From `experiments/gpui-pods`, run `cargo test --locked --release --features port-forwards,pod-files`. Use `node tests/connected.mjs --forwards` and `node tests/connected.mjs --files` with both switches enabled. Rebuild with `npm run build:gpui -- web` at the root with no feature overrides. Return to `experiments/gpui-pods` and run `node tests/connected.mjs --access-disabled`. These checks use synthetic hosts.
 
 ### Optional volume browser
 
@@ -396,11 +413,11 @@ Build with `GPUI_VOLUME_BROWSER=1 bash experiments/gpui-pods/build-live.sh`. If 
 3. Choose **Open browser**. Allow pop-ups in the browser. Use the tree, path bar, **Show hidden** and **Refresh** to inspect folders. Select a regular file for a preview up to 1 MiB. Links and special files show metadata only. Large text previews use pages of 500 lines. **Extend** adds 30 minutes when the server permits it.
 4. Choose **End session** or close the window. On macOS, **File → Close Window** (Command-W) also closes the active volume browser. If cleanup is pending, check the named Job. For a [released volume](../../README.md#browse-a-released-volume), confirm the recovery namespace and replacement of the stale claim reference separately. Check both the Job and temporary PVC after interruption. **Verify the PV still uses Retain before removing the PVC.** See [cleanup verification](../../docs/guides/acceptance.md#verify-volume-cleanup).
 
-Run `cargo test --locked --release --features volume-browser` and `node tests/connected.mjs --volumes` from `experiments/gpui-pods` with the enabled web bundle. The desktop tests use a local simulated Kubernetes API. The browser checks use a synthetic host and a separate window. Rebuild without the flag to remove the action.
+Run `cargo test --locked --release --features volume-browser` and `node tests/connected.mjs --volumes` from `experiments/gpui-pods` with the enabled web bundle. The desktop tests use a local simulated Kubernetes API. The browser checks use a synthetic host and a separate window. Use the read-only browser build to check that the action disappears.
 
 ### Optional Pod shells
 
-From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/build-live.sh`. Rebuild and restart the feature-enabled server for the local web preview. This option is independent of YAML editing and workload actions. Hosted web keeps shells disabled. To return to the standard preview, rebuild without any optional switches.
+From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/build-live.sh`. Rebuild and restart the feature-enabled server for the local web preview. This option is independent of YAML editing and workload actions. Hosted web keeps shells disabled. Use `npm run build:gpui -- both` with no overrides for a read-only build.
 
 **A shell can change the container and access its data and credentials.** Use a disposable environment. Follow the [Pod shell prerequisites](../../README.md#pod-shells). In Pods, select a Pod, open Containers and expand a running container. Choose **Start Pod Shell**. Verify the cluster, namespace, Pod and container in the dock before typing or pasting. Local web allows two active sessions.
 
@@ -411,7 +428,7 @@ From the repository root, run `GPUI_POD_SHELLS=1 bash experiments/gpui-pods/buil
 
 The Rust terminal keeps 2,000 scrollback rows per tab. Programs that request focus reporting receive the current state and changes when you enter or leave their terminal. It reports mouse buttons, movement and wheel events in cells or logical pixels according to the mode requested by the program. Hold Shift to select text locally. It ignores remote clipboard requests, hyperlinks and title changes. The preview does not implement all xterm escape sequences or terminal search.
 
-From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the standard bundle. Both use a synthetic host.
+From `experiments/gpui-pods`, run `cargo test --locked --release --features pod-shells` for the terminal model and local TLS fixture. Run `node tests/connected.mjs --shells` with the enabled browser bundle and `node tests/connected.mjs --shells-disabled` with the read-only browser bundle. Both use a synthetic host.
 
 ### Verify connected behavior
 

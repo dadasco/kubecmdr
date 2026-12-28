@@ -790,6 +790,12 @@ export function reconcile(
 ) {
   if (!components?.length) throw Error("No artifact packages detected");
   const known = new Map(inventory.map((row) => [row.id, row]));
+  const windowsRoot =
+    target === "desktop" && platform === "win32"
+      ? "pkg:cargo/gpui-pods@" +
+        parse(readFileSync("experiments/gpui-pods/Cargo.toml", "utf8")).package
+          .version
+      : null;
   if (target) {
     const hosted = target === "hosted";
     const path = hosted
@@ -812,9 +818,15 @@ export function reconcile(
         ),
     );
     if (
-      !audited.some(
-        (c) =>
-          internal.has(c.purl) && c.purl.startsWith("pkg:cargo/" + app + "@"),
+      windowsRoot &&
+      components.some((c) => c.purl?.startsWith("pkg:cargo/kubecmdr-desktop@"))
+    )
+      throw Error("Unexpected legacy Rust desktop package");
+    if (
+      !audited.some((c) =>
+        windowsRoot
+          ? c.purl === windowsRoot
+          : internal.has(c.purl) && c.purl.startsWith("pkg:cargo/" + app + "@"),
       ) ||
       !audited.some((c) => known.has(c.purl) && c.purl.startsWith("pkg:cargo/"))
     )
@@ -829,6 +841,7 @@ export function reconcile(
     .filter(
       (c) =>
         c.type !== "file" &&
+        !(windowsRoot && c.purl === windowsRoot) &&
         !internal.has(c.purl) &&
         !(target === "desktop" && platform === "win32" && desktopProduct(c)),
     )
@@ -890,7 +903,11 @@ function execute(cmd, args, cwd) {
   });
 }
 
-async function install(name, dir) {
+export async function scanMacApp(app, dir, archivePath) {
+  const syft = await install("syft", dir, archivePath);
+  return JSON.parse(execute(syft, ["dir:" + app, "-o", "cyclonedx-json"], dir));
+}
+async function install(name, dir, archivePath) {
   const [version, hashes] = pins[name];
   const win = process.platform === "win32";
   const platform =
@@ -907,9 +924,14 @@ async function install(name, dir) {
     version +
     "/" +
     archive;
-  const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!response.ok || sha(bytes) !== hashes[platform])
+  let bytes;
+  if (archivePath) bytes = readFileSync(archivePath);
+  else {
+    const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
+    if (!response.ok) throw Error("Download failed: " + archive);
+    bytes = Buffer.from(await response.arrayBuffer());
+  }
+  if (sha(bytes) !== hashes[platform])
     throw Error("Download or checksum failure: " + archive);
   writeFileSync(join(dir, archive), bytes);
   const exe = name + (win ? ".exe" : "");
@@ -917,7 +939,41 @@ async function install(name, dir) {
   return join(dir, exe);
 }
 
-function bill(rows) {
+export function scanMacLocks(dir, archivePath) {
+  return scanMacBills(dir, archivePath, ["dependencies.cdx.json"]);
+}
+export function scanMacDependencies(dir, archivePath) {
+  return scanMacBills(dir, archivePath, [
+    "app.cdx.json",
+    "dependencies.cdx.json",
+  ]);
+}
+async function scanMacBills(dir, archivePath, files) {
+  const grype = await install("grype", dir, archivePath);
+  const reports = [];
+  for (const file of files) {
+    const report = JSON.parse(
+      execute(grype, ["sbom:" + join(dir, file), "-o", "json"], dir),
+    );
+    const db = report.descriptor?.db?.status;
+    if (
+      !db?.valid ||
+      !db.built ||
+      !Array.isArray(report.matches) ||
+      report.ignoredMatches?.length
+    )
+      throw Error("Incomplete DMG advisory scan for " + file);
+    const matches = report.matches.map(({ artifact, vulnerability }) => ({
+      id: artifact.purl,
+      finding: vulnerability.id,
+      severity: vulnerability.severity,
+    }));
+    reports.push({ file, database: db.built, matches });
+  }
+  return reports;
+}
+
+export function bill(rows) {
   const components = rows.map(({ id, license }) => {
     const [name, version] = id
       .split(/[?#]/)[0]
@@ -1130,7 +1186,11 @@ async function main() {
             ? process.env.KUBECMDR_PREVIEW_CERT_SHA256
             : undefined,
         );
-        verifyCompiler(build, "desktop", payload.sha256);
+        verifyCompiler(
+          build,
+          process.platform === "win32" ? "windows-gpui" : "desktop",
+          payload.sha256,
+        );
         builds.push(build);
         save("desktop-compiler.json", { build, files: payload.hashes });
       }

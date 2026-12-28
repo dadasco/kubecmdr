@@ -12,6 +12,7 @@ import {
 import {
   checkGraph,
   graphHash,
+  macInventoryPins,
   reviewGraph,
   matchUnits,
   vendorTree,
@@ -206,6 +207,25 @@ test("every runtime graph needs an exact trusted pin", () => {
   }
 });
 
+test("Mac inventory changes only the three reviewed non-desktop graphs", () => {
+  const ordinary = JSON.parse(readFileSync("policy/runtime-graphs.json"));
+  assert.deepEqual(macInventoryPins(), {
+    ...ordinary,
+    ...{
+      "aarch64-unknown-linux-musl":
+        "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
+      "x86_64-unknown-linux-musl":
+        "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
+      "wasm32-unknown-unknown":
+        "aea53ee05976b7c2a65fcf5407d26b3f568bfbc87fe820c0fd2c6c6c1f8e4527",
+    },
+  });
+  for (const [target, hash] of Object.entries(macInventoryPins())) {
+    if (ordinary[target] !== hash)
+      assert.throws(() => reviewGraph(target, ordinary[target], hash));
+  }
+});
+
 test("the browser requires the full GPUI graph and rejects the former client", () => {
   const wasm = "wasm32-unknown-unknown";
   const old = "kubecmdr-wasm v0.3.3\nkubecmdr-model v0.1.0";
@@ -215,4 +235,22 @@ test("the browser requires the full GPUI graph and rejects the former client", (
   assert.throws(() => checkGraph(wasm, old));
   assert.throws(() => checkGraph(wasm, gpui.replace("pod-files,", "")));
   assert.throws(() => checkGraph(wasm, gpui + "\ndbus v0.9.12"));
+});
+
+test("Windows release checks use the GPUI graph independently of historical inventory", () => {
+  const target = "x86_64-pc-windows-msvc";
+  const native =
+    "gpui-pods v0.1.0 (C:/work) live,pod-files,pod-shells,port-forwards,volume-browser,workload-actions,yaml-edits\nserde v1.0.0 derive";
+  const old =
+    "kubecmdr-desktop v0.3.3 (C:/work) custom-protocol\nserde v1.0.0 derive";
+  checkGraph(target, native, true);
+  checkGraph(target, old);
+  assert.throws(() => checkGraph(target, old, true));
+  assert.throws(() => checkGraph(target, native));
+  assert.throws(() =>
+    checkGraph(target, native + "\nlibdbus-sys v0.2.7", true),
+  );
+  assert.throws(() =>
+    checkGraph(target, native.replace("pod-files,", ""), true),
+  );
 });

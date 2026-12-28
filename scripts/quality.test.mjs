@@ -650,10 +650,28 @@ for (const [filename, workflow] of workflows) {
         "eligibility",
       ]);
       assert.equal(eligibility.environment, undefined);
+      for (const stage of [eligibility, job])
+        assert.equal(
+          stage.steps.find((s) => s.uses?.startsWith("actions/checkout@")).with[
+            "fetch-depth"
+          ],
+          0,
+        );
+      assert.deepEqual(eligibility.permissions, {
+        contents: "read",
+        actions: "read",
+      });
+      delete eligibility.permissions;
+      assert.deepEqual(eligibility.steps.at(-2), {
+        name: "Verify Mac deployment protections before requesting the environment",
+        env: { GH_TOKEN: "${{ github.token }}" },
+        run: "node scripts/gpui-macos-environment.mjs",
+      });
+
       assert.equal(eligibility["continue-on-error"], undefined);
       assert.equal(
         eligibility.steps.at(-1).run,
-        "node scripts/restrictions.mjs --check-macos",
+        "node scripts/gpui-macos-hold.mjs",
       );
       assert.equal(eligibility.steps.at(-1).if, undefined);
       assert.equal(eligibility.steps.at(-1)["continue-on-error"], undefined);
@@ -664,18 +682,79 @@ for (const [filename, workflow] of workflows) {
         eligibility.if,
         "(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))",
       );
-      const installer = job.steps.find(
-        (step) => step.name === "Build and inspect installer",
+      const step = (id) => job.steps.find((s) => s.id === id);
+      const candidate = step("candidate"),
+        signed = step("signed"),
+        notarized = step("notarized");
+      const verified = job.steps.find(
+        (s) => s.run === "node scripts/gpui-macos-release.mjs verify",
+      );
+      const inventory = job.steps.find(
+        (s) => s.run === "node scripts/gpui-macos-inventory.mjs",
+      );
+      const prepare = job.steps.find((s) => s.run?.includes("npm ci"));
+      assert.match(
+        prepare.run,
+        /cargo fetch --locked --manifest-path experiments\/gpui-pods\/Cargo.toml/,
       );
       assert.match(
-        installer.run,
-        /^ *npm run build:dmg -- --runner "\$runner"$/m,
+        prepare.run,
+        /cargo install cargo-auditable --locked --version '=0\.7\.8'/,
       );
-      assert.deepEqual(installer.env, {
+      let previous = job.steps.indexOf(prepare);
+      for (const s of [inventory, candidate, signed, notarized, verified]) {
+        assert.ok(job.steps.indexOf(s) > previous);
+        assert.equal(s.if, undefined);
+        assert.equal(s["continue-on-error"], undefined);
+        previous = job.steps.indexOf(s);
+      }
+      assert.equal(candidate.run, "npm run build:dmg");
+      assert.equal(signed.run, "bash scripts/sign-gpui-dmg.sh");
+      assert.equal(notarized.run, "bash scripts/notarize-gpui-dmg.sh");
+      const team = "${{ vars.MACOS_TEAM_ID }}",
+        version = "${{ steps.release.outputs.version }}",
+        proof = "${{ steps.candidate.outputs.sha256 }}";
+      assert.deepEqual(candidate.env, {
         KUBECMDR_DESKTOP_OAUTH_JSON:
           "${{ secrets.MACOS_RELEASE_DESKTOP_OAUTH_JSON }}",
       });
-      delete installer.env;
+      assert.deepEqual(signed.env, {
+        VERSION: version,
+        MACOS_CANDIDATE_SHA256: proof,
+        MACOS_TEAM_ID: team,
+        MACOS_SIGNING_IDENTITY: "${{ vars.MACOS_SIGNING_IDENTITY }}",
+        MACOS_CERTIFICATE_BASE64: "${{ secrets.MACOS_CERTIFICATE_BASE64 }}",
+        MACOS_CERTIFICATE_PASSWORD: "${{ secrets.MACOS_CERTIFICATE_PASSWORD }}",
+      });
+      assert.deepEqual(notarized.env, {
+        VERSION: version,
+        MACOS_SIGNED_SHA256: "${{ steps.signed.outputs.sha256 }}",
+        MACOS_TEAM_ID: team,
+        MACOS_NOTARY_KEY_ID: "${{ vars.MACOS_NOTARY_KEY_ID }}",
+        MACOS_NOTARY_ISSUER: "${{ vars.MACOS_NOTARY_ISSUER }}",
+        MACOS_NOTARY_KEY_BASE64: "${{ secrets.MACOS_NOTARY_KEY_BASE64 }}",
+      });
+      assert.deepEqual(verified.env, {
+        MACOS_TEAM_ID: team,
+        MACOS_CANDIDATE_SHA256: proof,
+        MACOS_NOTARIZED_SHA256: "${{ steps.notarized.outputs.sha256 }}",
+      });
+      for (const s of [candidate, signed, notarized]) delete s.env;
+      const script = readFileSync("scripts/build-dmg.sh", "utf8");
+      assert.match(
+        script,
+        /gpui-macos-hold\.mjs[\s\S]*check-desktop-oauth\.mjs[\s\S]*gpui-macos-release\.mjs build/,
+      );
+      assert.doesNotMatch(
+        script + JSON.stringify(job),
+        /tauri build|--runner|compiler\.mjs (runner|finish)/,
+      );
+      const upload = job.steps.at(-1);
+      assert.deepEqual(upload.with.path.trim().split("\n"), [
+        "target/release/bundle/dmg/kubecmdr_" + version + "_aarch64.dmg",
+        "target/release/bundle/dmg/kubecmdr_" + version + "_aarch64.dmg.sha256",
+        "target/supply/",
+      ]);
     }
     if (filename === "windows-exe.yml") {
       assert.deepEqual(Object.keys(checked.on).sort(), [
@@ -714,22 +793,58 @@ for (const [filename, workflow] of workflows) {
       const signed = job.steps.find(
         (s) => s.run === "./scripts/build-signed-windows.ps1",
       );
-      assert.deepEqual(signed.env, {
+      const build = job.steps.find(
+        (s) => s.run === "./scripts/build-windows-gpui.ps1",
+      );
+      const scope = job.steps.find(
+        (s) => s.run === "node scripts/gpui-windows.mjs distribution",
+      );
+      assert.ok(scope && !scope.if && !scope["continue-on-error"]);
+      assert.deepEqual(build.env, {
         KUBECMDR_DESKTOP_OAUTH_JSON:
           "${{ secrets.WINDOWS_RELEASE_DESKTOP_OAUTH_JSON }}",
       });
-      delete signed.env;
+      delete build.env;
+      assert.equal(signed.env, undefined);
+      assert.equal(build.if, "github.ref_type == 'tag'");
+      assert.equal(signed.if, "github.ref_type == 'tag'");
+      assert.ok(job.steps.indexOf(scope) < job.steps.indexOf(build));
+      assert.ok(job.steps.indexOf(build) < job.steps.indexOf(login[0]));
+      assert.ok(job.steps.indexOf(login[0]) < job.steps.indexOf(signed));
       const script = readFileSync("scripts/build-signed-windows.ps1", "utf8");
       assert.match(
         script,
-        /check-desktop-oauth\.mjs[\s\S]*npm run tauri build/,
+        /windows-signer\.json[\s\S]*gpui-windows\.mjs" bundle/,
       );
-      assert.equal(signed.if, "github.ref_type == 'tag'");
-      assert.ok(job.steps.indexOf(login[0]) < job.steps.indexOf(signed));
+      assert.doesNotMatch(script, /tauri build|audit-runner/);
       assert.match(
-        script,
-        /tauri build -- --runner "\$temp\/audit-runner\.cmd"/,
+        readFileSync("scripts/build-windows-gpui.ps1", "utf8"),
+        /check-desktop-oauth\.mjs[\s\S]*gpui-windows\.mjs" build[\s\S]*WINDOWS_COMPILE_SHA256/,
       );
+      for (const win of [job, checked.jobs.preview]) {
+        const commands = win.steps.map((step) => step.run ?? "");
+        assert.doesNotMatch(
+          commands.join("\n"),
+          /tauri build|audit-runner|compiler\.mjs (runner|finish)/,
+        );
+        let previous = -1;
+        for (const command of [
+          "cargo fetch --locked --manifest-path experiments/gpui-pods/Cargo.toml",
+          "node scripts/ci-tool.mjs cargo-auditable",
+          "./scripts/build-windows-gpui.ps1",
+          win === job
+            ? "./scripts/build-signed-windows.ps1"
+            : "node scripts/gpui-windows.mjs bundle",
+          "./scripts/verify-windows.ps1",
+          "node scripts/gpui-windows.mjs finish",
+          "node scripts/supply.mjs --evidence target/compiler --out target/supply --desktop target/windows",
+        ]) {
+          const index = commands.findIndex((c) => c.includes(command));
+          assert.ok(index >= 0 && index >= previous, command);
+          assert.equal(win.steps[index]["continue-on-error"], undefined);
+          previous = index;
+        }
+      }
       delete job.permissions;
     }
     if (filename === "versioned.yml") {
@@ -737,8 +852,29 @@ for (const [filename, workflow] of workflows) {
         push: { tags: ["v*"] },
         workflow_dispatch: null,
       });
-      const { macos, windows, hosted } = checked.jobs;
+      const { macos, windows, hosted, workspace } = checked.jobs;
+      assert.deepEqual(workspace.permissions, {
+        contents: "read",
+        actions: "read",
+      });
+      delete workspace.permissions;
+      assert.equal(workspace.steps[0].with["fetch-depth"], 0);
+      assert.equal(
+        workspace.outputs.macos,
+        "${{ steps.distribution.outputs.macos }}",
+      );
+      assert.deepEqual(workspace.steps.at(-1), {
+        name: "Report macOS distribution holds",
+        id: "distribution",
+        env: { GH_TOKEN: "${{ github.token }}" },
+        run: "node scripts/gpui-macos-hold.mjs --report",
+      });
       assert.equal(macos.secrets, undefined);
+      assert.deepEqual(macos.permissions, {
+        contents: "read",
+        actions: "read",
+      });
+      delete macos.permissions;
       assert.deepEqual(windows.permissions, {
         contents: "read",
         "id-token": "write",
@@ -870,10 +1006,11 @@ for (const [filename, workflow] of workflows) {
             );
             continue;
           }
-          const scan = job.steps.findIndex(
-            (s) =>
-              s.run?.includes("scripts/supply.mjs") &&
-              s.run.includes("--desktop"),
+          const scan = job.steps.findIndex((s) =>
+            filename === "macos-dmg.yml"
+              ? s.run === "node scripts/gpui-macos-release.mjs verify"
+              : s.run?.includes("scripts/supply.mjs") &&
+                s.run.includes("--desktop"),
           );
           assert.ok(scan > 0);
           const uploads = job.steps.filter((s) =>
@@ -913,12 +1050,17 @@ test("manual Windows previews cannot use deployment environments or signing cred
     JSON.stringify(preview),
     /azure|id-token|windows-signing|windows-preview["']|signing_|signer_subject|build-signed-windows|\bvars\b|\bsecrets\b/i,
   );
-  const unsigned = preview.steps.find((s) => s.run?.includes("tauri build"));
+  const unsigned = preview.steps.find(
+    (s) => s.run === "node scripts/gpui-windows.mjs bundle",
+  );
   const selfSigned = preview.steps.find((s) =>
     s.run?.includes("build-windows-preview.ps1"),
   );
   assert.equal(unsigned.if, "inputs.self_sign == false");
-  assert.match(unsigned.run, /audit-runner\.cmd/);
+  assert.equal(
+    preview.steps.find((s) => s.run === "./scripts/build-windows-gpui.ps1").if,
+    undefined,
+  );
   assert.equal(selfSigned.if, "inputs.self_sign");
   assert.equal(selfSigned.env.PREVIEW_RUNNER, "${{ runner.environment }}");
   assert.equal(
@@ -1173,7 +1315,7 @@ test("only one hosted runtime is built and its scan precedes isolated proxy chec
 test("macOS fails before installing tools and accessing packaging credentials", () => {
   const job = workflows.find(([n]) => n === "macos-dmg.yml")[1].jobs.dmg;
   const hold = job.steps.findIndex(
-    (s) => s.run === "node scripts/restrictions.mjs --check-macos",
+    (s) => s.run === "node scripts/gpui-macos-hold.mjs",
   );
   assert.ok(
     hold > 0 && hold < job.steps.findIndex((s) => s.run?.includes("npm ci")),

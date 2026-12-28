@@ -5,6 +5,7 @@ import { parse } from "yaml";
 import {
   gpuiSuites,
   runGpuiInputChecks,
+  runWindowsPackaging,
   runPodsReplay,
   testArgs,
   verifyPrivateStore,
@@ -277,4 +278,46 @@ test("both desktops run the complete Pods replay once in their existing native j
       /failed check/,
     );
   }
+});
+
+test("only the hosted Windows PR pass installs a disposable unsigned package", () => {
+  const env = {
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_ACTIONS: "true",
+    RUNNER_ENVIRONMENT: "github-hosted",
+  };
+  const calls = [];
+  const run = (os, mode, privateStore, context = env) =>
+    runWindowsPackaging(os, mode, privateStore, context, (...args) =>
+      calls.push(args),
+    );
+  run("darwin", undefined, false);
+  run("win32", "--windows", false);
+  run("win32", undefined, true);
+  run("win32", undefined, false, {});
+  run("win32", undefined, false, { ...env, GITHUB_EVENT_NAME: "push" });
+  run("win32", undefined, false, { ...env, RUNNER_ENVIRONMENT: "self-hosted" });
+  assert.equal(calls.length, 0);
+  run("win32", undefined, false);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].slice(0, 2), [
+    "pwsh",
+    ["-NoProfile", "-File", "scripts/test-windows-package.ps1"],
+  ]);
+  assert.throws(
+    () =>
+      runWindowsPackaging("win32", undefined, false, env, () => {
+        throw Error("installer failed");
+      }),
+    /installer failed/,
+  );
+  const script = readFileSync("scripts/test-windows-package.ps1", "utf8");
+  assert.match(
+    script,
+    /ARTIFACT_KIND = 'unsigned'[\s\S]*build-windows-gpui.ps1[\s\S]*gpui-windows.mjs" bundle[\s\S]*verify-windows.ps1[\s\S]*gpui-windows.mjs" finish/,
+  );
+  assert.doesNotMatch(
+    script,
+    /build-signed-windows|build-windows-preview|azure|upload-artifact/i,
+  );
 });
