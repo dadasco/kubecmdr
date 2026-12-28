@@ -1,8 +1,40 @@
 import { readFileSync } from "node:fs";
 
-// Authenticate each signature in PowerShell first. SignTool changes the PE
-// checksum and security directory and appends the certificate table at EOF.
-function payload(image, signed) {
+import { decodePackages } from "./auditable.mjs";
+
+// The PE raw size includes alignment padding. Only the virtual size belongs
+// to the zlib stream. Never search arbitrary payload bytes for a second copy.
+export function windowsPackages(image) {
+  const invalid = () => {
+    throw Error("Invalid Windows cargo-auditable metadata");
+  };
+  const pe = peHeader(image);
+  const count = image.readUInt16LE(pe + 6);
+  const optionalSize = image.readUInt16LE(pe + 20);
+  const table = pe + 24 + optionalSize,
+    end = table + 40 * count;
+  if (optionalSize < 152 || end > image.length) invalid();
+  let data;
+  for (let pos = table; pos < end; pos += 40) {
+    if (image.toString("latin1", pos, pos + 8) !== ".dep-v0\0") continue;
+    const length = image.readUInt32LE(pos + 8),
+      size = image.readUInt32LE(pos + 16),
+      start = image.readUInt32LE(pos + 20);
+    if (
+      data ||
+      !length ||
+      length > size ||
+      start < end ||
+      start + size > image.length
+    )
+      invalid();
+    data = image.subarray(start, start + length);
+  }
+  if (!data) invalid();
+  return decodePackages(data, invalid);
+}
+
+function peHeader(image) {
   const pe = image.readUInt32LE(60);
   const optional = pe + 24;
   if (
@@ -13,6 +45,13 @@ function payload(image, signed) {
     image.readUInt16LE(optional) !== 0x20b
   )
     throw Error("Expected AMD64 PE32+");
+  return pe;
+}
+
+// Authenticate each signature in PowerShell first. SignTool changes the PE
+// checksum and security directory and appends the certificate table at EOF.
+function payload(image, signed) {
+  const optional = peHeader(image) + 24;
   const directory = optional + 112 + 4 * 8;
   const start = image.readUInt32LE(directory);
   const size = image.readUInt32LE(directory + 4);

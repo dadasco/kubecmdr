@@ -1,4 +1,4 @@
-import { inflateSync } from "node:zlib";
+import { decodePackages } from "./auditable.mjs";
 
 // cargo-auditable stores zlib-compressed JSON in a single Mach-O section.
 // Syft intentionally omits packages tagged as build dependencies.
@@ -40,12 +40,5 @@ export function embeddedPackages(bytes) {
     offset += size;
   }
   if (offset !== end || !data) invalid();
-  const decoded = inflateSync(data, {
-    maxOutputLength: 8 * 1024 * 1024,
-    info: true,
-  });
-  if (decoded.engine.bytesWritten !== data.length) invalid();
-  const { packages } = JSON.parse(decoded.buffer.toString("utf8"));
-  if (!Array.isArray(packages) || !packages.length) invalid();
-  return packages;
+  return decodePackages(data, invalid);
 }
