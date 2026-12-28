@@ -54,13 +54,19 @@ export function verifyDaily(root, now) {
   const report = reports[0];
   const written = statSync(report).mtimeMs;
   requireCoverage(written >= Date.parse(day) && written <= finished);
-  const { errors, verifiedTargets } = JSON.parse(readFileSync(report, "utf8"));
+  // The hosted GPUI scan records CI coverage separately from distribution.
+  const { errors, ciTargets, verifiedTargets } = JSON.parse(
+    readFileSync(report, "utf8"),
+  );
   requireCoverage(
     Array.isArray(errors) &&
       !errors.length &&
       Array.isArray(verifiedTargets) &&
+      !verifiedTargets.length &&
+      Array.isArray(ciTargets) &&
+      ciTargets.length === 2 &&
       ["aarch64-unknown-linux-musl", "wasm32-unknown-unknown"].every((t) =>
-        verifiedTargets.includes(t),
+        ciTargets.includes(t),
       ),
   );
   return sha;

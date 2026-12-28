@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The [daily laptop check](docs/guides/review-operations.md#laptop-check-migration) now reads the two hosted GPUI targets from the CI report and requires an empty distribution target list.
+
 - Migrate [Windows x64 packaging](docs/guides/windows.md#maintainer-builds) to native GPUI. Test the unsigned portable app and NSIS installer on the hosted Windows runner. Public downloads remain on hold.
 
 - Updated the [GPUI build guide](README.md#develop) for desktop and browser users. The [forwarding instructions](README.md#forward-a-tcp-port) now cover Windows x64 as well as macOS and local web.

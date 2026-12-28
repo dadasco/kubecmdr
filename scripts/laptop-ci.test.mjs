@@ -75,7 +75,8 @@ test("the preflight runs alone without private controller files and fails closed
     join(dir, "report.json"),
     JSON.stringify({
       errors: [],
-      verifiedTargets: ["aarch64-unknown-linux-musl", "wasm32-unknown-unknown"],
+      ciTargets: ["aarch64-unknown-linux-musl", "wasm32-unknown-unknown"],
+      verifiedTargets: [],
     }),
   );
   writeFileSync(join(day, "passed"), sha);
@@ -100,16 +101,30 @@ test("a dated success marker needs a matching full report from this UTC day", (t
   assert.throws(check);
   const file = join(dir, "report.json");
   const full = ["aarch64-unknown-linux-musl", "wasm32-unknown-unknown"];
-  for (const [targets, errors] of [
-    [[], []],
-    [full, ["blocker"]],
-    [full, []],
-  ]) {
-    writeFileSync(file, JSON.stringify({ verifiedTargets: targets, errors }));
+  const valid = { ciTargets: full, verifiedTargets: [], errors: [] };
+  const save = (report) => {
+    writeFileSync(file, JSON.stringify(report));
     utimesSync(file, now, now);
-    if (!targets.length || errors.length) assert.throws(check);
-    else assert.equal(check(), sha);
+  };
+  for (const change of [
+    { ciTargets: undefined, verifiedTargets: full },
+    { ciTargets: null },
+    { ciTargets: [] },
+    { ciTargets: [full[0]] },
+    { ciTargets: [full[1]] },
+    { ciTargets: [full[0], full[0]] },
+    { ciTargets: [...full, "aarch64-apple-darwin"] },
+    { verifiedTargets: undefined },
+    { verifiedTargets: null },
+    { verifiedTargets: full },
+    { errors: undefined },
+    { errors: ["blocker"] },
+  ]) {
+    save({ ...valid, ...change });
+    assert.throws(check, /Incomplete laptop coverage/);
   }
+  save({ ...valid, ciTargets: full.toReversed() });
+  assert.equal(check(), sha);
   utimesSync(file, 0, 0);
   assert.throws(check);
   assert.throws(() => verifyDaily(root, new Date("2026-12-17T00:01:00Z")));
