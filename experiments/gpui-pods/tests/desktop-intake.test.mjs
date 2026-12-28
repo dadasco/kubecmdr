@@ -121,8 +121,25 @@ test("the desktop scan requires the pinned GPUI crate and matching archive check
   );
 });
 
-test("compiler evidence preserves project features without local paths",()=>{
- const locals=[];
- compareUnits(packages,graph,[unit,root,end],locals);
- assert.deepEqual(locals,[{id:"pkg:cargo/gpui-pods@0.1.0",kind:"bin",features:gpuiFeatures}]);
+test("compiler evidence preserves project features without local paths", () => {
+  const locals = [];
+  compareUnits(packages, graph, [unit, root, end], locals);
+  assert.deepEqual(locals, [
+    { id: "pkg:cargo/gpui-pods@0.1.0", kind: "bin", features: gpuiFeatures },
+  ]);
+});
+
+test("the compiler trace retains the GPUI build script without local paths", () => {
+  const local = [];
+  compareUnits(
+    packages,
+    graph,
+    [unit, { ...root, target: { kind: ["custom-build"] } }, root, end],
+    local,
+  );
+  assert.deepEqual(
+    local.map(({ kind }) => kind),
+    ["custom-build", "bin"],
+  );
+  assert.ok(local.every((u) => u.id === "pkg:cargo/gpui-pods@0.1.0"));
 });

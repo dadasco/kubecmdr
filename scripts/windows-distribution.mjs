@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
 import {
@@ -16,10 +16,18 @@ import {
   noticeInputs,
 } from "../experiments/gpui-pods/tests/notices.mjs";
 import {
+  matchUnits,
+  checkOccurrences,
   windowsGraphs,
   verifyWindowsInventoryRestrictions,
 } from "./restrictions.mjs";
 import { verifiedLockInventory } from "./gpui-macos-inventory.mjs";
+
+import { execFileSync } from "node:child_process";
+import { matchGpuiUnits } from "./gpui-ci.mjs";
+import { verifyCompiler } from "./compiler.mjs";
+import { windowsPackages } from "./check-windows-binary.mjs";
+import { desktopProduct, reconcile } from "./supply.mjs";
 
 const target = "x86_64-pc-windows-msvc";
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -105,4 +113,109 @@ export function windowsPreflight() {
     verifyWindowsInventoryRestrictions,
   );
   return { active, runtime, compiled, local, all, graphs, full, units, dir };
+}
+
+// Cargo metadata includes optional dependencies even when no unit is built.
+// This ordinary build dependency is also reachable through a metadata-only
+// normal edge. Do not convert that edge into a runtime approval.
+const buildLabel = "pkg:cargo/unicode-ident@1.0.27";
+
+export function checkWindowsMetadata(
+  { active, runtime, local },
+  units,
+  packages,
+) {
+  const compiled = new Set(units.map(idOf));
+  const pending = new Set([
+    ...active.keys(),
+    ...local,
+    ...Object.keys(scope.identifiers),
+  ]);
+  const observed = new Set();
+  if (!active.has(buildLabel) || runtime.has(buildLabel))
+    throw Error("Changed unicode-ident build scope");
+  for (const entry of packages) {
+    const id = idOf(entry),
+      pin = scope.identifiers[id];
+    const normal = pin
+      ? pin.label === "normal"
+      : runtime.has(id) || id === buildLabel;
+    if (
+      !pending.delete(id) ||
+      entry.source !== (local.has(id) ? "local" : "crates.io") ||
+      (entry.root === true) !== (entry.name === "gpui-pods") ||
+      entry.kind !== (normal ? undefined : "build") ||
+      (pin
+        ? active.has(id) || runtime.has(id) || compiled.has(id)
+        : !compiled.has(id))
+    )
+      throw Error("Unexpected Windows embedded dependency or role " + id);
+    if (normal) observed.add(id);
+  }
+  if (pending.size) throw Error("Missing Windows metadata " + [...pending][0]);
+  return observed;
+}
+
+export function checkWindowsScan(components, observed) {
+  checkOccurrences(components, target);
+  const pending = new Set(observed);
+  for (const c of components) {
+    if (c.type === "file" || desktopProduct(c)) continue;
+    const locations = (c.properties ?? []).filter((p) =>
+      /^syft:location:\d+:path$/.test(p.name),
+    );
+    const catalogers = (c.properties ?? []).filter(
+      (p) => p.name === "syft:package:foundBy",
+    );
+    if (
+      c.type !== "library" ||
+      !pending.delete(c.purl) ||
+      idOf(c) !== c.purl ||
+      locations.length !== 1 ||
+      locations[0].value.replaceAll("\\", "/") !== "/portable/kubecmdr.exe" ||
+      catalogers.length !== 1 ||
+      catalogers[0].value !== "cargo-auditable-binary-cataloger"
+    )
+      throw Error("Unexpected Windows artifact component " + c.name);
+  }
+  if (pending.size)
+    throw Error("Incomplete Windows Syft inventory " + [...pending][0]);
+}
+
+export function windowsEvidence(preflight, build, bytes, components) {
+  const { full, units, all, dir } = preflight;
+  verifyCompiler(build, "windows-gpui", sha(bytes));
+  matchUnits(units, build);
+  const { packages } = JSON.parse(
+    execFileSync(
+      "cargo",
+      [
+        "metadata",
+        "--manifest-path",
+        resolve("experiments/gpui-pods/Cargo.toml"),
+        "--offline",
+        "--locked",
+        "--all-features",
+        "--format-version=1",
+        "--filter-platform",
+        target,
+      ],
+      { cwd: dir, maxBuffer: 64 * 1024 * 1024 },
+    ),
+  );
+  const scripts = new Set(
+    packages
+      .filter((p) => p.targets.some((t) => t.kind.includes("custom-build")))
+      .map((p) => p.name + " v" + p.version),
+  );
+  matchGpuiUnits(full, build.units, scripts);
+  const observed = checkWindowsMetadata(
+    preflight,
+    build.units,
+    windowsPackages(bytes),
+  );
+  checkWindowsScan(components, observed);
+  for (const row of reconcile(components, all, "desktop", "win32"))
+    if (!all.includes(row))
+      throw Error("Unverified Windows component " + row.id);
 }

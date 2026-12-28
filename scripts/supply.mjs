@@ -754,7 +754,7 @@ export function inventoryFromLocks(
 // Syft also catalogs the product itself as two Windows PE applications
 // without package URLs. Keep both in the artifact SBOM. The auditable Rust
 // metadata, compiler proof and exact file checks remain mandatory.
-function desktopProduct(c) {
+export function desktopProduct(c) {
   if (
     c.type !== "application" ||
     c.name !== "kubecmdr" ||

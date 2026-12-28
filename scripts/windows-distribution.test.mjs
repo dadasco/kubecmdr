@@ -69,3 +69,95 @@ test("Windows notice review fails on missing, reclassified or altered terms", as
     /Invalid/,
   );
 });
+
+test("Windows identifiers require the exact embedded labels and cannot enter compiler units", async () => {
+  const { checkWindowsMetadata } = await import("./windows-distribution.mjs");
+  const root = {
+    name: "gpui-pods",
+    version: "0.1.0",
+    source: "local",
+    root: true,
+  };
+  const ordinary = {
+    name: "unicode-ident",
+    version: "1.0.27",
+    source: "crates.io",
+  };
+  const local = new Set(["pkg:cargo/gpui-pods@0.1.0"]);
+  const input = {
+    active: new Map([["pkg:cargo/unicode-ident@1.0.27", ""]]),
+    runtime: local,
+    local,
+  };
+  const entries = Object.entries(policy.identifiers).map(([id, { label }]) => {
+    const [name, version] = decodeURIComponent(id.slice(10)).split("@");
+    return {
+      name,
+      version,
+      source: "crates.io",
+      kind: label === "build" ? "build" : undefined,
+    };
+  });
+  const packages = [root, ordinary, ...entries];
+  const units = [root, ordinary];
+  const check = (p = packages, u = units) => checkWindowsMetadata(input, u, p);
+  assert.equal(check().size, 72);
+  for (const entry of [
+    entries.find((e) => e.kind),
+    entries.find((e) => !e.kind),
+  ]) {
+    assert.throws(() => check(packages.filter((p) => p !== entry)));
+    assert.throws(() => check([...packages, entry]));
+    assert.throws(() => check(packages, [...units, entry]));
+    assert.throws(() =>
+      check(
+        packages.map((p) =>
+          p === entry ? { ...p, kind: p.kind ? undefined : "build" } : p,
+        ),
+      ),
+    );
+  }
+  assert.throws(() =>
+    check([root, { ...ordinary, kind: "build" }, ...entries]),
+  );
+  assert.throws(() =>
+    check([{ ...root, source: "crates.io" }, ordinary, ...entries]),
+  );
+  assert.throws(() => check(packages, [root]));
+});
+
+test("Windows Syft requires exactly the normal labels at the portable executable", async () => {
+  const { checkWindowsScan } = await import("./windows-distribution.mjs");
+  const row = {
+    type: "library",
+    name: "gpui-pods",
+    version: "0.1.0",
+    purl: "pkg:cargo/gpui-pods@0.1.0",
+    properties: [
+      { name: "syft:location:0:path", value: "\\portable\\kubecmdr.exe" },
+      {
+        name: "syft:package:foundBy",
+        value: "cargo-auditable-binary-cataloger",
+      },
+    ],
+  };
+  const check = (rows) => checkWindowsScan(rows, new Set([row.purl]));
+  check([row]);
+  for (const rows of [
+    [],
+    [row, row],
+    [{ ...row, name: "other" }],
+    [{ ...row, properties: [] }],
+    [
+      {
+        ...row,
+        properties: [
+          { ...row.properties[0], value: "/installer/kubecmdr-setup.exe" },
+          row.properties[1],
+        ],
+      },
+    ],
+    [row, { ...row, purl: "pkg:cargo/extra@1" }],
+  ])
+    assert.throws(() => check(rows));
+});
