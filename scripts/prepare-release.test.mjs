@@ -17,6 +17,7 @@ const files = [
   "src-tauri/tauri.conf.json",
   "src-tauri/Cargo.toml",
   "Cargo.lock",
+  "experiments/gpui-pods/assets/desktop.rc",
 ];
 const old = JSON.parse(readFileSync("package.json", "utf8")).version;
 const sha = "a".repeat(40);
@@ -49,7 +50,7 @@ function proposal(result) {
   assert.equal(result.status, 0, result.stderr);
   return JSON.parse(result.stdout).variables.input;
 }
-test("a retry uses a new branch at the dispatch SHA, with all six version fields and dated notes", (t) => {
+test("a retry uses a new branch at the dispatch SHA, with all version fields and dated notes", (t) => {
   const first = proposal(prepare(t, "v99.8.7"));
   assert.equal(first.branch.branchName, "release/version-1357-1");
   assert.equal(first.expectedHeadOid, sha);
@@ -73,6 +74,13 @@ test("a retry uses a new branch at the dispatch SHA, with all six version fields
       changes[path].split("99.8.7").length - 1,
       path === "package-lock.json" ? 2 : 1,
     );
+    if (path.endsWith(".rc")) {
+      assert.match(changes[path], /^#define KUBECMDR_FILE_VERSION 99,8,7,0$/m);
+      changes[path] = changes[path].replace(
+        "99,8,7,0",
+        old.split(/[-+]/)[0].replaceAll(".", ",") + ",0",
+      );
+    }
     assert.equal(
       changes[path].replaceAll("99.8.7", old),
       readFileSync(path, "utf8"),
@@ -96,6 +104,7 @@ test("an existing undated build can get a notes-only PR", (t) => {
 test("invalid inputs fail before emitting any write payload", (t) => {
   for (const [version, options] of [
     ["0.0.1"],
+    ["65536.0.1"],
     ["99.8.7\nmain"],
     ["99.8.7", { env: { GITHUB_REF: "refs/heads/Main" } }],
     ["99.8.7", { env: { GITHUB_RUN_ID: "" } }],

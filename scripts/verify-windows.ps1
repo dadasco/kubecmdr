@@ -13,6 +13,11 @@ if ($setups.Count -ne 1 -or $setups[0].Name -cne "kubecmdr_${Version}_x64-setup.
     throw "Expected one x64 NSIS installer for kubecmdr $Version"
 }
 
+$product = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+if ($product.ProductName -cne 'kubecmdr' -or $product.ProductVersion -cne $Version -or $product.FileVersion -cne $Version) {
+    throw 'Windows product metadata differs from the release version'
+}
+
 $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
 try {
     if ($reader.ReadUInt16() -ne 0x5a4d) { throw 'Missing MZ header' }
