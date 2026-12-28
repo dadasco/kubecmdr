@@ -257,6 +257,70 @@ export function checkWindowsDistribution(dir) {
   reviewGraph(windowsTarget, normalPins()[windowsTarget], digest);
 }
 
+// A Windows-only review cannot replace any pin used by the general scanner.
+export function windowsInventoryPins() {
+  const { inventoryGraphs, target, runtimeGraphSHA256, channel } =
+    windowsPolicy();
+  const pins = normalPins();
+  if (
+    target !== windowsTarget ||
+    channel !== "windows-portable-nsis" ||
+    Object.keys(inventoryGraphs).length !== 3
+  )
+    throw Error("Unexpected Windows distribution scope");
+  for (const [name, app] of targets) {
+    if (app !== "kubecmdr-desktop") pins[name] = inventoryGraphs[name];
+  }
+  pins[windowsTarget] = runtimeGraphSHA256;
+  return pins;
+}
+
+function windowsPolicy() {
+  return JSON.parse(
+    readFileSync(
+      new URL("../policy/gpui-intake/windows.json", import.meta.url),
+    ),
+  );
+}
+
+export function windowsGraphs(dir) {
+  const pins = windowsInventoryPins();
+  const units = runtimeUnits(dir, windowsTarget, true);
+  reviewGraph(windowsTarget, pins[windowsTarget], graphHash(units));
+  const graph = cargoTree(dir, windowsTarget, "normal,build", true);
+  const full = [
+    ...new Set(
+      graph
+        .trimEnd()
+        .split(/\r?\n/)
+        .map((line) => {
+          const [name, version, features = ""] = line
+            .replace(/ \(\*\)$/, "")
+            .replace(/ \(.*\)/, "")
+            .trim()
+            .split(/\s+/);
+          checkApple(name, windowsTarget);
+          return name + " " + version + " features=" + features;
+        }),
+    ),
+  ];
+  if (sha([...full].sort().join("\n")) !== windowsPolicy().fullGraphSHA256)
+    throw Error("Unreviewed Windows build graph");
+  return { full: full.join("\n"), units };
+}
+
+export function verifyWindowsInventoryRestrictions(rows, approvals, dir) {
+  return verifyGraphs(
+    rows,
+    approvals,
+    dir,
+    [],
+    process.env.CARGO_HOME || join(homedir(), ".cargo"),
+    windowsInventoryPins(),
+    true,
+  );
+}
+
 function normalPins() {
   return JSON.parse(
     readFileSync(new URL("../policy/runtime-graphs.json", import.meta.url)),
@@ -297,15 +361,25 @@ export function verifyMacInventoryRestrictions(rows, approvals, dir) {
   );
 }
 
-function verifyGraphs(rows, approvals, dir, builds, home, pins) {
+function verifyGraphs(
+  rows,
+  approvals,
+  dir,
+  builds,
+  home,
+  pins,
+  windowsInventory = false,
+) {
   const graphs = {};
   for (const target of targets.keys()) {
-    const windowsGpui = builds.some(
-      (b) =>
-        b.kind === "windows-gpui" &&
-        b.target === target &&
-        target === windowsTarget,
-    );
+    const windowsGpui =
+      (windowsInventory && target === windowsTarget) ||
+      builds.some(
+        (b) =>
+          b.kind === "windows-gpui" &&
+          b.target === target &&
+          target === windowsTarget,
+      );
     cargoTree(dir, target, "normal,build", windowsGpui);
     const units = runtimeUnits(dir, target, windowsGpui);
     const digest = graphHash(units);
