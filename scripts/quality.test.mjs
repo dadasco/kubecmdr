@@ -793,22 +793,58 @@ for (const [filename, workflow] of workflows) {
       const signed = job.steps.find(
         (s) => s.run === "./scripts/build-signed-windows.ps1",
       );
-      assert.deepEqual(signed.env, {
+      const build = job.steps.find(
+        (s) => s.run === "./scripts/build-windows-gpui.ps1",
+      );
+      const scope = job.steps.find(
+        (s) => s.run === "node scripts/gpui-windows.mjs distribution",
+      );
+      assert.ok(scope && !scope.if && !scope["continue-on-error"]);
+      assert.deepEqual(build.env, {
         KUBECMDR_DESKTOP_OAUTH_JSON:
           "${{ secrets.WINDOWS_RELEASE_DESKTOP_OAUTH_JSON }}",
       });
-      delete signed.env;
+      delete build.env;
+      assert.equal(signed.env, undefined);
+      assert.equal(build.if, "github.ref_type == 'tag'");
+      assert.equal(signed.if, "github.ref_type == 'tag'");
+      assert.ok(job.steps.indexOf(scope) < job.steps.indexOf(build));
+      assert.ok(job.steps.indexOf(build) < job.steps.indexOf(login[0]));
+      assert.ok(job.steps.indexOf(login[0]) < job.steps.indexOf(signed));
       const script = readFileSync("scripts/build-signed-windows.ps1", "utf8");
       assert.match(
         script,
-        /check-desktop-oauth\.mjs[\s\S]*npm run tauri build/,
+        /windows-signer\.json[\s\S]*gpui-windows\.mjs" bundle/,
       );
-      assert.equal(signed.if, "github.ref_type == 'tag'");
-      assert.ok(job.steps.indexOf(login[0]) < job.steps.indexOf(signed));
+      assert.doesNotMatch(script, /tauri build|audit-runner/);
       assert.match(
-        script,
-        /tauri build -- --runner "\$temp\/audit-runner\.cmd"/,
+        readFileSync("scripts/build-windows-gpui.ps1", "utf8"),
+        /check-desktop-oauth\.mjs[\s\S]*gpui-windows\.mjs" build[\s\S]*WINDOWS_COMPILE_SHA256/,
       );
+      for (const win of [job, checked.jobs.preview]) {
+        const commands = win.steps.map((step) => step.run ?? "");
+        assert.doesNotMatch(
+          commands.join("\n"),
+          /tauri build|audit-runner|compiler\.mjs (runner|finish)/,
+        );
+        let previous = -1;
+        for (const command of [
+          "cargo fetch --locked --manifest-path experiments/gpui-pods/Cargo.toml",
+          "node scripts/ci-tool.mjs cargo-auditable",
+          "./scripts/build-windows-gpui.ps1",
+          win === job
+            ? "./scripts/build-signed-windows.ps1"
+            : "node scripts/gpui-windows.mjs bundle",
+          "./scripts/verify-windows.ps1",
+          "node scripts/gpui-windows.mjs finish",
+          "node scripts/supply.mjs --evidence target/compiler --out target/supply --desktop target/windows",
+        ]) {
+          const index = commands.findIndex((c) => c.includes(command));
+          assert.ok(index >= 0 && index >= previous, command);
+          assert.equal(win.steps[index]["continue-on-error"], undefined);
+          previous = index;
+        }
+      }
       delete job.permissions;
     }
     if (filename === "versioned.yml") {
@@ -1014,12 +1050,17 @@ test("manual Windows previews cannot use deployment environments or signing cred
     JSON.stringify(preview),
     /azure|id-token|windows-signing|windows-preview["']|signing_|signer_subject|build-signed-windows|\bvars\b|\bsecrets\b/i,
   );
-  const unsigned = preview.steps.find((s) => s.run?.includes("tauri build"));
+  const unsigned = preview.steps.find(
+    (s) => s.run === "node scripts/gpui-windows.mjs bundle",
+  );
   const selfSigned = preview.steps.find((s) =>
     s.run?.includes("build-windows-preview.ps1"),
   );
   assert.equal(unsigned.if, "inputs.self_sign == false");
-  assert.match(unsigned.run, /audit-runner\.cmd/);
+  assert.equal(
+    preview.steps.find((s) => s.run === "./scripts/build-windows-gpui.ps1").if,
+    undefined,
+  );
   assert.equal(selfSigned.if, "inputs.self_sign");
   assert.equal(selfSigned.env.PREVIEW_RUNNER, "${{ runner.environment }}");
   assert.equal(

@@ -2,7 +2,11 @@ param([Parameter(Mandatory)][string]$Version, [switch]$RequireSignature, [string
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$release = Join-Path $PSScriptRoot '../target/release'
+$expected = if ($TestThumbprint) { 'self-signed' } elseif ($RequireSignature) { 'signed' } else { 'unsigned' }
+if ($env:ARTIFACT_KIND -cne $expected -or ($TestThumbprint -and !$RequireSignature)) {
+    throw 'Unexpected Windows verification mode'
+}
+$release = Join-Path $PSScriptRoot '../target/windows-build/release'
 $exe = Join-Path $release 'kubecmdr.exe'
 $setups = @(Get-ChildItem "$release/bundle/nsis/*-setup.exe" -File)
 if ($setups.Count -ne 1 -or $setups[0].Name -cne "kubecmdr_${Version}_x64-setup.exe") {
@@ -40,6 +44,9 @@ if ($RequireSignature) {
     Assert-ReleaseSignature $setup $TestThumbprint
     $comparisonArgs = @('--signed')
 }
+node "$PSScriptRoot/gpui-windows.mjs" check
+if ($LASTEXITCODE -ne 0) { throw 'Portable app differs from the native GPUI build' }
+
 function Test-AppLaunch([string]$Path) {
     $app = Start-Process -FilePath $Path -WorkingDirectory (Split-Path $Path) -PassThru
     try {

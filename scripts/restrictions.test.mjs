@@ -236,3 +236,21 @@ test("the browser requires the full GPUI graph and rejects the former client", (
   assert.throws(() => checkGraph(wasm, gpui.replace("pod-files,", "")));
   assert.throws(() => checkGraph(wasm, gpui + "\ndbus v0.9.12"));
 });
+
+test("Windows release checks use the GPUI graph independently of historical inventory", () => {
+  const target = "x86_64-pc-windows-msvc";
+  const native =
+    "gpui-pods v0.1.0 (C:/work) live,pod-files,pod-shells,port-forwards,volume-browser,workload-actions,yaml-edits\nserde v1.0.0 derive";
+  const old =
+    "kubecmdr-desktop v0.3.3 (C:/work) custom-protocol\nserde v1.0.0 derive";
+  checkGraph(target, native, true);
+  checkGraph(target, old);
+  assert.throws(() => checkGraph(target, old, true));
+  assert.throws(() => checkGraph(target, native));
+  assert.throws(() =>
+    checkGraph(target, native + "\nlibdbus-sys v0.2.7", true),
+  );
+  assert.throws(() =>
+    checkGraph(target, native.replace("pod-files,", ""), true),
+  );
+});

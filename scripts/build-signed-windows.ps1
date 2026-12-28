@@ -7,9 +7,9 @@ if ($TestThumbprint) {
     }
 } elseif ($env:GITHUB_REF_TYPE -ne 'tag') { throw 'Trusted signing requires a release tag' }
 
-if ($env:GITHUB_REF_TYPE -eq 'tag') {
-    node "$PSScriptRoot/check-desktop-oauth.mjs"
-    if ($LASTEXITCODE -ne 0) { throw 'Invalid Google Desktop OAuth client' }
+$expected = if ($TestThumbprint) { 'self-signed' } else { 'signed' }
+if ($env:ARTIFACT_KIND -cne $expected -or $env:KUBECMDR_DESKTOP_OAUTH_JSON) {
+    throw 'Unexpected Windows signing context'
 }
 
 $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
@@ -31,16 +31,14 @@ if ($TestThumbprint) {
         '/dlib',"$temp/signing-client/bin/x64/Azure.CodeSigning.Dlib.dll",'/dmdf',"$temp/signing-metadata.json")
 }
 
-# Tauri signs the NSIS payload after patching its bundle marker, then signs setup.
-$config = "$temp/tauri-signing.json"
+# Sign the native payload and setup through Tauri's custom signing command.
 $command = @{ cmd = $tool.FullName; args = $arguments + @('%1') }
-@{ bundle = @{ windows = @{ signCommand = $command } } } |
-    ConvertTo-Json -Depth 6 | Set-Content $config -Encoding utf8NoBOM
-npm run tauri build -- --runner "$temp/audit-runner.cmd" --config $config --bundles nsis -- --locked
-if ($LASTEXITCODE -ne 0) { throw 'Signed NSIS build failed' }
+$command | ConvertTo-Json -Depth 6 | Set-Content "$temp/windows-signer.json" -Encoding utf8NoBOM
+node "$PSScriptRoot/gpui-windows.mjs" bundle
+if ($LASTEXITCODE -ne 0) { throw 'Signed NSIS bundle failed' }
 
-# Tauri restores the original portable file after packaging.
-$portable = Join-Path $PSScriptRoot '../target/release/kubecmdr.exe'
+# Some bundler versions restore the original after signing the installer.
+$portable = Join-Path $PSScriptRoot '../target/windows-build/release/kubecmdr.exe'
 if ((Get-AuthenticodeSignature -LiteralPath $portable).Status -eq 'NotSigned') {
     & $tool.FullName @arguments $portable
     if ($LASTEXITCODE -ne 0) { throw 'Portable signing failed' }
