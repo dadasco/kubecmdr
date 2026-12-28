@@ -51,3 +51,21 @@ test("Windows records preserve the exact selections and the two library exclusio
   for (const id of ids)
     assert.deepEqual(Object.keys(id), ["label", "integrity"]);
 });
+
+test("Windows notice review fails on missing, reclassified or altered terms", async () => {
+  const { checkWindowsTerms } = await import("./windows-distribution.mjs");
+  const id = "pkg:cargo/gpui@0.3.0";
+  const { license, integrity } = policy.approvals[id];
+  const active = new Map([[id, integrity]]);
+  const row = { id, integrity, license, body: "changed credit" };
+  assert.throws(() => checkWindowsTerms([], active, new Set()), /Incomplete/);
+  assert.throws(
+    () => checkWindowsTerms([row], active, new Set([id])),
+    /credit/,
+  );
+  assert.throws(() => checkWindowsTerms([row], active, new Set()), /scope/);
+  assert.throws(
+    () => checkWindowsTerms([row], new Map(), new Set()),
+    /Invalid/,
+  );
+});

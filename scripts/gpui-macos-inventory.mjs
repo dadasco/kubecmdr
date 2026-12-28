@@ -85,14 +85,14 @@ export function checkInventoryScopes(rows, records, shared) {
   return ordinary;
 }
 
-async function inventory(grypeArchive) {
+export function verifiedLockInventory(verifyGraphs) {
   const base = policy("dependencies");
   const credits = { ...loadAttributions(), ...base.evidence };
   const rows = inventoryFromLocks(credits);
   verifyGrants(rows, base.approvals);
   rows.push(...vendoredInventory(base.vendored, rows));
   for (const row of rows) supplement(row, credits[row.id]);
-  const graphs = verifyMacInventoryRestrictions(
+  const graphs = verifyGraphs(
     rows,
     base.approvals,
     mkdtempSync(join(tmpdir(), "gpui-graphs-")),
@@ -116,7 +116,14 @@ async function inventory(grypeArchive) {
   if (errors.length) throw Error(errors.join("\n"));
   const all = consolidate(rows);
   if (all.some((row) => row.conflict))
-    throw Error("Conflicting locked Mac inventory");
+    throw Error("Conflicting locked inventory");
+  return { all, graphs, records };
+}
+
+async function inventory(grypeArchive) {
+  const { all, graphs, records } = verifiedLockInventory(
+    verifyMacInventoryRestrictions,
+  );
   const root = resolve("target");
   mkdirSync(root, { recursive: true });
   const dir = mkdtempSync(join(root, "mac-lock-evidence-"));

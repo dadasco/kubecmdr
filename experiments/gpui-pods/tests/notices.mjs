@@ -476,7 +476,8 @@ export function appleNotices(input) {
 
 // Assemble only compiled records. Identifier-only metadata is accounted for
 // separately and cannot cause an inactive source archive to be staged.
-export function compiledMacNotices(input, active) {
+export { compiledNotices as compiledMacNotices };
+export function compiledNotices(input, active) {
   const base = readPolicy("dependencies.json");
   const preview = readPolicy("gpui-intake/dependencies.json");
   const notices = new Map();
@@ -520,7 +521,7 @@ export function compiledMacNotices(input, active) {
       !row.attribution?.trim() ||
       row.coverage
     )
-      throw Error("Incomplete DMG notice " + id);
+      throw Error("Incomplete compiled notice " + id);
     const decision = preview.approvals[id] ?? base.approvals[id];
     const body = [
       id,
