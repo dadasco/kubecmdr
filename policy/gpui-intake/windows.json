@@ -6,7 +6,7 @@
   "target": "x86_64-pc-windows-msvc",
   "lockSHA256": "0689dc2d01f946245dfe060668fa0b5444411c3dceed84df6e64f67474b5bceb",
   "runtimeGraphSHA256": "ad39076e55177591511e81c8a46671d3c334a30f38ca8eb0ce037769e6ef4201",
-  "fullGraphSHA256": "84cf0624472c843783a3847caca4500048050cd3a4a97dd57620cd0e783ab51b",
+  "fullGraphSHA256": "9de3feef57e056c68bd368f15c60e31187949617c7a813dadaabf1b6f74e761e",
   "inventoryGraphs": {
     "aarch64-unknown-linux-musl": "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
     "x86_64-unknown-linux-musl": "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
@@ -1096,14 +1096,6 @@
       "label": "normal",
       "integrity": "666b7727c8875d6ab5db9533418d7c764233ac9c0cff1d469aec8fa127597be2"
     },
-    "pkg:cargo/vswhom-sys@0.1.3": {
-      "label": "build",
-      "integrity": "fb067e4cbd1ff067d1df46c9194b5de0e98efd2810bbc95c5d5e5f25a3231150"
-    },
-    "pkg:cargo/vswhom@0.1.0": {
-      "label": "build",
-      "integrity": "be979b7f07507105799e854203b470ff7c78a1639e330a58f183b5fea574608b"
-    },
     "pkg:cargo/wasm-bindgen-macro-support@0.2.130": {
       "label": "build",
       "integrity": "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a"
@@ -1191,10 +1183,6 @@
     "pkg:cargo/windows_x86_64_msvc@0.52.6": {
       "label": "normal",
       "integrity": "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
-    },
-    "pkg:cargo/winreg@0.56.0": {
-      "label": "build",
-      "integrity": "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
     },
     "pkg:cargo/y4m@0.8.0": {
       "label": "normal",
