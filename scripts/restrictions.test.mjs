@@ -254,3 +254,15 @@ test("Windows release checks use the GPUI graph independently of historical inve
     checkGraph(target, native.replace("pod-files,", ""), true),
   );
 });
+
+test("Windows build drift reports its digest and activated identifiers without exposing the graph", async () => {
+  const { checkWindowsBuildGraph } = await import("./restrictions.mjs");
+  const graph = ["ntapi v0.4.3 features=", "private v1.0.0 features=example"];
+  assert.throws(
+    () => checkWindowsBuildGraph(graph),
+    (e) =>
+      /Unreviewed Windows build graph [a-f0-9]{64} \(2 entries\).*pkg:cargo\/ntapi@0\.4\.3/.test(
+        e.message,
+      ) && !e.message.includes("private"),
+  );
+});

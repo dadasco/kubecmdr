@@ -74,6 +74,10 @@ export function checkWindowsTerms(compiled, active, runtime) {
 }
 
 export function windowsPreflight() {
+  // Cargo resolves build dependencies for its host even with --target.
+  if (process.platform !== "win32" || process.arch !== "x64")
+    throw Error("Windows preflight requires native x64 MSVC");
+
   const source = readFileSync("experiments/gpui-pods/Cargo.lock", "utf8");
   if (
     scope.channel !== "windows-portable-nsis" ||

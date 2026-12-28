@@ -298,9 +298,30 @@ export function windowsGraphs(dir) {
         }),
     ),
   ];
-  if (sha([...full].sort().join("\n")) !== windowsPolicy().fullGraphSHA256)
-    throw Error("Unreviewed Windows build graph");
+  checkWindowsBuildGraph(full);
   return { full: full.join("\n"), units };
+}
+
+// Keep the full graph private. Report only the digest, count and previously
+// reviewed metadata labels that Cargo actually resolved as build inputs.
+export function checkWindowsBuildGraph(full) {
+  const digest = sha([...full].sort().join("\n"));
+  const policy = windowsPolicy();
+  if (digest === policy.fullGraphSHA256) return;
+  const labels = new Set();
+  for (const entry of full) {
+    const [name, version] = entry.split(" ");
+    const id = "pkg:cargo/" + name + "@" + encodeURIComponent(version.slice(1));
+    if (policy.identifiers[id]) labels.add(id);
+  }
+  throw Error(
+    "Unreviewed Windows build graph " +
+      digest +
+      " (" +
+      full.length +
+      " entries). Active identifiers: " +
+      [...labels].sort().join(", "),
+  );
 }
 
 export function verifyWindowsInventoryRestrictions(rows, approvals, dir) {
