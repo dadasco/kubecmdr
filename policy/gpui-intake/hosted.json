@@ -1,0 +1,1098 @@
+{
+  "reviewedBy": "Adrian Stachowiak for Dadasco",
+  "reviewedOn": "2026-12-29",
+  "reviewedRevision": "d1ef81e454d238ed222c5a4adf5a01c9a56e9544",
+  "channel": "hosted-direct-image",
+  "inputs": {
+    "Cargo.lock": "c4dd8e630316c1e651d18c111f07a10b68e4936c9e7c9d48d58def07a029a091",
+    "Cargo.toml": "954ce594cfd0de5c003be208004dbb12b9143f9d806c78c219736be00da9824c",
+    "Dockerfile": "fff526ecc2ff14acd50b2bcce124fc6124f2b0e059f269e461f23ed7c34f339a",
+    "crates/cluster/Cargo.toml": "6d7b71f0ef60098ee75a5c5004a0898b9f4fa2417ad4a074052da593bf5127bb",
+    "crates/core/Cargo.toml": "724110d3451938a69fe49b8988ab5fe595dd4035471cc7bbf797afa2eae54919",
+    "crates/engine/Cargo.toml": "0160ad98337dac2919cf25c38352cbe22b3ebbcd2025565d95da6b8d402e5aee",
+    "crates/google/Cargo.toml": "7579dd2b2f27aee60fd67caa4cd14b3e6b06aafe8da358febc7e1917023866a8",
+    "crates/local/Cargo.toml": "600ddeb07c8f6ee13ee97b83e279429bbb4114d477e05989f9f5b83a08f0afa3",
+    "crates/model/Cargo.toml": "4179c34a4def6dc6df44ab34e60360ce6c2afdc10b7c022c54db5dd714e0f18d",
+    "crates/server/Cargo.toml": "b59123c5e89208e45e5c6905d091c0f6eb4c11356c6e651ee5f70fe72f20cb83",
+    "crates/server/build.rs": "e79fbbd3f3bbaa6619b83e6e52e62ab255f0a425f3ecd714bf14e8ed5c5ba859",
+    "experiments/gpui-pods/Cargo.lock": "0689dc2d01f946245dfe060668fa0b5444411c3dceed84df6e64f67474b5bceb",
+    "experiments/gpui-pods/Cargo.toml": "43bdda4ed0e9e5ecc050389cc5a473c7747639f74fb069b284017c60bc91f58d",
+    "experiments/gpui-pods/build.rs": "aebde983d970903fb2c1020da10b7db91e11b7101abab76baadd247e8079340e",
+    "experiments/gpui-pods/bundle.mjs": "ae56b14417d1eeea345d33e9bdc009830592854944fed5f5daa59070a3e4a9d9",
+    "experiments/gpui-pods/fonts/Inter-LICENSE": "5cfd4b1a4302f0828b4d2756b7927f37008767a0f1ec2c30f1238cbc9c43fdea",
+    "package-lock.json": "e9791da5564b7bc92759916ab8af334c3c793ff301cd8d95c86cf78e461fd1d8",
+    "package.json": "1c874834b1141e20ffa06ee4a58edb0bb41caf05f99c696f623b1a287cf0c4b9",
+    "scripts/build-gpui.mjs": "d008a5049b2200523039a6987dfa763d559a3099b86666d7f7df18f4c2c67fb2",
+    "scripts/ci-tool.mjs": "d329847cc9150de25e8ac7237ab5df11d4f35c4ea1b989b9e11af28adf5af545",
+    "src-tauri/Cargo.toml": "4016f7a8bf2a458a5a1db39b30f5bfb984f3963c718956a93d3ee4b0e5e4fea3"
+  },
+  "graphs": {
+    "aarch64-unknown-linux-musl": "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
+    "x86_64-unknown-linux-musl": "17d71b56b08b71cafaa3206c86dcc776193992e8b9641f9a4818f6b7eee2215c",
+    "wasm32-unknown-unknown": "aea53ee05976b7c2a65fcf5407d26b3f568bfbc87fe820c0fd2c6c6c1f8e4527"
+  },
+  "fullGraphs": {
+    "aarch64-unknown-linux-musl": "c1eff5bdcc13ddb57da7f2afd7d7f1ec80e4235458af53f3ee4d40f14a2dbdc2",
+    "x86_64-unknown-linux-musl": "bd2c9562846ade74a236798c3c086ea9cc1eb32a9893e9b74b4b818ca65585e9",
+    "wasm32-unknown-unknown": "2328edf4758a1c116dfdc916c48fc45228b960fc18d7b47a07d2b5a97cd81db0"
+  },
+  "allowed": [
+    "Apache-2.0",
+    "Apache-2.0 OR GPL-2.0-only",
+    "Apache-2.0 OR MIT",
+    "Apache-2.0 OR MIT OR Zlib",
+    "Apache-2.0/MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSD-3-Clause OR Apache-2.0",
+    "MIT",
+    "MIT OR Apache-2.0",
+    "MIT OR Apache-2.0 OR Zlib",
+    "MIT/Apache-2.0",
+    "Unicode-3.0",
+    "Unlicense OR MIT",
+    "Zlib",
+    "Zlib OR Apache-2.0 OR MIT"
+  ],
+  "approvals": {
+    "pkg:cargo/accesskit@0.24.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "d3b7f7f85a7e5f68090000ed7622545829afd484d210358702ae4cb97dd0c320",
+      "role": "runtime",
+      "noticeBlockSHA256": "ca03a306cf6757eb28153a9dcd960a259b0d95d53c1907b64a7366b6dee54b02"
+    },
+    "pkg:cargo/addr2line@0.27.1": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "e567177890eb1617b1f774005b66b26b2377afd138a2ca37aae7d8f0c81429d4",
+      "role": "runtime",
+      "noticeBlockSHA256": "1c25e3a4a6741c52e8aaad3f3bf67dea7b05f6f3f359426577fcf111743dfc4c"
+    },
+    "pkg:cargo/arrayref@0.3.9": {
+      "license": "BSD-2-Clause",
+      "selected": "BSD-2-Clause",
+      "integrity": "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb",
+      "role": "runtime",
+      "noticeBlockSHA256": "6997a98b28ef2b01634cd12526b5a376345099f5cf11b121e9d99d36908e5bd0"
+    },
+    "pkg:cargo/arrayvec@0.7.9": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d",
+      "role": "runtime",
+      "noticeBlockSHA256": "96969139ea339cadf76a1027e85bb0d30297f4dedfe54eca3e070a5ed5336951"
+    },
+    "pkg:cargo/autocfg@1.5.2": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c",
+      "role": "build",
+      "noticeBlockSHA256": "cc9de259d9bc3367675d7d4845d897328490c5ea363863e3502f39397fa200a7"
+    },
+    "pkg:cargo/backtrace@0.3.77": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "42f4220217f3288537b83684130f42fad43320b1c3b805f1910d683d52ded24f",
+      "role": "runtime",
+      "noticeBlockSHA256": "89fa7d6680b4d56fbc61c0789eeeac8e890a2a32358bf217a832c84c3ae9caf2"
+    },
+    "pkg:cargo/bit_field@0.10.4": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "cb2907cc03d08cdb1c6724ad0670ce67c4a71e1c45a6d7635224011714cfc4b1",
+      "role": "runtime",
+      "noticeBlockSHA256": "990bc59275653a8acd418d822071846449a317294a4402ea287952071a523bdf"
+    },
+    "pkg:cargo/bytemuck@1.25.2": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797",
+      "role": "runtime",
+      "noticeBlockSHA256": "d1a8b97ad2213b2227620a31e0082cb6332724fbd3a4d94bed08a1c22fe4ac04"
+    },
+    "pkg:cargo/bytemuck_derive@1.12.1": {
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c",
+      "role": "build",
+      "noticeBlockSHA256": "7867a16c7a3015dcb2d95c09a739c568dfe7b9a2ff1223adb032ca12cfab1885"
+    },
+    "pkg:cargo/byteorder-lite@0.1.0": {
+      "license": "Unlicense OR MIT",
+      "selected": "MIT",
+      "integrity": "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495",
+      "role": "runtime",
+      "noticeBlockSHA256": "955787db52a2a88ba17765b2fec8c0762185b72a2be2584a2030a25e8d2d8def"
+    },
+    "pkg:cargo/cc@1.15.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915",
+      "role": "build",
+      "noticeBlockSHA256": "84ddd2eb528b08377a1d33ac02a643505f262b3e3e9a51ff0a0e9cd70e0bcb7e"
+    },
+    "pkg:cargo/codespan-reporting@0.13.1": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "af491d569909a7e4dee0ad7db7f5341fef5c614d5b8ec8cf765732aba3cff681",
+      "role": "runtime",
+      "noticeBlockSHA256": "ede23f733428544db5508a7f9b37c0b68436824252b2485677e1df9f088a27b5"
+    },
+    "pkg:cargo/color_quant@1.1.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b",
+      "role": "runtime",
+      "noticeBlockSHA256": "3cc3b0d53b7529c369881a42f785a298302264da13af3f0681fcb738a2eded2e"
+    },
+    "pkg:cargo/console_error_panic_hook@0.1.7": {
+      "license": "Apache-2.0/MIT",
+      "treatment": "retain-both",
+      "obligations": ["Apache-2.0", "MIT"],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "353b508bbc50274d47a23729f568bab2618e3d0eaa10208616f5fd475255b896",
+        "LICENSE-MIT": "77674336af8ded214dc3ae07da631c7dd35cc8205f39298474ba98a889e57272"
+      },
+      "integrity": "a06aeb73f470f66dcdbf7223caeebb85984942f22f1adb2a088cf9668146bbbc",
+      "role": "runtime",
+      "noticeBlockSHA256": "f0e903f0c0ebc60359dd8136d21cfe45b6d598b490151b7f2c147a92e915bf6a"
+    },
+    "pkg:cargo/convert_case@0.10.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "633458d4ef8c78b72454de2d54fd6ab2e60f9e02be22f3c6104cdc8a4e0fceb9",
+      "role": "build",
+      "noticeBlockSHA256": "5daca55cf20832f16432a698a64ff2d92345e14cf877f146200800bee5a94a3d"
+    },
+    "pkg:cargo/core_maths@0.1.1": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30",
+      "role": "runtime",
+      "noticeBlockSHA256": "4be91b6f49d427097953d0939cc9357fdc36635a4d610b916ad5a7c3c739869f"
+    },
+    "pkg:cargo/cosmic-text@0.19.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "be17b688510d934ce13f48a2beba700e11583e281e0fda99c22bb256a14eda73",
+      "role": "runtime",
+      "noticeBlockSHA256": "ad941829c3d55a267a9be440adb13da31db1a0e206c6e832f316195716411f96"
+    },
+    "pkg:cargo/crossbeam-deque@0.8.8": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a",
+      "role": "runtime",
+      "noticeBlockSHA256": "ea95d61d9397d9ef0b0e921ecd9585060affbea5ebc12cba271755d5eb650134"
+    },
+    "pkg:cargo/crossbeam-epoch@0.9.21": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d",
+      "role": "runtime",
+      "noticeBlockSHA256": "b1684e3eb68e3f4e13f8ac22f46df895fbe500c80ca3d7a5916753df4d824387"
+    },
+    "pkg:cargo/data-url@0.3.2": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376",
+      "role": "runtime",
+      "noticeBlockSHA256": "052e15a1c234c7159e629b5820ba1a55dbb3f5912c803281bcf7c447d7224e98"
+    },
+    "pkg:cargo/document-features@0.2.12": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "d4b8a88685455ed29a21542a33abd9cb6510b6b129abadabdcef0f4c55bc8f61",
+      "role": "build",
+      "noticeBlockSHA256": "0862e77a968375ac688e5d070b76b7d55e8321d3e064274b79356cafdcaa1c71"
+    },
+    "pkg:cargo/enumn@0.1.14": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "2f9ed6b3789237c8a0c1c505af1c7eb2c560df6186f01b098c3a1064ea532f38",
+      "role": "build",
+      "noticeBlockSHA256": "c9f64905b26fae0476ff479cd72d58f1641d0baa9368435404bf44f1440adb46"
+    },
+    "pkg:cargo/etagere@0.2.15": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "choiceSource": "README.md",
+      "choiceSHA256": "cec1129b38fd8c6a078727439aaf35180710e1f9ea4a9a03883043fbe8239ffe",
+      "integrity": "fc89bf99e5dc15954a60f707c1e09d7540e5cd9af85fa75caa0b510bc08c5342",
+      "role": "runtime",
+      "noticeBlockSHA256": "2c16a3c184d249c24dbc1fb904077c29ba05865d2d00da0113e8c0c8e631b742"
+    },
+    "pkg:cargo/euclid@0.22.14": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "f1a05365e3b1c6d1650318537c7460c6923f1abdd272ad6842baa2b509957a06",
+      "role": "runtime",
+      "noticeBlockSHA256": "1ddd1fea461cb9743780293dfe24be6f021962453a455c565e435710b2b72ec4"
+    },
+    "pkg:cargo/exr@1.74.3": {
+      "license": "BSD-3-Clause",
+      "selected": "BSD-3-Clause",
+      "integrity": "cb29d0be702adf92c645d9b2f93472906ba83d400e59f98adb3770ce5c18c2f6",
+      "role": "runtime",
+      "noticeBlockSHA256": "ce881a1e0d3cdab01321d40afee1864a1351472286bb28bb83c039c6d9c8e256"
+    },
+    "pkg:cargo/fax@0.2.7": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a",
+      "role": "runtime",
+      "noticeBlockSHA256": "8dd8aa39f4990cbb55a083a5c0a272d16597cd27b0b0a17b291af656f825735f"
+    },
+    "pkg:cargo/float-cmp@0.9.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4",
+      "role": "runtime",
+      "noticeBlockSHA256": "3e5d6f1d539efe59f8c5bee1814a202498afd352bcc849c64b7fbe49e3e88012"
+    },
+    "pkg:cargo/flume@0.12.0": {
+      "license": "Apache-2.0/MIT",
+      "selected": "MIT",
+      "choiceSource": "README.md",
+      "choiceSHA256": "84bd3ddff0ded8622857a9452cf920b547936d7d79d38fe4fdb4d989da92f97e",
+      "integrity": "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be",
+      "role": "runtime",
+      "noticeBlockSHA256": "049e118ceecc0eee0d5aa75b3e4ea8b5c87dd45cb50fcf6dcc7daa0baf35c9a6"
+    },
+    "pkg:cargo/font-types@0.11.3": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "5b38ad915f6dadd993ced50848a8291a543bd41ca62bc10740d5e64e2ab4cfd7",
+      "role": "runtime",
+      "noticeBlockSHA256": "5c869b99d9c427e3973537f7d95dd462d5244f72eb27ac1e50e8a8f2101e9d0f"
+    },
+    "pkg:cargo/font-types@0.12.7": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d",
+      "role": "runtime",
+      "noticeBlockSHA256": "1e24a5738dfccb9e7bf693059029f13a24d2131f9b1d1c66f898427f2b8018a2"
+    },
+    "pkg:cargo/fontdb@0.23.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "457e789b3d1202543297a350643cf459f836cade38934e7a4cf6a39e7cde2905",
+      "role": "runtime",
+      "noticeBlockSHA256": "6f1ad004e7353db1ffa9dedd1d3cd2676dec4f222eaa447c9439a258b7ddddd5"
+    },
+    "pkg:cargo/fontdb@0.24.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "2660c5e9157bf76d2db1294e4a9feba604ef610819a3b591088d0d8392a3290f",
+      "role": "runtime",
+      "noticeBlockSHA256": "fe3356037b876cba8dfd3e9ada8865360fad7629971b48a89cb320c98e7d4545"
+    },
+    "pkg:cargo/gif@0.14.2": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159",
+      "role": "runtime",
+      "noticeBlockSHA256": "9b83cc20a7494116f056ad90faaa43029f167da9c14e5248da0790620a936a21"
+    },
+    "pkg:cargo/gimli@0.34.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "2b83c778dfa203a4d6e56e6669997027f9ff599f84068cb77b1384f4f2a6628b",
+      "role": "runtime",
+      "noticeBlockSHA256": "8555d57a184a5dc2f14eeff0205c3e9efdc423a16f12704f9ea55abbf41267c1"
+    },
+    "pkg:cargo/glow@0.18.0": {
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "selected": "MIT",
+      "integrity": "263218b0ba2b0715c3370fb04674f5f8aa331594b521c94ff0a8e4a8472d1386",
+      "role": "runtime",
+      "noticeBlockSHA256": "624986f340cea5758a102d6ee354d65d91544c7c67d51eb48d5b07ff0d4eaf2c"
+    },
+    "pkg:cargo/gpui-macros@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "162fc413a9240af4af03d54e03eb4d0f27854334243891dbcb53bf4a50662dfe",
+      "role": "build",
+      "noticeBlockSHA256": "ed752e6755c5dd4c805323241f21b209dbc70aff370014f2a3a2f4aa668ebc3f"
+    },
+    "pkg:cargo/gpui@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "scope": "gpui-library",
+      "integrity": "92c8921628e3982138048a3f759d156040a440ca299c99977a8472e4c311035c",
+      "role": "runtime",
+      "noticeBlockSHA256": "a782b8a872156a0c93fdfbee46357c62d046ed575328e85ccc5d9fd81f2a85e1"
+    },
+    "pkg:cargo/gpui_derive_refineable@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "f0b133cb9d3240776386a31856e5d91c719bad71decc729a76a5ff71082aa902",
+      "role": "build",
+      "noticeBlockSHA256": "cb894145e0e2c0a658416f34798f8c591dd304b7e13630b8a5310bd1228fa78f"
+    },
+    "pkg:cargo/gpui_http_client@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "2d2edae5a297bdf0a19a91d7d6ec370d85ae18cd966690c3aa004d5578b4c85b",
+      "role": "runtime",
+      "noticeBlockSHA256": "bd9db5f962f054caef8d75203598265607eadbb7a22dfc7dc98217ae75449759"
+    },
+    "pkg:cargo/gpui_platform@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "7efcdfacb024cdf0e542353fb81900d74208ccf616cae844d9e7442a106d42d1",
+      "role": "runtime",
+      "noticeBlockSHA256": "2bda02b562a2f9d90312f2402b42abc4f5a785384a284933eaec738b3eac6dae"
+    },
+    "pkg:cargo/gpui_platform_web@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "2d7d976cfb355527f06b3b5733649b0f0403dbf4187b8fb4c28bd2ce835cf5fa",
+      "role": "runtime",
+      "noticeBlockSHA256": "9fc5002b77b8b1a594aab96baaf61b87f21756041becf862b32e38a48794ffba"
+    },
+    "pkg:cargo/gpui_refineable@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "924741e3deba138f55e8801224f068d6a9c9c5241f05b641d29e1a5589f9c40f",
+      "role": "runtime",
+      "noticeBlockSHA256": "75d9285387b14af5bc86b68382ed3164c1d090f9f3af96d5891e5e609b66b446"
+    },
+    "pkg:cargo/gpui_renderer_wgpu@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "4e18c61ed6fc8c58788a14d847138a601f80e35298c7a51c03e5063624ab1a60",
+      "role": "runtime",
+      "noticeBlockSHA256": "dce8108375b9af8ced57f19eb78a5e7d0f9fd199631e74bc61ba7f33422095d1"
+    },
+    "pkg:cargo/gpui_scheduler@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "888a4074ecd3f9269c411edfa8b57a91cc2c3c10ea241c24d82dcf7ca06eb62d",
+      "role": "runtime",
+      "noticeBlockSHA256": "bf700cbd56980ae279e3c32f99b388ec458f7ce316a45ac5a95f2790128a9d3d"
+    },
+    "pkg:cargo/gpui_shared_string@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "4c978d41b4790e369ce7b8162a99d4a37eca58e289058caeef73f3d5fe1a2d4c",
+      "role": "runtime",
+      "noticeBlockSHA256": "d22dcd0a3d8636e0a0332cb67cfe8a739d62b45aa5932245ef5fe8ce6f14ad8a"
+    },
+    "pkg:cargo/gpui_sum_tree@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "5cdf681a11f7069d6824434fc2a8e58fb24b3f65e69a1ffdc74142536e70d986",
+      "role": "runtime",
+      "noticeBlockSHA256": "86667bba821d97975602ba0b83c9f2d95fd6eed76fb4a3e52c3d6ff5969a00a0"
+    },
+    "pkg:cargo/gpui_util@0.3.0": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "a095d367b36e56d5923ca5fbae008dc35a9b59d18469e00b5847a1a1ca5d90aa",
+      "role": "runtime",
+      "noticeBlockSHA256": "36c37f821b108c07657327fa36fd7a8339b620b6cc83f49764703bdab97b6b0c"
+    },
+    "pkg:cargo/half@2.7.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "6ea2d84b969582b4b1864a92dc5d27cd2b77b622a8d79306834f1be5ba20d84b",
+      "role": "runtime",
+      "noticeBlockSHA256": "5556e3a3cae6cfcea95590a23e4a7528d29969d224b151631763f22706202124"
+    },
+    "pkg:cargo/harfrust@0.12.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "c03d949a14aa089bbb282f7dd76a498a7f684428e4257202efc119ec010376f9",
+      "role": "runtime",
+      "noticeBlockSHA256": "48c0c06b499a063830b4e73fa1bb5f7b87c24ad0c2c31df8eef911a661979d80"
+    },
+    "pkg:cargo/harfrust@0.5.2": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "9da2e5ae821f6e96664977bf974d6d6a2d6682f9ccee23e62ec1d134246845f9",
+      "role": "runtime",
+      "noticeBlockSHA256": "7da4e583ee03726d076e81d78dfb06f150e5738780e42e45385502adf122c4ed"
+    },
+    "pkg:cargo/hash32@0.3.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "47d60b12902ba28e2730cd37e95b8c9223af2808df9e902d4df49588d1470606",
+      "role": "runtime",
+      "noticeBlockSHA256": "a182a425b53ccbf1c91eb2047c415f4d643944ac0882154f776f807d68ae093b"
+    },
+    "pkg:cargo/heapless@0.9.4": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "411fdef4df93751117bd9ef8caa0e7f99c65dafec5bd84313eb8e2fdd75e32f2",
+      "role": "runtime",
+      "noticeBlockSHA256": "f9597d93d42a4c44fd2cc16fb5e2cc4209e9623a036108d712d134344402761e"
+    },
+    "pkg:cargo/icu_locale_fallback@2.4.0": {
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "integrity": "406e9ae5b95d8aa37db6293405931b766a6172d1848daee22d70eb44aa78a43c",
+      "role": "runtime",
+      "noticeBlockSHA256": "10b7325c56019c329f68e9fb6b5462c29fea4341f1f1e781c7d682166e11fce8"
+    },
+    "pkg:cargo/icu_locale_fallback_data@2.4.0": {
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "integrity": "3632ebbd0c5c3637ba1a40bdf8288f2cb9d2268e73441a69d5fc73d7cfbaa87c",
+      "role": "runtime",
+      "noticeBlockSHA256": "ea3ff7b61db6a6b3174e04d8b84e307c290ccd21ca8a207803deb2a0e69ba342"
+    },
+    "pkg:cargo/icu_segmenter@2.4.0": {
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "integrity": "61b195dc605f81aa181bec9b3bd14e26cc71b903e4644f6af578ca9772c7a710",
+      "role": "runtime",
+      "noticeBlockSHA256": "9d32475a59a123aeeeca4acdaf91012b1272bb21f03be361ea9c9dde78b5e537"
+    },
+    "pkg:cargo/icu_segmenter_data@2.4.0": {
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "integrity": "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3",
+      "role": "runtime",
+      "noticeBlockSHA256": "20ba559387e9b010da352612fdfea7679af838d5610ad2260e8bc166c673810a"
+    },
+    "pkg:cargo/image-webp@0.2.5": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f",
+      "role": "runtime",
+      "noticeBlockSHA256": "9f604e748e0e15b03ca1c547dd1923d442ee2a582a32b1cf14e2cb5d489ff73b"
+    },
+    "pkg:cargo/image@0.25.10": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104",
+      "role": "runtime",
+      "noticeBlockSHA256": "bb1787b7b14d6f4133932a86b56b6d9fe5f409e6380b47cb7e3eb9510c4c3783"
+    },
+    "pkg:cargo/imagesize@0.15.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "65b27460c2c92b037f3f94c538ed9a3342f3fdf923606781629ccb35f82d042a",
+      "role": "runtime",
+      "noticeBlockSHA256": "1125a1801e32e00022fc1f19b99c1ca2aefc2c1c1309bb5d440ff8e7397b5c16"
+    },
+    "pkg:cargo/inventory@0.3.27": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "5e1441be27a32db5bbd5cc938e6f105fb6b3b89a00b89640c85faed43d1287fe",
+      "role": "runtime",
+      "noticeBlockSHA256": "5875c64c0e61dd892a9b823a0ceeea9b1b7b64599132ac0b8d17eac2dcbd3a63"
+    },
+    "pkg:cargo/kurbo@0.13.2": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed",
+      "role": "runtime",
+      "noticeBlockSHA256": "2d8a7b7deeb190acfd6f54c91836411e584e4cb453c57656304b6f1ae5173757"
+    },
+    "pkg:cargo/lebe@0.5.3": {
+      "license": "BSD-3-Clause",
+      "selected": "BSD-3-Clause",
+      "integrity": "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8",
+      "role": "runtime",
+      "noticeBlockSHA256": "d8f3bc8fd2a04708face96bac19cdb8a3ffddd9cdc35f40b4b3469763e2db426"
+    },
+    "pkg:cargo/linebender_resource_handle@0.1.1": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4",
+      "role": "runtime",
+      "noticeBlockSHA256": "405aa5a66732f0588440869cd63d05c61c8462a85b8ebf18d591f62c570a9eaf"
+    },
+    "pkg:cargo/litrs@1.1.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175",
+      "role": "build",
+      "noticeBlockSHA256": "7314b7b1b6e9b23be76d4b09dd18250ae1e7600dd84727b75d0b97ba392624cc"
+    },
+    "pkg:cargo/lyon_geom@1.0.20": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "d82dd26aa4dc0b5b70b9115de59824842bcb43cf4a28e1b1e6d0ad148c93f93e",
+      "role": "runtime",
+      "noticeBlockSHA256": "b8851cfa0f77cb2e3a578f114bd9666e479c55eb9711591d408ae6b2736805b4"
+    },
+    "pkg:cargo/lyon_path@1.0.19": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "5c463f9c428b7fc5ec885dcd39ce4aa61e29111d0e33483f6f98c74e89d8621e",
+      "role": "runtime",
+      "noticeBlockSHA256": "4c8b35b2b0d0a769bbdbf8b0cdcf3a7b5ae6bcc4e9e84476f85178863072d63d"
+    },
+    "pkg:cargo/macro_rules_attribute-proc_macro@0.2.3": {
+      "license": "Apache-2.0 OR MIT OR Zlib",
+      "selected": "MIT",
+      "integrity": "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c",
+      "role": "build",
+      "noticeBlockSHA256": "165a0763e4aeb8a4b2b337b600f649e38b78db2fb03c7ea3ea801610bd3f1a50"
+    },
+    "pkg:cargo/macro_rules_attribute@0.2.3": {
+      "license": "Apache-2.0 OR MIT OR Zlib",
+      "selected": "MIT",
+      "integrity": "b3ae8f6d608c795738406608304d30a2dfbdc8e58e44f7ba43236da5208ded3c",
+      "role": "runtime",
+      "noticeBlockSHA256": "4b6edb04f11dc381ae1a6ca1bc16fe24be51bcb718921d3f1344bf69e371717b"
+    },
+    "pkg:cargo/memmap2@0.9.12": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157",
+      "role": "runtime",
+      "noticeBlockSHA256": "1bd4597a1ad3c8550f27059542833354674db8c455dd9f7269bd6b29dbfce750"
+    },
+    "pkg:cargo/moxcms@0.8.2": {
+      "license": "BSD-3-Clause OR Apache-2.0",
+      "selected": "BSD-3-Clause",
+      "integrity": "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191",
+      "role": "runtime",
+      "noticeBlockSHA256": "f64c455733581c8c0d45efce3ba03f8b5ba92f889d13e6da2904b9c1e661ad8c"
+    },
+    "pkg:cargo/naga-types@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "2428c828d90a9e4a88a0ad1a1e963136a5ae7e852c3bd9c120d6e0cdafa80cc3",
+      "role": "runtime",
+      "noticeBlockSHA256": "a79b86767412c3c07b9f931487b043ec4a15580a42695e2f000185da6a601678"
+    },
+    "pkg:cargo/naga@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "17ba9a16a6cd50901d4f029de1ad351bd014bcc23d883c66f1911b0f27b7f508",
+      "role": "runtime",
+      "noticeBlockSHA256": "b907524b67a8264a97c77b8d8696f76e429edeba2670ffea4951ee10f6e38b46"
+    },
+    "pkg:cargo/num_cpus@1.17.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "91df4bbde75afed763b708b7eee1e8e7651e02d97f6d5dd763e89367e957b23b",
+      "role": "runtime",
+      "noticeBlockSHA256": "7afe85de0bf618d0565ae31d982a79bc33f95880753116832b74018b73d7bb95"
+    },
+    "pkg:cargo/object@0.40.0": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "dd229a0361b9d0d4396176e02d65897f487eebeab7caa6d443855ee152ca0b9c",
+      "role": "runtime",
+      "noticeBlockSHA256": "c49cb35932a9a21d602affdc6ca6d66b6d72a96b4ae5ddfc9b87d23b8c1ef8c9"
+    },
+    "pkg:cargo/pastey@0.2.3": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4",
+      "role": "build",
+      "noticeBlockSHA256": "f84454c0579e09b0bade670590ee52c9fc93fc47767ec15b0194cdac4c162b79"
+    },
+    "pkg:cargo/pico-args@0.5.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315",
+      "role": "runtime",
+      "noticeBlockSHA256": "e16ab5f201f149e8096c2625a11b4877f89ddd27c93be35a615e5303f11bce73"
+    },
+    "pkg:cargo/pin-project-internal@1.2.0": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756",
+      "role": "build",
+      "noticeBlockSHA256": "50eb59840af2585e1eae1c687b19c201693168b036316468be509d6f5c02a376"
+    },
+    "pkg:cargo/pin-project@1.2.0": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "a6c2123f4708bbd422630a6dae7c03f678b1ce1f1c99e4c4b3beac69c8174cc9",
+      "role": "runtime",
+      "noticeBlockSHA256": "10507d8d9a96e5f350b1e990ea00b793fd9834041cd0efd93081501ac24694c5"
+    },
+    "pkg:cargo/polycool@0.4.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6",
+      "role": "runtime",
+      "noticeBlockSHA256": "e3275240706b351c74a7926a52a3030a46950195aaf60bcf0414e64b76fe9210"
+    },
+    "pkg:cargo/profiling-procmacros@1.0.18": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "4488a4a36b9a4ba6b9334a32a39971f77c1436ec82c38707bce707699cc3bbcb",
+      "role": "build",
+      "noticeBlockSHA256": "58a4260de0a341f447dc3303e119fec482b67bb858376c74b1dc998541a6c497"
+    },
+    "pkg:cargo/profiling@1.0.18": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5",
+      "role": "runtime",
+      "noticeBlockSHA256": "8af1bedb4e9a618a6afc61d0e947a928c027dde93ec6e17a6e3b234ca1aefa15"
+    },
+    "pkg:cargo/pxfm@0.2.2": {
+      "license": "BSD-3-Clause OR Apache-2.0",
+      "selected": "BSD-3-Clause",
+      "integrity": "9d5207175643fe365c695fd1305b42d6092df342c55a9e9468fed7f65b6ad54f",
+      "role": "runtime",
+      "noticeBlockSHA256": "ca4dc3807d8c3c5036a953b50c0fef5644ce2ec57dd39c3bc8f12ffd93befb17"
+    },
+    "pkg:cargo/qoi@0.4.1": {
+      "license": "MIT/Apache-2.0",
+      "treatment": "retain-both",
+      "obligations": ["Apache-2.0", "MIT"],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "8173d5c29b4f956d532781d2b86e4e30f83e6b7878dce18c919451d6ba707c90",
+        "LICENSE-MIT": "45adbcb6d50e4b2875f22f2b997bbf6689c6825fbf7e8285a29ed35896dbfa21"
+      },
+      "integrity": "7f6d64c71eb498fe9eae14ce4ec935c555749aef511cca85b5568910d6e48001",
+      "role": "runtime",
+      "noticeBlockSHA256": "89517b76a553851b902954234505df6be9433e93552c20c8edc737c487e81395"
+    },
+    "pkg:cargo/quick-error@2.0.1": {
+      "license": "MIT/Apache-2.0",
+      "treatment": "retain-both",
+      "obligations": ["Apache-2.0", "MIT"],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+        "LICENSE-MIT": "058f01fe181608d027fcde7e528fc03ea3cf90f30903c407644b0a9bbc54f500"
+      },
+      "integrity": "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3",
+      "role": "runtime",
+      "noticeBlockSHA256": "2570d372a1790b7f76dc2b196b3aa37e1dc7d806da483968d9f284790463fc77"
+    },
+    "pkg:cargo/rangemap@1.9.0": {
+      "license": "MIT/Apache-2.0",
+      "treatment": "retain-both",
+      "obligations": ["Apache-2.0", "MIT"],
+      "noticeSHA256": {
+        "LICENSE-APACHE": "1c7745cc26c7294bc9dbc883bcd50700b99a8c0f4859bfce84ec555098ce1ab5",
+        "LICENSE-MIT": "29a4c3823ee29ee5a97c145574a1bac20629fd5e6708be1df0d25bab563e093c"
+      },
+      "integrity": "f2d43a8c8c74056248124068fde0df374d1ddf9039e747d190f01c36faeaab08",
+      "role": "runtime",
+      "noticeBlockSHA256": "d31062e052396bcb8d3e83bceba895053ec2f4d9f3ff2578728802a213a25ed0"
+    },
+    "pkg:cargo/rayon-core@1.13.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91",
+      "role": "runtime",
+      "noticeBlockSHA256": "1d77c87026b52859a28b6d9d520d30eea44f0c13ef6085511dc917d940e6ae4b"
+    },
+    "pkg:cargo/rayon@1.12.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d",
+      "role": "runtime",
+      "noticeBlockSHA256": "f722487b2cd0cec5cfe9e5eb69c3963e00601e1a867679dff37f7278e336f761"
+    },
+    "pkg:cargo/read-fonts@0.37.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "scope": "gpui-library",
+      "integrity": "7b634fabf032fab15307ffd272149b622260f55974d9fad689292a5d33df02e5",
+      "role": "runtime",
+      "noticeBlockSHA256": "19948518ec70be6f245b79a9300c42eba4db417a2ad02f3138001d83e88d71e0"
+    },
+    "pkg:cargo/read-fonts@0.41.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "scope": "gpui-library",
+      "integrity": "046a7d674daf459825b32f5062056d6882db0d2f5a479fbd76ccfc870ac18709",
+      "role": "runtime",
+      "noticeBlockSHA256": "da950e644b2dc5e7220abb37a5f43afeeed1949a4df426e27a8e61a9cd9fc55e"
+    },
+    "pkg:cargo/read-fonts@0.47.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "scope": "gpui-library",
+      "integrity": "a39d2f8f681030a7bcbbcf3e8568775ac2393afd51401a2e2133ee89e3953897",
+      "role": "runtime",
+      "noticeBlockSHA256": "d332e2597751d6bac40c29b5f607add8c1fbb13bbd0564125262e379459ab8f0"
+    },
+    "pkg:cargo/resvg@0.49.0": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "1572844b6727a1bf842190e9947641a68ac44bed83f50afb4bd1407a2564bee8",
+      "role": "runtime",
+      "noticeBlockSHA256": "be608e5c2fddcd8af0cc8512a4e89afa36016e4146a0bc1d93e111b20827216a"
+    },
+    "pkg:cargo/rgb@0.8.53": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "47b34b781b31e5d73e9fbc8689c70551fd1ade9a19e3e28cfec8580a79290cc4",
+      "role": "runtime",
+      "noticeBlockSHA256": "c8bd7cb82bfbf946b9ec5ab5f484191ade495a25bda4b29018176975af2e9cc0"
+    },
+    "pkg:cargo/roxmltree@0.21.3": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a",
+      "role": "runtime",
+      "noticeBlockSHA256": "086d8d45980105483794c99aabed6f6a4e3596863327851986a7b4c24147fd36"
+    },
+    "pkg:cargo/rustc-demangle@0.1.28": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "choiceSource": "README.md",
+      "choiceSHA256": "80516de273102806427d87f02043b657ba0b327a7c651b0c33a94c0cd395f3de",
+      "integrity": "b74b56ffa8bb2830709a538c2cbcae9aa062db0d2a42563bfb09bdaae44020eb",
+      "role": "runtime",
+      "noticeBlockSHA256": "29a3102416d7bbe3f81990e8d4409e0b8b7102973b12df193d609a631edb5418"
+    },
+    "pkg:cargo/rustc-hash@1.1.0": {
+      "license": "Apache-2.0/MIT",
+      "selected": "MIT",
+      "choiceSource": "src/lib.rs",
+      "choiceSHA256": "ddecafb5db609d0d8eebd19e4d98dc865e7e9282a4183421f9bd765c01a231c0",
+      "integrity": "08d43f7aa6b08d49f382cde6a7982047c3426db949b1424bc4b7ec9ae12c6ce2",
+      "role": "runtime",
+      "noticeBlockSHA256": "326262aa5b7830f879498af1eb1e9e8fad6ae70cdc1faf0e294366959eda4b30"
+    },
+    "pkg:cargo/rustc-hash@2.1.5": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "2af34bff64b5830c0d8e220b4e63492bc310b6abc7a97cd7dd4e28899b98ffbf",
+      "role": "runtime",
+      "noticeBlockSHA256": "a51f77d503118dd9389e18fb67f23b2d8eb6ed08e293d1183fbf2fa1adfaff37"
+    },
+    "pkg:cargo/schemars_derive@1.2.3": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "e1c3a92094fa7d61aa124645844facb6b554dfc797136d0f5fd1f890e2bffc69",
+      "role": "build",
+      "noticeBlockSHA256": "3cdedf39200d59eb720a57f842b535785dad92f75a6ba51f2569026ab1f71c74"
+    },
+    "pkg:cargo/seahash@4.1.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b",
+      "role": "runtime",
+      "noticeBlockSHA256": "36f31e9e81c4c590d9089f4189feceb16813473589263b1477b0b4f71660a8fb"
+    },
+    "pkg:cargo/self_cell@1.3.0": {
+      "license": "Apache-2.0 OR GPL-2.0-only",
+      "selected": "Apache-2.0",
+      "integrity": "2ab42ca02749e120097e328d91d415325bdf43b1c72c4c8badf37375fe40a813",
+      "role": "runtime",
+      "noticeBlockSHA256": "5b30b0add58f1d02c9cd11e58d39e7b792964c3fef49ec6c261f95e4a5b9f1e4"
+    },
+    "pkg:cargo/serde_derive_internals@0.30.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "f852137cce035d6a4df67ccce505ff6b3e9fd3a10e3e52b24dc71e650bb1a9bd",
+      "role": "build",
+      "noticeBlockSHA256": "56dbc8e7335a169416d631b472f58361b017c1090d0ec5b8271cfd3443a09552"
+    },
+    "pkg:cargo/simplecss@0.2.2": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "7a9c6883ca9c3c7c90e888de77b7a5c849c779d25d74a1269b0218b14e8b136c",
+      "role": "runtime",
+      "noticeBlockSHA256": "4453f0181acf0a3851b0e94b2a019909b55ee9b96c0fe6fbb715d424a414db46"
+    },
+    "pkg:cargo/skrifa@0.40.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "7fbdfe3d2475fbd7ddd1f3e5cf8288a30eb3e5f95832829570cd88115a7434ac",
+      "role": "runtime",
+      "noticeBlockSHA256": "b130ee04cd8ed50ecd91185ef52f545c370ee7c221c3410c1fc4612d1130af38"
+    },
+    "pkg:cargo/skrifa@0.44.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "819ab7d62b1d3e72d9d9dea5650bac30424f9111364bb94928dbf5ecad1baa68",
+      "role": "runtime",
+      "noticeBlockSHA256": "7dfca9b1d9e932b0e67478124828ea9ba728550c4d797595a818845de33bcb3e"
+    },
+    "pkg:cargo/skrifa@0.50.0": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "e85ba678a6023a063d0a78c8770f1c166674ef46af13523d05eff67430f79dfe",
+      "role": "runtime",
+      "noticeBlockSHA256": "e9fe94543db80bc46a672ce5098383355a9b96e30aad40b8efa7c59bec4bd9c6"
+    },
+    "pkg:cargo/slotmap@1.1.1": {
+      "license": "Zlib",
+      "selected": "Zlib",
+      "integrity": "bdd58c3c93c3d278ca835519292445cb4b0d4dc59ccfdf7ceadaab3f8aeb4038",
+      "role": "runtime",
+      "noticeBlockSHA256": "abd412f724aae35e5f2c236d11a064f68487590a4be8189fdd91a4a81fe9c3e2"
+    },
+    "pkg:cargo/smol_str@0.3.7": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "eeb7109d23f319619d4cc0de5464613c8b7b1a09db2774a58101459cf6be2f10",
+      "role": "runtime",
+      "noticeBlockSHA256": "9719b5c64a8d9ca67f42269253652f30335ea3022321f53fb656b376b41dfb32"
+    },
+    "pkg:cargo/spin@0.10.1": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3",
+      "role": "runtime",
+      "noticeBlockSHA256": "f08dc518b734e0eca730bc1845c0e3d3de9d2d3dcd4a1603dfd0886ac7a8cb07"
+    },
+    "pkg:cargo/strict-num@0.1.1": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731",
+      "role": "runtime",
+      "noticeBlockSHA256": "24a199aa31c2d18c3e3c87fb1cb4f3e60e2ae6e4bb714a8e3c76063c1b578ea1"
+    },
+    "pkg:cargo/strum@0.28.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "9628de9b8791db39ceda2b119bbe13134770b56c138ec1d3af810d045c04f9bd",
+      "role": "runtime",
+      "noticeBlockSHA256": "0c8d33c95a5e1db52bf24e567b0f2460c7b291d64aace97343eb47d81bd874a9"
+    },
+    "pkg:cargo/strum_macros@0.28.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "ab85eea0270ee17587ed4156089e10b9e6880ee688791d45a905f5b1ca36f664",
+      "role": "build",
+      "noticeBlockSHA256": "20c9b03881dcd2b2adae3cc66e231ae0c4a2d4fc0106d950d811b950bb3c4b97"
+    },
+    "pkg:cargo/svg_fmt@0.4.5": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "choiceSource": "repository-root/LICENSE",
+      "choiceSHA256": "7e98bed7f100747aaae7d82ab94fbe6b76fd6b84b09a3aaa413bff8196d0fbb1",
+      "integrity": "0193cc4331cfd2f3d2011ef287590868599a2f33c3e69bc22c1a3d3acf9e02fb",
+      "role": "runtime",
+      "noticeBlockSHA256": "ef5c085fa2bf12ed7268e09ef64692ae2584dedca1902bd21e16c987d640e4ae"
+    },
+    "pkg:cargo/svgtypes@0.16.2": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "9f12b12995e3638c70618c1facb1ce65302f6a6f706b675f07c58a5d7391120e",
+      "role": "runtime",
+      "noticeBlockSHA256": "47a607b919d8ae48ac3991be34868bc9f0a89fb8b2f978f0aeb319a48cfc77db"
+    },
+    "pkg:cargo/swash@0.2.11": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "e6f621388fa1ef631c2d6e6349da3c850ef3a06df6b8c883b4ae7073046cde8e",
+      "role": "runtime",
+      "noticeBlockSHA256": "bebfe0f6c549935dd262d2f8fa8b53c06d74a34ac33b978258c5e05602fa2fe4"
+    },
+    "pkg:cargo/sys-locale@0.3.2": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4",
+      "role": "runtime",
+      "noticeBlockSHA256": "4e6eb18a5703ca65598a41ca347300125428519b037c113b4b1237afcfb7f207"
+    },
+    "pkg:cargo/taffy@0.16.1": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b",
+      "role": "runtime",
+      "noticeBlockSHA256": "4085537901e3dd21d356e1f3ab8d5380db9c44e5821d0faade491468fb170b46"
+    },
+    "pkg:cargo/tiff@0.11.3": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52",
+      "role": "runtime",
+      "noticeBlockSHA256": "38746ce13bfdedbb84319866646b7d63787f81dfc9407a6a1f62930ad6a1d785"
+    },
+    "pkg:cargo/tiny-skia-path@0.12.0": {
+      "license": "BSD-3-Clause",
+      "selected": "BSD-3-Clause",
+      "integrity": "edca365c3faccca67d06593c5980fa6c57687de727a03131735bb85f01fdeeb9",
+      "role": "runtime",
+      "noticeBlockSHA256": "a86f0921690272fe75da192ef9dc4d3072b2ae1724972f98e070ed8c21873b49"
+    },
+    "pkg:cargo/tiny-skia@0.12.0": {
+      "license": "BSD-3-Clause",
+      "selected": "BSD-3-Clause",
+      "integrity": "47ffee5eaaf5527f630fb0e356b90ebdec84d5d18d937c5e440350f88c5a91ea",
+      "role": "runtime",
+      "noticeBlockSHA256": "5e45b35935e044b1879302c9d6cffed24e074259f2c55637787e0e60a23a49d2"
+    },
+    "pkg:cargo/ttf-parser@0.25.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31",
+      "role": "runtime",
+      "noticeBlockSHA256": "90a2b3a024f15f563b6a45b3f004e0c702c90879eefd84ec7d2976d5ccb3e9cd"
+    },
+    "pkg:cargo/unicode-bidi@0.3.18": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "5c1cb5db39152898a79168971543b1cb5020dff7fe43c8dc468b0885f5e29df5",
+      "role": "runtime",
+      "noticeBlockSHA256": "73418eed0a18b3df1e4725e1b2c1d9d3b5ebf678b5090dfb31948aba278e3cc8"
+    },
+    "pkg:cargo/unicode-linebreak@0.1.5": {
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "integrity": "3b09c83c3c29d37506a3e260c08c03743a6bb66a9cd432c6934ab501a190571f",
+      "role": "runtime",
+      "noticeBlockSHA256": "21f64f0bfb7b63f2cfb3385ee78bea91938f958d250305de671385d1279c568b"
+    },
+    "pkg:cargo/unicode-properties@0.1.3": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "choiceSource": "src/lib.rs",
+      "choiceSHA256": "8420eb2f6741246706a3a8bae92b21e8ce7599e8f5d7a66a438ecc0b395927a9",
+      "integrity": "e70f2a8b45122e719eb623c01822704c4e0907e7e426a05927e1a1cfff5b75d0",
+      "role": "runtime",
+      "noticeBlockSHA256": "12048fff2aea2655692e23872394edefc00569f4f5a8055d6cd917e22f36b602"
+    },
+    "pkg:cargo/unicode-script@0.5.9": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf",
+      "role": "runtime",
+      "noticeBlockSHA256": "041207f1181187c8a7d9c118b669979db302a48119adc34c13b0750a22de4b9c"
+    },
+    "pkg:cargo/unicode-vo@0.1.0": {
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "choiceSource": "README.md",
+      "choiceSHA256": "a9987359b5014cd79ac4b68d63d5a9c58b181b67908a13258b2c6084918fc2ed",
+      "integrity": "b1d386ff53b415b7fe27b50bb44679e2cc4660272694b7b6f3326d8480823a94",
+      "role": "runtime",
+      "noticeBlockSHA256": "bdddc336d45a562cccdf550f39727bc90e9c02f2dfa49a570675c03c979e09c7"
+    },
+    "pkg:cargo/unicode-width@0.2.3": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557",
+      "role": "runtime",
+      "noticeBlockSHA256": "d3fdab5d55c445bb61a34af6148e32ed37630ac7d0a8380f0e2d2aad314e4305"
+    },
+    "pkg:cargo/usvg@0.49.0": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "d09b73ee83641d390ad7ffd9000f347b16eb128e437675b6ff277ea5c7fcf22c",
+      "role": "runtime",
+      "noticeBlockSHA256": "2ce24acefa1485233b639d63f531e3780a8097bfa6e50dc65eeef1adbd402f5e"
+    },
+    "pkg:cargo/vt100@0.16.2": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "054ff75fb8fa83e609e685106df4faeffdf3a735d3c74ebce97ec557d5d36fd9",
+      "role": "runtime",
+      "noticeBlockSHA256": "99fd7fb240391886b8982f88f99cd3573f2e0979310c031ecb7c1a255eef631e"
+    },
+    "pkg:cargo/vte@0.15.0": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "a5924018406ce0063cd67f8e008104968b74b563ee1b85dde3ed1f7cb87d3dbd",
+      "role": "runtime",
+      "noticeBlockSHA256": "cd400d94f8462d18dd252181d12565e8197af6bddc4763b4bdce6afafbbd42df"
+    },
+    "pkg:cargo/waker-fn@1.2.0": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "317211a0dc0ceedd78fb2ca9a44aed3d7b9b26f81870d485c07122b4350673b7",
+      "role": "runtime",
+      "noticeBlockSHA256": "8aec71ef55ec81c0d1e9ddd8b89d576b4b063b3891a053d5408e8cd9820447f2"
+    },
+    "pkg:cargo/weezl@0.1.12": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88",
+      "role": "runtime",
+      "noticeBlockSHA256": "55559ce18d5649891739db9cd4781b38934588b4d134443648d5c623a1b0e437"
+    },
+    "pkg:cargo/wgpu-core-deps-wasm@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "87cd8f624ff9d4f905655470cce53738d745f59d68ed8da1909ffbe4e4ae39d7",
+      "role": "runtime",
+      "noticeBlockSHA256": "59f3cdb6dd8b115b28f214ee9c8ac56cb26b3227381ac5f6145da353b58cd2fe"
+    },
+    "pkg:cargo/wgpu-core@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "6db6d9be1e22e62742c9471baaa551f6a24accc60ae49deb1c57e43555072827",
+      "role": "runtime",
+      "noticeBlockSHA256": "1ec129ce7b0ab5b9d98735c07b121ee6a4710388c218e115a2e6223053c1cf8a"
+    },
+    "pkg:cargo/wgpu-hal@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "97ba5a341557bbb85a670e1f710ea500d069013d4add5b23eea7548a3755e2db",
+      "role": "runtime",
+      "noticeBlockSHA256": "0b3a7a0086a1b1955097e3af7303df1411adb68717b82458b71281c184497b64"
+    },
+    "pkg:cargo/wgpu-naga-bridge@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "c4f06350741a4f03d1e075819766f5424b5fd5dafa7b3d150db2d1bda3901229",
+      "role": "runtime",
+      "noticeBlockSHA256": "007b027144b2edc57536d9925232e1475b409db9ba7c05e1538e251205863428"
+    },
+    "pkg:cargo/wgpu-sync@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "3d69b34b28350a5c6690d7023ebf72be32c9d1abed381045a0b6bdc067f20ba8",
+      "role": "runtime",
+      "noticeBlockSHA256": "cfda2078d4a06c4778a6242ab3da20db3c8f3380628e44e43661cd7ac50e1b95"
+    },
+    "pkg:cargo/wgpu-types@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "0862eb6089dfbf04cf0a669346e700bd80299dba6c523c648b0d3fa57b155878",
+      "role": "runtime",
+      "noticeBlockSHA256": "1650069167ad45040edb8da1b735b5cd1017b0611815b245baf62805d00c7f91"
+    },
+    "pkg:cargo/wgpu@31.0.1": {
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "integrity": "317ad7329421c30fe5a69a906f730dc07af8a20df6341d9289fcff9af7a9b4cf",
+      "role": "runtime",
+      "noticeBlockSHA256": "b8e2c6e2ece9a3ad4b2e862aabca8e6da9959c94fe9406f655cdf7b24541da59"
+    },
+    "pkg:cargo/xmlwriter@0.1.0": {
+      "license": "MIT",
+      "selected": "MIT",
+      "integrity": "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9",
+      "role": "runtime",
+      "noticeBlockSHA256": "8077f69d6b0f106ab694742e13ca1ed8db6227281ac77498b8a5060c1a7d6e1e"
+    },
+    "pkg:cargo/yazi@0.2.2": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86",
+      "role": "runtime",
+      "noticeBlockSHA256": "f965423de51850a6a02e8e0dd66aa69050976884dbbc837f2e21b15170e820a9"
+    },
+    "pkg:cargo/zeno@0.3.3": {
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "integrity": "6df3dc4292935e51816d896edcd52aa30bc297907c26167fec31e2b0c6a32524",
+      "role": "runtime",
+      "noticeBlockSHA256": "37645d4398ec9fd285700aa0f73cd88c157a347b99554fef76801b0201bed048"
+    },
+    "pkg:cargo/zune-core@0.5.5": {
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "selected": "MIT",
+      "integrity": "3514e5fd6f1c692bc739bae3db0800e91556c305919b06c4d757f69be1da4453",
+      "role": "runtime",
+      "noticeBlockSHA256": "c6e9de4652b4702c71731023d9500f36725ab8ed34e3c3b7e7e4b8dedde6f183"
+    },
+    "pkg:cargo/zune-inflate@0.2.55": {
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "selected": "MIT",
+      "integrity": "486bacec05a987e052652dcf937e695b83e3920e19c02e01836b2d2dc561eac9",
+      "role": "runtime",
+      "noticeBlockSHA256": "b0d11ea48918cb2a0c36d88ef53a1544d7973ab76ee469db48cc778ad9e2ab80"
+    },
+    "pkg:cargo/zune-jpeg@0.5.17": {
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "selected": "MIT",
+      "integrity": "6eb1cee40a2340f6da285a47e41ff72a40a3a62b23ded56a1612683014489165",
+      "role": "runtime",
+      "noticeBlockSHA256": "944343d37a889ecaeba7683a8c46b29d4f178b24ba7910e57a4f67ba14231c13"
+    }
+  }
+}
