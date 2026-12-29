@@ -24,11 +24,12 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { parse } from "smol-toml";
 
@@ -909,7 +910,7 @@ export async function scanDesktopApp(app, dir, archivePath) {
   const syft = await install("syft", dir, archivePath);
   return JSON.parse(execute(syft, ["dir:" + app, "-o", "cyclonedx-json"], dir));
 }
-async function install(name, dir, archivePath) {
+async function install(name, dir, archivePath, archives) {
   const [version, hashes] = pins[name];
   const win = process.platform === "win32";
   const platform =
@@ -927,7 +928,8 @@ async function install(name, dir, archivePath) {
     "/" +
     archive;
   let bytes;
-  if (archivePath) bytes = readFileSync(archivePath);
+  if (archives) bytes = readFileSync(join(archives, archive));
+  else if (archivePath) bytes = readFileSync(archivePath);
   else {
     const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
     if (!response.ok) throw Error("Download failed: " + archive);
@@ -1047,7 +1049,8 @@ export function stageMplSources(
 async function main() {
   const {
     values: {
-      out,
+      archives,
+      out: destination,
       desktop,
       hosted,
       prepare,
@@ -1056,6 +1059,7 @@ async function main() {
     },
   } = parseArgs({
     options: {
+      archives: { type: "string" },
       out: { type: "string", default: "target/supply" },
       desktop: { type: "string" },
       hosted: { type: "string" },
@@ -1064,6 +1068,12 @@ async function main() {
       policy: { type: "string", default: "policy/dependencies.json" },
     },
   });
+  if (
+    archives !== undefined &&
+    (!prepare || !archives || process.env.GITHUB_ACTIONS)
+  )
+    throw Error("Cached archives require local hosted preparation");
+  let out = destination;
   if (
     prepare &&
     (!hosted ||
@@ -1087,9 +1097,23 @@ async function main() {
     const { scanWindows } = await import("./windows-supply.mjs");
     return scanWindows();
   }
-  // Hosted verification always uses the independent, CI-only GPUI checker.
+  // Ordinary PR and daily jobs retain the independent CI-only path.
+  const release =
+    hosted && (prepare || process.env.GITHUB_REF_TYPE === "tag")
+      ? await import("./hosted-distribution.mjs")
+      : null;
+  const decision = release?.distributionContext({
+    prepare,
+    policyPath,
+    out,
+    desktop,
+  });
+  // The tag workflow collects its output even on failure. Only expose a
+  // completed scan there, never the temporary private inventory or sources.
+  if (release && !prepare)
+    out = mkdtempSync(resolve(destination) + "-staging-");
   const ci = hosted ? await import("./gpui-ci.mjs") : null;
-  ci?.requireCiContext({ hosted, desktop, prepare, policyPath });
+  if (!release) ci?.requireCiContext({ hosted, desktop, prepare, policyPath });
   const policy = json(policyPath);
   const dir = mkdtempSync(join(tmpdir(), "kubecmdr-scan-"));
   mkdirSync(out, { recursive: true });
@@ -1100,7 +1124,12 @@ async function main() {
   }
   const evidence = { ...loadAttributions(), ...policy.evidence };
   const inventory = inventoryFromLocks(evidence, { separateBrowser: !!ci });
-  const browser = ci?.browserInventory(dir, out, inventory);
+  const browser = ci?.browserInventory(
+    dir,
+    release ? dir : out,
+    inventory,
+    decision?.inputs,
+  );
   verifyGrants(inventory, policy.approvals);
   // The separate browser inventory already verified the font source, notices
   // and exact subset. All other vendored assets still require root evidence.
@@ -1115,7 +1144,13 @@ async function main() {
     : undefined;
   const errors = [];
   const scans = [];
-  if (browser) {
+  if (release) {
+    const reviewed = release.browserRelease(browser);
+    const privateBill = join(dir, "browser-lock.cdx.json");
+    writeFileSync(privateBill, JSON.stringify(browser.bill));
+    scans.push(privateBill, save("browser.cdx.json", reviewed.bill));
+    writeFileSync(join(out, "BROWSER-NOTICES.txt"), reviewed.notices + "\n");
+  } else if (browser) {
     scans.push(save("gpui-ci.cdx.json", browser.bill));
     writeFileSync(
       join(out, "GPUI-CI-NOTICES.txt"),
@@ -1142,7 +1177,7 @@ async function main() {
   ]) {
     if (!target) continue;
     try {
-      const syft = await install("syft", dir);
+      const syft = await install("syft", dir, undefined, archives);
       const image =
         name === "hosted"
           ? verifiedArchive(hosted, runtime, dir, execute)
@@ -1218,14 +1253,16 @@ async function main() {
   try {
     save(
       "restricted-graphs.json",
-      verifyRestrictions(
-        inventory,
-        policy.approvals,
-        dir,
-        builds,
-        undefined,
-        !!browser,
-      ),
+      release
+        ? release.hostedRestrictions(inventory, policy.approvals, dir, builds)
+        : verifyRestrictions(
+            inventory,
+            policy.approvals,
+            dir,
+            builds,
+            undefined,
+            !!browser,
+          ),
     );
     if (builds.length === (desktop ? 1 : 0) + (hosted ? 2 : 0))
       verifiedTargets = builds.map((b) => b.target);
@@ -1254,6 +1291,10 @@ async function main() {
         policy.approvals,
         runtimeProof,
         out,
+        archives
+          ? (url) =>
+              readFileSync(join(archives, basename(new URL(url).pathname)))
+          : undefined,
       );
     } catch (e) {
       errors.push("Debian source staging failed: " + e.message);
@@ -1278,9 +1319,10 @@ async function main() {
       })
       .join("\n\n") + sourceNote,
   );
+  const databases = [];
   let advisories = null;
   try {
-    const grype = await install("grype", dir);
+    const grype = await install("grype", dir, undefined, archives);
     const results = [];
     for (const path of scans) {
       const report = JSON.parse(
@@ -1288,6 +1330,12 @@ async function main() {
       );
       if (!Array.isArray(report.matches) || report.ignoredMatches?.length)
         throw Error("Incomplete scanner results");
+      if (release) {
+        const db = report.descriptor?.db?.status;
+        if (db?.valid !== true || !Number.isFinite(Date.parse(db.built)))
+          throw Error("Invalid hosted advisory database");
+        databases.push({ file: basename(path), built: db.built });
+      }
       for (const { artifact, vulnerability } of report.matches)
         results.push({
           id: artifact.purl,
@@ -1311,9 +1359,17 @@ async function main() {
     ),
   );
   save("report.json", {
-    ...(browser
-      ? { ciTargets: verifiedTargets, verifiedTargets: [] }
-      : { verifiedTargets }),
+    ...(release
+      ? {
+          revision: decision.revision,
+          channel: decision.channel,
+          image: runtimeProof?.image,
+          databases,
+          verifiedTargets: errors.length ? [] : verifiedTargets,
+        }
+      : browser
+        ? { ciTargets: verifiedTargets, verifiedTargets: [] }
+        : { verifiedTargets }),
     macosDistributionHolds,
     advisories,
     errors,
@@ -1329,6 +1385,18 @@ async function main() {
     for (const error of errors)
       console.error("Supply check failed: " + JSON.stringify(error));
     process.exitCode = 1;
+  }
+  if (release && !errors.length) {
+    const final = release.distributionContext({
+      prepare,
+      policyPath,
+      out: destination,
+      desktop,
+      finished: prepare,
+    });
+    if (final.revision !== decision.revision)
+      throw Error("Hosted release checkout changed");
+    if (!prepare) renameSync(out, destination);
   }
   if (prepare) {
     const archive = join(dir, "hosted.tar");

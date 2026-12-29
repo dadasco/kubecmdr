@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { loadAttributions, supplement, findings } from "./supply.mjs";
 import { bindRuntime } from "./verification.mjs";
 import { stageDebian, packagesFor } from "./debian.mjs";
-import { checkContents, seal, verifyDelivery } from "./hosted-delivery.mjs";
+import {
+  checkContents,
+  checkReleaseReport,
+  seal,
+  verifyDelivery,
+} from "./hosted-delivery.mjs";
 const policy = JSON.parse(readFileSync("policy/dependencies.json"));
 const pins = JSON.parse(readFileSync("policy/runtime.json"));
 const catalog = loadAttributions();
@@ -101,6 +106,8 @@ test("recipient manifest requires complete sources and correct architecture", ()
       "runtime.json",
       "report.json",
       "hosted.cdx.json",
+      "browser.cdx.json",
+      "BROWSER-NOTICES.txt",
       "restricted-graphs.json",
       "hosted-compiler.json",
       "dependencies.cdx.json",
@@ -125,6 +132,15 @@ test("recipient manifest requires complete sources and correct architecture", ()
       files["DEBIAN-SOURCES/sources/" + key] = d;
   }
   checkContents(proof, files);
+  for (const name of [
+    "GPUI-CI-NOTICES.txt",
+    "gpui-review-priv/MPL-SOURCES/dwrote.crate",
+    "browser-lock.cdx.json",
+  ])
+    assert.throws(
+      () => checkContents(proof, { ...files, [name]: hash }),
+      /private/,
+    );
   for (const key of Object.keys(files))
     assert.throws(() => checkContents(proof, { ...files, [key]: undefined }));
   assert.throws(() =>
@@ -148,4 +164,40 @@ test("recipient check rejects mismatched manifests and inaccessible downloads", 
   await assert.rejects(verify(), /wrong hosted archive|missing release file/);
   result = new Response(null, { status: 404 });
   await assert.rejects(verify(), /unavailable/);
+});
+test("CI reports and mismatched hosted evidence cannot authorize a download", () => {
+  const { proof } = fixture("arm64");
+  const report = {
+    channel: "hosted-direct-image",
+    revision: "a".repeat(40),
+    image: proof.image,
+    errors: [],
+    advisories: [],
+    verifiedTargets: ["aarch64-unknown-linux-musl", "wasm32-unknown-unknown"],
+    databases: [
+      "dependencies.cdx.json",
+      "browser-lock.cdx.json",
+      "browser.cdx.json",
+      "hosted.cdx.json",
+    ].map((file) => ({ file, built: "2026-12-29T00:00:00Z" })),
+  };
+  checkReleaseReport(proof, report);
+  for (const override of [
+    { errors: ["blocked"] },
+    { image: "sha256:" + "b".repeat(64) },
+    { verifiedTargets: [] },
+    {
+      verifiedTargets: ["x86_64-unknown-linux-musl", "wasm32-unknown-unknown"],
+    },
+    { channel: "hosted-ci-only" },
+    { ciTargets: report.verifiedTargets },
+    { revision: "" },
+    { advisories: null },
+    { databases: report.databases.slice(1) },
+    { databases: report.databases.map((d) => ({ ...d, built: "" })) },
+  ])
+    assert.throws(
+      () => checkReleaseReport(proof, { ...report, ...override }),
+      /blocked hosted/,
+    );
 });

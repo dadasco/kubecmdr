@@ -31,6 +31,8 @@ export function checkContents(runtime, files) {
     "runtime.json",
     "report.json",
     "hosted.cdx.json",
+    "browser.cdx.json",
+    "BROWSER-NOTICES.txt",
     "restricted-graphs.json",
     "hosted-compiler.json",
     "dependencies.cdx.json",
@@ -45,6 +47,9 @@ export function checkContents(runtime, files) {
       "SHA256SUMS",
     ].map((k) => "DEBIAN-SOURCES/" + k),
   ];
+  for (const path of Object.keys(files))
+    if (/^(gpui-review-|gpui-ci[.-]|browser-lock[.])/i.test(path))
+      throw Error("Unexpected private hosted evidence");
   for (const key of required)
     if (!/^[a-f0-9]{64}$/.test(files[key]))
       throw Error("missing release file: " + key);
@@ -59,6 +64,40 @@ export function checkContents(runtime, files) {
       if (files["DEBIAN-SOURCES/sources/" + key] !== hash)
         throw Error("incorrect source: " + key);
   }
+}
+
+export function checkReleaseReport(proof, report) {
+  const server = {
+    arm64: "aarch64-unknown-linux-musl",
+    amd64: "x86_64-unknown-linux-musl",
+  }[proof.architecture];
+  const required = new Set([
+    "dependencies.cdx.json",
+    "browser-lock.cdx.json",
+    "browser.cdx.json",
+    "hosted.cdx.json",
+  ]);
+  if (
+    !server ||
+    report.channel !== "hosted-direct-image" ||
+    report.image !== proof.image ||
+    !/^[a-f0-9]{40}$/.test(report.revision) ||
+    !Array.isArray(report.errors) ||
+    report.errors.length ||
+    !Array.isArray(report.advisories) ||
+    "ciTargets" in report ||
+    !Array.isArray(report.verifiedTargets) ||
+    report.verifiedTargets.length !== 2 ||
+    report.verifiedTargets[0] !== server ||
+    report.verifiedTargets[1] !== "wasm32-unknown-unknown" ||
+    !Array.isArray(report.databases) ||
+    !report.databases.every(
+      ({ file, built }) =>
+        required.delete(file) && Number.isFinite(Date.parse(built)),
+    ) ||
+    required.size
+  )
+    throw Error("blocked hosted scan");
 }
 
 async function digest(stream) {
@@ -85,8 +124,7 @@ export async function seal(dir, proof) {
   await walk("");
   checkContents(proof, files);
   const report = JSON.parse(readFileSync(join(dir, "report.json")));
-  if (!Array.isArray(report.errors) || report.errors.length)
-    throw Error("blocked hosted scan");
+  checkReleaseReport(proof, report);
   const data = JSON.stringify({ runtime: proof, files }, null, 2) + "\n";
   writeFileSync(join(dir, "manifest.json"), data, { flag: "wx" });
   return createHash("sha256").update(data).digest("hex");
