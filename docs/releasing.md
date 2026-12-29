@@ -9,8 +9,8 @@ During a [source-only cutover](guides/publication.md#controlled-source-only-cuto
 | Platform | What you can check locally | What blocks distribution |
 | --- | --- | --- |
 | Apple Silicon | Use `npm run bundle:gpui -- --full` for the app or [audit a private DMG](#private-gpui-disk-image). | The direct DMG requires protected signing, notarization, verification and separate release clearance. |
-| Windows x64 | Build the [unsigned GPUI executable and installer](guides/windows.md#build-and-verification). | The [Windows review](open-source-policy.md#windows-x64-portable-and-nsis) requires evidence from each build. Distribution is paused and the hosted tag check blocks versioned builds. |
-| Hosted Linux and browser | Test the [standalone image](guides/hosted.md) and [check the compiler records](#hosted-ci-evidence). | The approved GPUI scanner accepts CI builds only. It rejects release tags and release preparation. |
+| Windows x64 | Build the [unsigned GPUI executable and installer](guides/windows.md#build-and-verification). | The [Windows review](open-source-policy.md#windows-x64-portable-and-nsis) requires evidence from each build. Distribution is paused pending protected signing and verified tag evidence. |
+| Hosted Linux and browser | Test the [standalone image](guides/hosted.md) and [check the compiler records](#hosted-ci-evidence). | Require a [direct image scan](#verify-hosted-downloads) for each architecture and separate publication clearance. |
 
 The version and publication steps below apply once the affected workflows are ready and distribution has been cleared.
 
@@ -38,7 +38,7 @@ The [Versioned build workflow](../.github/workflows/versioned.yml) starts on a `
 
 - The macOS runner checks the frontend, full Rust workspace and authenticated hosted stream. Run `node scripts/parity.mjs --workspace` to check the four required native scenarios in the full workspace output. The stream check uses `node scripts/check-image.mjs --stream-only --workspace` to retain the same Cargo package selection.
 - The Windows runner runs `node scripts/parity.mjs --windows` for the combined desktop, local, server, engine, cluster, Google and core suites, including integration tests.
-- The hosted job calls the [dependency workflow](../.github/workflows/dependencies.yml). Its GPUI scan rejects a tag, so a successful PR scan cannot satisfy this release check.
+- The hosted job calls the [dependency workflow](../.github/workflows/dependencies.yml). Its protected tag scan requires an independent checkout of the same revision and the [hosted distribution policy](open-source-policy.md#hosted-linux-image-with-gpui). PR and daily results cannot satisfy it.
 
 Both native jobs repeat their package selection with `--private-store` on a disposable runner. This separately exercises the ignored credential-store test and requires an explicit pass. The [native test caches](../CONTRIBUTING.md#native-test-caches) never supply signing inputs. All three jobs must pass before packaging or signing. A macOS distribution hold skips the DMG job and appears in the run summary. Windows has a separate [packaging blocker](guides/windows.md#maintainer-builds).
 
@@ -170,9 +170,20 @@ Include the successful distribution evidence with each matching download, includ
 
 ## Verify hosted downloads
 
-**Hosted GPUI downloads are blocked.** The [CI verifier](../scripts/gpui-ci.mjs) rejects `--prepare` and tag scans. The following checks apply after a separate hosted release path is approved and implemented.
+**Public downloads remain on hold.** The [hosted decision](open-source-policy.md#hosted-linux-image-with-gpui) permits verification and private staging. It does not enable release workflows or authorize an upload. A version bump changes reviewed inputs and requires new pins before tagging.
 
-1. From a clean, trusted release checkout, generate a distribution manifest with the reviewed release policy in a fresh directory per platform. Stop if any blockers remain.
+For each architecture, use a clean trusted checkout. Follow [hosted CI evidence](#hosted-ci-evidence) through the image test, then run the following command locally with a fresh output directory.
+
+```sh
+node scripts/supply.mjs --prepare --hosted kubecmdr:test \
+  --evidence target/hosted-compiler --out target/hosted-download
+```
+
+Local preparation optionally accepts `--archives DIRECTORY` containing the pinned Syft and Grype release archives and all six original Debian source files under their upstream filenames. All checksums and advisory checks still apply. Use a fresh directory for every attempt. Keep the scanner cache outside the download directory.
+
+Inspect `report.json` for channel `hosted-direct-image`, the current revision, matching image ID, four advisory database records, zero errors and exactly the matching musl target and `wasm32-unknown-unknown` in `verifiedTargets`. Compare `browser.cdx.json` and `BROWSER-NOTICES.txt` with the compiler evidence. The tag job checks the image for its runner architecture and stages evidence only. A second architecture needs its own build and scan. Keep the full browser lock report and inactive source archives private.
+
+1. Confirm that preparation created the matching manifest and image archive. Stop if any blockers remain.
 2. Record the printed manifest SHA-256 and the immutable image ID from `runtime.json` in the signed release evidence before staging. Inspect the complete source, build and installation instructions. Confirm that the independent Debian components remain separate from the application. Check the [distribution terms](open-source-policy.md#hosted-debian-source-and-notice-requirements). Verify that `DEBIAN-SOURCES`, `MPL-SOURCES`, notices, inventories, checksums and `image.tar` are all present.
 3. With authorization, stage the entire directory unchanged at one HTTPS location. Provide recipients direct access to the manifest, notices and source instructions alongside the image. Run `node scripts/hosted-delivery.mjs --url "$DOWNLOAD_DIRECTORY/" --sha256 "$RECORDED_SHA256" --image "$IMAGE_ID"` against the recipient path before promotion. Use the independently recorded values. The checker rejects redirects, inaccessible files, changed bytes and mismatched platforms. Keep the download path immutable and retain the verification result.
 4. Stop on any failure. A registry-only or other delivery method needs its own approved verification before use. This process performs no upload. Publication still needs separate authorization.

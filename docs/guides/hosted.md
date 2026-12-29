@@ -37,7 +37,7 @@ npm run build:web
 node scripts/check-image.mjs --stream-only
 ```
 
-The proxy checks the GPUI bindings, license files and WebAssembly. The stream check verifies the fixed sign-in redirect, a paged snapshot, cross-user denial, watch updates and logout. The Docker `evidence` target exports both compiler reports for the [hosted CI check](../releasing.md#hosted-ci-evidence). A passing report lists the Linux server and WebAssembly client in `ciTargets` and leaves `verifiedTargets` empty. [Distribution remains on hold](../releasing.md#verify-hosted-downloads).
+The proxy checks the GPUI bindings, license files and WebAssembly. The stream check verifies the fixed sign-in redirect, a paged snapshot, cross-user denial, watch updates and logout. The Docker `evidence` target exports both compiler reports for the [hosted CI check](../releasing.md#hosted-ci-evidence). A passing report lists the Linux server and WebAssembly client in `ciTargets` and leaves `verifiedTargets` empty. For a private release rehearsal, follow the [direct image checks](../releasing.md#verify-hosted-downloads) for each architecture. Public distribution remains on hold.
 
 ## Configure access
 
