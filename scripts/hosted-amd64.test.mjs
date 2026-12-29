@@ -1,6 +1,15 @@
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { parse } from "yaml";
 
 const workflow = parse(
@@ -68,4 +77,100 @@ test("the base checks the exact PR head, immutable image and compiler traces bef
   assert.equal(steps[https]["working-directory"], "trusted");
   assert.match(steps[https].run, /--image-only "\$IMAGE_ID"/);
   assert.match(steps[graph].run, /browserRelease\(/);
+});
+
+function inlineModule(step) {
+  const match = step.run.match(
+    /node --input-type=module <<'JS'\n([\s\S]+)\nJS\n?$/,
+  );
+  assert.ok(match, step.name);
+  return match[1];
+}
+
+test("all inline modules parse and compiler pins precede the scan", () => {
+  for (const step of steps.filter((s) =>
+    s.run?.includes("--input-type=module"),
+  )) {
+    const result = spawnSync(
+      process.execPath,
+      ["--input-type=module", "--check"],
+      {
+        input: inlineModule(step),
+        encoding: "utf8",
+      },
+    );
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const compare = steps.findIndex((s) => s.run?.includes("checkHostedGraph("));
+  assert.ok(
+    compare > steps.findIndex((s) => s.run?.includes("--target evidence")),
+  );
+  assert.ok(
+    compare <
+      steps.findIndex((s) => s.run?.includes("scripts/supply.mjs --policy")),
+  );
+  assert.equal(steps[compare]["working-directory"], "trusted");
+  assert.match(
+    steps[compare].run,
+    /checkHostedGraph\(target, graph, file === "server.json"\)/,
+  );
+});
+
+test("CI evidence must match the scanned AMD64 image and its embedded browser", (t) => {
+  const input = inlineModule(
+    steps.find((s) => s.run?.includes("report.ciTargets")),
+  );
+  const dir = mkdtempSync(join(tmpdir(), "amd64-evidence-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, "supply"));
+  const image = "sha256:" + "1".repeat(64);
+  const binary = "2".repeat(64),
+    module = "3".repeat(64);
+  const targets = ["x86_64-unknown-linux-musl", "wasm32-unknown-unknown"];
+  function check(change) {
+    const report = {
+      errors: [],
+      ciTargets: targets.slice(),
+      verifiedTargets: [],
+    };
+    const runtime = {
+      image,
+      architecture: "amd64",
+      binary: "sha256:" + binary,
+    };
+    const server = {
+      target: targets[0],
+      sha256: binary,
+      wasm: { sha256: module },
+    };
+    const wasm = { target: targets[1], sha256: module };
+    change?.({ report, runtime, server, wasm });
+    for (const [name, data] of Object.entries({
+      report,
+      runtime,
+      "hosted-compiler": { server, wasm },
+    }))
+      writeFileSync(join(dir, "supply", name + ".json"), JSON.stringify(data));
+    return spawnSync(process.execPath, ["--input-type=module"], {
+      env: { ...process.env, RUNNER_TEMP: dir, IMAGE_ID: image },
+      input,
+      encoding: "utf8",
+    });
+  }
+  const good = check();
+  assert.equal(good.status, 0, good.stderr);
+  for (const change of [
+    ({ report }) => report.errors.push("unverified"),
+    ({ report }) => report.verifiedTargets.push(targets[0]),
+    ({ report }) => report.ciTargets.pop(),
+    ({ runtime }) => (runtime.architecture = "arm64"),
+    ({ runtime }) => (runtime.image = "sha256:" + binary),
+    ({ server }) => (server.target = "aarch64-unknown-linux-musl"),
+    ({ server }) => (server.sha256 = module),
+    ({ wasm }) => (wasm.sha256 = binary),
+  ]) {
+    const bad = check(change);
+    assert.equal(bad.status, 1, String(change));
+    assert.match(bad.stderr, /AssertionError/);
+  }
 });
