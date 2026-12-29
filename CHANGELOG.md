@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Test the [hosted image on native Linux AMD64](docs/releasing.md#hosted-ci-evidence) before release. The PR check matches the server and embedded GPUI browser to the approved compiler graphs and tests HTTPS on the same image. Public downloads remain paused.
+
 - Check the [hosted Linux image and embedded GPUI browser](docs/releasing.md#verify-hosted-downloads) against separate ARM64 and AMD64 compiler records. Private preparation now verifies browser notices, package inventories, source archives and advisories before sealing a download. Public distribution remains paused.
 
 - Check the [Windows GPUI dependencies](docs/open-source-policy.md#windows-x64-portable-and-nsis) against the compiler, portable executable and installer. The portable app now lists the product name and release version in Windows file properties. The unsigned Windows PR test checks those fields, credits and advisories. Public downloads remain paused.

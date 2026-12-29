@@ -140,6 +140,10 @@ Follow the [third-party policy](open-source-policy.md). Fetch locked dependencie
 
 ### Hosted CI evidence
 
+For same-repository maintainer PRs that touch hosted inputs, inspect the [native AMD64 workflow](../.github/workflows/hosted-amd64.yml). Match the logged head and base revisions to the PR. Check that the Linux x64 runner, Docker daemon and image agree. The workflow compares the Alpine server and embedded browser compiler graphs to the protected base, scans the image by immutable ID and checks the browser credits. Require the final isolated HTTPS probe to pass on that same image.
+
+The job leaves its reports on the disposable runner and publishes no image. A pass applies only to the tested revision. Repeat [direct download verification](#verify-hosted-downloads) for each release image on each architecture.
+
 For hosted verification and script tests install Python 3.11 or later as `python3`. Allow temporary space for a Docker image archive. Use the [dependency workflow](../.github/workflows/dependencies.yml) for untrusted changes. To reproduce the check on a trusted local revision, prepare the candidate and an independent checkout of the protected base in sibling directories. Name the base directory `trusted`. Follow the workflow’s tool installation, locked Cargo fetch and npm inventory steps.
 
 Run the following from the candidate root in a shell that stops on errors. Build one platform at a time, using the same Docker cache for the image and both compiler records. Repeat on arm64 and amd64 with fresh output directories.

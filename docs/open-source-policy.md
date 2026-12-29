@@ -241,6 +241,8 @@ The browser builds 294 registry packages. Shared versions still need application
 
 The [release check](../scripts/hosted-distribution.mjs) compares the full Cargo build graphs and actual compiler output. The Mac and GNU Linux graphs include four host tools from pest_stack_guard. The native Alpine build omits stacker, psm, ar_archive_writer and object. Require 250 unique ARM64 or 251 AMD64 package and feature combinations plus 298 for the browser. Confirm each architecture independently against its actual trace and check the embedded module bytes. A predicted graph alone grants no clearance.
 
+The [AMD64 PR check](../.github/workflows/hosted-amd64.yml) uses the base revision’s scanner and distribution decisions. It checks the compiler graphs, matches the embedded module and server digests to the scan, and independently checks the browser notices and runtime graphs. Require both CI targets, zero errors and an empty distribution target list. Investigate any discrepancy before changing a pin. Keep the release and publication holds in force.
+
 Use the [direct download procedure](releasing.md#verify-hosted-downloads). Preserve the complete Debian source and notice sets, required MPL sources and advisory checks. This decision excludes registry delivery, standalone browser bundles, other architectures, signing and publication.
 
 ### Cargo inventory restrictions
