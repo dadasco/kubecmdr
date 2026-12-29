@@ -147,17 +147,27 @@ test("the hosted CLI rejects a candidate policy before starting a scan", (t) => 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "Cargo.lock"), "package = []\n");
   writeFileSync(join(dir, "policy.json"), "{}");
-  const r = spawnSync(
-    process.execPath,
-    [
-      resolve("scripts/supply.mjs"),
-      "--hosted",
-      "test",
-      "--policy",
-      "policy.json",
-    ],
-    { cwd: dir, encoding: "utf8", timeout: 10000 },
-  );
-  assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /independent CI checkout/);
+  for (const [ref, rejection] of [
+    ["branch", /independent CI checkout/],
+    ["tag", /fresh hosted output and trusted policy/],
+  ]) {
+    const r = spawnSync(
+      process.execPath,
+      [
+        resolve("scripts/supply.mjs"),
+        "--hosted",
+        "test",
+        "--policy",
+        "policy.json",
+      ],
+      {
+        cwd: dir,
+        env: { ...process.env, GITHUB_REF_TYPE: ref },
+        encoding: "utf8",
+        timeout: 10000,
+      },
+    );
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, rejection);
+  }
 });
