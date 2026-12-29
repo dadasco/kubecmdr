@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { execFileSync, spawn } from "node:child_process";
 
 function requirePassed(output, names) {
@@ -120,6 +121,34 @@ export function runPodsReplay(platform, privateStore, run = execFileSync) {
   run(process.execPath, ["tests/native-replay.mjs"], options);
 }
 
+// The package build clears RUSTC_WRAPPER and can exceed sccache's ten-minute
+// idle timeout. Ask the existing server for statistics while PowerShell runs.
+// Keep shutdown and its exit status in the native workflow.
+export async function runUncachedPackage(
+  command,
+  args,
+  options,
+  launch = spawn,
+  read = execFileSync,
+) {
+  const child = launch(command, args, options);
+  let failure;
+  const timer = setInterval(() => {
+    try {
+      read("sccache", ["--show-stats"], { timeout: 15_000, stdio: "ignore" });
+    } catch (error) {
+      failure ??= error;
+    }
+  }, 3 * 60_000);
+  try {
+    const [status] = await once(child, "close");
+    if (status !== 0) throw Error("Windows package rehearsal failed");
+    if (failure) throw failure;
+  } finally {
+    clearInterval(timer);
+  }
+}
+
 // Exercise the actual NSIS payload once on the disposable hosted Windows runner.
 // Local development and the private credential-store pass never install software.
 export function runWindowsPackaging(
@@ -127,7 +156,7 @@ export function runWindowsPackaging(
   mode,
   privateStore,
   env,
-  run = execFileSync,
+  run = runUncachedPackage,
 ) {
   if (
     platform !== "win32" ||
@@ -138,9 +167,13 @@ export function runWindowsPackaging(
     env.RUNNER_ENVIRONMENT !== "github-hosted"
   )
     return;
-  run("pwsh", ["-NoProfile", "-File", "scripts/test-windows-package.ps1"], {
-    stdio: "inherit",
-  });
+  return run(
+    "pwsh",
+    ["-NoProfile", "-File", "scripts/test-windows-package.ps1"],
+    {
+      stdio: "inherit",
+    },
+  );
 }
 
 async function runTests({ args, verify }) {
@@ -170,7 +203,7 @@ if (import.meta.main) {
   const privateStore = process.argv.includes("--private-store");
   const args = testArgs(mode, privateStore);
   runGpuiInputChecks(mode, privateStore);
-  runWindowsPackaging(process.platform, mode, privateStore, process.env);
+  await runWindowsPackaging(process.platform, mode, privateStore, process.env);
   runPodsReplay(process.platform, privateStore);
   for (const suite of gpuiSuites(mode, privateStore)) await runTests(suite);
   await runTests({

@@ -321,3 +321,57 @@ test("only the hosted Windows PR pass installs a disposable unsigned package", (
     /build-signed-windows|build-windows-preview|azure|upload-artifact/i,
   );
 });
+
+test("the Windows package rehearsal keeps the existing test cache responsive and propagates failures", async (t) => {
+  const { runUncachedPackage } = await import("./parity.mjs");
+  const { EventEmitter } = await import("node:events");
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const child = new EventEmitter();
+  const calls = [];
+  const start = () =>
+    runUncachedPackage(
+      "pwsh",
+      [],
+      { stdio: "inherit" },
+      () => child,
+      (...args) => {
+        calls.push(args.slice(0, 2));
+      },
+    );
+  const success = start();
+  t.mock.timers.tick(9 * 60_000);
+  assert.ok(calls.length >= 2);
+  assert.deepEqual(calls[0], ["sccache", ["--show-stats"]]);
+  child.emit("close", 0);
+  await success;
+  const stopped = calls.length;
+  t.mock.timers.tick(12 * 60_000);
+  assert.equal(calls.length, stopped);
+  const failure = start();
+  child.emit("close", 1);
+  await assert.rejects(failure, /Windows package/);
+  const missing = start();
+  child.emit("error", Error("missing shell"));
+  await assert.rejects(missing, /missing shell/);
+  t.mock.timers.tick(12 * 60_000);
+  assert.equal(calls.length, stopped);
+});
+
+test("failed statistics reads cannot produce a successful package check", async (t) => {
+  const { runUncachedPackage } = await import("./parity.mjs");
+  const { EventEmitter } = await import("node:events");
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const child = new EventEmitter();
+  const result = runUncachedPackage(
+    "pwsh",
+    [],
+    {},
+    () => child,
+    () => {
+      throw Error("statistics failed");
+    },
+  );
+  t.mock.timers.tick(3 * 60_000);
+  child.emit("close", 0);
+  await assert.rejects(result, /statistics failed/);
+});
