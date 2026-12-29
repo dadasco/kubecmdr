@@ -96,8 +96,7 @@ export function compareUnits(packages, graph, messages, localUnits = []) {
       : path.split("/").at(-1) + "@" + version;
     if (!path.startsWith("path+file:") || !local.has(name))
       throw Error("Compiler package outside the locked desktop graph");
-    if (kind === "bin" || kind === "lib")
-      localUnits.push({ id: "pkg:cargo/" + name, kind, features });
+    localUnits.push({ id: "pkg:cargo/" + name, kind, features });
     if (kind === "bin") {
       if (
         !name.startsWith("gpui-pods@") ||

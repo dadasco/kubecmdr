@@ -68,6 +68,8 @@ The hosted Windows PR job also [tests the unsigned GPUI package](docs/guides/win
 
 The hosted macOS and Windows test jobs restore npm downloads, Cargo crate archives and up to 800 MB of local [sccache](https://github.com/mozilla/sccache) compiler output per cache. The key includes the job, operating system, architecture, Rust version, lockfiles and pinned tool installer. [GitHub limits cache access by ref](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#restrictions-for-accessing-a-cache). Expect a cold first run on a new PR or tag. Later runs on that PR or tag can reuse a successful save. Check the cache step and the Rust hit counts in the final compiler statistics before comparing timings.
 
+The Windows package rehearsal clears the compiler wrapper for its uncached build. During that step the parity harness reads cache statistics every three minutes so the test server stays available. A failed package command, statistics command or final server shutdown fails the job.
+
 The jobs still run `npm ci`, locked Cargo commands and every test. They exclude the full Cargo target directory, installed tools, npm logs, credentials and packaged binaries. Treat cache contents as public. Never put private inputs in these jobs. To investigate suspect results, change the `native-v1` key prefix in both workflows on a fresh branch and compare a cold run. Signing and distribution jobs do not restore these caches.
 
 ## Submit and review

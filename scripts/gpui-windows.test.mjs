@@ -145,3 +145,19 @@ test("bind a complete auditable Cargo build to the revision and the entire stage
     compilerRecord({ ...build, localUnits: [] }, bytes, revision, "unsigned"),
   );
 });
+
+test("the portable executable advertises the reviewed product and release version", () => {
+  const rc = readFileSync("experiments/gpui-pods/assets/desktop.rc", "utf8");
+  const { name, version } = JSON.parse(readFileSync("package.json"));
+  assert.ok(rc.includes('#define KUBECMDR_PRODUCT_VERSION "' + version + '"'));
+  assert.ok(
+    rc.includes(
+      "#define KUBECMDR_FILE_VERSION " +
+        version.split(/[-+]/)[0].replaceAll(".", ",") +
+        ",0",
+    ),
+  );
+  assert.ok(rc.includes('VALUE "ProductName", "' + name + '"'));
+  assert.ok(rc.includes('VALUE "ProductVersion", KUBECMDR_PRODUCT_VERSION'));
+  assert.ok(rc.includes('VALUE "FileVersion", KUBECMDR_PRODUCT_VERSION'));
+});

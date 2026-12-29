@@ -8,12 +8,7 @@ import { localEnv } from "./bundle-gpui.mjs";
 import { validDesktopClient } from "./check-desktop-oauth.mjs";
 import { checkWindowsBuild } from "./check-windows-binary.mjs";
 import { verifyCompiler } from "./compiler.mjs";
-import {
-  checkWindowsDistribution,
-  desktopPayload,
-  matchUnits,
-  runtimeUnits,
-} from "./restrictions.mjs";
+import { desktopPayload, matchUnits, runtimeUnits } from "./restrictions.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const target = "x86_64-pc-windows-msvc";
@@ -146,7 +141,7 @@ function build(revision, kind, oauth) {
   return digest(raw);
 }
 
-function main() {
+async function main() {
   const [step, ...extra] = process.argv.slice(2);
   const oauth = process.env.KUBECMDR_DESKTOP_OAUTH_JSON;
   delete process.env.KUBECMDR_DESKTOP_OAUTH_JSON;
@@ -158,7 +153,14 @@ function main() {
   }).trim();
   const kind = process.env.ARTIFACT_KIND;
   if (step === "distribution") {
-    checkWindowsDistribution(process.env.RUNNER_TEMP);
+    const { windowsPreflight } = await import("./windows-distribution.mjs");
+    const { active, graphs } = windowsPreflight();
+    console.log(
+      "Windows inventory verified",
+      active.size,
+      "compiled dependencies",
+      graphs,
+    );
     return;
   }
   if (step === "build") {
@@ -214,4 +216,4 @@ function main() {
   });
   console.log("Verified GPUI Windows payload", evidence.sha256);
 }
-if (import.meta.main) main();
+if (import.meta.main) await main();

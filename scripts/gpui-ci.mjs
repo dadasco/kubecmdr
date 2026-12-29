@@ -72,7 +72,8 @@ export function verifyInputs(root, inputs = proposal.inputs) {
   }
 }
 
-export function matchBrowserUnits(graph, units, buildScripts) {
+export { matchGpuiUnits as matchBrowserUnits };
+export function matchGpuiUnits(graph, units, buildScripts) {
   const pending = new Set(
     graph
       .trimEnd()

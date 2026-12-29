@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the [Windows GPUI dependencies](docs/open-source-policy.md#windows-x64-portable-and-nsis) against the compiler, portable executable and installer. The portable app now lists the product name and release version in Windows file properties. The unsigned Windows PR test checks those fields, credits and advisories. Public downloads remain paused.
+
 - The [daily laptop check](docs/guides/review-operations.md#laptop-check-migration) now reads the two hosted GPUI targets from the CI report and requires an empty distribution target list.
 
 - Migrate [Windows x64 packaging](docs/guides/windows.md#maintainer-builds) to native GPUI. Test the unsigned portable app and NSIS installer on the hosted Windows runner. Public downloads remain on hold.

@@ -52,6 +52,20 @@ edit("src-tauri/tauri.conf.json", (text) =>
 );
 edit("src-tauri/Cargo.toml", desktop);
 edit("Cargo.lock", desktop);
+edit("experiments/gpui-pods/assets/desktop.rc", (text) => {
+  const fields = version.split(/[-+]/)[0].split(".");
+  if (fields.some((field) => Number(field) > 65535))
+    throw Error("Windows version fields must fit in 16 bits");
+  return text
+    .replace(
+      /^#define KUBECMDR_FILE_VERSION [0-9,]+$/m,
+      "#define KUBECMDR_FILE_VERSION " + fields.join(",") + ",0",
+    )
+    .replace(
+      /^#define KUBECMDR_PRODUCT_VERSION "[^"]+"$/m,
+      '#define KUBECMDR_PRODUCT_VERSION "' + version + '"',
+    );
+});
 const date = new Date().toISOString().slice(0, 10);
 edit("CHANGELOG.md", (text) =>
   text.replace(

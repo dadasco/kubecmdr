@@ -251,10 +251,89 @@ export function verifyRestrictions(
   return verifyGraphs(rows, approvals, dir, builds, home, pins);
 }
 
-export function checkWindowsDistribution(dir) {
-  cargoTree(dir, windowsTarget, "normal,build", true);
-  const digest = graphHash(runtimeUnits(dir, windowsTarget, true));
-  reviewGraph(windowsTarget, normalPins()[windowsTarget], digest);
+// A Windows-only review cannot replace any pin used by the general scanner.
+export function windowsInventoryPins() {
+  const { inventoryGraphs, target, runtimeGraphSHA256, channel } =
+    windowsPolicy();
+  const pins = normalPins();
+  if (
+    target !== windowsTarget ||
+    channel !== "windows-portable-nsis" ||
+    Object.keys(inventoryGraphs).length !== 3
+  )
+    throw Error("Unexpected Windows distribution scope");
+  for (const [name, app] of targets) {
+    if (app !== "kubecmdr-desktop") pins[name] = inventoryGraphs[name];
+  }
+  pins[windowsTarget] = runtimeGraphSHA256;
+  return pins;
+}
+
+function windowsPolicy() {
+  return JSON.parse(
+    readFileSync(
+      new URL("../policy/gpui-intake/windows.json", import.meta.url),
+    ),
+  );
+}
+
+export function windowsGraphs(dir) {
+  const pins = windowsInventoryPins();
+  const units = runtimeUnits(dir, windowsTarget, true);
+  reviewGraph(windowsTarget, pins[windowsTarget], graphHash(units));
+  const graph = cargoTree(dir, windowsTarget, "normal,build", true);
+  const full = [
+    ...new Set(
+      graph
+        .trimEnd()
+        .split(/\r?\n/)
+        .map((line) => {
+          const [name, version, features = ""] = line
+            .replace(/ \(\*\)$/, "")
+            .replace(/ \(.*\)/, "")
+            .trim()
+            .split(/\s+/);
+          checkApple(name, windowsTarget);
+          return name + " " + version + " features=" + features;
+        }),
+    ),
+  ];
+  checkWindowsBuildGraph(full);
+  return { full: full.join("\n"), units };
+}
+
+// Keep the full graph private. Report only the digest, count and previously
+// reviewed metadata labels that Cargo actually resolved as build inputs.
+export function checkWindowsBuildGraph(full) {
+  const digest = sha([...full].sort().join("\n"));
+  const policy = windowsPolicy();
+  if (digest === policy.fullGraphSHA256) return;
+  const labels = new Set();
+  for (const entry of full) {
+    const [name, version] = entry.split(" ");
+    const id = "pkg:cargo/" + name + "@" + encodeURIComponent(version.slice(1));
+    if (policy.identifiers[id]) labels.add(id);
+  }
+  throw Error(
+    "Unreviewed Windows build graph " +
+      digest +
+      " (" +
+      full.length +
+      " entries). Active identifiers: " +
+      [...labels].sort().join(", "),
+  );
+}
+
+export function verifyWindowsInventoryRestrictions(rows, approvals, dir) {
+  return verifyGraphs(
+    rows,
+    approvals,
+    dir,
+    [],
+    process.env.CARGO_HOME || join(homedir(), ".cargo"),
+    windowsInventoryPins(),
+    true,
+  );
 }
 
 function normalPins() {
@@ -297,15 +376,25 @@ export function verifyMacInventoryRestrictions(rows, approvals, dir) {
   );
 }
 
-function verifyGraphs(rows, approvals, dir, builds, home, pins) {
+function verifyGraphs(
+  rows,
+  approvals,
+  dir,
+  builds,
+  home,
+  pins,
+  windowsInventory = false,
+) {
   const graphs = {};
   for (const target of targets.keys()) {
-    const windowsGpui = builds.some(
-      (b) =>
-        b.kind === "windows-gpui" &&
-        b.target === target &&
-        target === windowsTarget,
-    );
+    const windowsGpui =
+      (windowsInventory && target === windowsTarget) ||
+      builds.some(
+        (b) =>
+          b.kind === "windows-gpui" &&
+          b.target === target &&
+          target === windowsTarget,
+      );
     cargoTree(dir, target, "normal,build", windowsGpui);
     const units = runtimeUnits(dir, target, windowsGpui);
     const digest = graphHash(units);
