@@ -1,7 +1,7 @@
 // Direct download of the Linux image with its embedded GPUI browser only.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { activePackages } from "../experiments/gpui-pods/tests/intake.mjs";
@@ -140,4 +140,68 @@ export function hostedRestrictions(rows, approvals, dir, builds) {
   );
   matchGpuiUnits(native.join("\n"), server.units, scripts, "kubecmdr-server");
   return graphs;
+}
+
+// Private preparation and the protected tag check are distinct from PR scans.
+export function releaseRevision({
+  prepare,
+  same,
+  trusted,
+  candidate,
+  clean,
+  env,
+}) {
+  if (!clean || !/^[a-f0-9]{40}$/.test(trusted) || trusted !== candidate)
+    throw Error("Require clean matching hosted release checkouts");
+  if (prepare) {
+    if (!same || env.GITHUB_ACTIONS || env.GITHUB_REF_TYPE === "tag")
+      throw Error("Hosted preparation requires a local trusted checkout");
+  } else if (
+    same ||
+    env.GITHUB_ACTIONS !== "true" ||
+    !["push", "workflow_dispatch"].includes(env.GITHUB_EVENT_NAME) ||
+    env.GITHUB_REPOSITORY !== "dadasco/kubecmdr" ||
+    env.GITHUB_REPOSITORY_ID !== "1493706001" ||
+    env.GITHUB_REPOSITORY_OWNER_ID !== "206176390" ||
+    env.GITHUB_REF_TYPE !== "tag" ||
+    env.GITHUB_REF_PROTECTED !== "true" ||
+    !/^refs\/tags\/v\d+\.\d+\.\d+$/.test(env.GITHUB_REF) ||
+    env.GITHUB_WORKFLOW_REF !==
+      "dadasco/kubecmdr/.github/workflows/versioned.yml@" + env.GITHUB_REF ||
+    [env.GITHUB_SHA, env.GITHUB_WORKFLOW_SHA, env.TRUSTED_SHA].some(
+      (sha) => sha !== trusted,
+    )
+  )
+    throw Error("Hosted tag scan requires the protected versioned build");
+  return trusted;
+}
+
+export function distributionContext({
+  prepare,
+  policyPath,
+  out,
+  desktop,
+  finished = false,
+}) {
+  const trusted = realpathSync(new URL("../", import.meta.url));
+  const candidate = realpathSync(process.cwd());
+  if (
+    desktop ||
+    (!finished && existsSync(out)) ||
+    realpathSync(policyPath) !== resolve(trusted, "policy/dependencies.json")
+  )
+    throw Error("Require fresh hosted output and trusted policy");
+  const git = (cwd, ...args) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const revision = releaseRevision({
+    prepare,
+    same: trusted === candidate,
+    trusted: git(trusted, "rev-parse", "HEAD"),
+    candidate: git(candidate, "rev-parse", "HEAD"),
+    clean: [...new Set([trusted, candidate])].every(
+      (dir) => !git(dir, "status", "--porcelain", "--untracked-files=normal"),
+    ),
+    env: process.env,
+  });
+  return { revision, ...checkHostedPolicy() };
 }
