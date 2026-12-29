@@ -251,6 +251,21 @@ export function verifyRestrictions(
   return verifyGraphs(rows, approvals, dir, builds, home, pins);
 }
 
+export function verifyHostedRestrictions(rows, approvals, dir, builds, graphs) {
+  const pins = normalPins();
+  for (const [target, app] of targets) {
+    if (app !== "kubecmdr-desktop") pins[target] = graphs[target];
+  }
+  return verifyGraphs(
+    rows,
+    approvals,
+    dir,
+    builds,
+    process.env.CARGO_HOME || join(homedir(), ".cargo"),
+    pins,
+  );
+}
+
 // A Windows-only review cannot replace any pin used by the general scanner.
 export function windowsInventoryPins() {
   const { inventoryGraphs, target, runtimeGraphSHA256, channel } =
@@ -281,8 +296,14 @@ export function windowsGraphs(dir) {
   const pins = windowsInventoryPins();
   const units = runtimeUnits(dir, windowsTarget, true);
   reviewGraph(windowsTarget, pins[windowsTarget], graphHash(units));
-  const graph = cargoTree(dir, windowsTarget, "normal,build", true);
-  const full = [
+  const full = fullGraphUnits(dir, windowsTarget, true);
+  checkWindowsBuildGraph(full);
+  return { full: full.join("\n"), units };
+}
+
+export function fullGraphUnits(dir, target, windowsGpui = false) {
+  const graph = cargoTree(dir, target, "normal,build", windowsGpui);
+  return [
     ...new Set(
       graph
         .trimEnd()
@@ -293,13 +314,11 @@ export function windowsGraphs(dir) {
             .replace(/ \(.*\)/, "")
             .trim()
             .split(/\s+/);
-          checkApple(name, windowsTarget);
+          checkApple(name, target);
           return name + " " + version + " features=" + features;
         }),
     ),
   ];
-  checkWindowsBuildGraph(full);
-  return { full: full.join("\n"), units };
 }
 
 // Keep the full graph private. Report only the digest, count and previously

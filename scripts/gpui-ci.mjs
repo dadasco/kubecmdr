@@ -73,7 +73,7 @@ export function verifyInputs(root, inputs = proposal.inputs) {
 }
 
 export { matchGpuiUnits as matchBrowserUnits };
-export function matchGpuiUnits(graph, units, buildScripts) {
+export function matchGpuiUnits(graph, units, buildScripts, root = "gpui-pods") {
   const pending = new Set(
     graph
       .trimEnd()
@@ -95,7 +95,7 @@ export function matchGpuiUnits(graph, units, buildScripts) {
     if (
       !expected.has(key) ||
       !["lib", "proc-macro", "custom-build", "bin"].includes(kind) ||
-      (kind === "bin" && name !== "gpui-pods")
+      (kind === "bin" && name !== root)
     )
       throw Error("Unexpected GPUI compiler unit: " + key);
     if (kind === "custom-build") {
@@ -124,8 +124,8 @@ export function checkInventory(components) {
 
 // Cargo runs outside the PR checkout. Fetch using the identical trusted
 // preview lock. Require a fully populated cache before offline comparisons.
-export function browserInventory(dir, out, rootRows) {
-  verifyInputs(process.cwd());
+export function browserInventory(dir, out, rootRows, inputs = proposal.inputs) {
+  verifyInputs(process.cwd(), inputs);
   const lock = "experiments/gpui-pods/Cargo.lock";
   const source = readFileSync(lock, "utf8");
   if (
@@ -178,10 +178,11 @@ export function browserInventory(dir, out, rootRows) {
       .filter((pkg) => pkg.targets.some((t) => t.kind.includes("custom-build")))
       .map((pkg) => pkg.name + " v" + pkg.version),
   );
+  const normal = tree("normal,no-proc-macro");
   const bill = inventory({
     ...input,
     metadata,
-    graphs: { [target]: { normal: tree("normal,no-proc-macro"), full } },
+    graphs: { [target]: { normal, full } },
     approvals,
     verifyManifests: true,
   });
@@ -228,15 +229,19 @@ export function browserInventory(dir, out, rootRows) {
   verifyInputs(process.cwd(), {
     [font.asset.path]: font.asset.digest,
   });
+  const fontNotices = [
+    font.asset.changes,
+    ...["Inter-LICENSE", "FiraMono-LICENSE"].map((f) =>
+      readFileSync(join(fonts, f), "utf8"),
+    ),
+  ].join("\n");
   return {
     bill,
     full,
+    normal,
+    input,
     buildScripts,
-    notices:
-      notices +
-      "\n" +
-      ["Inter-LICENSE", "FiraMono-LICENSE"]
-        .map((f) => readFileSync(join(fonts, f), "utf8"))
-        .join("\n"),
+    fontNotices,
+    notices: notices + "\n" + fontNotices,
   };
 }
