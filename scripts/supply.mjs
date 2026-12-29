@@ -910,7 +910,7 @@ export async function scanDesktopApp(app, dir, archivePath) {
   const syft = await install("syft", dir, archivePath);
   return JSON.parse(execute(syft, ["dir:" + app, "-o", "cyclonedx-json"], dir));
 }
-async function install(name, dir, archivePath) {
+async function install(name, dir, archivePath, archives) {
   const [version, hashes] = pins[name];
   const win = process.platform === "win32";
   const platform =
@@ -928,7 +928,8 @@ async function install(name, dir, archivePath) {
     "/" +
     archive;
   let bytes;
-  if (archivePath) bytes = readFileSync(archivePath);
+  if (archives) bytes = readFileSync(join(archives, archive));
+  else if (archivePath) bytes = readFileSync(archivePath);
   else {
     const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
     if (!response.ok) throw Error("Download failed: " + archive);
@@ -1048,6 +1049,7 @@ export function stageMplSources(
 async function main() {
   const {
     values: {
+      archives,
       out: destination,
       desktop,
       hosted,
@@ -1057,6 +1059,7 @@ async function main() {
     },
   } = parseArgs({
     options: {
+      archives: { type: "string" },
       out: { type: "string", default: "target/supply" },
       desktop: { type: "string" },
       hosted: { type: "string" },
@@ -1065,6 +1068,11 @@ async function main() {
       policy: { type: "string", default: "policy/dependencies.json" },
     },
   });
+  if (
+    archives !== undefined &&
+    (!prepare || !archives || process.env.GITHUB_ACTIONS)
+  )
+    throw Error("Cached archives require local hosted preparation");
   let out = destination;
   if (
     prepare &&
@@ -1169,7 +1177,7 @@ async function main() {
   ]) {
     if (!target) continue;
     try {
-      const syft = await install("syft", dir);
+      const syft = await install("syft", dir, undefined, archives);
       const image =
         name === "hosted"
           ? verifiedArchive(hosted, runtime, dir, execute)
@@ -1283,6 +1291,10 @@ async function main() {
         policy.approvals,
         runtimeProof,
         out,
+        archives
+          ? (url) =>
+              readFileSync(join(archives, basename(new URL(url).pathname)))
+          : undefined,
       );
     } catch (e) {
       errors.push("Debian source staging failed: " + e.message);
@@ -1310,7 +1322,7 @@ async function main() {
   const databases = [];
   let advisories = null;
   try {
-    const grype = await install("grype", dir);
+    const grype = await install("grype", dir, undefined, archives);
     const results = [];
     for (const path of scans) {
       const report = JSON.parse(

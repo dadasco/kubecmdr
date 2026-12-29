@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -128,4 +129,14 @@ test("tag evidence requires the protected versioned workflow and the same exact 
     { candidate: "b".repeat(40) },
   ])
     assert.throws(() => releaseRevision({ ...args, ...patch }));
+});
+
+test("cached inputs cannot be supplied to PR or tag scans", () => {
+  const r = spawnSync(
+    process.execPath,
+    ["scripts/supply.mjs", "--hosted", "test", "--archives", "anything"],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /archives require local hosted preparation/);
 });
