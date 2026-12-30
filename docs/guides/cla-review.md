@@ -352,6 +352,8 @@ This diagnostic grants no authority. A separate rollout must verify the protecte
 
 ## Protected maintainer merges
 
+Keep all six required checks. If GitHub reports a seventh check, the [maintainer verifier](../../governance/cla-maintainer.mjs) accepts only the [pinned hosted AMD64 job](../../governance/hosted-amd64-proof.mjs). Both inspections must see the same job ID or both must see only the six required checks. Stop if a job disappears, changes, fails or skips a verification step. Follow the [workflow evidence rules](branch-protection.md#hosted-amd64-evidence) before proceeding.
+
 Use the [protected maintainer workflow](../../.github/workflows/cla-pilot.yml) only for signed maintainer changes. The workflow rejects forks and integration branches. Freeze retargeting, branch updates, other merges and rule edits from inspection through readback. GitHub pins the head in its merge request but does not accept a base SHA precondition. Only the merge App may update main through a PR.
 
 From a clean checkout of protected main, verify the approved PR number, base and full head, resolved conversations, six checks and successful policy refresh. Run `node governance/cla-rule-local.mjs NUMBER --dispatch-merge FULL_HEAD_SHA` once. The administrator signs a separate merge statement valid for 15 minutes. Confirm the trusted main revision and exact PR and head in **Protected maintainer merge** before approving the first deployment to `cla-merge`. Never approve a duplicate. The workflow loads only main, rechecks provenance and checks, and requests a single repository-scoped App merge. No CLA records are read.
