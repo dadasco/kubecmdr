@@ -50,6 +50,12 @@ For a source-only deployment use `--source-only` on both settings tools. Keep ex
 
 Require equivalent Windows and macOS functionality for every new or changed feature. Each difference needs explicit maintainer agreement in advance. Record its scope and approval in the PR and review evidence. An exception never waives either test run.
 
+### Hosted AMD64 evidence
+
+The six branch requirements stay in force. For maintainer PRs with a seventh check, the [protected merge verifier](../../governance/hosted-amd64-proof.mjs) requires `hosted-amd64` from GitHub Actions. The verifier pins the [workflow introduced in PR #205](https://github.com/dadasco/kubecmdr/blob/1158c7f0f1ca413df7b6f9e0a26b1e87e8393d5a/.github/workflows/hosted-amd64.yml) by workflow ID, path and Git blob ID. It checks the file at the signed head so it can verify the PR that first adds the workflow.
+
+Require a single successful first attempt for the same repository, PR, branch, head and main revision. Match the check suite and job ID and require all nine verification steps through the isolated HTTPS probe. A different workflow file requires a separately reviewed pin change. A rerun requires a fresh signed head. No other additional check is accepted. The external integration rules stay unchanged.
+
 ## Incident recovery
 
 Freeze merges and releases on drift or outage. Preserve evidence privately, revoke compromised access and restore the last reviewed settings and policy workflows. Repeat readback, refresh affected PRs and retest before lifting the freeze. Never bypass checks. Revert faulty changes through a signed PR and correct a bad release with a new reviewed version.
