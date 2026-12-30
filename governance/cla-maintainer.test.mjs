@@ -328,6 +328,10 @@ test("pilot binds separate approval and signature, stops on drift and never repe
   const { mergeStatement, ruleMessage } = await import("./cla-rule-proof.mjs");
   for (const fault of [
     "none",
+    "hosted",
+    "hosted-lost",
+    "hosted-replaced",
+    "hosted-skipped",
     "renamed",
     "cutover",
     "active",
@@ -343,7 +347,8 @@ test("pilot binds separate approval and signature, stops on drift and never repe
     "tree",
     "parents",
   ]) {
-    const { pr, pages, rule, checks } = sample();
+    const fixture = fault.startsWith("hosted") ? hostedSample() : sample();
+    const { pr, pages, rule, checks } = fixture;
     const issued = Date.now();
     rule.updated_at = new Date(issued - 1000).toISOString();
     const { authorityState } = await import("./cla-rule-proof.mjs");
@@ -436,6 +441,16 @@ test("pilot binds separate approval and signature, stops on drift and never repe
         if (fault === "cutover") activate();
         if (fault === "rules") rule.bypass_actors = [{}];
         if (fault === "race") checks[3].conclusion = "failure";
+        if (fault === "hosted-lost") {
+          checks.shift();
+          fixture.list.total_count--;
+        }
+        if (fault === "hosted-replaced") {
+          fixture.check.id++;
+          fixture.job.id++;
+        }
+        if (fault === "hosted-skipped")
+          fixture.job.steps[5].conclusion = "skipped";
         const result = await submit(async (url, body) => {
           writes++;
           assert.equal(url, "pulls/2/merge");
@@ -463,13 +478,14 @@ test("pilot binds separate approval and signature, stops on drift and never repe
         return result;
       },
     );
-    if (["none", "active"].includes(fault)) await pending;
+    if (["none", "active", "hosted"].includes(fault)) await pending;
     else await assert.rejects(pending);
     assert.equal(
       writes,
       Number(
         [
           "none",
+          "hosted",
           "active",
           "lost",
           "revocation",

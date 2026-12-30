@@ -102,15 +102,14 @@ export async function inspectMaintainer(api, target) {
       check(isDeepStrictEqual(JSON.parse(row.external_id), rev));
     else check(jobs.jobs.includes(row.id));
   }
-  if (rows.length === 7) {
-    const hosted = rows.find((c) => c.name === "hosted-amd64");
-    check(hosted);
-    await verifyHostedAmd64(api, rev, initial[0], hosted);
-  }
+  const hosted = rows.find((c) => c.name === "hosted-amd64");
+  check(rows.length === 6 || hosted);
+  if (hosted) await verifyHostedAmd64(api, rev, initial[0], hosted);
   check(
     isDeepStrictEqual(await read(), initial) &&
       (await api("commits/main")).sha === rev.baseSha,
   );
+  return { hostedJobId: hosted?.id ?? null };
 }
 
 // A completed probe, rerun or approval for another environment cannot grant

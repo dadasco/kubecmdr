@@ -40,12 +40,13 @@ export async function pilot(env, api, verify, grant) {
     return rule;
   };
   await inspectMergeDeployment(api, env, rev);
-  await inspectMaintainer(trusted, rev);
+  const initial = await inspectMaintainer(trusted, rev);
   const tree = (await api("commits/" + rev.headSha)).commit.tree.sha;
   check(typeof tree === "string" && /^[a-f0-9]{40}$/.test(tree));
   const sha = await grant(async (put) => {
     await inspectMergeDeployment(api, env, rev);
-    await inspectMaintainer(trusted, rev);
+    const current = await inspectMaintainer(trusted, rev);
+    check(current.hostedJobId === initial.hostedJobId);
     await trusted("rulesets/29527607");
     const pr = await trusted(path);
     check(
