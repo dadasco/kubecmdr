@@ -85,6 +85,140 @@ test("maintainer candidate requires signed unmodified provenance, six exact chec
     await assert.rejects(inspectMaintainer(f.api, rev));
   }
 });
+function hostedSample() {
+  const f = sample();
+  const { pages, checks, pr } = f;
+  const path = ".github/workflows/hosted-amd64.yml";
+  const file = (pages["contents/" + path + "?ref=" + rev.headSha] = {
+    type: "file",
+    path,
+    sha: "2463317136a6d6888087ea88ab24437e031cc559",
+  });
+  const workflow = (pages["actions/workflows/473448794"] = {
+    id: 473448794,
+    state: "active",
+    path,
+  });
+  const success = { status: "completed", conclusion: "success" };
+  const row = { ...success, head_sha: rev.headSha };
+  const runs = (pages[
+    "actions/workflows/473448794/runs?event=pull_request&head_sha=" +
+      rev.headSha +
+      "&per_page=100"
+  ] = { total_count: 1, workflow_runs: [{ id: 101 }] });
+  const run = (pages["actions/runs/101"] = {
+    ...row,
+    id: 101,
+    path,
+    workflow_id: workflow.id,
+    check_suite_id: 102,
+    run_attempt: 1,
+    event: "pull_request",
+    repository: repo,
+    head_repository: repo,
+    head_branch: pr.head.ref,
+    pull_requests: [
+      { number: pr.number, base: { ...pr.base }, head: { ...pr.head } },
+    ],
+  });
+  const check = {
+    ...row,
+    id: 103,
+    name: "hosted-amd64",
+    app: { id: 15368 },
+    check_suite: { id: 102 },
+  };
+  const job = {
+    ...row,
+    name: check.name,
+    id: check.id,
+    run_id: 101,
+    run_attempt: 1,
+    steps: [
+      "Require native Linux x64 and matching checkouts",
+      "Check approved inputs before building",
+      "Build a single-platform image and its compiler records",
+      "Compare compiler graphs with the approved native and browser pins",
+      "Install locked inventory inputs outside the candidate",
+      "Verify the image with the base scanner",
+      "Bind the CI results to the AMD64 image and embedded module",
+      "Confirm distribution graphs and browser credits against the base",
+      "Test the same image over isolated HTTPS",
+    ].map((name) => ({ name, ...success })),
+  };
+  const jobs = (pages["actions/runs/101/jobs?filter=latest&per_page=100"] = {
+    total_count: 1,
+    jobs: [job],
+  });
+  const list =
+    pages["commits/" + rev.headSha + "/check-runs?filter=all&per_page=100"];
+  checks.unshift(check);
+  list.total_count++;
+  return { ...f, check, list, file, workflow, runs, run, jobs, job };
+}
+
+test("only the pinned hosted AMD64 job may accompany the six maintainer checks", async () => {
+  await inspectMaintainer(hostedSample().api, rev);
+  for (const change of [
+    (f) => f.list.total_count++,
+    (f) => f.checks.push(f.check),
+    (f) => {
+      f.checks.push({ ...f.check, id: 104 });
+      f.list.total_count++;
+    },
+    (f) => {
+      f.checks.pop();
+      f.list.total_count--;
+    },
+    (f) => (f.checks[4].conclusion = "failure"),
+    (f) => (f.checks[3].external_id = "{}"),
+    (f) => (f.check.name = "other"),
+    (f) => f.check.app.id++,
+    (f) => (f.check.id = f.checks[1].id),
+    (f) => f.check.check_suite.id++,
+    (f) => (f.check.head_sha = rev.baseSha),
+    (f) => (f.check.status = "in_progress"),
+    (f) => (f.check.conclusion = "skipped"),
+    (f) => (f.file.sha = "c".repeat(40)),
+    (f) => (f.file.type = "symlink"),
+    (f) => (f.workflow.state = "disabled_manually"),
+    (f) => (f.workflow.path = "other.yml"),
+    (f) => f.runs.total_count++,
+    (f) => f.runs.workflow_runs.push({ id: 102 }),
+    (f) => f.run.workflow_id++,
+    (f) => (f.run.path = "other.yml"),
+    (f) => (f.run.event = "push"),
+    (f) => f.run.id++,
+    (f) => (f.run.repository = { id: 8 }),
+    (f) => (f.run.head_repository = { id: 8 }),
+    (f) => (f.run.head_branch = "other"),
+    (f) => (f.run.head_sha = rev.baseSha),
+    (f) => (f.run.conclusion = "failure"),
+    (f) => f.run.run_attempt++,
+    (f) => f.run.pull_requests.push(f.run.pull_requests[0]),
+    (f) => f.run.pull_requests[0].number++,
+    (f) => (f.run.pull_requests[0].head.repo = { id: 8 }),
+    (f) => (f.run.pull_requests[0].head.sha = rev.baseSha),
+    (f) => (f.run.pull_requests[0].base.ref = "other"),
+    (f) => (f.run.pull_requests[0].base.sha = rev.headSha),
+    (f) => f.jobs.total_count++,
+    (f) => f.jobs.jobs.push(f.job),
+    (f) => (f.job.name = "other"),
+    (f) => f.job.run_id++,
+    (f) => f.job.run_attempt++,
+    (f) => f.job.id++,
+    (f) => (f.job.head_sha = rev.baseSha),
+    (f) => (f.job.conclusion = "cancelled"),
+    (f) => f.job.steps.pop(),
+    (f) => f.job.steps.push(f.job.steps[0]),
+    (f) => (f.job.steps[5].conclusion = "skipped"),
+  ]) {
+    const f = hostedSample();
+    change(f);
+    await assert.rejects(inspectMaintainer(f.api, rev), String(change));
+  }
+});
+
 test("bind deployment approval to the maintainer, environment, exact revision and first attempt", async () => {
   const path = ".github/workflows/cla-maintainer.yml";
   const env = {
