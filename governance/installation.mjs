@@ -253,7 +253,7 @@ export async function all(api, path, field) {
   throw Error("Incomplete pagination");
 }
 
-export function publisher(api, config) {
+export function publisher(api, config, refreshPolicy = false) {
   return async (check, output) => {
     const rev = revision(check);
     requireEvidence(
@@ -280,6 +280,12 @@ export function publisher(api, config) {
       conclusion: check.conclusion,
       external_id: JSON.stringify(rev),
     };
+    if (
+      refreshPolicy &&
+      check.name === "kubecmdr-policy" &&
+      check.conclusion === "success"
+    )
+      payload.completed_at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
     const notice =
       output &&
       check.name === "kubecmdr-policy" &&

@@ -1,4 +1,10 @@
-import { swiftResults, swiftBinding } from "./laptop.mjs";
+import {
+  hostedBlob,
+  swiftBlob,
+  swiftRoute,
+  parityPath,
+} from "./swiftvm-policy.mjs";
+import { swiftResults, swiftBinding, platforms } from "./laptop.mjs";
 import { execFileSync } from "node:child_process";
 
 const repo = 1493706001;
@@ -99,19 +105,43 @@ if (import.meta.main) {
 
 // Called only by the protected App. Never choose a workflow or issuer from a PR.
 export async function liveParity(api, rev) {
-  return readParity(api, rev, false);
+  return readParity(api, rev, false, hostedBlob);
 }
 
 // Separate, read-only rehearsal for the protected App and merge preflight.
 // The active path cannot select this verifier by changing a PR or a run.
 export async function stagedParity(api, rev, pin) {
+  return verifySwiftParity(api, rev, pin, swiftBlob);
+}
+
+export async function protectedParity(api, rev, policy) {
+  if (policy === null) return liveParity(api, rev);
+  const { base, merge } = await swiftRoute(api, rev, policy);
+  return verifySwiftParity(api, { ...rev, merge }, policy.controller, base);
+}
+
+// This variant is only for reconstructing the operator's signed handoff.
+// The merge workflow has no private credentials and must verify the exact
+// bindings, check IDs and policy publication in the detached signature.
+export async function handoffParity(api, rev, policy) {
+  const { base, merge } = await swiftRoute(api, rev, policy);
+  return verifySwiftParity(
+    api,
+    { ...rev, merge },
+    policy.controller,
+    base,
+    true,
+  );
+}
+
+async function verifySwiftParity(api, rev, pin, base, publicOnly = false) {
   requireProof(typeof pin === "string" && /^[a-f0-9]{64}$/.test(pin));
-  const result = await readParity(api, rev, true);
+  const result = await readParity(api, rev, true, base);
   const target =
     rev.merge === undefined
       ? { ...rev, merge: (await api("pulls/" + rev.prNumber)).merge_commit_sha }
       : rev;
-  const proofs = await swiftResults(api, target, pin);
+  const proofs = publicOnly ? null : await swiftResults(api, target, pin);
   const checks = await api(
     "commits/" + rev.headSha + "/check-runs?filter=all&per_page=100",
   );
@@ -131,17 +161,28 @@ export async function stagedParity(api, rev, pin) {
   );
   successful(native, rev.headSha);
   supplemental.push(native);
-  for (const proof of proofs) {
-    const rows = checks.check_runs.filter(
-      (c) => c.name === "swiftvm/" + proof.os,
-    );
+  for (const os of platforms) {
+    const rows = checks.check_runs.filter((c) => c.name === "swiftvm/" + os);
+    const prefix = [
+      "swift-v1",
+      os,
+      rev.prNumber,
+      rev.baseSha,
+      rev.headSha,
+      target.merge,
+      "",
+    ].join("/");
     const [row] = rows;
     requireProof(
       rows.length === 1 &&
         row.app.id === 6214250 &&
         Number.isSafeInteger(row.id) &&
         row.id > 0 &&
-        row.external_id === swiftBinding(proof) &&
+        typeof row.external_id === "string" &&
+        row.external_id.startsWith(prefix) &&
+        /^[a-f0-9]{64}$/.test(row.external_id.slice(prefix.length)) &&
+        (publicOnly ||
+          row.external_id === swiftBinding(proofs.find((p) => p.os === os))) &&
         Date.parse(row.completed_at) <= result.verifiedAt,
     );
     successful(row, rev.headSha);
@@ -151,16 +192,16 @@ export async function stagedParity(api, rev, pin) {
   return { ...result, bindings, supplemental };
 }
 
-async function readParity(api, rev, staged) {
-  const blob = staged
-    ? "2932231557771378f0d40ecd0134feec203b266e"
-    : "bdfc4520107585c067caab4fcd810421e609ef8b";
+async function readParity(api, rev, staged, base) {
   const names = ["parity-macos", "parity-windows"];
   if (staged) names.push("windows-native");
   const workflow = "actions/workflows/458240832";
-  const definition = ".github/workflows/parity.yml";
+  const definition = parityPath;
   requireProof(rev.repoId === repo && rev.sourceRepoId === repo);
-  for (const sha of [rev.baseSha, rev.headSha]) {
+  for (const [sha, blob] of [
+    [rev.baseSha, base],
+    [rev.headSha, staged ? swiftBlob : hostedBlob],
+  ]) {
     const file = await api("contents/" + definition + "?ref=" + sha);
     requireProof(
       file.type === "file" && file.path === definition && file.sha === blob,
