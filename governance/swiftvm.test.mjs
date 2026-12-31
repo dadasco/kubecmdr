@@ -294,6 +294,29 @@ test("staged verifier requires exact workflow, App issuer, original evidence and
   }
 });
 
+test("staged verifier rejects a second Windows result arriving during verification", async () => {
+  const f = next();
+  await f.stage();
+  for (const c of f.checks.slice(3)) c.completed_at = "2026-01-01T03:00:00Z";
+  await f.recheck();
+  let reads = 0;
+  const api = async (path) => {
+    const response = await f.api(path);
+    if (response.check_runs && ++reads === 2) {
+      const native = response.check_runs.find(
+        (c) => c.name === "windows-native",
+      );
+      return {
+        total_count: response.total_count + 1,
+        check_runs: [...response.check_runs, { ...native, id: 99 }],
+      };
+    }
+    return response;
+  };
+  api.swiftVM = f.api.swiftVM;
+  await assert.rejects(parity.stagedParity(api, rev, pin));
+});
+
 test("public script waits for App evidence and rejects forged or stale responses", async () => {
   const workflow = parse(readFileSync(file, "utf8"));
   for (const os of ["macos", "windows"]) {
@@ -353,12 +376,9 @@ test("public script waits for App evidence and rejects forged or stale responses
   }
 });
 
-test("read-only maintainer rehearsal retains every live gate and rechecks original jobs", async () => {
+async function maintainer() {
   const { desiredRules } = await import("./rules.mjs");
   const { revision } = await import("./github.mjs");
-  const { inspectMaintainer, inspectStagedMaintainer } =
-    await import("./cla-maintainer.mjs");
-  assert.equal(typeof inspectStagedMaintainer, "function");
   const f = next();
   const appChecks = [
     "kubecmdr-policy",
@@ -399,6 +419,46 @@ test("read-only maintainer rehearsal retains every live gate and rechecks origin
   };
   await f.stage();
   for (const c of f.checks.slice(7)) c.completed_at = "2026-01-01T03:00:00Z";
+  return f;
+}
+
+test("rollback rejects new runs under the old pin and blocks a partial workflow change", async () => {
+  const { inspectMaintainer, inspectStagedMaintainer } =
+    await import("./cla-maintainer.mjs");
+  const f = await maintainer();
+  await inspectStagedMaintainer(f.api, rev, pin);
+
+  const old = createHash("sha256").update("e".repeat(40)).digest("hex");
+  for (const os of ["macos", "windows", "linux"])
+    await assert.rejects(laptop.verifySwiftVMRun(f.api.swiftVM, rev, os, old));
+  await assert.rejects(inspectStagedMaintainer(f.api, rev, old));
+
+  // Only one ref has switched. Neither direction can grant a merge.
+  for (const ref of [rev.baseSha, rev.headSha]) {
+    const key = "contents/.github/workflows/parity.yml?ref=" + ref;
+    const live = sample();
+    await parity.liveParity(live.api, rev);
+    f.pages[key] = live.definition;
+    live.pages[key] = f.definition;
+    await assert.rejects(inspectStagedMaintainer(f.api, rev, pin));
+    await assert.rejects(inspectMaintainer(f.api, rev));
+    await assert.rejects(parity.liveParity(live.api, rev));
+    f.pages[key] = f.definition;
+  }
+  await inspectStagedMaintainer(f.api, rev, pin);
+  assert.deepEqual(await evidence.stageSwiftVM(f.api, config, rev, old), []);
+  const rows = f.checks.filter((c) => c.name.startsWith("swiftvm/"));
+  assert.equal(rows.length, 3);
+  assert.ok(rows.every((c) => c.conclusion === "failure"));
+  await assert.rejects(inspectStagedMaintainer(f.api, rev, pin));
+});
+
+test("read-only maintainer rehearsal retains every live gate and rechecks original jobs", async () => {
+  const { revision } = await import("./github.mjs");
+  const { inspectMaintainer, inspectStagedMaintainer } =
+    await import("./cla-maintainer.mjs");
+  assert.equal(typeof inspectStagedMaintainer, "function");
+  const f = await maintainer();
   const inspect = () => inspectStagedMaintainer(f.api, revision(rev), pin);
   await inspect();
   await assert.rejects(inspectMaintainer(f.api, rev));

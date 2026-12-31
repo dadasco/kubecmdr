@@ -57,6 +57,21 @@ The six branch requirements stay in force. For maintainer PRs with a seventh che
 
 Require a single successful first attempt for the same repository, PR, branch, head and main revision. Match the check suite and job ID and require all nine verification steps through the isolated HTTPS probe. A different workflow file requires a separately reviewed pin change. A rerun requires a fresh signed head. No other additional check is accepted. The external integration rules stay unchanged.
 
+## SwiftVM cutover and rollback
+
+The [SwiftVM rehearsal](review-operations.md#swiftvm-rehearsal) uses a candidate workflow outside Actions. Keep the existing workflow, policy App, laptop checks and protected merge path active. Run `node --test governance/swiftvm.test.mjs` to check that an old controller pin rejects new evidence, a partial workflow change blocks merge and a duplicate Windows result invalidates verification.
+
+1. Before scheduling a switch, require proof of connected isolation, disposal and recovery. Compare complete macOS, Windows and Linux builds on one signed revision with the existing checks. Preserve native Windows x64, hosted AMD64 where applicable and the external merge hold. Keep signing and distribution separate.
+2. Obtain approval for the exact transition and its recovery path. Freeze unrelated merges, releases and controller edits. Save the effective rules, workflow definitions, verified revisions and issuer IDs privately. Follow the [controller transition](review-operations.md#controller-transition) and update the reviewed verifier pins, launcher and review agent together. A mixed base and head workflow needs a separately reviewed transition limited to that change. Never accept either pin indiscriminately.
+3. Before resuming, remove any transition allowance. On a fresh signed head verify the new pin, current base, tested merge, original results from all three platforms, both parity jobs and the native Windows job. [Read back protection](#check-the-live-settings) and compare the required contexts and their actual successful check runs with the table below. Recheck applicable hosted AMD64 evidence, tag rules, merge authority, disabled workflows and release approvals. Stop on any discrepancy.
+
+| Issuer | Required checks |
+| --- | --- |
+| Review App 6214250 | `kubecmdr-policy`, `laptop/docs-release`, `laptop/unit-tests`, `laptop/dependencies` |
+| GitHub Actions 15368 | `parity-macos`, `parity-windows` |
+
+If interrupted, keep the freeze. Stop new dispatches, drain only the new runners and revoke stale evidence. Restore the last reviewed controller, workflow and matching verifier through signed, reviewed changes. A revert creates a new revision and needs a matching pin even if the tree is identical. Restore the launcher and review agent together, remove transition allowances and repeat verification on fresh runs under the restored policy. If the protected path cannot complete the rollback, leave merges and releases blocked.
+
 ## Incident recovery
 
 Freeze merges and releases on drift or outage. Preserve evidence privately, revoke compromised access and restore the last reviewed settings and policy workflows. Repeat readback, refresh affected PRs and retest before lifting the freeze. Never bypass checks. Revert faulty changes through a signed PR and correct a bad release with a new reviewed version.

@@ -121,9 +121,11 @@ export async function stagedParity(api, rev, pin) {
   );
   const bindings = [];
   const supplemental = [];
-  const native = checks.check_runs.find((c) => c.name === "windows-native");
+  const windows = checks.check_runs.filter((c) => c.name === "windows-native");
+  const [native] = windows;
   requireProof(
-    native?.app.id === 15368 &&
+    windows.length === 1 &&
+      native.app.id === 15368 &&
       native.check_suite.id === result.suite &&
       result.jobs.includes(native.id),
   );

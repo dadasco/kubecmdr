@@ -4,6 +4,8 @@
 
 - Added an offline [SwiftVM evidence rehearsal](docs/guides/review-operations.md#swiftvm-rehearsal) for maintainers. It checks private build results against the current pull request and retains the native Windows test. Active checks and release holds are unchanged.
 
+- Documented [SwiftVM rollback](docs/guides/branch-protection.md#swiftvm-cutover-and-rollback) and tested that the rehearsal rejects stale controller pins, partial workflow changes and duplicate native Windows results.
+
 ## [0.3.4] - 2026-12-31
 
 - Check the [CLA merge restriction](docs/guides/branch-protection.md#check-the-live-settings) alongside the release tag and main protections. Release checks now reject a missing or replaced ruleset, an unexpected merge exception or a rule that no longer applies to main.
