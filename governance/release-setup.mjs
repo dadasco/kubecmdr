@@ -1,3 +1,4 @@
+import { authorityPreview } from "./cla-merge-audit.mjs";
 import { spawnSync } from "node:child_process";
 import {
   desiredRules,
@@ -7,6 +8,13 @@ import {
   repositorySettings,
 } from "./rules.mjs";
 
+// These IDs are independent of the live list. A replacement needs review.
+const ids = {
+  main: 29527607,
+  creation: 29527609,
+  immutable: 29527611,
+  authority: 30037113,
+};
 const environment = "environments/windows-signing";
 const oidc = "actions/oidc/customization/sub";
 const variables = [
@@ -93,23 +101,65 @@ function inspectProtections(read, policyId, releaseId, render = desiredRules) {
     if (read("branches/main").protected !== true)
       issues.push("main is unprotected");
   });
+  if (expected) {
+    expected.authority = authorityPreview({
+      main: ids.main,
+      authority: ids.authority,
+      policy: policyId,
+      release: releaseId,
+      merger: 6296080,
+      bot: 371003947,
+    }).authority;
+  }
   check("rulesets", () => {
     const list = read("rulesets", "rulesets");
     if (!expected) return;
-    if (list.length !== 3) issues.push("Review missing or additional rulesets");
-    for (const rule of [expected.main, expected.creation, expected.immutable]) {
+    if (list.length !== Object.keys(ids).length)
+      issues.push("Review missing or additional rulesets");
+    for (const [key, id] of Object.entries(ids)) {
+      const rule = expected[key];
       const matches = list.filter((item) => item.name === rule.name);
-      if (matches.length !== 1 || !Number.isSafeInteger(matches[0].id)) {
-        issues.push("Missing or ambiguous ruleset " + rule.name);
+      if (matches.length !== 1 || matches[0].id !== id) {
+        issues.push("Missing or replaced ruleset " + rule.name);
         continue;
       }
       check(rule.name, () => {
-        const actual = read("rulesets/" + matches[0].id);
-        for (const field of drift(rule, actual))
+        const actual = read("rulesets/" + id);
+        const plan = {
+          ...rule,
+          id,
+          source_type: "Repository",
+          source: "dadasco/kubecmdr",
+        };
+        for (const field of drift(plan, actual))
           issues.push(rule.name + " " + field);
+        if (key === "authority" && actual.rules[0]?.parameters !== undefined)
+          issues.push("Review CLA merge authority update parameters");
       });
     }
   });
+  // An active configuration must also apply to main. One page is sufficient
+  // because any more than the six known rules already fails the comparison.
+  if (expected)
+    check("Effective main rules", () => {
+      const effective = read("rules/branches/main?per_page=100");
+      const required = ["main", "authority"].flatMap((key) =>
+        expected[key].rules.map(({ type }) => ({ type, id: ids[key] })),
+      );
+      if (
+        !Array.isArray(effective) ||
+        effective.length !== required.length ||
+        !required.every(({ type, id }) =>
+          effective.some(
+            (row) =>
+              row.type === type &&
+              row.ruleset_id === id &&
+              row.ruleset_source_type === "Repository",
+          ),
+        )
+      )
+        issues.push("Verify effective main rules and CLA merge authority");
+    });
   return { issues, check };
 }
 

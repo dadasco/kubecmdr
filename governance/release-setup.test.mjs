@@ -18,6 +18,26 @@ const sub = "actions/oidc/customization/sub";
 
 function fixture() {
   const { repository, ...rules } = desiredRules(10, 20);
+  rules.authority = {
+    name: "CLA merge authority",
+    target: "branch",
+    enforcement: "active",
+    conditions: { ref_name: { include: ["refs/heads/main"], exclude: [] } },
+    bypass_actors: [
+      {
+        actor_type: "Integration",
+        actor_id: 6296080,
+        bypass_mode: "pull_request",
+      },
+    ],
+    rules: [{ type: "update" }],
+  };
+  const sets = Object.values(rules).map((rule, i) => ({
+    ...rule,
+    id: [29527607, 29527609, 29527611, 30037113][i],
+    source_type: "Repository",
+    source: "dadasco/kubecmdr",
+  }));
   const names = [
     "AZURE_CLIENT_ID",
     "AZURE_TENANT_ID",
@@ -36,10 +56,15 @@ function fixture() {
     },
     "branches/main": { protected: true },
     [sub]: oidc,
-    rulesets: Object.values(rules).map(({ name }, i) => ({ name, id: i + 1 })),
-    "rulesets/1": rules.main,
-    "rulesets/2": rules.creation,
-    "rulesets/3": rules.immutable,
+    rulesets: sets.map(({ name, id }) => ({ name, id })),
+    ...Object.fromEntries(sets.map((rule) => ["rulesets/" + rule.id, rule])),
+    "rules/branches/main?per_page=100": [sets[0], sets[3]].flatMap((set) =>
+      set.rules.map(({ type }) => ({
+        type,
+        ruleset_id: set.id,
+        ruleset_source_type: "Repository",
+      })),
+    ),
     [env + "/secrets"]: [{ name: "WINDOWS_RELEASE_DESKTOP_OAUTH_JSON" }],
     [env]: {
       can_admins_bypass: false,
@@ -92,9 +117,50 @@ test("readback compares full rulesets and the expected App IDs", () => {
   assert.deepEqual(inspectSetup(read, 10, 20), []);
   assert.match(inspectSetup(read, 20, 10).join(), /integration_id/);
   assert.throws(() => inspectSetup(read, 10, 10));
-  delete data["rulesets/3"].bypass_actors;
+  delete data["rulesets/29527611"].bypass_actors;
   assert.match(inspectSetup(read, 10, 20).join(), /bypass_actors/);
 });
+test("require the active repository CLA update rule and its sole PR-only App", () => {
+  for (const mutate of [
+    (r) => r.id++,
+    (r) => (r.source = "another/repository"),
+    (r) => (r.source_type = "Organization"),
+    (r) => (r.enforcement = "disabled"),
+    (r) => r.conditions.ref_name.include.push("refs/heads/other"),
+    (r) => (r.rules = []),
+    (r) => (r.rules[0].parameters = { update_allows_fetch_and_merge: true }),
+    (r) => delete r.bypass_actors,
+    (r) => r.bypass_actors[0].actor_id++,
+    (r) => (r.bypass_actors[0].bypass_mode = "always"),
+    (r) => r.bypass_actors.push({ actor_type: "OrganizationAdmin" }),
+    (_, d) => d.rulesets.pop(),
+    (_, d) => d.rulesets.push(d.rulesets[3]),
+    (_, d) => d.rulesets.push({ name: "unknown", id: 9 }),
+    (_, d) => d.rulesets[3].id++,
+    (_, d) => delete d["rulesets/30037113"],
+    (_, d) => (d["rulesets/29527607"].source_type = "Organization"),
+    (_, d, e) => e.pop(),
+    (_, d, e) => e.push(e[0]),
+    (_, d, e) => e.at(-1).ruleset_id++,
+    (_, d, e) => (e[0].ruleset_source_type = "Organization"),
+    (_, d, e) => (e[0].type = e[1].type),
+  ]) {
+    const { data, read } = fixture();
+    mutate(
+      data["rulesets/30037113"],
+      data,
+      data["rules/branches/main?per_page=100"],
+    );
+    const issues = inspectSetup(read, 10, 20);
+    assert.ok(issues.length, String(mutate));
+    assert.doesNotMatch(issues.join(), /PRIVATE/);
+  }
+  const { data, read } = fixture();
+  data.rulesets.reverse();
+  data["rules/branches/main?per_page=100"].reverse();
+  assert.deepEqual(inspectSetup(read, 10, 20), []);
+});
+
 test("Windows signing requires just the maintainer, manual approval even for own runs and only the Google Desktop client", () => {
   for (const mutate of [
     (e) => (e.can_admins_bypass = true),
@@ -204,18 +270,18 @@ test("source publication checks protection and packaging without reading signing
       ...ids,
     );
   assert.match(source(10, 20).join(), /Release tag creation.*bypass_actors/);
-  data["rulesets/2"].bypass_actors = [];
+  data["rulesets/29527609"].bypass_actors = [];
   assert.deepEqual(source(10, 20), []);
   assert.deepEqual(source(10, 20, { nativeParity: true }), []);
   const proposed = nativeParityRules(10, 20, { sourceOnly: true });
   assert.deepEqual(proposed, sourceRules(10, 20));
-  const baseline = data["rulesets/1"];
-  data["rulesets/1"] = proposed.main;
+  const baseline = data["rulesets/29527607"];
+  data["rulesets/29527607"] = { ...baseline, ...proposed.main };
   proposed.main.rules
     .find((r) => r.type === "required_status_checks")
     .parameters.required_status_checks.pop();
   assert.match(source(10, 20).join(), /required_status_checks/);
-  data["rulesets/1"] = baseline;
+  data["rulesets/29527607"] = baseline;
   const rehearsal = () =>
     inspectPublication(read, 10, 20, {
       laptopOnly: true,
@@ -236,9 +302,10 @@ test("source publication checks protection and packaging without reading signing
   data[env] = signing[env];
   data[sub] = oidc;
   assert.deepEqual(rehearsal(), []);
-  data["rulesets/2"].bypass_actors = signing["rulesets/2"].bypass_actors;
+  data["rulesets/29527609"].bypass_actors =
+    signing["rulesets/29527609"].bypass_actors;
   assert.match(rehearsal().join(), /Release tag creation.*bypass_actors/);
-  data["rulesets/2"].bypass_actors = [];
+  data["rulesets/29527609"].bypass_actors = [];
   delete data[sub];
   delete data[env];
   assert.match(
@@ -264,9 +331,11 @@ test("source publication checks protection and packaging without reading signing
     assert.ok(laptop().join().includes(workflow.path));
     workflow.state = state;
   }
-  data["rulesets/1"].bypass_actors.push({ actor_type: "OrganizationAdmin" });
+  data["rulesets/29527607"].bypass_actors.push({
+    actor_type: "OrganizationAdmin",
+  });
   assert.match(laptop().join(), /bypass_actors/);
-  data["rulesets/1"].bypass_actors.pop();
+  data["rulesets/29527607"].bypass_actors.pop();
   quality.state = "active";
 
   for (const scope of ["actions/variables", "actions/organization-variables"]) {
@@ -329,8 +398,10 @@ test("source publication checks protection and packaging without reading signing
 test("source publication rejects missing policy checks and bypasses", () => {
   const { data, read } = fixture();
   data["actions/workflows"] = [];
-  data["rulesets/1"].bypass_actors.push({ actor_type: "OrganizationAdmin" });
-  data["rulesets/1"].rules = data["rulesets/1"].rules.filter(
+  data["rulesets/29527607"].bypass_actors.push({
+    actor_type: "OrganizationAdmin",
+  });
+  data["rulesets/29527607"].rules = data["rulesets/29527607"].rules.filter(
     (r) => r.type !== "required_status_checks",
   );
   const issues = inspectPublication(read, 10, 20).join();
@@ -358,7 +429,7 @@ test("both default and explicit checks require native jobs from Actions", () => 
   const preview = () => inspectSetup(read, 10, 20, { nativeParity: true });
   const proposal = nativeParityRules(10, 20);
   assert.deepEqual(proposal, desiredRules(10, 20));
-  data["rulesets/1"] = proposal.main;
+  Object.assign(data["rulesets/29527607"], proposal.main);
   assert.deepEqual(preview(), []);
   assert.deepEqual(inspectSetup(read, 10, 20), []);
   const checks = proposal.main.rules.find(
