@@ -52,6 +52,59 @@ test("the alternate profile requires an independent base and cannot prepare a re
     assert.throws(() => ciDecision({ ...ciOnly, ...patch }), /scope/);
 });
 
+test("only independent PR checks accept the complete 0.3.4 transition", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "gpui-version-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { inputs } = JSON.parse(readFileSync("policy/gpui-intake/hosted.json"));
+  const pr = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_REF_TYPE: "branch",
+  };
+  const verify = () => verifyInputs(dir, inputs, pr);
+  for (const name of Object.keys(inputs)) {
+    const file = join(dir, name);
+    mkdirSync(join(file, ".."), { recursive: true });
+    // Recreate the LF checkout used by hosted Linux, including on Windows.
+    writeFileSync(file, readFileSync(name, "utf8").replaceAll("\r\n", "\n"));
+  }
+  verify();
+  for (const name of [
+    "package.json",
+    "package-lock.json",
+    "src-tauri/Cargo.toml",
+    "Cargo.lock",
+  ]) {
+    const file = join(dir, name);
+    const text = readFileSync(file, "utf8");
+    writeFileSync(
+      file,
+      name.endsWith(".json")
+        ? text.replaceAll('"version": "0.3.3"', '"version": "0.3.4"')
+        : text.replace(
+            'name = "kubecmdr-desktop"\nversion = "0.3.3"',
+            'name = "kubecmdr-desktop"\nversion = "0.3.4"',
+          ),
+    );
+    if (name !== "Cargo.lock") assert.throws(verify, /input changed/);
+  }
+  verify();
+  verifyInputs(dir, undefined, {});
+  for (const env of [
+    {},
+    { ...pr, GITHUB_REF_TYPE: "tag" },
+    { ...pr, GITHUB_EVENT_NAME: "push" },
+    { ...pr, GITHUB_EVENT_NAME: "schedule" },
+  ])
+    assert.throws(() => verifyInputs(dir, inputs, env), /input changed/);
+  assert.throws(
+    () => verifyInputs(dir, { ...inputs, Dockerfile: "changed" }, pr),
+    /input changed/,
+  );
+  writeFileSync(join(dir, "Dockerfile"), "unreviewed");
+  assert.throws(verify, /input changed/);
+});
+
 test("input checks reject missing or changed dependencies", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gpui-input-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
