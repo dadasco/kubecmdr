@@ -910,6 +910,9 @@ for (const [filename, workflow] of workflows) {
   if (filename === "dependencies.yml") {
     assert.deepEqual(workflow.on, { workflow_call: null });
     jobs.set("dependencies", workflow.jobs.dependencies);
+  } else if (filename === "hosted-amd64.yml") {
+    // The dedicated AMD64 tests check the maintainer-only scope and isolated scanner.
+    assert.deepEqual(Object.keys(workflow.on), ["pull_request"]);
   } else if (filename === "parity.yml") {
     test("native parity runs only on same-repository maintainer PRs", () => {
       assert.deepEqual(workflow.on, { pull_request: null });

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Test the [hosted image on native Linux AMD64](docs/releasing.md#hosted-ci-evidence) before release. The PR check requires an x86_64 runner and Docker daemon, matches the server and embedded GPUI browser to the approved compiler graphs and tests HTTPS on the same image. Public downloads remain paused.
+
 - Check the [hosted Linux image and embedded GPUI browser](docs/releasing.md#verify-hosted-downloads) against separate ARM64 and AMD64 compiler records. Private preparation now verifies browser notices, package inventories, source archives and advisories before sealing a download. Public distribution remains paused.
 
 - The [maintainer merge check](docs/guides/cla-review.md#protected-maintainer-merges) can verify the hosted Linux AMD64 job alongside the six required checks. It stops if the AMD64 job changes or disappears during verification.

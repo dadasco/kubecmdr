@@ -1,0 +1,171 @@
+name: Hosted Linux AMD64
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/hosted-amd64.yml"
+      - ".github/workflows/dependencies.yml"
+      - ".github/workflows/versioned.yml"
+      - ".dockerignore"
+      - "Dockerfile"
+      - "Cargo.*"
+      - "package*.json"
+      - "crates/**"
+      - "experiments/gpui-pods/**"
+      - "policy/**"
+      - "scripts/**"
+      - "src/**"
+      - "src-tauri/**"
+      - "tsconfig.json"
+      - "vite.config.runtime.ts"
+      - "LICENSE"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  hosted-amd64:
+    if: github.repository_id == '1493706001' && github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498 && !startsWith(github.head_ref, 'cla-integration/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Require native Linux x64 and matching checkouts
+        run: |
+          test "$RUNNER_OS/$RUNNER_ARCH" = Linux/X64
+          test "$(uname -m)" = x86_64
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = linux/amd64
+          test "$(git -C trusted rev-parse HEAD)" = "$BASE_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = "$HEAD_SHA"
+          echo "Checking $HEAD_SHA against $BASE_SHA"
+      - name: Check approved inputs before building
+        working-directory: trusted
+        run: |
+          npm ci --ignore-scripts --no-audit
+          node --input-type=module <<'JS'
+          import { checkHostedPolicy } from "./scripts/hosted-distribution.mjs";
+          import { verifyInputs } from "./scripts/gpui-ci.mjs";
+          verifyInputs("../candidate", checkHostedPolicy().inputs);
+          JS
+      - name: Build a single-platform image and its compiler records
+        working-directory: candidate
+        run: |
+          build=(docker buildx build --platform linux/amd64 --provenance=false --load)
+          "${build[@]}" -t kubecmdr:amd64 .
+          image=$(docker image inspect --format '{{.Id}}' kubecmdr:amd64)
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64
+          echo "IMAGE_ID=$image" >> "$GITHUB_ENV"
+          "${build[@]}" --target evidence -t kubecmdr:evidence .
+          id=$(docker create kubecmdr:evidence /bin/false)
+          trap 'docker rm "$id"' EXIT
+          mkdir "$RUNNER_TEMP/compiler"
+          for name in server wasm; do
+            docker cp "$id:/$name.json" "$RUNNER_TEMP/compiler/"
+          done
+      - name: Compare compiler graphs with the approved native and browser pins
+        working-directory: trusted
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          import { join } from "node:path";
+          import { createHash } from "node:crypto";
+          import { checkHostedGraph, hostedCompilerGraph } from "./scripts/hosted-distribution.mjs";
+          for (const [file, target] of [
+            ["server.json", "x86_64-unknown-linux-musl"],
+            ["wasm.json", "wasm32-unknown-unknown"],
+          ]) {
+            const trace = JSON.parse(readFileSync(join(process.env.RUNNER_TEMP, "compiler", file)));
+            assert.equal(trace.target, target);
+            const graph = hostedCompilerGraph(trace.units);
+            console.log(target, graph.length, createHash("sha256").update(graph.join("\n")).digest("hex"));
+            checkHostedGraph(target, graph, file === "server.json");
+          }
+          JS
+      - name: Install locked inventory inputs outside the candidate
+        run: |
+          cargo fetch --locked --manifest-path trusted/Cargo.toml
+          mkdir inventory
+          cp candidate/package{,-lock}.json inventory/
+          npm ci --prefix inventory --ignore-scripts --no-audit
+          mv -T inventory/node_modules candidate/node_modules
+      - name: Verify the image with the base scanner
+        working-directory: candidate
+        run: |
+          node ../trusted/scripts/supply.mjs --policy ../trusted/policy/dependencies.json \
+            --hosted "$IMAGE_ID" --evidence "$RUNNER_TEMP/compiler" --out "$RUNNER_TEMP/supply"
+      - name: Bind the CI results to the AMD64 image and embedded module
+        working-directory: candidate
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          import { join } from "node:path";
+          const read = path => JSON.parse(readFileSync(path));
+          const evidence = name => read(join(process.env.RUNNER_TEMP, "supply", name + ".json"));
+          const report = evidence("report"), runtime = evidence("runtime");
+          const {server, wasm} = evidence("hosted-compiler");
+          assert.deepEqual(report.errors, []);
+          assert.deepEqual(report.verifiedTargets, []);
+          assert.deepEqual(report.ciTargets, ["x86_64-unknown-linux-musl", "wasm32-unknown-unknown"]);
+          assert.equal(runtime.architecture, "amd64");
+          assert.match(runtime.image, /^sha256:[a-f0-9]{64}$/);
+          assert.equal(runtime.image, process.env.IMAGE_ID);
+          assert.equal(runtime.binary, "sha256:" + server.sha256);
+          assert.match(wasm.sha256, /^[a-f0-9]{64}$/);
+          assert.equal(server.wasm.sha256, wasm.sha256);
+          assert.deepEqual([server.target, wasm.target], report.ciTargets);
+          console.log("Verified image", runtime.image);
+          JS
+      - name: Confirm distribution graphs and browser credits against the base
+        working-directory: candidate
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readFileSync, mkdtempSync } from "node:fs";
+          import { join } from "node:path";
+          import { browserInventory } from "../trusted/scripts/gpui-ci.mjs";
+          import { inventoryFromLocks, loadAttributions, supplement } from "../trusted/scripts/supply.mjs";
+          import {
+            browserRelease, checkHostedPolicy, hostedRestrictions
+          } from "../trusted/scripts/hosted-distribution.mjs";
+          const read = path => JSON.parse(readFileSync(path));
+          const evidence = name => read(join(process.env.RUNNER_TEMP, "supply", name + ".json"));
+          const {server, wasm} = evidence("hosted-compiler");
+          const base = read("../trusted/policy/dependencies.json");
+          const credits = {...loadAttributions(), ...base.evidence};
+          const rows = inventoryFromLocks(credits, {separateBrowser:true});
+          for (const row of rows) supplement(row, credits[row.id]);
+          const dir = mkdtempSync(join(process.env.RUNNER_TEMP, "amd64-"));
+          const policy = checkHostedPolicy();
+          const browser = browserInventory(dir, dir, rows, policy.inputs);
+          const {bill, notices} = browserRelease(browser);
+          assert.ok(notices.trim());
+          const graphs = hostedRestrictions(rows, base.approvals, dir, [server, wasm]);
+          assert.deepEqual(graphs, evidence("restricted-graphs"));
+          console.log("Verified browser credits", bill.components.length);
+          JS
+      - name: Test the same image over isolated HTTPS
+        working-directory: trusted
+        run: node scripts/check-image.mjs --image-only "$IMAGE_ID"
