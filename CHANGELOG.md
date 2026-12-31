@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use the compiled [Rust browser rules](docs/frontend-guide.md#host-lifecycle) to restrict commands and subscriptions by session mode and enabled features. Reject paged requests outside resource lists.
+
 - Remove the obsolete browser model and mock desktop host. Exercise Flux relationships and stale volume reads through the [GPUI browser transport](docs/frontend-guide.md#host-lifecycle).
 
 ## [0.3.4] - 2026-12-31

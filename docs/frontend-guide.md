@@ -112,6 +112,8 @@ Format timestamps for the local time zone. The browser calls [formatTimestamp](.
 
 ## Host lifecycle
 
+The [browser rules](../experiments/gpui-pods/src/live_protocol/browser.rs) run in the same WASM module as the renderer. Register the bridge after initialization and before opening the window. Keep capability checks that need the current tab in the bridge. Add command and stream cases to the Rust tests with and without optional features. Only resource lists use paged subscriptions.
+
 Cancel subscriptions when the view changes. Check the active connection, generation and selected object before applying results. Discard incomplete snapshots. Keep browser retry and session expiry in the [stream reader](../src/stream.ts) and [transport](../src/webTransport.ts). Use [shared styles](../experiments/gpui-pods/src/style.rs) for controls and console surfaces.
 
 ## Verification

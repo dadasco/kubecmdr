@@ -10,6 +10,7 @@ pub struct Choice {
     pub label: String,
     pub command: Value,
 }
+pub mod browser;
 pub mod connections;
 pub mod gke;
 pub mod recovery;
