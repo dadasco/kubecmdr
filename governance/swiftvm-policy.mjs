@@ -4,9 +4,9 @@ export const hostedBlob = "bdfc4520107585c067caab4fcd810421e609ef8b";
 export const swiftBlob = "2932231557771378f0d40ecd0134feec203b266e";
 export const parityPath = ".github/workflows/parity.yml";
 
-// At cutover replace null with Object.freeze({ controller, transitionBranch }).
-// controller is SHA-256 of the reviewed private commit ID without a newline.
-// Remove transitionBranch after the single workflow replacement.
+// Use exactly one mode in protected code. See branch-protection.md for
+// the bootstrap commitment and the two named, single-change PRs.
+// Permanent mode uses only the SHA-256 digest of the private commit ID.
 export const swiftPolicy = null;
 
 function requireSigned(value) {
@@ -36,15 +36,37 @@ export function requireSignedHistory(diff, rev, count) {
   );
 }
 
+export function validateSwiftPolicy(policy) {
+  const branch = (value) =>
+    typeof value === "string" &&
+    value.length > 0 &&
+    value !== "main" &&
+    !/^cla-integration\//i.test(value);
+  const digest = (value) =>
+    typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+  if (Object.hasOwn(policy, "bootstrap")) {
+    requireSigned(
+      Object.keys(policy).length === 3 &&
+        digest(policy.bootstrap) &&
+        branch(policy.transitionBranch) &&
+        branch(policy.cleanupBranch) &&
+        policy.transitionBranch !== policy.cleanupBranch,
+    );
+  } else {
+    requireSigned(
+      digest(policy.controller) &&
+        (Object.keys(policy).length === 1 ||
+          (Object.keys(policy).length === 2 &&
+            branch(policy.transitionBranch))),
+    );
+  }
+}
+
 // The same signed route applies before publication and at final verification.
 // A mixed pair is only valid for a single forward change on the named branch.
 export async function swiftRoute(api, rev, policy) {
-  requireSigned(
-    typeof policy?.controller === "string" &&
-      /^[a-f0-9]{64}$/.test(policy.controller) &&
-      rev.repoId === 1493706001 &&
-      rev.sourceRepoId === rev.repoId,
-  );
+  validateSwiftPolicy(policy);
+  requireSigned(rev.repoId === 1493706001 && rev.sourceRepoId === rev.repoId);
   const pr = await api("pulls/" + rev.prNumber);
   requireSigned(
     pr.number === rev.prNumber &&
@@ -87,5 +109,21 @@ export async function swiftRoute(api, rev, policy) {
         diff.files[0].sha === swiftBlob,
     );
   }
-  return { base, merge: pr.merge_commit_sha };
+  let pin = policy.controller;
+  if (policy.bootstrap) {
+    pin = { bootstrap: policy.bootstrap };
+    if (base === swiftBlob) {
+      requireSigned(
+        policy.cleanupBranch === pr.head.ref &&
+          pr.commits === 1 &&
+          diff.files.length === 1 &&
+          diff.files[0].filename === "governance/swiftvm-policy.mjs" &&
+          diff.files[0].status === "modified" &&
+          typeof diff.files[0].sha === "string" &&
+          /^[a-f0-9]{40}$/.test(diff.files[0].sha),
+      );
+      pin.cleanupBlob = diff.files[0].sha;
+    }
+  }
+  return { base, merge: pr.merge_commit_sha, pin };
 }

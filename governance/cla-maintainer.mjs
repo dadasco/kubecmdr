@@ -56,10 +56,18 @@ function handoff(config, rev, merge, rows) {
     rows.find((c) => c.name === "kubecmdr-policy").completed_at,
   );
   check(id(completed));
+  const commitment = config.bootstrap
+    ? [
+        "bootstrap",
+        config.bootstrap,
+        config.transitionBranch,
+        config.cleanupBranch,
+      ]
+    : config.controller;
   return {
     completed,
     digest: createHash("sha256")
-      .update(JSON.stringify([config.controller, rev, merge, ordered]))
+      .update(JSON.stringify([commitment, rev, merge, ordered]))
       .digest("hex"),
   };
 }

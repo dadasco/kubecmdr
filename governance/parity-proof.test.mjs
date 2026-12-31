@@ -114,7 +114,7 @@ const workflow = ".github/workflows/parity.yml";
 const hosted = "bdfc4520107585c067caab4fcd810421e609ef8b";
 const comparison = "compare/" + rev.baseSha + "..." + rev.headSha;
 
-async function transition(bridge = false) {
+async function transition(bridge = false, selected = policy) {
   const f = await maintainer();
   const diff = f.pages[comparison];
   f.checks.find((c) => c.name === "kubecmdr-policy").completed_at =
@@ -190,7 +190,7 @@ async function transition(bridge = false) {
     api,
     config,
     { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true" },
-    policy,
+    selected,
   );
   return { ...f, api, diff, run: () => reconcile(rev.repoId, 17, client) };
 }
@@ -331,9 +331,14 @@ test("operator private reads stay on one separately selected private repository"
   const api = await operatorReads("private", send);
   assert.deepEqual(await api.swiftVM("git/ref/heads/main"), { value: 1 });
   await assert.rejects(api.swiftVM("../public"));
+  await assert.rejects(api.swiftVM("commits/main"));
+  assert.deepEqual(await api.swiftVM("commits/" + "c".repeat(40)), {
+    value: 1,
+  });
   assert.deepEqual(urls, [
     "https://api.github.com/installation/repositories",
     "https://api.github.com/repos/dadasco/test/git/ref/heads/main",
+    "https://api.github.com/repos/dadasco/test/commits/" + "c".repeat(40),
   ]);
   selected.private = false;
   await assert.rejects(operatorReads("private", send));
@@ -345,6 +350,8 @@ test("the approved pilot accepts only the operator's fresh proof binding, once",
   const { ruleMessage, mergeStatement } = await import("./cla-rule-proof.mjs");
   for (const fault of [
     "none",
+    "bootstrap",
+    "cleanup",
     "replaced",
     "revoked",
     "stale",
@@ -356,7 +363,11 @@ test("the approved pilot accepts only the operator's fresh proof binding, once",
     "late-revocation",
     "late-merge",
   ]) {
-    const f = await transition(true);
+    const temporary = ["bootstrap", "cleanup"].includes(fault);
+    const selected = temporary ? bootstrapPolicy : policy;
+    const f = temporary
+      ? await bootstrapFixture(fault === "cleanup")
+      : await transition(true);
     const issued = Date.now();
     const policyCheck = f.checks.find((c) => c.name === "kubecmdr-policy");
     policyCheck.completed_at = new Date(
@@ -369,7 +380,7 @@ test("the approved pilot accepts only the operator's fresh proof binding, once",
       ruleset_id: rule.id,
       ruleset_source_type: "Repository",
     }));
-    const { handoff } = await inspectMaintainer(f.api, rev, policy);
+    const { handoff } = await inspectMaintainer(f.api, rev, selected);
     assert.ok(handoff);
     const statement = () =>
       mergeStatement(
@@ -466,15 +477,16 @@ test("the approved pilot accepts only the operator's fresh proof binding, once",
         });
         return "e".repeat(40);
       },
-      policy,
+      selected,
     );
-    if (fault === "none") await result;
+    if (fault === "none" || temporary) await result;
     else await assert.rejects(result);
-    assert.equal(writes, Number(fault === "none"), fault);
+    assert.equal(writes, Number(fault === "none" || temporary), fault);
     assert.equal(
       grants,
       Number(
         fault === "none" ||
+          temporary ||
           fault === "after-grant" ||
           fault.startsWith("late-"),
       ),
@@ -490,4 +502,147 @@ test("refreshing SwiftVM policy success must replace the stale completion time",
   const started = Date.now() - 1000;
   assert.equal(await f.run(), true);
   assert.ok(Date.parse(c.completed_at) >= started);
+});
+
+const privateBase = "1".repeat(40),
+  privateHead = "2".repeat(40),
+  privateTree = "3".repeat(40);
+const bootstrapPolicy = {
+  bootstrap: createHash("sha256")
+    .update(
+      JSON.stringify([
+        "kubecmdr/swiftvm-bootstrap/v1",
+        privateBase,
+        privateHead,
+        privateTree,
+      ]),
+    )
+    .digest("hex"),
+  transitionBranch: policy.transitionBranch,
+  cleanupBranch: "codex/parity-cleanup",
+};
+async function bootstrapFixture(cleanup = false, selected = bootstrapPolicy) {
+  const f = await transition(!cleanup, selected);
+  const maintainer = { id: 152498, type: "User" };
+  const privateCommit = (sha) => ({
+    sha,
+    author: { ...maintainer },
+    committer: { ...maintainer },
+    commit: {
+      verification: { verified: true, reason: "valid" },
+      tree: { sha: privateTree },
+    },
+  });
+  const merge = {
+    ...privateCommit("c".repeat(40)),
+    parents: [{ sha: privateBase }, { sha: privateHead }],
+    committer: { id: 19864447, login: "web-flow", type: "User" },
+  };
+  const head = privateCommit(privateHead);
+  const read = f.api.swiftVM;
+  f.api.swiftVM = async (path) => {
+    if (path === "commits/" + "c".repeat(40)) return merge;
+    if (path === "commits/" + privateHead) return head;
+    return read(path);
+  };
+  if (cleanup) {
+    f.pr.head.ref = bootstrapPolicy.cleanupBranch;
+    const filename = "governance/swiftvm-policy.mjs";
+    const text = readFileSync(filename, "utf8")
+      .replaceAll("\r\n", "\n")
+      .replace(
+        /^export const swiftPolicy = [\s\S]*?;$/m,
+        'export const swiftPolicy = Object.freeze({\n  controller:\n    "' +
+          pin +
+          '",\n});',
+      );
+    const sha = createHash("sha1")
+      .update("blob " + Buffer.byteLength(text) + "\0")
+      .update(text)
+      .digest("hex");
+    f.diff.files = [{ filename, sha, status: "modified" }];
+  }
+  return { ...f, privateMerge: merge, privateTip: head };
+}
+
+test("a reviewed web-flow merge resolves to the same exact pin for cutover and cleanup", async () => {
+  const { requestEvidence } = await import("./native-request.mjs");
+  const { inspectMaintainer } = await import("./cla-maintainer.mjs");
+  for (const cleanup of [false, true]) {
+    const f = await bootstrapFixture(cleanup);
+    assert.equal(await f.run(), true);
+    const proofs = await requestEvidence(f.api, rev, bootstrapPolicy);
+    assert.deepEqual(
+      proofs.map((p) => p.controller),
+      [pin, pin, pin],
+    );
+    const temporary = await inspectMaintainer(f.api, rev, bootstrapPolicy);
+    const permanent = await inspectMaintainer(f.api, rev, policy);
+    assert.notEqual(temporary.handoff.digest, permanent.handoff.digest);
+  }
+});
+test("bootstrap refuses mismatched merge, head, tree, issuer, ref, receipts or second branch", async () => {
+  for (const change of [
+    (f) => f.privateMerge.parents.reverse(),
+    (f) => f.privateMerge.parents.push({ sha: rev.baseSha }),
+    (f) => (f.privateMerge.commit.tree.sha = privateBase),
+    (f) => (f.privateMerge.commit.verification.reason = "unknown"),
+    (f) => f.privateMerge.author.id++,
+    (f) => (f.privateMerge.committer.login = "other"),
+    (f) => f.privateMerge.committer.id++,
+    (f) => (f.privateMerge.sha = rev.headSha),
+    (f) => (f.privateTip.commit.verification.verified = false),
+    (f) => (f.privateTip.commit.tree.sha = privateHead),
+    (f) => f.privateTip.author.id++,
+    (f) => (f.main.object.sha = privateHead),
+    (f) => (f.main.object.type = "tag"),
+    (f) => (f.runs[1].head_sha = privateHead),
+    (f) => (f.builds[1].head_sha = privateHead),
+    (f) => (f.receipts[0].controller = privateHead),
+    (f) => (f.pr.head.ref = "codex/anything"),
+    (f) => (f.diff.files[0].sha = privateHead),
+    (f) => (f.diff.files[0].filename = "unrelated"),
+    (f) => f.diff.files.push({ ...f.diff.files[0] }),
+  ]) {
+    const f = await bootstrapFixture(true);
+    change(f);
+    await f.run();
+    assert.ok(
+      f.checks
+        .filter((c) => c.app.id === 6214250)
+        .every((c) => c.conclusion === "failure"),
+      String(change),
+    );
+  }
+  for (const invalid of [
+    { ...bootstrapPolicy, controller: pin },
+    { ...bootstrapPolicy, bootstrap: pin },
+    { ...bootstrapPolicy, cleanupBranch: undefined },
+  ]) {
+    const f = await bootstrapFixture(false, invalid);
+    await f.run();
+    assert.ok(
+      f.checks
+        .filter((c) => c.app.id === 6214250)
+        .every((c) => c.conclusion === "failure"),
+    );
+  }
+});
+
+test("bootstrap rechecks the private ref after resolving the merge", async () => {
+  const f = await bootstrapFixture();
+  const read = f.api.swiftVM;
+  let refs = 0;
+  f.api.swiftVM = async (path) => {
+    if (path === "git/ref/heads/main" && ++refs > 1)
+      return { ...f.main, object: { type: "commit", sha: privateHead } };
+    return read(path);
+  };
+  await f.run();
+  assert.ok(refs > 1);
+  assert.ok(
+    f.checks
+      .filter((c) => c.app.id === 6214250)
+      .every((c) => c.conclusion === "failure"),
+  );
 });

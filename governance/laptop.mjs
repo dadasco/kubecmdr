@@ -1,3 +1,4 @@
+import { resolveController } from "./swiftvm-bootstrap.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { id, revision } from "./github.mjs";
@@ -267,7 +268,8 @@ export function swiftBinding(proof) {
   ].join("/");
 }
 
-export async function swiftResults(api, target, pin) {
+export async function swiftResults(api, target, expected) {
+  const pin = await resolveController(api.swiftVM, expected);
   const rev = revision(target);
   const proofs = await Promise.all(
     platforms.map((os) =>

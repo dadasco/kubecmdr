@@ -111,31 +111,25 @@ export async function liveParity(api, rev) {
 // Separate, read-only rehearsal for the protected App and merge preflight.
 // The active path cannot select this verifier by changing a PR or a run.
 export async function stagedParity(api, rev, pin) {
+  requireProof(typeof pin === "string" && /^[a-f0-9]{64}$/.test(pin));
   return verifySwiftParity(api, rev, pin, swiftBlob);
 }
 
 export async function protectedParity(api, rev, policy) {
   if (policy === null) return liveParity(api, rev);
-  const { base, merge } = await swiftRoute(api, rev, policy);
-  return verifySwiftParity(api, { ...rev, merge }, policy.controller, base);
+  const { base, merge, pin } = await swiftRoute(api, rev, policy);
+  return verifySwiftParity(api, { ...rev, merge }, pin, base);
 }
 
 // This variant is only for reconstructing the operator's signed handoff.
 // The merge workflow has no private credentials and must verify the exact
 // bindings, check IDs and policy publication in the detached signature.
 export async function handoffParity(api, rev, policy) {
-  const { base, merge } = await swiftRoute(api, rev, policy);
-  return verifySwiftParity(
-    api,
-    { ...rev, merge },
-    policy.controller,
-    base,
-    true,
-  );
+  const { base, merge, pin } = await swiftRoute(api, rev, policy);
+  return verifySwiftParity(api, { ...rev, merge }, pin, base, true);
 }
 
 async function verifySwiftParity(api, rev, pin, base, publicOnly = false) {
-  requireProof(typeof pin === "string" && /^[a-f0-9]{64}$/.test(pin));
   const result = await readParity(api, rev, true, base);
   const target =
     rev.merge === undefined

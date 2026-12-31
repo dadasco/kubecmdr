@@ -193,7 +193,7 @@ test("the private reader exchanges a separate read-only token scoped to one repo
       assert.equal(o.headers.Authorization, "Bearer secondary");
       assert.match(
         url,
-        /^https:\/\/api.github.com\/repos\/dadasco\/test\/(actions|git)\//,
+        /^https:\/\/api.github.com\/repos\/dadasco\/test\/(actions|git|commits)\//,
       );
       body = { ok: true };
     }
@@ -212,11 +212,14 @@ test("the private reader exchanges a separate read-only token scoped to one repo
     "actions/workflows/swiftvm.yml/runs?per_page=100&page=1",
     path,
     "git/ref/heads/main",
+    "commits/" + "c".repeat(40),
   ])
     assert.deepEqual(await api.swiftVM(key), { ok: true });
   for (const key of [
     "contents/other",
     "git/ref/heads/dev",
+    "commits/main",
+    "commits/" + "c".repeat(40) + "?other",
     "actions/workflows/checks.yml/runs?",
     "actions/runs/123/attempts/2/jobs?",
   ])

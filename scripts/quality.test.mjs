@@ -3,6 +3,7 @@ import {
   hostedBlob,
   swiftBlob,
   swiftPolicy,
+  validateSwiftPolicy,
 } from "../governance/swiftvm-policy.mjs";
 import { spawnSync } from "node:child_process";
 import { posix } from "node:path";
@@ -32,7 +33,7 @@ test("only reviewed parity workflows are eligible for the selected controller", 
   assert.equal(parityBlob("governance/fixtures/swiftvm/parity.yml"), swiftBlob);
   if (swiftPolicy === null) assert.equal(activeBlob, hostedBlob);
   else {
-    assert.match(swiftPolicy.controller, /^[a-f0-9]{64}$/);
+    validateSwiftPolicy(swiftPolicy);
     if (!swift) {
       assert.equal(activeBlob, hostedBlob);
       assert.ok(swiftPolicy.transitionBranch);

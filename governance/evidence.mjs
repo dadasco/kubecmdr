@@ -231,7 +231,7 @@ export function productionClient(api, config, review, policy = null) {
       let base,
         head,
         local,
-        allowed = false;
+        pin = null;
       // The sweep already revoked this PR's policy check. Stale drafts and
       // mixed workflow pairs must stay blocked without stopping other PRs.
       try {
@@ -257,7 +257,7 @@ export function productionClient(api, config, review, policy = null) {
                 file.sha === sha,
             );
           }
-          allowed = true;
+          pin = route.pin;
         }
       } catch {
         if (!swift) return blocked;
@@ -265,12 +265,7 @@ export function productionClient(api, config, review, policy = null) {
       let laptop;
       if (swift || local) {
         if (swift) {
-          laptop = await stageSwiftVM(
-            api,
-            config,
-            pr,
-            allowed ? policy.controller : null,
-          );
+          laptop = await stageSwiftVM(api, config, pr, pin);
         } else {
           try {
             verify(
@@ -505,11 +500,7 @@ export async function stageSwiftVM(api, config, target, pin) {
   );
   let proofs = [];
   try {
-    verify(
-      config.trustedBase === rev.baseSha &&
-        typeof pin === "string" &&
-        /^[a-f0-9]{64}$/.test(pin),
-    );
+    verify(config.trustedBase === rev.baseSha);
     proofs = await swiftResults(api, target, pin);
   } catch {
     // Revoke previous successes even when private read access is lost.

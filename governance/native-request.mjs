@@ -195,6 +195,7 @@ export async function operatorReads(token, send = fetch) {
     async swiftVM(path) {
       verify(
         path === "git/ref/heads/main" ||
+          /^commits\/[a-f0-9]{40}$/.test(path) ||
           /^actions\/(workflows\/swiftvm\.yml\/runs\?branch=main&event=workflow_dispatch&|runs\/[1-9]\d*\/attempts\/1\/jobs\?)per_page=100&page=[1-9]\d*$/.test(
             path,
           ),
@@ -207,8 +208,8 @@ export async function operatorReads(token, send = fetch) {
 
 export async function requestEvidence(api, rev, policy = swiftPolicy) {
   if (policy === null) return laptopEvidence(api.laptop, rev);
-  const { merge } = await swiftRoute(api, rev, policy);
-  return swiftResults(api, { ...rev, merge }, policy.controller);
+  const { merge, pin } = await swiftRoute(api, rev, policy);
+  return swiftResults(api, { ...rev, merge }, pin);
 }
 
 async function check(rev, token) {

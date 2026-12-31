@@ -147,11 +147,12 @@ export async function installation(config, key, send = fetch) {
     return (await privateReader)(path);
   };
   // The staged verifier must also detect a moved private main. Mint this
-  // separate grant lazily and restrict it to the three required reads.
+  // separate grant lazily and restrict it to run, job, main and commit reads.
   let swiftReader;
   api.swiftVM = async (path) => {
     requireEvidence(
       path === "git/ref/heads/main" ||
+        /^commits\/[a-f0-9]{40}$/.test(path) ||
         /^actions\/(workflows\/swiftvm\.yml\/runs|runs\/[1-9]\d*\/attempts\/1\/jobs)\?/.test(
           path,
         ),
