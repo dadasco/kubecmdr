@@ -89,7 +89,7 @@ test("volume_window reserves synchronously and never starts on popup denial", as
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const result = host.openVolumeWindow!();
-  expect(open).toHaveBeenCalledWith("/?volume", "_blank");
+  expect(open).toHaveBeenCalledWith("/assets/gpui.html?volume", "_blank");
   await expect(result).rejects.toThrow();
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -131,7 +131,20 @@ test("volume_window rejects wrong origin, wrong source, replay and stale connect
   expect(origin).toBe(location.origin);
   port.postMessage({ ready: message.nonce });
   const launch = await opening;
-  await launch.deliver("private-ticket");
+  const display = {
+    cluster: "demo",
+    namespace: "orders",
+    claim: "data",
+    canExtend: true,
+    temporaryClaim: false,
+  };
+  const offer = { ...display, offer: "private-offer", consumers: ["pod"] };
+  const handoff = new Promise((resolve) => {
+    port.onmessage = ({ data }: MessageEvent) => resolve(data);
+  });
+  await launch.deliver("private-ticket", offer);
+  await expect(handoff).resolves.toEqual({ ticket: "private-ticket", info: display });
+  port.onmessage = null;
   await expect(launch.deliver("private-ticket")).rejects.toThrow();
   expect(
     [
@@ -179,7 +192,7 @@ test("volume_window rejects wrong origin, wrong source, replay and stale connect
 });
 
 test("volume_window child accepts only its opener and scrubs access on lost channel", async () => {
-  history.replaceState(null, "", "/?volume");
+  history.replaceState(null, "", "/assets/gpui.html?volume");
   const opener = { closed: false, postMessage: vi.fn() };
   vi.stubGlobal("opener", opener);
   const api = vi.fn();

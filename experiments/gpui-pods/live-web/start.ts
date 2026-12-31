@@ -217,7 +217,6 @@ async function start() {
         const launcher = await openWebVolume(
           host,
           AbortSignal.any([signal, volumeOwner.signal]),
-          true,
         );
         if (launcher.closed.aborted) throw new Error("Closed");
         windows.set(++nextId, launcher);

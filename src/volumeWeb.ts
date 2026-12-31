@@ -8,7 +8,13 @@ import type {
   VolumeInfo,
   VolumeLauncher,
 } from "./host";
-import { displayInfo } from "./volumeInfo";
+
+// Never forward the offer capability or unrelated confirmation details.
+function displayInfo(info?: VolumeInfo) {
+  if (!info) return;
+  const { cluster, namespace, claim, canExtend, temporaryClaim } = info;
+  return { cluster, namespace, claim, canExtend, temporaryClaim };
+}
 
 const lost = () =>
   new Error("Volume window disconnected. Open Browse Files again.");
@@ -58,10 +64,9 @@ type Response = {
 export async function openWebVolume(
   host: Pick<Host, "call" | "subscribe">,
   connection: AbortSignal,
-  gpui = false,
 ): Promise<VolumeLauncher> {
   if (connection.aborted) throw lost();
-  const child = window.open(gpui ? "/assets/gpui.html?volume" : "/?volume", "_blank");
+  const child = window.open("/assets/gpui.html?volume", "_blank");
   if (!child) throw new Error("Allow pop-ups to browse this volume.");
   const life = new AbortController();
   const closed = life.signal;
