@@ -111,8 +111,24 @@ function sample() {
     );
     return { jobs, total_count: jobs.length };
   };
+  const receipts = ["macos", "windows", "linux"].map((os, i) => ({
+    version: 1,
+    privateId: 1499430579,
+    ...rev,
+    os,
+    controller: sha,
+    runId: 21 + i,
+    jobId: 31 + i,
+    runnerId: 41 + i,
+    attempt: 1,
+    slot: "swift-" + String(i).repeat(32),
+    expires: 1767234600,
+  }));
+  api.readHostReceipt = async (slot) =>
+    receipts.find((item) => item.slot === slot);
   return {
     api,
+    receipts,
     checks,
     pr,
     pages,
@@ -129,7 +145,13 @@ function sample() {
 test("SwiftVM proof binds one original run and every mandatory step", async () => {
   assert.equal(typeof laptop.verifySwiftVMRun, "function");
   const check = (f) =>
-    laptop.verifySwiftVMRun(f.api.swiftVM, rev, "macos", pin);
+    laptop.verifySwiftVMRun(
+      f.api.swiftVM,
+      rev,
+      "macos",
+      pin,
+      f.api.readHostReceipt,
+    );
   const proof = await check(sample());
   assert.deepEqual(proof, {
     ...rev,
@@ -180,6 +202,35 @@ test("SwiftVM proof binds one original run and every mandatory step", async () =
     change(f);
     await assert.rejects(check(f), String(change));
   }
+});
+
+test("only a matching trusted host receipt can complete a successful Actions job", async () => {
+  const f = sample();
+  await assert.rejects(
+    laptop.verifySwiftVMRun(f.api.swiftVM, rev, "macos", pin),
+  );
+  for (const key of Object.keys(f.receipts[0])) {
+    const changed = sample();
+    changed.receipts[0][key] = null;
+    await assert.rejects(
+      laptop.verifySwiftVMRun(
+        changed.api.swiftVM,
+        rev,
+        "macos",
+        pin,
+        changed.api.readHostReceipt,
+      ),
+      key,
+    );
+  }
+  f.checks.length = 0;
+  assert.equal((await f.stage()).length, 3);
+  // A copy on a workflow run is never a trusted fallback.
+  f.runs[0].receipt = f.receipts.shift();
+  assert.deepEqual(await f.stage(), []);
+  assert.ok(f.checks.every((c) => c.conclusion === "failure"));
+  delete f.api.readHostReceipt;
+  assert.deepEqual(await f.stage(), []);
 });
 
 test("early App publication fails closed, refreshes delayed builds and revokes lost evidence", async () => {
@@ -281,6 +332,8 @@ test("staged verifier requires exact workflow, App issuer, original evidence and
     (f) => f.builds[0].id++,
     (f) => (f.builds[0].steps[1].conclusion = "skipped"),
     (f) => delete f.api.swiftVM,
+    (f) => delete f.api.readHostReceipt,
+    (f) => f.receipts.pop(),
     (f) => (f.main.object.sha = rev.headSha),
     (f) => (f.pages["branches/main"].commit.sha = sha),
     (f) => (f.pr.merge_commit_sha = sha),
@@ -314,6 +367,7 @@ test("staged verifier rejects a second Windows result arriving during verificati
     return response;
   };
   api.swiftVM = f.api.swiftVM;
+  api.readHostReceipt = f.api.readHostReceipt;
   await assert.rejects(parity.stagedParity(api, rev, pin));
 });
 
@@ -430,7 +484,15 @@ test("rollback rejects new runs under the old pin and blocks a partial workflow 
 
   const old = createHash("sha256").update("e".repeat(40)).digest("hex");
   for (const os of ["macos", "windows", "linux"])
-    await assert.rejects(laptop.verifySwiftVMRun(f.api.swiftVM, rev, os, old));
+    await assert.rejects(
+      laptop.verifySwiftVMRun(
+        f.api.swiftVM,
+        rev,
+        os,
+        old,
+        f.api.readHostReceipt,
+      ),
+    );
   await assert.rejects(inspectStagedMaintainer(f.api, rev, old));
 
   // Only one ref has switched. Neither direction can grant a merge.
@@ -482,6 +544,7 @@ test("read-only maintainer rehearsal retains every live gate and rechecks origin
       f.pr.merge_commit_sha = sha;
     return f.api(path);
   };
+  moved.readHostReceipt = f.api.readHostReceipt;
   moved.swiftVM = async (path) => {
     originalRead = true;
     return f.api.swiftVM(path);

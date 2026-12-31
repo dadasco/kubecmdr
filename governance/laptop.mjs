@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { id, revision } from "./github.mjs";
 import { all, requireEvidence as verify } from "./installation.mjs";
@@ -119,7 +120,13 @@ export function requiresGuest(pr, { repoId, maintainerId }) {
 
 // Staged only. The expected digest comes from reviewed App code. Never
 // derive it from a run, candidate checkout or workflow input.
-export async function verifySwiftVMRun(api, target, os, expected) {
+export async function verifySwiftVMRun(
+  api,
+  target,
+  os,
+  expected,
+  readHostReceipt,
+) {
   const rev = revision(target);
   const merge = target.merge;
   verify(
@@ -207,6 +214,26 @@ export async function verifySwiftVMRun(api, target, os, expected) {
   verify(
     created <= completed && completed < expires && expires - created <= 9000000,
   );
+  // Only a separately trusted host reader can attest to the final probe
+  // and disposal. Actions data and public PR inputs cannot supply it.
+  verify(typeof readHostReceipt === "function");
+  const receipt = await readHostReceipt(ticket[1]);
+  verify(
+    isDeepStrictEqual(receipt, {
+      version: 1,
+      privateId,
+      ...rev,
+      merge,
+      os,
+      controller: run.head_sha,
+      runId: run.id,
+      jobId: job.id,
+      runnerId: job.runner_id,
+      attempt: 1,
+      slot: ticket[1],
+      expires: Number(ticket[2]),
+    }),
+  );
   const main = await api("git/ref/heads/main");
   verify(
     main.ref === "refs/heads/main" &&
@@ -243,7 +270,9 @@ export function swiftBinding(proof) {
 export async function swiftResults(api, target, pin) {
   const rev = revision(target);
   const proofs = await Promise.all(
-    platforms.map((os) => verifySwiftVMRun(api.swiftVM, target, os, pin)),
+    platforms.map((os) =>
+      verifySwiftVMRun(api.swiftVM, target, os, pin, api.readHostReceipt),
+    ),
   );
   for (const key of ["runId", "jobId"])
     verify(new Set(proofs.map((p) => p[key])).size === platforms.length);
