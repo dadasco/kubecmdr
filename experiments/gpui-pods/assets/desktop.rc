@@ -2,8 +2,8 @@
 1 ICON "icon.ico"
 
 // Updated together with package.json by scripts/prepare-release.mjs.
-#define KUBECMDR_FILE_VERSION 0,3,3,0
-#define KUBECMDR_PRODUCT_VERSION "0.3.3"
+#define KUBECMDR_FILE_VERSION 0,3,4,0
+#define KUBECMDR_PRODUCT_VERSION "0.3.4"
 
 1 VERSIONINFO
 FILEVERSION KUBECMDR_FILE_VERSION

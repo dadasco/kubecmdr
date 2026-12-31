@@ -185,7 +185,7 @@ Include the successful distribution evidence with each matching download, includ
 
 ## Verify hosted downloads
 
-**Public downloads remain on hold.** The [hosted decision](open-source-policy.md#hosted-linux-image-with-gpui) permits verification and private staging. It does not enable release workflows or authorize an upload. A version bump changes reviewed inputs and requires new pins before tagging.
+**Public downloads remain on hold.** The [hosted decision](open-source-policy.md#hosted-linux-image-with-gpui) permits verification and private staging. It does not enable release workflows or authorize an upload. The CI and direct image checks now require the 0.3.4 input set. For the next version, review both sets of hashes first. Land the exact PR comparison on main before opening the version PR. In the version PR, remove that temporary comparison and pin only the new inputs in both decisions. Repeat the compiler and payload checks before tagging.
 
 For each architecture, use a clean trusted checkout. Follow [hosted CI evidence](#hosted-ci-evidence) through the image test, then run the following command locally with a fresh output directory.
 

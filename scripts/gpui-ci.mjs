@@ -54,44 +54,22 @@ export function ciDecision(record = proposal) {
   if (
     scope !== "hosted-ci-only" ||
     digest(JSON.stringify([candidate, inputs, graphs])) !==
-      "0f0c8fac6d615e6ffa7574a557c4754606c0988605e599909411d2d3f62d47c7"
+      "640e7264832a93f1920b232ee1a3a23e32a02be8a581b6ea883caa7e71dc31c5"
   )
     throw Error("GPUI hosted CI scope is awaiting separate review");
 }
 
-export function verifyInputs(
-  root,
-  inputs = proposal.inputs,
-  env = process.env,
-) {
+export function verifyInputs(root, inputs = proposal.inputs) {
   const base = realpathSync(root);
-  const observed = {};
-  let changed;
   for (const [name, expected] of Object.entries(inputs)) {
     const file = join(base, name);
-    if (realpathSync(file) !== file || !lstatSync(file).isFile())
+    if (
+      realpathSync(file) !== file ||
+      !lstatSync(file).isFile() ||
+      digest(readFileSync(file)) !== expected
+    )
       throw Error("GPUI CI input changed: " + name);
-    observed[name] = digest(readFileSync(file));
-    if (observed[name] !== expected) changed ??= name;
   }
-  if (changed === undefined) return;
-  // Temporary bridge for the trusted base of the 0.3.4 PR. The laptop uses
-  // the CI-only proposal. The AMD64 PR also verifies the direct image inputs.
-  // Local preparation and protected tags must still match their original pins.
-  const pr =
-    env.GITHUB_ACTIONS === "true" && env.GITHUB_EVENT_NAME === "pull_request";
-  const laptop =
-    !env.GITHUB_ACTIONS && !env.GITHUB_EVENT_NAME && inputs === proposal.inputs;
-  if (
-    (!pr && !laptop) ||
-    env.GITHUB_REF_TYPE === "tag" ||
-    base === realpathSync(new URL("../", import.meta.url)) ||
-    digest(JSON.stringify(inputs)) !==
-      "370f366c87aec3e2d7ca54579932abe9a60cca1b28faafa559ca94ca23d36afc" ||
-    digest(JSON.stringify(observed)) !==
-      "bf22be2f41998dd993accc122f257ee68c9fefd6b0619335f616683ed5fc7b16"
-  )
-    throw Error("GPUI CI input changed: " + changed);
 }
 
 export { matchGpuiUnits as matchBrowserUnits };

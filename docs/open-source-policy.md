@@ -225,7 +225,7 @@ Scan the complete lock inventory and the Windows package for advisories. Deliver
 
 On 26 December 2026 the maintainer approved the [exact inputs](../policy/gpui-intake/ci.json) from `5221883` for hosted CI only. The decision covers 21 input hashes and three runtime graph hashes. Any change to these inputs or graphs requires a new review. Existing license decisions and restrictions remain in force. The scanner must still verify the image, compiler records, notices and advisories. The CI report cannot approve distribution.
 
-On 31 December 2026 the maintainer approved a temporary PR comparison for 0.3.4. The [trusted checker](../scripts/gpui-ci.mjs) accepts either the complete 0.3.3 set or the complete 0.3.4 set from `90c13f1`. Only the product versions in package.json, package-lock.json, src-tauri/Cargo.toml and Cargo.lock differ. The other 17 files and all graph pins remain unchanged. Reject mixed sets. Local release preparation and tags still require the existing direct image decision. Remove the comparison when 0.3.4 becomes the sole reviewed input set.
+On 31 December 2026 the maintainer approved the 0.3.4 inputs at `90c13f1` for CI and separately for direct image verification. Only the product versions in package.json, package-lock.json, src-tauri/Cargo.toml and Cargo.lock changed. The other 17 files, graphs and dependency decisions are unchanged. Both checks require the complete 0.3.4 set. The temporary dual-version PR comparison has ended.
 
 Both native PR jobs run the hosted input tests. They check that the verifier accepts an ordinary file and rejects a symbolic link to it or a path through a linked directory, even when the bytes match the approved digest. The Windows test uses a directory junction for the linked parent. Creating the file link requires permission to create symbolic links.
 
@@ -237,7 +237,7 @@ Keep the additional GPUI inventory, notices, MPL sources and advisory results pr
 
 ### Hosted Linux image with GPUI
 
-On 29 December 2026 Dadasco approved the [direct image scope](../policy/gpui-intake/hosted.json) at `d1ef81e`. It covers Linux musl on ARM64 and AMD64 with the embedded WebAssembly client. The 21 input hashes and three runtime graph pins are independent of CI. Reassess any changed input, including a version change, before a release. Retain all general application, desktop and SDK restrictions.
+On 29 December 2026 Dadasco approved the [direct image scope](../policy/gpui-intake/hosted.json) at `d1ef81e`. It covers Linux musl on ARM64 and AMD64 with the embedded WebAssembly client. The 21 input hashes and three runtime graph pins are independent of CI. The [0.3.4 input review](#hosted-gpui-transition-checks) replaces the four product version hashes for this channel. Reassess any further input or version change before a release. Retain all general application, desktop and SDK restrictions.
 
 The browser builds 294 registry packages. Shared versions still need application decisions. The separate review covers 127 runtime and 16 build-only versions, including both MIT and Apache texts for four packages. Keep GPUI 0.3.0 and read-fonts 0.37.0, 0.41.0 and 0.47.0 limited to their reviewed library builds. Verify the font files, the renamed Inter subset, both font licenses and the Lucide and Feather notices. Keep the full GPUI lock inventory, inactive MPL archives and SDK review material private. Ship the compiled browser inventory and notices alongside the root and image reports.
 
