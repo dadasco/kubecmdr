@@ -17,6 +17,7 @@ import "../governance/cla-retention.test.mjs";
 import "../governance/cla-credentials.test.mjs";
 import "../governance/cla-issuer.test.mjs";
 import "../governance/parity-proof.test.mjs";
+import "../governance/swiftvm.test.mjs";
 import "../governance/cla-signing.test.mjs";
 import "../governance/cla-reader.test.mjs";
 import "../governance/cla-access.test.mjs";

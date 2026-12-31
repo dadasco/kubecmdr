@@ -145,6 +145,19 @@ export async function installation(config, key, send = fetch) {
     privateReader ??= laptopReader(root, app.id, jwt, send);
     return (await privateReader)(path);
   };
+  // The staged verifier must also detect a moved private main. Mint this
+  // separate grant lazily and restrict it to the three required reads.
+  let swiftReader;
+  api.swiftVM = async (path) => {
+    requireEvidence(
+      path === "git/ref/heads/main" ||
+        /^actions\/(workflows\/swiftvm\.yml\/runs|runs\/[1-9]\d*\/attempts\/1\/jobs)\?/.test(
+          path,
+        ),
+    );
+    swiftReader ??= laptopReader(root, app.id, jwt, send, true);
+    return (await swiftReader)(path);
+  };
   return api;
 }
 
@@ -164,22 +177,28 @@ export function attachReviewReads(api, call, repoId) {
   return api;
 }
 
-async function laptopReader(root, installationId, jwt, send) {
+async function laptopReader(root, installationId, jwt, send, swift = false) {
+  const permissions = {
+    actions: "read",
+    metadata: "read",
+    ...(swift ? { contents: "read" } : {}),
+  };
   const grant = await request(
     root + "/app/installations/" + installationId + "/access_tokens",
     jwt,
     "POST",
     {
       repository_ids: [privateId],
-      permissions: { actions: "read", metadata: "read" },
+      permissions,
     },
     send,
   );
   requireEvidence(
     grant.token &&
       grant.permissions.actions === "read" &&
+      (!swift || grant.permissions.contents === "read") &&
       Object.entries(grant.permissions).every(
-        ([k, v]) => ["metadata", "actions"].includes(k) && v === "read",
+        ([k, v]) => Object.hasOwn(permissions, k) && v === "read",
       ),
   );
   const get = (path) =>

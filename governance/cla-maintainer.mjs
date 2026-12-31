@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { id, revision } from "./github.mjs";
 import { requiresGuest } from "./laptop.mjs";
 import { verifyHostedAmd64 } from "./hosted-amd64-proof.mjs";
-import { liveParity } from "./parity-proof.mjs";
+import { liveParity, stagedParity } from "./parity-proof.mjs";
 import { desiredRules, drift } from "./rules.mjs";
 
 const repoId = 1493706001,
@@ -15,6 +15,16 @@ function check(value) {
 // Read-only candidate check. Never expose a portable permit or accept a
 // maintainer-authored wrapper around an external change.
 export async function inspectMaintainer(api, target) {
+  return inspect(api, target, false);
+}
+
+// Read-only rehearsal. The pilot cannot select this route. Never grant the
+// merge credential access to private reads.
+export async function inspectStagedMaintainer(api, target, pin) {
+  await inspect(api, target, true, pin);
+}
+
+async function inspect(api, target, staged, pin) {
   const rev = revision(target);
   check(
     rev.repoId === repoId &&
@@ -45,7 +55,7 @@ export async function inspectMaintainer(api, target) {
         id(pr.commits) &&
         pr.commits <= 100,
     );
-    return [pr.head.ref, pr.commits];
+    return [pr.head.ref, pr.commits, staged ? pr.merge_commit_sha : null];
   };
   const initial = await read();
   const diff = await api("compare/" + rev.baseSha + "..." + rev.headSha);
@@ -75,20 +85,26 @@ export async function inspectMaintainer(api, target) {
       rule.source === "dadasco/kubecmdr" &&
       drift({ main }, { main: rule }).length === 0,
   );
-  const jobs = await liveParity(api, rev);
+  const jobs = staged
+    ? await stagedParity(api, { ...rev, merge: initial[2] }, pin)
+    : await liveParity(api, rev);
   const checks = await api(
     "commits/" + rev.headSha + "/check-runs?filter=all&per_page=100",
   );
-  const rows = checks.check_runs;
+  check(
+    checks.total_count === checks.check_runs.length &&
+      new Set(checks.check_runs.map((c) => c.id)).size === checks.total_count &&
+      new Set(checks.check_runs.map((c) => c.name)).size === checks.total_count,
+  );
+  const rows = checks.check_runs.slice();
+  for (const extra of jobs.supplemental ?? []) {
+    const index = rows.findIndex((c) => c.name === extra.name);
+    check(index >= 0 && isDeepStrictEqual(rows[index], extra));
+    rows.splice(index, 1);
+  }
   const required = main.rules.find((r) => r.type === "required_status_checks")
     .parameters.required_status_checks;
-  check(
-    required.length === 6 &&
-      checks.total_count === rows.length &&
-      (rows.length === 6 || rows.length === 7) &&
-      new Set(rows.map((c) => c.id)).size === rows.length &&
-      new Set(rows.map((c) => c.name)).size === rows.length,
-  );
+  check(required.length === 6 && (rows.length === 6 || rows.length === 7));
   for (const { context, integration_id } of required) {
     const row = rows.find((c) => c.name === context);
     check(

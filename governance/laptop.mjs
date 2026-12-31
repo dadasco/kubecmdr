@@ -116,3 +116,166 @@ export function requiresGuest(pr, { repoId, maintainerId }) {
     pr.name.toLowerCase().startsWith("cla-integration/")
   );
 }
+
+// Staged only. The expected digest comes from reviewed App code. Never
+// derive it from a run, candidate checkout or workflow input.
+export async function verifySwiftVMRun(api, target, os, expected) {
+  const rev = revision(target);
+  const merge = target.merge;
+  verify(
+    rev.repoId === 1493706001 &&
+      rev.sourceRepoId === rev.repoId &&
+      typeof merge === "string" &&
+      /^[a-f0-9]{40}$/.test(merge) &&
+      new Set([rev.baseSha, rev.headSha, merge]).size === 3 &&
+      ["macos", "windows", "linux"].includes(os),
+  );
+  const prefix =
+    "swift-v1 " +
+    os +
+    " signed-" +
+    [rev.prNumber, rev.baseSha, rev.headSha].join("-") +
+    "-";
+  const list = await all(
+    api,
+    "actions/workflows/swiftvm.yml/runs?branch=main&event=workflow_dispatch",
+    "workflow_runs",
+  );
+  const matches = list.filter((r) => r.display_title?.startsWith(prefix));
+  verify(matches.length === 1);
+  const [run] = matches;
+  const ticketPrefix = prefix + merge + " ";
+  verify(run.display_title.startsWith(ticketPrefix));
+  const ticket = /^(swift-[0-9a-f]{32}) ([1-9]\d{9})$/.exec(
+    run.display_title.slice(ticketPrefix.length),
+  );
+  const passed = (item) =>
+    item.status === "completed" && item.conclusion === "success";
+  verify(
+    ticket &&
+      list.filter((r) => r.display_title?.includes(" " + ticket[1] + " "))
+        .length === 1 &&
+      id(run.id) &&
+      run.run_attempt === 1 &&
+      run.repository.id === privateId &&
+      run.head_repository.id === privateId &&
+      run.actor.id === 152498 &&
+      run.triggering_actor.id === 152498 &&
+      run.event === "workflow_dispatch" &&
+      run.head_branch === "main" &&
+      run.path === ".github/workflows/swiftvm.yml" &&
+      passed(run) &&
+      /^[a-f0-9]{40}$/.test(run.head_sha) &&
+      hash(run.head_sha) === expected,
+  );
+  const jobs = await all(
+    api,
+    "actions/runs/" + run.id + "/attempts/1/jobs",
+    "jobs",
+  );
+  const [job] = jobs;
+  const steps = [
+    "Set up job",
+    "Verify source",
+    "Build application",
+    "Run tests",
+    "Rehearse package",
+    "Complete job",
+  ];
+  verify(
+    jobs.length === 1 &&
+      id(job.id) &&
+      job.run_id === run.id &&
+      job.run_attempt === 1 &&
+      job.head_sha === run.head_sha &&
+      job.name === "swift-" + os &&
+      job.runner_group_name === "Default" &&
+      id(job.runner_id) &&
+      job.runner_name === ticket[1] &&
+      job.labels.length === 1 &&
+      job.labels[0] === ticket[1] &&
+      passed(job) &&
+      job.steps.length === steps.length &&
+      steps.every(
+        (name, i) => job.steps[i].name === name && passed(job.steps[i]),
+      ),
+  );
+  // Expiry bounds execution. An App sweep can observe a completed job later.
+  const created = Date.parse(run.created_at),
+    completed = Date.parse(job.completed_at);
+  const expires = Number(ticket[2]) * 1000;
+  verify(
+    created <= completed && completed < expires && expires - created <= 9000000,
+  );
+  const main = await api("git/ref/heads/main");
+  verify(
+    main.ref === "refs/heads/main" &&
+      main.object.type === "commit" &&
+      main.object.sha === run.head_sha,
+  );
+  return {
+    ...rev,
+    merge,
+    os,
+    runId: run.id,
+    jobId: job.id,
+    attempt: 1,
+    controller: expected,
+  };
+}
+
+export const platforms = ["macos", "windows", "linux"];
+
+// Bind the original private identities without exposing run numbers, URLs,
+// controller revisions or runner labels to public PRs.
+export function swiftBinding(proof) {
+  return [
+    "swift-v1",
+    proof.os,
+    proof.prNumber,
+    proof.baseSha,
+    proof.headSha,
+    proof.merge,
+    hash(JSON.stringify(proof)),
+  ].join("/");
+}
+
+export async function swiftResults(api, target, pin) {
+  const rev = revision(target);
+  const proofs = await Promise.all(
+    platforms.map((os) => verifySwiftVMRun(api.swiftVM, target, os, pin)),
+  );
+  for (const key of ["runId", "jobId"])
+    verify(new Set(proofs.map((p) => p[key])).size === platforms.length);
+  const pr = await api("pulls/" + rev.prNumber);
+  verify(
+    pr.number === rev.prNumber &&
+      pr.state === "open" &&
+      pr.merged === false &&
+      pr.user.id === 152498 &&
+      pr.user.type === "User" &&
+      pr.head.repo.id === rev.repoId &&
+      pr.base.repo.id === rev.repoId &&
+      pr.base.ref === "main" &&
+      pr.head.sha === rev.headSha &&
+      pr.base.sha === rev.baseSha &&
+      pr.merge_commit_sha === target.merge &&
+      !requiresGuest(
+        {
+          authorId: pr.user.id,
+          sourceRepoId: pr.head.repo.id,
+          name: pr.head.ref,
+        },
+        { repoId: 1493706001, maintainerId: 152498 },
+      ),
+  );
+  const merge = await api("git/commits/" + target.merge);
+  verify(
+    merge.sha === target.merge &&
+      merge.parents.length === 2 &&
+      merge.parents[0].sha === rev.baseSha &&
+      merge.parents[1].sha === rev.headSha &&
+      (await api("branches/main")).commit.sha === rev.baseSha,
+  );
+  return proofs;
+}

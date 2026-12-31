@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added an offline [SwiftVM evidence rehearsal](docs/guides/review-operations.md#swiftvm-rehearsal) for maintainers. It checks private build results against the current pull request and retains the native Windows test. Active checks and release holds are unchanged.
+
 - Check the [CLA merge restriction](docs/guides/branch-protection.md#check-the-live-settings) alongside the release tag and main protections. Release checks now reject a missing or replaced ruleset, an unexpected merge exception or a rule that no longer applies to main.
 
 - Test the [hosted image on native Linux AMD64](docs/releasing.md#hosted-ci-evidence) before release. The PR check requires an x86_64 runner and Docker daemon, matches the server and embedded GPUI browser to the approved compiler graphs and tests HTTPS on the same image. Public downloads remain paused.

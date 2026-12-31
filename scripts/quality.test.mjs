@@ -1385,3 +1385,41 @@ test("only native test jobs cache downloads and compiler objects", () => {
     }
   }
 });
+
+test("staged parity keeps native Windows and isolates both App readers", () => {
+  const active = parse(readFileSync(directory + "parity.yml", "utf8"));
+  const staged = parse(
+    readFileSync("governance/fixtures/swiftvm/parity.yml", "utf8"),
+  );
+  assert.deepEqual(staged.on, active.on);
+  assert.deepEqual(staged.permissions, active.permissions);
+  assert.deepEqual(Object.keys(staged.jobs).sort(), [
+    "parity-macos",
+    "parity-windows",
+    "windows-native",
+  ]);
+  assert.deepEqual(
+    staged.jobs["windows-native"],
+    active.jobs["parity-windows"],
+  );
+  for (const name of ["parity-macos", "parity-windows"]) {
+    const job = staged.jobs[name];
+    assert.deepEqual(job.permissions, {
+      contents: "read",
+      checks: "read",
+      "pull-requests": "read",
+    });
+    assert.equal(job["runs-on"], "ubuntu-24.04");
+    assert.equal(
+      job.needs,
+      name === "parity-windows" ? "windows-native" : undefined,
+    );
+    assert.equal(job.steps.length, 1);
+    const [step] = job.steps;
+    assert.ok(step.run && !step.uses);
+    assert.doesNotMatch(
+      JSON.stringify(job),
+      /checkout|secrets\.|self-hosted|pull_request_target/,
+    );
+  }
+});

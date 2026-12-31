@@ -114,6 +114,20 @@ Require the pinned controller commit on both the private run and its job. A matc
 
 For a controller change, freeze other merges, releases and controller edits. Review the replacement and verify the private merge parents, signature and tree before switching the Mac launcher and native review agent. Verify a fresh run against the exact new pin and remove any temporary migration allowance before resuming merges. Stop on drift or incomplete evidence. Leave external merges closed.
 
+### SwiftVM rehearsal
+
+The [candidate parity workflow](../../governance/fixtures/swiftvm/parity.yml) is an offline fixture. The active workflow and merge pilot accept only the existing pins. Running the following tests uses synthetic API responses. No private credentials or GitHub operations are required.
+
+```sh
+node --test governance/*.test.mjs scripts/quality.test.mjs
+```
+
+1. Before a separately reviewed transition, prove guest isolation and all three platforms on the same revision. Follow the [controller transition](#controller-transition) freeze. Pin the SHA-256 digest of the exact reviewed private main commit ID in trusted App code. Never accept a pin from a PR or dispatch. Keep the existing external guest path and merge hold.
+2. Check that the review App can mint a separate single-repository grant with read access to Actions, metadata and contents. The staged reader uses contents only to check the private main ref. Keep the existing laptop grant unchanged. Do not send either grant to a public job or the merge App.
+3. On the signed maintainer path only, call `stageSwiftVM` from the protected policy sweep after revocation and before review or parity. Supply the live PR with its tested merge SHA and the reviewed digest. Feed its verified rows to the existing laptop publisher. The three supplementary `swiftvm/` checks from App 6214250 bind each OS and public revision to a digest of the original evidence. A failed or missing build blocks all three. Refresh after late results. A conflicting run requires a fresh revision.
+4. Keep workflow 458240832 at the same path. The candidate runs Windows x64 separately. Both required parity jobs from Actions 15368 read the App results without checkout and stop after a bounded wait. Use `stagedParity` for the final policy check and `inspectStagedMaintainer` for an independent read-only rehearsal immediately before any proposed merge. Both need fresh original private reads. Keep the pilot disconnected until a protected read-only handoff is reviewed. A missing grant blocks activation.
+5. Review the exact base and head workflow blobs together. Neither verifier accepts mixed pins. A transition needs its own narrowly scoped, reviewed bridge for that specific revision. Remove the bridge, verify both refs against the new pin, and read back all six required checks, supplementary evidence and applicable hosted AMD64 results before resuming. On drift stop dispatch, drain the new jobs, restore the reviewed workflow and controller pair through the protected process, and rerun checks. Do not bypass branch rules.
+
 ### Laptop isolation
 
 Both the controller and the policy App treat the entire `cla-integration/` branch namespace as external, including mixed-case names and drafts. Verify the three laptop checks against the integration revision’s guest job. A successful guest job never clears the external policy hold.
