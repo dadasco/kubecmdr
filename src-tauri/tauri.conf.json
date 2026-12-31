@@ -1,6 +1,6 @@
 {
   "productName": "kubecmdr",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "identifier": "app.kubecmdr.desktop",
   "build": {
     "beforeDevCommand": "node scripts/retired-webview.mjs",
