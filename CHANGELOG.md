@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-- Added an offline [SwiftVM evidence rehearsal](docs/guides/review-operations.md#swiftvm-rehearsal) for maintainers. It verifies the host’s signed confirmation of final isolation and cleanup through a separate private read, checks private results against the current pull request and retains the native Windows test. Active checks and release holds are unchanged.
+- Prepared the [SwiftVM transition](docs/guides/branch-protection.md#swiftvm-cutover-and-rollback) for signed maintainer builds. The review App verifies the private merge, three original jobs and signed cleanup receipts. The transition keeps the native Windows x64 check and all release holds.
 
-- Documented [SwiftVM rollback](docs/guides/branch-protection.md#swiftvm-cutover-and-rollback) and tested that the rehearsal rejects stale controller pins, partial workflow changes and duplicate native Windows results.
+- Added [rehearsal and recovery instructions](docs/guides/review-operations.md#swiftvm-rehearsal) and regression tests for stale controller pins, partial workflow changes and duplicate results.
 
 ## [0.3.4] - 2026-12-31
 

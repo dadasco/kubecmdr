@@ -1,13 +1,17 @@
 // Reviewed on protected main. No PR, environment variable or API response
 // can turn on the new route or choose the expected private revision.
 export const hostedBlob = "bdfc4520107585c067caab4fcd810421e609ef8b";
-export const swiftBlob = "2932231557771378f0d40ecd0134feec203b266e";
+export const swiftBlob = "e3e662c84ecd5061708c12fbb71e3fba35200b52";
 export const parityPath = ".github/workflows/parity.yml";
 
 // Use exactly one mode in protected code. See branch-protection.md for
 // the bootstrap commitment and the two named, single-change PRs.
 // Permanent mode uses only the SHA-256 digest of the private commit ID.
-export const swiftPolicy = null;
+export const swiftPolicy = Object.freeze({
+  bootstrap: "461b08cbaad6a4af667e58b582d34a6cd483d339d3550a7a4acb8709af1a6f85",
+  transitionBranch: "codex/swiftvm-parity-1231",
+  cleanupBranch: "codex/swiftvm-pin-1231",
+});
 
 function requireSigned(value) {
   if (!value) throw Error("Unverified SwiftVM transition");

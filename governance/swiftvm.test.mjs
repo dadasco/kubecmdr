@@ -220,7 +220,10 @@ test("staged verifier rejects a second Windows result arriving during verificati
 test("public script waits for App evidence and rejects forged or stale responses", async () => {
   const workflow = parse(readFileSync(file, "utf8"));
   for (const os of ["macos", "windows"]) {
-    const [step] = workflow.jobs["parity-" + os].steps;
+    const job = workflow.jobs["parity-" + os];
+    assert.equal(job["timeout-minutes"], 315);
+    const [step] = job.steps;
+    assert.match(step.run, /requireProof\(i < 295\)/);
     const script = step.run.split("\n").slice(1, -2).join("\n");
     const execute = new (async () => {}).constructor(
       "process",

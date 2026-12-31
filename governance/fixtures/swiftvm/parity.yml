@@ -65,7 +65,7 @@ jobs:
   parity-macos:
     if: &trusted github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498 && !startsWith(github.head_ref, 'cla-integration/')
     runs-on: ubuntu-24.04
-    timeout-minutes: 160
+    timeout-minutes: 315
     permissions: &read
       contents: read
       checks: read
@@ -118,7 +118,7 @@ jobs:
               !pr.head.ref.toLowerCase().startsWith("cla-integration/") &&
               pr.merge_commit_sha === GITHUB_SHA && (await get("branches/main")).commit.sha === BASE);
             if (ready.every(Boolean)) break;
-            requireProof(i < 149);
+            requireProof(i < 295);
             await new Promise(resolve => setTimeout(resolve, 60000));
           }
           JS
@@ -127,6 +127,6 @@ jobs:
     if: *trusted
     needs: windows-native
     runs-on: ubuntu-24.04
-    timeout-minutes: 160
+    timeout-minutes: 315
     permissions: *read
     steps: *verify
