@@ -2,7 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { build } from "vite";
 
-for (const mode of ["web", "desktop"])
+// Only the GPUI browser is bundled. Exercise the same production guard for
+// each mode and both direct and nested tool imports.
+const configFile = "vite.config.runtime.ts";
+for (const mode of ["web", "desktop", "gpui"])
   test(
     mode + " build rejects a tool imported directly into the app",
     async () => {
@@ -13,6 +16,7 @@ for (const mode of ["web", "desktop"])
       await assert.rejects(
         build({
           mode,
+          configFile,
           logLevel: "silent",
           plugins: [
             {
@@ -40,7 +44,7 @@ for (const mode of ["web", "desktop", "gpui"])
       await assert.rejects(
         build({
           mode,
-          configFile: mode === "gpui" ? "vite.config.runtime.ts" : undefined,
+          configFile,
           logLevel: "silent",
           build: {
             write: false,
@@ -54,7 +58,7 @@ for (const mode of ["web", "desktop", "gpui"])
 
 test("GPUI builds without the React client or its separate model module", async () => {
   const built = await build({
-    configFile: "vite.config.runtime.ts",
+    configFile,
     mode: "gpui",
     root: "experiments/gpui-pods/live-web",
     logLevel: "silent",
@@ -62,10 +66,12 @@ test("GPUI builds without the React client or its separate model module", async 
   });
   const chunks = built.output.filter((file) => file.type === "chunk");
   assert.ok(chunks.length > 0);
-  for (const chunk of chunks)
+  for (const chunk of chunks) {
+    assert.doesNotMatch(chunk.code, /__GPUI_[A-Z_]+__/);
     assert.doesNotMatch(
       chunk.moduleIds.join("\n").replaceAll("\\", "/"),
       /node_modules\/(react|react-dom|lucide-react)\/|\/src\/wasm\.ts|\/crates\/wasm\/pkg\//,
     );
+  }
   assert.ok(!built.output.some((file) => file.fileName.endsWith(".wasm")));
 });

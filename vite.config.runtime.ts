@@ -1,5 +1,5 @@
 import { defineConfig, type Plugin } from "vite";
-import policy from "./policy/dependencies.json";
+import policy from "./policy/dependencies.json" with { type: "json" };
 
 const developmentOnly = new Set(
   Object.entries(policy.approvals)
@@ -14,7 +14,7 @@ const developmentOnly = new Set(
     ),
 );
 
-export function runtimeScope(): Plugin {
+function runtimeScope(): Plugin {
   return {
     name: "kubecmdr-runtime-scope",
     apply: "build",
@@ -33,7 +33,6 @@ export function runtimeScope(): Plugin {
   };
 }
 
-// The browser bridge and the transport tests share the same dependency rules.
 export default defineConfig({
   plugins: [runtimeScope()],
   publicDir: false,

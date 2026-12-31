@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { routesFrame,routesRequest } from "./fixtureHost.test-support";
 import { fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
 import { test, vi, expect, afterEach } from "vitest";
