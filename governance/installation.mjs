@@ -1,3 +1,4 @@
+import { readHostReceipt, receiptKey } from "./receipts.mjs";
 import { participants } from "./cla-github.mjs";
 import { privateId, names } from "./laptop.mjs";
 import { sign } from "node:crypto";
@@ -155,9 +156,21 @@ export async function installation(config, key, send = fetch) {
           path,
         ),
     );
-    swiftReader ??= laptopReader(root, app.id, jwt, send, true);
+    swiftReader ??= laptopReader(root, app.id, jwt, send, "swift");
     return (await swiftReader)(path);
   };
+  // Keep the host identity in reviewed code and never accept a key from
+  // a run, ref, repository variable, private blob or PR.
+  let receipts;
+  api.readHostReceipt = (slot) =>
+    readHostReceipt(
+      async (path) => {
+        receipts ??= laptopReader(root, app.id, jwt, send, "receipts");
+        return (await receipts)(path);
+      },
+      slot,
+      receiptKey,
+    );
   return api;
 }
 
@@ -177,11 +190,17 @@ export function attachReviewReads(api, call, repoId) {
   return api;
 }
 
-async function laptopReader(root, installationId, jwt, send, swift = false) {
+async function laptopReader(
+  root,
+  installationId,
+  jwt,
+  send,
+  scopeName = "laptop",
+) {
   const permissions = {
-    actions: "read",
+    ...(scopeName === "receipts" ? {} : { actions: "read" }),
     metadata: "read",
-    ...(swift ? { contents: "read" } : {}),
+    ...(scopeName === "laptop" ? {} : { contents: "read" }),
   };
   const grant = await request(
     root + "/app/installations/" + installationId + "/access_tokens",
@@ -195,8 +214,9 @@ async function laptopReader(root, installationId, jwt, send, swift = false) {
   );
   requireEvidence(
     grant.token &&
-      grant.permissions.actions === "read" &&
-      (!swift || grant.permissions.contents === "read") &&
+      Object.keys(permissions).every(
+        (k) => k === "metadata" || grant.permissions[k] === "read",
+      ) &&
       Object.entries(grant.permissions).every(
         ([k, v]) => Object.hasOwn(permissions, k) && v === "read",
       ),
