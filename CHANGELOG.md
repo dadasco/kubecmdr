@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Remove the obsolete browser model and mock desktop host. Exercise Flux relationships and stale volume reads through the [GPUI browser transport](docs/frontend-guide.md#host-lifecycle).
+
 ## [0.3.4] - 2026-12-31
 
 - Check the [CLA merge restriction](docs/guides/branch-protection.md#check-the-live-settings) alongside the release tag and main protections. Release checks now reject a missing or replaced ruleset, an unexpected merge exception or a rule that no longer applies to main.

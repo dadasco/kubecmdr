@@ -1,5 +1,5 @@
 import { routesFrame,routesRequest } from "./fixtureHost.test-support";
-import { fixtureHost, fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
+import { fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
 import { test, vi, expect, afterEach } from "vitest";
 import { createHost, webHost } from "./webTransport";
 import { createHost as createTransport } from "./webTransport";
@@ -352,6 +352,7 @@ test.each([
     frames.push(frame);
   expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual(request);
   expect(frames).toEqual([snapshot, end]);
+  if (request.type === "fluxGraph") checkGraph(frames[0].payload);
 });
 
 test("hosted Secret reveals use fresh uncached authenticated calls", async () => {
@@ -429,12 +430,7 @@ test("forwards a deployment restart once", async () => {
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
-test("graph transport preserves checkout relationships and independent health", async () => {
-  const frames = [];
-  for await (const frame of fixtureHost().subscribe(graphRequest, new AbortController().signal))
-    frames.push(frame);
-  expect(frames.map((frame) => frame.payload.type)).toEqual(["fluxGraph", "end"]);
-  const payload = frames[0].payload;
+function checkGraph(payload: import("./host").Frame["payload"]) {
   if (payload.type !== "fluxGraph") throw new Error("Missing graph");
   const { root, nodes, edges } = payload.snapshot;
   expect(root.row).toMatchObject({ name: "checkout", status: "Ready" });
@@ -453,7 +449,7 @@ test("graph transport preserves checkout relationships and independent health", 
     { from: "checkout-service", to: "checkout-api-76bf-crash", relation: "selects" },
     { from: "checkout-api-76bf-crash", to: "checkout-config", relation: "reads" },
   ]));
-});
+}
 
 test("local web detaches the opener before navigating an issued web port and reports blocked tabs", async () => {
   vi.useFakeTimers();

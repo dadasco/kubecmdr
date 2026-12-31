@@ -271,9 +271,6 @@ export async function receiveVolume(): Promise<{
       monitor(port, parent!, life);
       const host: Host = {
         volumeClosed: signal,
-        async evaluate() {
-          throw lost();
-        },
         async call(command) {
           if (signal.aborted) throw lost();
           const id = ++sequence;
