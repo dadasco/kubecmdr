@@ -538,6 +538,22 @@ it("cancels a browser shell stream while waiting for ready", async () => {
   expect(cancel).toHaveBeenCalledTimes(1);
 });
 
+it("rejects a Flux graph end frame from another subscription in the same generation", async () => {
+  const otherEnd = {
+    generation: graphFrame.generation,
+    sequence: graphFrame.sequence + 1,
+    subscription: graphFrame.subscription + "-other",
+    payload: { type: "end" },
+  };
+  const open = vi.fn(async () =>
+    body(encode(JSON.stringify(graphFrame) + "\n" + JSON.stringify(otherEnd) + "\n")),
+  );
+  const stream = subscribe(graphRequest, new AbortController().signal, open);
+  expect((await stream.next()).value).toEqual(graphFrame);
+  await expect(stream.next()).rejects.toThrow("resync");
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
 it("graph transport rejects wrong generation, payload, duplicate snapshot and missing end", async () => {
   const read = (...frames: unknown[]) =>
     subscribe(graphRequest, new AbortController().signal, async () =>
