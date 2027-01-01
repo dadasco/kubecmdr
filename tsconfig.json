@@ -15,7 +15,7 @@
   },
   "include": [
     "src",
-    "vite.config*.ts",
+    "vite.config.runtime.ts",
     "experiments/gpui-pods/live-web/start.ts"
   ]
 }

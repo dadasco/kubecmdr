@@ -4671,7 +4671,15 @@ async function volumeInteractions() {
         ]),
       id,
     );
-    assert.equal(await child.evaluate(() => window.gpuiVolumeBootstrap()), "");
+    assert.deepEqual(
+      await child.evaluate(() => [
+        typeof window.gpuiVolumeBootstrap,
+        typeof window.gpuiCall,
+        typeof window.gpuiSubscribe,
+      ]),
+      ["undefined", "undefined", "undefined"],
+      "a failed module must never expose the ticket or host entry points",
+    );
     assert.equal(
       cleanup,
       "null",

@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { routesFrame,routesRequest } from "./fixtureHost.test-support";
-import { fixtureHost, fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
+import { fluxRequest, fluxFrame, graphRequest, graphFrame } from "./fixtureHost.test-support";
 import { test, vi, expect, afterEach } from "vitest";
 import { createHost, webHost } from "./webTransport";
 import { createHost as createTransport } from "./webTransport";
@@ -88,7 +89,7 @@ test("volume_window reserves synchronously and never starts on popup denial", as
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   const result = host.openVolumeWindow!();
-  expect(open).toHaveBeenCalledWith("/?volume", "_blank");
+  expect(open).toHaveBeenCalledWith("/assets/gpui.html?volume", "_blank");
   await expect(result).rejects.toThrow();
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -130,7 +131,20 @@ test("volume_window rejects wrong origin, wrong source, replay and stale connect
   expect(origin).toBe(location.origin);
   port.postMessage({ ready: message.nonce });
   const launch = await opening;
-  await launch.deliver("private-ticket");
+  const display = {
+    cluster: "demo",
+    namespace: "orders",
+    claim: "data",
+    canExtend: true,
+    temporaryClaim: false,
+  };
+  const offer = { ...display, offer: "private-offer", consumers: ["pod"] };
+  const handoff = new Promise((resolve) => {
+    port.onmessage = ({ data }: MessageEvent) => resolve(data);
+  });
+  await launch.deliver("private-ticket", offer);
+  await expect(handoff).resolves.toEqual({ ticket: "private-ticket", info: display });
+  port.onmessage = null;
   await expect(launch.deliver("private-ticket")).rejects.toThrow();
   expect(
     [
@@ -178,7 +192,7 @@ test("volume_window rejects wrong origin, wrong source, replay and stale connect
 });
 
 test("volume_window child accepts only its opener and scrubs access on lost channel", async () => {
-  history.replaceState(null, "", "/?volume");
+  history.replaceState(null, "", "/assets/gpui.html?volume");
   const opener = { closed: false, postMessage: vi.fn() };
   vi.stubGlobal("opener", opener);
   const api = vi.fn();
@@ -352,6 +366,7 @@ test.each([
     frames.push(frame);
   expect(JSON.parse(String(fetch.mock.calls[0][1].body))).toEqual(request);
   expect(frames).toEqual([snapshot, end]);
+  if (request.type === "fluxGraph") checkGraph(frames[0].payload);
 });
 
 test("hosted Secret reveals use fresh uncached authenticated calls", async () => {
@@ -429,12 +444,7 @@ test("forwards a deployment restart once", async () => {
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
-test("graph transport preserves checkout relationships and independent health", async () => {
-  const frames = [];
-  for await (const frame of fixtureHost().subscribe(graphRequest, new AbortController().signal))
-    frames.push(frame);
-  expect(frames.map((frame) => frame.payload.type)).toEqual(["fluxGraph", "end"]);
-  const payload = frames[0].payload;
+function checkGraph(payload: import("./host").Frame["payload"]) {
   if (payload.type !== "fluxGraph") throw new Error("Missing graph");
   const { root, nodes, edges } = payload.snapshot;
   expect(root.row).toMatchObject({ name: "checkout", status: "Ready" });
@@ -453,7 +463,7 @@ test("graph transport preserves checkout relationships and independent health", 
     { from: "checkout-service", to: "checkout-api-76bf-crash", relation: "selects" },
     { from: "checkout-api-76bf-crash", to: "checkout-config", relation: "reads" },
   ]));
-});
+}
 
 test("local web detaches the opener before navigating an issued web port and reports blocked tabs", async () => {
   vi.useFakeTimers();

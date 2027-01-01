@@ -18,7 +18,8 @@ fn main() {
 }
 
 #[cfg(target_family = "wasm")]
-#[wasm_bindgen::prelude::wasm_bindgen(start)]
+// The bridge must read the compiled capabilities before the first window opens.
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = launchBrowser)]
 pub fn start() {
     gpui_platform::web_init();
     use gpui_platform_web::{CanvasFontFallback, WebBackendPreference, WebPlatform};

@@ -10,7 +10,7 @@ export interface WebSession {
   expired: () => void;
 }
 
-interface BrowserHost extends Omit<Host, "evaluate"> {
+interface BrowserHost extends Host {
   /** Release only this tab if its renderer fails to initialize. */
   closeTab?(): void;
   subscribe(request: Subscription, signal: AbortSignal, pages?: boolean): ReturnType<Host["subscribe"]>;

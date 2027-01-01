@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { test, vi, expect, afterEach } from "vitest";
 import { createHost } from "./webTransport";
 afterEach(() => {

@@ -42,7 +42,6 @@
 !src/host.ts
 !src/stream.ts
 !src/timestamp.ts
-!src/volumeInfo.ts
 !src/volumeWeb.ts
 !src/webTransport.ts
 !src/port-side.svg
