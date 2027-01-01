@@ -1,3 +1,4 @@
+import { readHostReceipt, receiptKey } from "./receipts.mjs";
 import { participants } from "./cla-github.mjs";
 import { privateId, names } from "./laptop.mjs";
 import { sign } from "node:crypto";
@@ -145,6 +146,32 @@ export async function installation(config, key, send = fetch) {
     privateReader ??= laptopReader(root, app.id, jwt, send);
     return (await privateReader)(path);
   };
+  // The staged verifier must also detect a moved private main. Mint this
+  // separate grant lazily and restrict it to run, job, main and commit reads.
+  let swiftReader;
+  api.swiftVM = async (path) => {
+    requireEvidence(
+      path === "git/ref/heads/main" ||
+        /^commits\/[a-f0-9]{40}$/.test(path) ||
+        /^actions\/(workflows\/swiftvm\.yml\/runs|runs\/[1-9]\d*\/attempts\/1\/jobs)\?/.test(
+          path,
+        ),
+    );
+    swiftReader ??= laptopReader(root, app.id, jwt, send, "swift");
+    return (await swiftReader)(path);
+  };
+  // Keep the host identity in reviewed code and never accept a key from
+  // a run, ref, repository variable, private blob or PR.
+  let receipts;
+  api.readHostReceipt = (slot) =>
+    readHostReceipt(
+      async (path) => {
+        receipts ??= laptopReader(root, app.id, jwt, send, "receipts");
+        return (await receipts)(path);
+      },
+      slot,
+      receiptKey,
+    );
   return api;
 }
 
@@ -164,22 +191,35 @@ export function attachReviewReads(api, call, repoId) {
   return api;
 }
 
-async function laptopReader(root, installationId, jwt, send) {
+async function laptopReader(
+  root,
+  installationId,
+  jwt,
+  send,
+  scopeName = "laptop",
+) {
+  const permissions = {
+    ...(scopeName === "receipts" ? {} : { actions: "read" }),
+    metadata: "read",
+    ...(scopeName === "laptop" ? {} : { contents: "read" }),
+  };
   const grant = await request(
     root + "/app/installations/" + installationId + "/access_tokens",
     jwt,
     "POST",
     {
       repository_ids: [privateId],
-      permissions: { actions: "read", metadata: "read" },
+      permissions,
     },
     send,
   );
   requireEvidence(
     grant.token &&
-      grant.permissions.actions === "read" &&
+      Object.keys(permissions).every(
+        (k) => k === "metadata" || grant.permissions[k] === "read",
+      ) &&
       Object.entries(grant.permissions).every(
-        ([k, v]) => ["metadata", "actions"].includes(k) && v === "read",
+        ([k, v]) => Object.hasOwn(permissions, k) && v === "read",
       ),
   );
   const get = (path) =>
@@ -214,7 +254,7 @@ export async function all(api, path, field) {
   throw Error("Incomplete pagination");
 }
 
-export function publisher(api, config) {
+export function publisher(api, config, refreshPolicy = false) {
   return async (check, output) => {
     const rev = revision(check);
     requireEvidence(
@@ -241,6 +281,12 @@ export function publisher(api, config) {
       conclusion: check.conclusion,
       external_id: JSON.stringify(rev),
     };
+    if (
+      refreshPolicy &&
+      check.name === "kubecmdr-policy" &&
+      check.conclusion === "success"
+    )
+      payload.completed_at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
     const notice =
       output &&
       check.name === "kubecmdr-policy" &&

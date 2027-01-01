@@ -14,6 +14,17 @@ During a [source-only cutover](guides/publication.md#controlled-source-only-cuto
 
 The version and publication steps below apply once the affected workflows are ready and distribution has been cleared.
 
+## Rehearse release approval offline
+
+Run `node --test scripts/release-manifest.test.mjs` with Node 24.2 or newer in a trusted checkout. The [rehearsal](../scripts/release-manifest.mjs) uses synthetic bytes, simulated public decisions and an in-memory draft. It has no signer, GitHub client or publish operation. Leave all distribution holds, protected signing jobs, native checks and workflow settings in place.
+
+1. The trusted coordinator must check the private run, first attempt, artifact ID and archive digest against independently reviewed inputs. Keep installation credentials on the host. Pass only the authenticated manifest and opaque files to the verifier. Never take approval records from the build. Previews and Linux images stay private.
+2. Verify the signed, immutable tag object and commit, platform clearance, independent environment approval and candidate hashes. The fixture models the public Windows OIDC subject with a synthetic profile. It cannot prove Azure issuer continuity, credential isolation or Mac signing and notarization. Keep real credentials out of build guests and artifacts.
+3. Use a private, persistent host directory shared by all coordinator processes for one-use approval records. The test uses a fresh temporary directory per scenario. An interrupted attempt consumes its approval. Obtain fresh approval before retrying.
+4. Require a separate verified signing receipt and maintainer approval covering the exact final manifest, tag object and notes. Each scenario stages one platform, its binary checksums and notices. Recheck the downloaded draft and approvals. Stop on any mismatch and leave existing drafts and published assets untouched.
+
+This exercise omits live authentication, native signature verification and delivery of the [required dependency evidence](#attach-dependency-evidence). A passing rehearsal grants no distribution clearance.
+
 ## Prepare a version PR
 
 In **Actions → Prepare next release → Run workflow**, select `main`. Leave **Next version** blank to list tags without creating a branch. The form shows a snapshot. When adding or removing a `v` tag, update the version input description in the [workflow](../.github/workflows/prepare-release.yml). The [repository tags](https://github.com/dadasco/kubecmdr/tags) and each run summary show the live list.

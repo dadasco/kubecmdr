@@ -807,6 +807,7 @@ function nativeFixture(env = {}) {
     api,
     { ...config, trustedBase: rev.baseSha },
     { GITHUB_JOB: "verify", NATIVE_REVIEW_ENABLED: "true", ...env },
+    null, // Historical hosted parity fixture.
   );
   return {
     s,

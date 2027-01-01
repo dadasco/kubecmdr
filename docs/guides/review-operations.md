@@ -114,6 +114,28 @@ Require the pinned controller commit on both the private run and its job. A matc
 
 For a controller change, freeze other merges, releases and controller edits. Review the replacement and verify the private merge parents, signature and tree before switching the Mac launcher and native review agent. Verify a fresh run against the exact new pin and remove any temporary migration allowance before resuming merges. Stop on drift or incomplete evidence. Leave external merges closed.
 
+### SwiftVM rehearsal
+
+The [candidate parity workflow](../../governance/fixtures/swiftvm/parity.yml) stays outside Actions until the [protected transition](branch-protection.md#swiftvm-cutover-and-rollback). The temporary policy admits only the named workflow replacement and pin cleanup. Keep unrelated merges and releases frozen throughout the transition. Running the following tests uses synthetic API responses. No private credentials or GitHub operations are required.
+
+```sh
+node --test governance/*.test.mjs scripts/quality.test.mjs
+```
+
+1. Before a separately reviewed transition, prove guest isolation and all three platforms on the same revision. Follow the [controller transition](#controller-transition) freeze. Pin the SHA-256 digest of the exact reviewed private main commit ID in trusted App code. Never accept a pin from a PR or dispatch. Keep the existing external guest path and merge hold.
+2. Check that the review App can mint two separate private grants for a single repository. The build reader needs read access to Actions, metadata and contents to verify runs and the private main ref. The [receipt reader](../../governance/receipts.mjs) needs only contents and metadata read access. Keep the existing laptop grant unchanged. Keep all private credentials out of public jobs and the merge App.
+3. On the signed maintainer path only, call `stageSwiftVM` from the protected policy sweep after revocation and before review or parity. Supply the live PR with its tested merge SHA and the reviewed digest. Feed its verified rows to the existing laptop publisher. The three supplementary `swiftvm/` checks from App 6214250 bind each OS and public revision to a digest of the original evidence. A failed or missing build blocks all three. Refresh after late results. A conflicting run requires a fresh revision.
+4. Keep workflow 458240832 at the same path. The candidate runs Windows x64 separately. Both required parity jobs from Actions 15368 read App results without checkout. Each waits up to 295 one-minute polling intervals. The three serialized builds have a combined runner budget of 225 minutes. Have the Mac awake and the queue clear before opening the workflow change. Mark it ready promptly. Draft time counts toward the wait. An expired first attempt requires a fresh signed head and renewed evidence. Use `stagedParity` for the final policy check and `inspectStagedMaintainer` for an independent read-only rehearsal immediately before any proposed merge. Both need fresh original private reads. Keep the pilot disconnected until a protected read-only handoff is reviewed. A missing grant blocks activation.
+5. Review the exact base and head workflow blobs together. Neither verifier accepts mixed pins. A transition needs its own narrowly scoped, reviewed bridge for that specific revision. Remove the bridge, verify both refs against the new pin, and read back all six required checks, supplementary evidence and applicable hosted AMD64 results before resuming. On drift stop dispatch, drain the new jobs, restore the reviewed workflow and controller pair through the protected process, and rerun checks. Do not bypass branch rules.
+
+#### Host completion receipts
+
+After the final isolation probe, runner cleanup, VM disposal and revision checks, the host signs its ledger receipt with a dedicated Ed25519 key. The host can create a private lightweight tag named `swift-receipt-v1-<slot>` pointing directly to a Git blob. Verify support for blob tags and the absence of matching workflow triggers before activation. Never move or delete an existing receipt tag. After an interrupted write, accept only the exact expected blob at that ref. Stop on a conflict.
+
+The [App installation](../../governance/installation.mjs) supplies `api.readHostReceipt` and pins the public key. Keep the private key in an owner-only host directory, outside the repositories, guests, runner environment and artifacts. Rotate the key through coordinated review of the publisher and verifier. Require fresh signed inputs after rotation.
+
+A missing receipt, a moved ref or a signature mismatch blocks all three platforms even after Actions succeeds. The verifier checks the private main revision and matches the slot, platform, controller, run, attempt, job, runner, execution deadline and public revision against the original evidence. The job must finish before expiry. The App can read that result later while the same revisions remain current. Never log the receipt or take one from a PR, guest or workflow artifact.
+
 ### Laptop isolation
 
 Both the controller and the policy App treat the entire `cla-integration/` branch namespace as external, including mixed-case names and drafts. Verify the three laptop checks against the integration revision’s guest job. A successful guest job never clears the external policy hold.

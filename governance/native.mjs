@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { opening, invitation, eligible } from "./cla-activation.mjs";
-import { liveParity } from "./parity-proof.mjs";
+import { protectedParity } from "./parity-proof.mjs";
+import { swiftPolicy } from "./swiftvm-policy.mjs";
+import { requiresGuest } from "./laptop.mjs";
 import { connectorEvidence } from "./connector.mjs";
 import { refresh } from "./app.mjs";
 import { matches, revision } from "./github.mjs";
@@ -37,8 +39,14 @@ export function nativeConfig(env) {
   );
   return config;
 }
-export function reviewClient(api, config, env) {
-  const client = productionClient(api, config);
+export function reviewClient(api, config, env, policy = swiftPolicy) {
+  const client = productionClient(api, config, undefined, policy);
+  const parity = (pr) =>
+    protectedParity(
+      api,
+      revision(pr),
+      requiresGuest(pr, config) ? null : policy,
+    );
   const nativeEnabled =
     env.NATIVE_REVIEW_ENABLED === "true" &&
     env.GITHUB_JOB === "verify" &&
@@ -79,7 +87,9 @@ export function reviewClient(api, config, env) {
       // A completed review may wait in the serialized publication queue.
       // Never gate revocation on a successful read of the new head.
       if (check.conclusion === "success") {
-        await liveParity(api, revision(check));
+        const current = await client.read(check.repoId, check.prNumber);
+        verify(matches(revision(check), current));
+        await parity(current);
         await verifyCurrent(check);
       }
       const pr = observed.get(check.prNumber);
@@ -121,7 +131,7 @@ export function reviewClient(api, config, env) {
         const binding = evidence.state.integration?.reviewBinding;
         if (typeof binding === "string")
           verify(binding === "codex:" + evidence.state.connector.digest);
-        evidence.state.parity = await liveParity(api, revision(pr));
+        evidence.state.parity = await parity(pr);
       }
       return evidence;
     },

@@ -1,6 +1,9 @@
+import { swiftPolicy } from "./swiftvm-policy.mjs";
 import { revision } from "./github.mjs";
 import {
   inspectMaintainer,
+  inspectPilot,
+  recheckHandoff,
   inspectMergeDeployment,
 } from "./cla-maintainer.mjs";
 import {
@@ -12,7 +15,7 @@ import {
 import { request, requireEvidence as check } from "./installation.mjs";
 
 const root = "https://api.github.com/repos/dadasco/kubecmdr/";
-export async function pilot(env, api, verify, grant) {
+export async function pilot(env, api, verify, grant, policy = swiftPolicy) {
   const rev = revision({
     repoId: 1493706001,
     sourceRepoId: 1493706001,
@@ -23,29 +26,56 @@ export async function pilot(env, api, verify, grant) {
   check(String(rev.prNumber) === env.PR);
   const path = "pulls/" + rev.prNumber;
   const branch = (await api(path)).head.ref;
+  let handoff;
   const trusted = async (key) => {
     const data = await api(key);
     if (key === path) check(data.head.ref === branch);
     if (key !== "rulesets/29527607") return data;
     const rule = { bypass_actors: [], ...data };
+    // The first SwiftVM inspection reconstructs the binding before signature verification.
+    if (policy !== null && !handoff) return rule;
     check(
       (await verify(
         mergeStatement(
           ruleMessage(rule, rev, Number(env.RULE_ISSUED), Date.now()),
           branch,
           await authorityState(api),
+          handoff,
         ),
       )) === true,
     );
     return rule;
   };
+  async function inspect() {
+    if (policy === null) return inspectMaintainer(trusted, rev, null);
+    return inspectPilot(trusted, rev, policy, async (proof) => {
+      handoff = proof;
+      await trusted("rulesets/29527607");
+      const list = await api(
+        "actions/workflows/cla-pilot.yml/runs?event=workflow_dispatch&branch=main&head_sha=" +
+          rev.baseSha +
+          "&per_page=100",
+      );
+      const title =
+        "Merge maintainer PR #" + rev.prNumber + " at " + rev.headSha;
+      const runs = list.workflow_runs.filter((r) => r.display_title === title);
+      check(
+        list.total_count === list.workflow_runs.length &&
+          runs.length === 1 &&
+          runs[0].id === Number(env.GITHUB_RUN_ID) &&
+          Date.parse(runs[0].created_at) >=
+            Math.floor(Number(env.RULE_ISSUED) / 1000) * 1000,
+      );
+      return true;
+    });
+  }
   await inspectMergeDeployment(api, env, rev);
-  const initial = await inspectMaintainer(trusted, rev);
+  const initial = await inspect();
   const tree = (await api("commits/" + rev.headSha)).commit.tree.sha;
   check(typeof tree === "string" && /^[a-f0-9]{40}$/.test(tree));
   const sha = await grant(async (put) => {
     await inspectMergeDeployment(api, env, rev);
-    const current = await inspectMaintainer(trusted, rev);
+    const current = await inspect();
     check(current.hostedJobId === initial.hostedJobId);
     await trusted("rulesets/29527607");
     const pr = await trusted(path);
@@ -59,6 +89,8 @@ export async function pilot(env, api, verify, grant) {
         pr.head.repo.id === rev.repoId,
     );
     check((await api("commits/main")).sha === rev.baseSha);
+    if (policy !== null)
+      await recheckHandoff(api, rev, policy, pr.merge_commit_sha, handoff);
     const result = await put(path + "/merge", {
       sha: rev.headSha,
       merge_method: "merge",

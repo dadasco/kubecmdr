@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { verifyRules } from "../.github/laptop-ci.mjs";
 import { declaration } from "./declaration.mjs";
 import { revision } from "./github.mjs";
-import { requireEvidence as verify } from "./installation.mjs";
-import { laptopEvidence, privateId } from "./laptop.mjs";
+import { request, requireEvidence as verify } from "./installation.mjs";
+import { swiftPolicy, swiftRoute } from "./swiftvm-policy.mjs";
+import { readHostReceipt, receiptKey } from "./receipts.mjs";
+import { laptopEvidence, privateId, swiftResults } from "./laptop.mjs";
 
 const owner = 152498;
 const repo = 1493706001;
@@ -172,7 +174,45 @@ export function readRequest(number) {
   return result.data;
 }
 
-async function check(rev) {
+// This local GET-only capability is deliberately separate from public gh.
+// Never attach the private grant to a public request, the pilot or a runner.
+export async function operatorReads(token, send = fetch) {
+  verify(typeof token === "string" && token.trim().length > 0);
+  const get = (path) =>
+    request("https://api.github.com/" + path, token, "GET", undefined, send);
+  const scope = await get("installation/repositories");
+  const [selected] = scope.repositories;
+  verify(
+    scope.total_count === 1 &&
+      scope.repositories.length === 1 &&
+      selected.id === privateId &&
+      selected.private === true &&
+      selected.owner.id === 206176390 &&
+      /^dadasco\/[a-zA-Z0-9_-]+$/.test(selected.full_name),
+  );
+  const read = (path) => get("repos/" + selected.full_name + "/" + path);
+  return {
+    async swiftVM(path) {
+      verify(
+        path === "git/ref/heads/main" ||
+          /^commits\/[a-f0-9]{40}$/.test(path) ||
+          /^actions\/(workflows\/swiftvm\.yml\/runs\?branch=main&event=workflow_dispatch&|runs\/[1-9]\d*\/attempts\/1\/jobs\?)per_page=100&page=[1-9]\d*$/.test(
+            path,
+          ),
+      );
+      return read(path);
+    },
+    readHostReceipt: (slot) => readHostReceipt(read, slot, receiptKey),
+  };
+}
+
+export async function requestEvidence(api, rev, policy = swiftPolicy) {
+  if (policy === null) return laptopEvidence(api.laptop, rev);
+  const { merge, pin } = await swiftRoute(api, rev, policy);
+  return swiftResults(api, { ...rev, merge }, pin);
+}
+
+async function check(rev, token) {
   verifyRules(gh(root + "rulesets/29527607"));
   for (const name of ["OPENAI_REVIEW_ENABLED", "NATIVE_REVIEW_ENABLED"])
     verify(gh(root + "actions/variables/" + name).value === "true");
@@ -180,10 +220,16 @@ async function check(rev) {
   verify(
     compare.status === "ahead" && compare.merge_base_commit.sha === rev.baseSha,
   );
-  await laptopEvidence((p) => gh("repositories/" + privateId + "/" + p), rev);
+  const api = (p) => gh(root + p);
+  if (swiftPolicy === null)
+    api.laptop = (p) => gh("repositories/" + privateId + "/" + p);
+  else Object.assign(api, await operatorReads(token));
+  await requestEvidence(api, rev);
 }
 
 if (import.meta.main) {
+  const token = process.env.KCM_SWIFTVM_READER;
+  delete process.env.KCM_SWIFTVM_READER;
   const [mode, dir, key] = process.argv.slice(2);
   verify(mode === "--send" && dir && key);
   const list = gh(root + "pulls?state=open&per_page=100");
@@ -200,7 +246,7 @@ if (import.meta.main) {
     try {
       await requestOnce(dir, p.number, key, {
         read: readRequest,
-        check,
+        check: (rev) => check(rev, token),
         post(number) {
           const comment = gh(root + "issues/" + number + "/comments", {
             body: "@codex review",

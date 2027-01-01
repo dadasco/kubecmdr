@@ -197,13 +197,33 @@ export async function authorityState(api, admin = false) {
   check(id(stamp));
   return JSON.stringify([authorityId, stamp, canonical(plan)]);
 }
-export function mergeStatement(snapshot, branch, phase) {
+export function mergeStatement(snapshot, branch, phase, handoff) {
   check(
     typeof branch === "string" &&
       branch.length > 0 &&
       branch !== "main" &&
       !/^cla-integration\//i.test(branch),
   );
+  if (handoff !== undefined) {
+    const [, , issued] = JSON.parse(snapshot);
+    check(
+      id(issued) &&
+        id(handoff.completed) &&
+        handoff.completed <= issued &&
+        issued - handoff.completed < 900000 &&
+        Date.now() - handoff.completed < 900000 &&
+        typeof handoff.digest === "string" &&
+        /^[a-f0-9]{64}$/.test(handoff.digest),
+    );
+    return JSON.stringify([
+      "kubecmdr/swiftvm-maintainer-merge/v1",
+      branch,
+      phase,
+      snapshot,
+      handoff.completed,
+      handoff.digest,
+    ]);
+  }
   return JSON.stringify([
     "kubecmdr/maintainer-merge/v2",
     branch,
