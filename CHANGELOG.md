@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the [GPUI browser builder and Dockerfile](docs/open-source-policy.md#hosted-gpui-transition-checks) together in PRs. Reject partial updates and keep the current release inputs pinned.
+
 - Open volume windows through one GPUI path. Test that the window receives only its ticket and display fields, keeping the original offer and consumer details in the parent.
 
 - Remove the root Vite test configuration. Only browser tests that need a DOM start jsdom. The [GPUI browser build](docs/frontend-guide.md) still checks direct and nested tool imports.
