@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build the GPUI browser and Docker image with [native ES modules](docs/frontend-guide.md#gpui-development). The builder checks every module import and names assets by content.
+
 - Prepared the [SwiftVM transition](docs/guides/branch-protection.md#swiftvm-cutover-and-rollback) for signed maintainer builds. The review App verifies the private merge, three original jobs and signed cleanup receipts. The transition keeps the native Windows x64 check and all release holds.
 
 - Added [rehearsal and recovery instructions](docs/guides/review-operations.md#swiftvm-rehearsal) and regression tests for stale controller pins, partial workflow changes and duplicate results.
