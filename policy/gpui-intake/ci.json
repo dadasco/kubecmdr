@@ -1,10 +1,10 @@
 {
-  "candidate": "90c13f134fb42cd9ca34b65f46775fcfcf4603e7",
+  "candidate": "69af7ff6f1e1db0a1fa6a82808854ffd826abe97",
   "scope": "hosted-ci-only",
   "inputs": {
     "Cargo.lock": "330365ef1da935608558c91b945594c331de149ed2efb33cc9cfdc0e7243d880",
     "Cargo.toml": "954ce594cfd0de5c003be208004dbb12b9143f9d806c78c219736be00da9824c",
-    "Dockerfile": "fff526ecc2ff14acd50b2bcce124fc6124f2b0e059f269e461f23ed7c34f339a",
+    "Dockerfile": "82ea54517d58ae302a099a794e43ed7ce5417b0b169a52762bcca3b9d7a6a556",
     "crates/cluster/Cargo.toml": "6d7b71f0ef60098ee75a5c5004a0898b9f4fa2417ad4a074052da593bf5127bb",
     "crates/core/Cargo.toml": "724110d3451938a69fe49b8988ab5fe595dd4035471cc7bbf797afa2eae54919",
     "crates/engine/Cargo.toml": "0160ad98337dac2919cf25c38352cbe22b3ebbcd2025565d95da6b8d402e5aee",
@@ -16,7 +16,7 @@
     "experiments/gpui-pods/Cargo.lock": "0689dc2d01f946245dfe060668fa0b5444411c3dceed84df6e64f67474b5bceb",
     "experiments/gpui-pods/Cargo.toml": "43bdda4ed0e9e5ecc050389cc5a473c7747639f74fb069b284017c60bc91f58d",
     "experiments/gpui-pods/build.rs": "aebde983d970903fb2c1020da10b7db91e11b7101abab76baadd247e8079340e",
-    "experiments/gpui-pods/bundle.mjs": "ae56b14417d1eeea345d33e9bdc009830592854944fed5f5daa59070a3e4a9d9",
+    "experiments/gpui-pods/bundle.mjs": "e7b9d8bed680c11e925c58da3db310aaccfab16c988aebcb464ae2bc10ae771c",
     "experiments/gpui-pods/fonts/Inter-LICENSE": "5cfd4b1a4302f0828b4d2756b7927f37008767a0f1ec2c30f1238cbc9c43fdea",
     "package-lock.json": "5ffea3c6922088cc3a390a09fe77a2b0766c02b87531cbd136e6ae13b9d35cf6",
     "package.json": "ddc9bcf7517a3fe210f635f6a2f78b3219b208a6a7748ec4d87fdc0f0ab64218",

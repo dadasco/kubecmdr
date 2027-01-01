@@ -73,6 +73,14 @@ test("CI and direct image verification require the complete 0.3.4 set", (t) => {
   }
   verifyInputs(dir);
   verifyInputs(dir, direct.inputs);
+  for (const name of ["Dockerfile", "experiments/gpui-pods/bundle.mjs"]) {
+    const file = join(dir, name);
+    const original = readFileSync(file);
+    writeFileSync(file, original + "\n");
+    assert.throws(() => verifyInputs(dir), /input changed/);
+    assert.throws(() => verifyInputs(dir, direct.inputs), /input changed/);
+    writeFileSync(file, original);
+  }
   for (const name of versions) {
     const file = join(dir, name);
     const text = readFileSync(file, "utf8");

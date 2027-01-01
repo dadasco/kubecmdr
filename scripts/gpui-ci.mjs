@@ -54,7 +54,7 @@ export function ciDecision(record = proposal) {
   if (
     scope !== "hosted-ci-only" ||
     digest(JSON.stringify([candidate, inputs, graphs])) !==
-      "640e7264832a93f1920b232ee1a3a23e32a02be8a581b6ea883caa7e71dc31c5"
+      "05c4100d2791ec393b7f733207f708fa4f8e0a69832dac7812c133f0122721c4"
   )
     throw Error("GPUI hosted CI scope is awaiting separate review");
 }
