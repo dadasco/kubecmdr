@@ -183,9 +183,7 @@ async function start() {
     browserSubscription,
     BrowserRule,
     editError,
-  } = await import(/* @vite-ignore */ "/assets/gpui-pods.js" as string).catch(
-    failed,
-  );
+  } = await import("/assets/gpui-pods.js" as string).catch(failed);
   if (signal.aborted) return;
   await Promise.resolve()
     .then(() => init())

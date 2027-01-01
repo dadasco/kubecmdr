@@ -59,16 +59,20 @@ test("the hosted image builds a single GPUI client and verifies the embedded mod
   const file = readFileSync("Dockerfile", "utf8");
   const allow = readFileSync(".dockerignore", "utf8").split(/\r?\n/);
   for (const path of [
-    "vite.config.runtime.ts",
+    "experiments/gpui-pods/bundle.mjs",
     "scripts/build-gpui.mjs",
     "scripts/compiler.mjs",
     "experiments/gpui-pods/Cargo.lock",
     "experiments/gpui-pods/live-web/index.html",
   ])
     assert.ok(allow.includes("!" + path), path);
-  assert.match(
-    file,
-    /^COPY vite\.config\.runtime\.ts tsconfig\.json LICENSE \.\/$/m,
+  assert.match(file, /^COPY tsconfig\.json LICENSE \.\/$/m);
+  assert.doesNotMatch(file, /vite\.config|policy\/dependencies/);
+  assert.ok(
+    !allow.some(
+      (path) =>
+        path.includes("vite.config") || path === "!policy/dependencies.json",
+    ),
   );
   assert.match(file, /^COPY experiments\/gpui-pods experiments\/gpui-pods$/m);
   assert.match(file, /^RUN GPUI_COMPILER_EVIDENCE=1 npm run build:web$/m);
