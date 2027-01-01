@@ -1,6 +1,5 @@
 export type Mode = "desktop" | "localWeb" | "hosted";
 export type Provider = "kubeconfig" | "google" | "adc";
-export type LocalFile = "oauth" | "adc" | "kubeconfig";
 export type Endpoint = "dns" | "ip";
 export type LoginAttempt = { id: string; url: string };
 export type Account = { id: string; label: string; provider: Provider };
@@ -202,7 +201,6 @@ export type Reply =
   | { type: "events"; events: Resource[] }
   | { type: "shellAck" }
   | { type: "saved" | "removed" | "signInCancelled" | "disconnected" | "forgotten" | "loggedOut" };
-export type ResultOf<T extends Reply["type"]> = Extract<Reply, { type: T }>;
 export type FileAction = "list" | "preview" | "usage";
 export type FileKind = "directory" | "regular" | "link" | "special";
 export type FileEntry = { name: string; kind: FileKind; bytes: number; modified: number };
@@ -362,15 +360,6 @@ export type Frame = {
     | { type: "status"; message: string }
     | { type: "end" };
 };
-export type Sort =
-  | "name"
-  | "namespace"
-  | "claimNamespace"
-  | "claimName"
-  | "age"
-  | "ready"
-  | "status"
-  | "restarts";
 export type ContainerIndicator = {
   name: string;
   role: "app" | "init" | "ephemeral";
@@ -415,24 +404,6 @@ export type Row = Omit<ObjectRef, "view"> & {
   listStatus?: { label: string; conditionStatus?: string };
   restarts: number | null;
 };
-export type State = {
-  generation: number | null;
-  resourceVersion: string | null;
-  objects: Record<string, Resource>;
-};
-export type ModelInput = {
-  state: State;
-  change: Change | null;
-  query: {
-    namespace: string | null;
-    search: string;
-    workloadStatus?: WorkloadStatus;
-    sort: Sort;
-    descending: boolean;
-    now: string;
-  };
-};
-export type ModelResult = { state: State; rows: Row[] };
 export type VolumeInfo = Pick<
   VolumeOffer,
   "cluster" | "namespace" | "claim" | "canExtend" | "temporaryClaim"
@@ -462,13 +433,7 @@ export interface Host {
   session?: { signal: AbortSignal; mode: "hosted" | "localWeb" };
   call(cmd: Command): Promise<Reply>;
   subscribe(request: Subscription, signal: AbortSignal): AsyncIterable<Frame>;
-  evaluate(input: ModelInput): Promise<ModelResult>;
   openForward?(connection: string, forward: Forward): Promise<void>;
   /** Only open an authorization request issued by this host. */
   openSignIn?(attempt: LoginAttempt): Promise<void>;
-  oauthStatus?(): Promise<[custom: boolean, valid: boolean, bundled: boolean]>;
-  resetOAuthClient?(): Promise<void>;
-  pickFile?(file: LocalFile): Promise<void>;
-  onCloseRequest?(prevent: () => boolean): Promise<() => void>;
-  closeWindow?(): Promise<void>;
 }

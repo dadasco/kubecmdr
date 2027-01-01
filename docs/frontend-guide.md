@@ -8,7 +8,7 @@ Run npm commands from the repository root. Run `node tests/connected.mjs` and th
 
 Run `npm run build:gpui -- both --full` for the connected desktop and browser builds. Omit `--full` to test the read-only defaults. Use `node --test scripts/build-gpui.test.mjs` to check the shared options and browser toolchain checks on macOS and Windows.
 
-Use `npm run dev` for the desktop and `npm run build:web` before running the browser server. Both use the full feature set. [Build a narrower configuration](../experiments/gpui-pods/README.md#connected-preview) to test missing capabilities. The browser bridge uses [webTransport.ts](../src/webTransport.ts). Run `node --test scripts/runtime-scope.test.mjs` to check the module graph.
+Use `npm run dev` for the desktop and `npm run build:web` before running the browser server. Both use the full feature set. [Build a narrower configuration](../experiments/gpui-pods/README.md#connected-preview) to test missing capabilities. The browser bridge uses [webTransport.ts](../src/webTransport.ts). The [runtime config](../vite.config.runtime.ts) applies to the browser build. Run `node --test scripts/runtime-scope.test.mjs` to check the module graph. Transport tests use Node by default. Mark tests that need a DOM with `// @vitest-environment jsdom`.
 
 Verify [browser keyboard feedback](../experiments/gpui-pods/README.md#browser-keyboard-feedback) with `--about`, `--session-ended` and `--idle` in the connected tests. In `--gke-picker` and `--namespaces`, compare the announced option to the option selected by Enter after scrolling. Keep announcements to control names and selection summaries. Never mirror draft text, terminal input or revealed secret values into the status region.
 
@@ -111,6 +111,8 @@ To add a Configuration column, trace the discovered kind through [the model](../
 Format timestamps for the local time zone. The browser calls [formatTimestamp](../src/timestamp.ts). Preserve original values for sorting and calculations.
 
 ## Host lifecycle
+
+The [browser rules](../experiments/gpui-pods/src/live_protocol/browser.rs) run in the same WASM module as the renderer. Register the bridge after initialization and before opening the window. Keep capability checks that need the current tab in the bridge. Add command and stream cases to the Rust tests with and without optional features. Only resource lists use paged subscriptions.
 
 Cancel subscriptions when the view changes. Check the active connection, generation and selected object before applying results. Discard incomplete snapshots. Keep browser retry and session expiry in the [stream reader](../src/stream.ts) and [transport](../src/webTransport.ts). Use [shared styles](../experiments/gpui-pods/src/style.rs) for controls and console surfaces.
 

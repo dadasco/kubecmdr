@@ -422,8 +422,7 @@ it("pins handle-only volume streams to their first generation without replay", a
   expect(open).toHaveBeenCalledTimes(1);
 });
 
-it("delivers volume reads without an object view and drops stale frames", async () => {
-  const { payloads } = await import("./transport");
+it("delivers volume reads without an object view and rejects a stale end", async () => {
   const request = {
     type: "volumeRead",
     handle: "private",
@@ -431,43 +430,25 @@ it("delivers volume reads without an object view and drops stale frames", async 
     path: "/",
   } as const;
   const result = { type: "listing", entries: [], partial: false } as const;
-  const wire = [{ type: "volumeRead", result }, { type: "end" }]
-    .map(
-      (payload, i) =>
-        JSON.stringify({
-          sequence: i + 1,
-          generation: 7,
-          subscription: "s",
-          payload,
-        }) + "\n",
-    )
-    .join("");
-  const frames: import("./host").Frame[] = [];
-  for await (const frame of subscribe(
-    request,
-    new AbortController().signal,
-    async () => body(encode(wire)),
-  ))
-    frames.push(frame);
-  const responses = payloads(
-    {
-      call: vi.fn(),
-      evaluate: vi.fn(),
-      subscribe: async function* () {
-        yield frames[0];
-        yield { ...frames[0], generation: 8, sequence: 2 };
-        yield frames[1];
-      },
-    },
-    request,
-    new AbortController().signal,
-  );
-  await expect(responses.next()).resolves.toMatchObject({
-    value: { type: "volumeRead", result },
-  });
-  await expect(responses.next()).resolves.toMatchObject({
-    value: { type: "end" },
-  });
+  const first = {
+    sequence: 1,
+    generation: 7,
+    subscription: "s",
+    payload: { type: "volumeRead", result },
+  };
+  const read = (generation: number) => {
+    const end = { ...first, generation, sequence: 2, payload: { type: "end" } };
+    return subscribe(request, new AbortController().signal, async () =>
+      body(encode(JSON.stringify(first) + "\n" + JSON.stringify(end) + "\n")),
+    );
+  };
+  const valid = read(7);
+  expect((await valid.next()).value).toEqual(first);
+  expect((await valid.next()).value?.payload.type).toBe("end");
+  expect((await valid.next()).done).toBe(true);
+  const stale = read(8);
+  expect((await stale.next()).value).toEqual(first);
+  await expect(stale.next()).rejects.toThrow("resync");
 });
 
 it("flux lifecycle checks generation, snapshot type and terminal frame", async () => {

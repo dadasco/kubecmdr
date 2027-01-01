@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Open volume windows through one GPUI path. Test that the window receives only its ticket and display fields, keeping the original offer and consumer details in the parent.
+
+- Remove the root Vite test configuration. Only browser tests that need a DOM start jsdom. The [GPUI browser build](docs/frontend-guide.md) still checks direct and nested tool imports.
+
+- Use the compiled [Rust browser rules](docs/frontend-guide.md#host-lifecycle) to restrict commands and subscriptions by session mode and enabled features. Reject paged requests outside resource lists.
+
+- Remove the obsolete browser model and mock desktop host. Exercise Flux relationships and stale volume reads through the [GPUI browser transport](docs/frontend-guide.md#host-lifecycle).
+
 ## [0.3.4] - 2026-12-31
 
 - Check the [CLA merge restriction](docs/guides/branch-protection.md#check-the-live-settings) alongside the release tag and main protections. Release checks now reject a missing or replaced ruleset, an unexpected merge exception or a rule that no longer applies to main.

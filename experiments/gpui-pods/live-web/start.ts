@@ -10,12 +10,6 @@ import type {
   Subscription,
 } from "../../../src/host";
 
-declare const __GPUI_VOLUME_BROWSER__: boolean;
-declare const __GPUI_WORKLOAD_ACTIONS__: boolean;
-declare const __GPUI_POD_FILES__: boolean;
-declare const __GPUI_PORT_FORWARDS__: boolean;
-declare const __GPUI_POD_SHELLS__: boolean;
-declare const __GPUI_YAML_EDITS__: boolean;
 // Render expiry in a fresh document with no transport, renderer or credentials.
 function sessionEnded(hosted: boolean) {
   const main = document.createElement("main");
@@ -103,10 +97,10 @@ async function start() {
       history.replaceState(null, "", location.pathname + location.search);
     return sessionEnded(location.search === "?ended=hosted");
   }
+  // A popup must establish the private port before loading WASM so a
+  // failed load can release its ticket. Never open a main session here.
   const child =
-    __GPUI_VOLUME_BROWSER__ && location.search === "?volume"
-      ? await receiveVolume()
-      : undefined;
+    location.search === "?volume" ? await receiveVolume() : undefined;
   const transport = child ? undefined : await createHost("gpui");
   const host = child?.host ?? transport!;
   // A signed-out hosted page can render Connections and start the fixed
@@ -117,52 +111,6 @@ async function start() {
     : (host.session?.signal ?? new AbortController().signal);
   let volumeOwner = new AbortController();
   const windows = new Map<number, VolumeLauncher>();
-  if (__GPUI_VOLUME_BROWSER__)
-    Object.assign(globalThis, {
-      gpuiVolumeBootstrap() {
-        if (!child || !child.ticket) return "";
-        const data = JSON.stringify({
-          ticket: child.ticket,
-          info: host.volumeInfo,
-        });
-        child.ticket = "";
-        return data;
-      },
-      async gpuiReserveVolume() {
-        if (child || !connection || signal.aborted)
-          throw new Error("Unavailable");
-        const launcher = await openWebVolume(
-          host,
-          AbortSignal.any([signal, volumeOwner.signal]),
-          true,
-        );
-        if (launcher.closed.aborted) throw new Error("Closed");
-        windows.set(++nextId, launcher);
-        return nextId;
-      },
-      async gpuiDeliverVolume(id: number, ticket: string, info: string) {
-        const launcher = windows.get(id);
-        if (!launcher) throw new Error("Closed");
-        await launcher.deliver(ticket, JSON.parse(info));
-      },
-      gpuiControlVolume(id: number, focus: boolean) {
-        const launcher = windows.get(id);
-        if (!launcher) return;
-        if (focus) launcher.focus();
-        else {
-          windows.delete(id);
-          launcher.close();
-        }
-      },
-      async gpuiVolumeCleanup(id: number) {
-        const launcher = windows.get(id);
-        try {
-          return JSON.stringify((await launcher?.cleanup) ?? null);
-        } finally {
-          windows.delete(id);
-        }
-      },
-    });
   const pageSize = 256;
   async function yieldPage() {
     const scheduler = (
@@ -226,63 +174,86 @@ async function start() {
     if (event.persisted && mode === "signedOut") location.reload();
     else if (signal.aborted) expired();
   });
-  const commands = new Set([
-    "capabilities",
-    "sources",
-    "projects",
-    "clusters",
-    "connect",
-    "kinds",
-    "details",
-    "events",
-    "disconnect",
-  ]);
-  if (mode === "localWeb") commands.add("localChoices").add("oidcInfo");
+  // Initialize the bindings before publishing the host entry points. The
+  // renderer starts below, once its host and capability checks are ready.
+  const {
+    default: init,
+    launchBrowser,
+    browserCommand,
+    browserSubscription,
+    BrowserRule,
+    editError,
+  } = await import(/* @vite-ignore */ "/assets/gpui-pods.js" as string).catch(
+    failed,
+  );
+  if (signal.aborted) return;
+  await Promise.resolve()
+    .then(() => init())
+    .catch(failed);
+  if (signal.aborted) return;
+  if (
+    !BrowserRule ||
+    typeof browserCommand !== "function" ||
+    typeof browserSubscription !== "function" ||
+    typeof launchBrowser !== "function"
+  )
+    failed(new Error("Incompatible browser module"));
+  const volumes = browserSubscription("volume", "volumeRead", false);
+  if (child && !volumes) failed(new Error("Unavailable"));
+  if (volumes)
+    Object.assign(globalThis, {
+      gpuiVolumeBootstrap() {
+        if (!child || !child.ticket) return "";
+        const data = JSON.stringify({
+          ticket: child.ticket,
+          info: host.volumeInfo,
+        });
+        child.ticket = "";
+        return data;
+      },
+      async gpuiReserveVolume() {
+        if (child || !connection || signal.aborted)
+          throw new Error("Unavailable");
+        const launcher = await openWebVolume(
+          host,
+          AbortSignal.any([signal, volumeOwner.signal]),
+        );
+        if (launcher.closed.aborted) throw new Error("Closed");
+        windows.set(++nextId, launcher);
+        return nextId;
+      },
+      async gpuiDeliverVolume(id: number, ticket: string, info: string) {
+        const launcher = windows.get(id);
+        if (!launcher) throw new Error("Closed");
+        await launcher.deliver(ticket, JSON.parse(info));
+      },
+      gpuiControlVolume(id: number, focus: boolean) {
+        const launcher = windows.get(id);
+        if (!launcher) return;
+        if (focus) launcher.focus();
+        else {
+          windows.delete(id);
+          launcher.close();
+        }
+      },
+      async gpuiVolumeCleanup(id: number) {
+        const launcher = windows.get(id);
+        try {
+          return JSON.stringify((await launcher?.cleanup) ?? null);
+        } finally {
+          windows.delete(id);
+        }
+      },
+    });
   // A cancelled begin may deliver its attempt ID after a different context
   // connects. Only allow cleanup of IDs issued to this local session.
   const loginAttempts = new Set<string>();
-  const setupCommands = new Set([
-    "activateAdc",
-    "signInStatus",
-    "signInCancel",
-    "oidcSet",
-  ]);
-  const savedCommands = new Set([
-    "saveConnection",
-    "editConnection",
-    "removeConnection",
-  ]);
-  const profileCommands = new Set([
-    "forget",
-    "oidcBegin",
-    "oidcStatus",
-    "oidcRetrySave",
-  ]);
-  const workloads = new Set<string>();
-  if (__GPUI_WORKLOAD_ACTIONS__) {
-    for (const kind of ["Deployment", "StatefulSet"]) {
-      workloads.add("read" + kind + "Scale");
-      for (const action of ["Restart", "Scale", "Delete"]) {
-        workloads.add("check" + kind + action);
-        workloads.add(action.toLowerCase() + kind);
-      }
-    }
-  }
   let forwarding = false;
   // openForward requires the original object issued by the web host.
   const issued = new Map<string, Forward>();
   let connection: string | undefined;
   let revision = 0;
-  const shells = __GPUI_POD_SHELLS__ && mode === "localWeb";
-  const controls = new Set(["shellInput", "shellResize", "shellClose"]);
-  const yaml = new Set([
-    "beginYaml",
-    "reviewYaml",
-    "acceptYamlCurrent",
-    "backToYaml",
-    "cancelYaml",
-    "applyYaml",
-  ]);
+  const shells = browserSubscription(mode, "podShell", false);
   let editable = false;
   const panels = mode === "localWeb" ? host.layout : undefined;
   Object.assign(globalThis, {
@@ -395,56 +366,49 @@ async function start() {
           return JSON.stringify(await host.call(command));
         throw new Error("Sign in first.");
       }
-      const volume =
-        __GPUI_VOLUME_BROWSER__ &&
-        (child
-          ? ["claimVolume", "extendVolume", "endVolume"].includes(command.type)
-          : !!connection &&
-            (command.type === "startVolume" ||
-              ((command.type === "inspectVolume" ||
-                (mode === "localWeb" &&
-                  (command.type === "inspectReleasedVolume" ||
-                    command.type === "createVolumePriority"))) &&
-                command.object.view.connection === connection)));
-      if (child && !volume) throw new Error("Unavailable");
-      const reveal =
-        command.type === "revealSecret" &&
-        !!id &&
-        !!connection &&
-        command.object.view.connection === connection &&
-        visible();
-      const edit = __GPUI_YAML_EDITS__ && editable && yaml.has(command.type);
-      const workload = workloads.has(command.type);
-      const files = __GPUI_POD_FILES__ && command.type === "fileAccess";
-      const forward =
-        forwarding &&
-        (command.type === "startForward"
-          ? command.object.view.connection === connection
-          : (command.type === "listForwards" ||
-              command.type === "stopForward") &&
-            command.connection === connection);
-      const shell = shells && controls.has(command.type);
-      const profile =
-        mode === "localWeb"
-          ? setupCommands.has(command.type) ||
-            (!!connection && savedCommands.has(command.type)) ||
-            (!connection && profileCommands.has(command.type)) ||
-            (command.type === "oidcCancel" &&
-              loginAttempts.has(command.attempt))
-          : !connection && command.type === "logout";
-      if (
-        signal.aborted ||
-        (!volume &&
-          !commands.has(command.type) &&
-          !reveal &&
-          !edit &&
-          !workload &&
-          !profile &&
-          !shell &&
-          !files &&
-          !forward)
-      )
+      // Rust selects the rule. Only this tab can verify live browser state
+      // such as visibility, issued attempt IDs and the active connection.
+      if (signal.aborted || typeof command.type !== "string")
         throw new Error("Unavailable");
+      const rule = browserCommand(mode, command.type, !!connection);
+      const reveal = rule === BrowserRule.Reveal;
+      const edit = rule === BrowserRule.Edit;
+      const forward = rule === BrowserRule.Forward;
+      switch (rule) {
+        case BrowserRule.Basic:
+        case BrowserRule.Operation:
+          break;
+        case BrowserRule.CancelLogin:
+          if (
+            command.type !== "oidcCancel" ||
+            !loginAttempts.has(command.attempt)
+          )
+            throw new Error("Unavailable");
+          break;
+        case BrowserRule.InspectVolume:
+        case BrowserRule.Reveal:
+          if (
+            !("object" in command) ||
+            command.object?.view?.connection !== connection ||
+            (reveal && (!id || !visible()))
+          )
+            throw new Error("Unavailable");
+          break;
+        case BrowserRule.Edit:
+          if (!editable) throw new Error("Unavailable");
+          break;
+        case BrowserRule.Forward:
+          if (
+            !forwarding ||
+            (command.type === "startForward"
+              ? command.object?.view?.connection !== connection
+              : !("connection" in command) || command.connection !== connection)
+          )
+            throw new Error("Unavailable");
+          break;
+        default:
+          throw new Error("Unavailable");
+      }
       const read = reads.get(id);
       if (id && !read) throw new Error("Read cancelled");
       try {
@@ -494,14 +458,14 @@ async function start() {
         }
         if (command.type === "capabilities") {
           forwarding =
-            __GPUI_PORT_FORWARDS__ &&
-            mode === "localWeb" &&
-            !!connection &&
+            browserCommand(mode, "listForwards", !!connection) ===
+              BrowserRule.Forward &&
             reply.type === "capabilities" &&
             reply.portForwarding === true;
           if (reply.type === "capabilities") reply.portForwarding = forwarding;
           editable =
-            __GPUI_YAML_EDITS__ &&
+            browserCommand(mode, "beginYaml", !!connection) ===
+              BrowserRule.Edit &&
             reply.type === "capabilities" &&
             reply.yamlEdits === true;
         }
@@ -515,17 +479,7 @@ async function start() {
         // unneeded object documents and YAML into WASM for this check.
         return presenceOnly ? "present" : JSON.stringify(reply);
       } catch (error) {
-        if (
-          volume ||
-          profile ||
-          command.type === "oidcInfo" ||
-          command.type === "connect" ||
-          edit ||
-          workload ||
-          shell ||
-          files ||
-          forward
-        ) {
+        if (rule !== BrowserRule.Basic && !reveal) {
           const code =
             error &&
             typeof error === "object" &&
@@ -572,24 +526,9 @@ async function start() {
       const request: Subscription = JSON.parse(input);
       if (
         signal.aborted ||
-        (child
-          ? pages || !["volumeRead", "volumeStatus"].includes(request.type)
-          : !(__GPUI_POD_FILES__ && !pages && request.type === "podFiles") &&
-            !(shells && !pages && request.type === "podShell") &&
-            ![
-              "view",
-              "namespaces",
-              "podLogs",
-              "podUsage",
-              "clusterInfo",
-              "routes",
-              "flux",
-              "fluxGraph",
-              "workloads",
-              "podMetrics",
-              "podHistory",
-              "clusterHistory",
-            ].includes(request.type))
+        typeof request.type !== "string" ||
+        typeof pages !== "boolean" ||
+        !browserSubscription(mode, request.type, pages)
       )
         throw new Error("Unavailable");
       const controller = new AbortController();
@@ -665,13 +604,11 @@ async function start() {
     transport?.closeTab?.();
     throw error;
   }
-  const { default: init, editError } = await import(
-    /* @vite-ignore */ "/assets/gpui-pods.js" as string
-  ).catch(failed);
-  if (!signal.aborted)
-    await Promise.resolve()
-      .then(() => init())
-      .catch(failed);
+  try {
+    launchBrowser();
+  } catch (error) {
+    failed(error);
+  }
 }
 start().catch(() => {
   document.body.textContent =
