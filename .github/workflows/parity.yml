@@ -11,59 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  parity-macos:
-    if: github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498
-    runs-on: macos-15
-    timeout-minutes: 60
-    env:
-      CARGO_PROFILE_TEST_DEBUG: "0"
-      CARGO_INCREMENTAL: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - &rust_version
-        name: Identify Rust toolchain
-        id: rust
-        shell: bash
-        run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-      - &native_cache
-        if: github.head_ref && !startsWith(github.head_ref, 'cla-integration/')
-        name: Cache native test downloads and Rust compiler outputs
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: |
-            ${{ runner.temp }}/npm-downloads/_cacache
-            ~/.cargo/registry/cache
-            ${{ runner.temp }}/rust-objects
-          key: native-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', 'package-lock.json', 'scripts/ci-tool.mjs') }}
-      - run: npm ci
-        env:
-          npm_config_cache: ${{ runner.temp }}/npm-downloads
-      - run: npm run build:desktop
-      - run: rustup target add wasm32-unknown-unknown
-      - run: node scripts/ci-tool.mjs wasm-bindgen
-      - run: npm run build:web
-      - run: npm test -- --run
-      - run: node scripts/ci-tool.mjs sccache
-      - name: Run native suites with one compiler cache server
-        shell: bash
-        env:
-          RUSTC_WRAPPER: sccache
-          SCCACHE_DIR: ${{ runner.temp }}/rust-objects
-          SCCACHE_CACHE_SIZE: 800M
-        run: |
-          set -e
-          sccache --start-server
-          node scripts/parity.mjs
-          node scripts/parity.mjs --private-store
-          sccache --stop-server
-
-  parity-windows:
+  windows-native:
     if: github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498
     runs-on: windows-2022
     timeout-minutes: 60
@@ -78,8 +26,19 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - *rust_version
-      - *native_cache
+      - name: Identify Rust toolchain
+        id: rust
+        shell: bash
+        run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - if: github.head_ref && !startsWith(github.head_ref, 'cla-integration/')
+        name: Cache native test downloads and Rust compiler outputs
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ${{ runner.temp }}/npm-downloads/_cacache
+            ~/.cargo/registry/cache
+            ${{ runner.temp }}/rust-objects
+          key: native-v1-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', 'package-lock.json', 'scripts/ci-tool.mjs') }}
       - run: npm ci
         env:
           npm_config_cache: ${{ runner.temp }}/npm-downloads
@@ -102,3 +61,72 @@ jobs:
           node scripts/parity.mjs
           node scripts/parity.mjs --private-store
           sccache --stop-server
+
+  parity-macos:
+    if: &trusted github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498 && !startsWith(github.head_ref, 'cla-integration/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 315
+    permissions: &read
+      contents: read
+      checks: read
+      pull-requests: read
+    steps: &verify
+      - name: Verify App evidence
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          node --input-type=module <<'JS'
+          const { GITHUB_JOB, GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_REPOSITORY_ID, PR, BASE, HEAD, TOKEN } = process.env;
+          function requireProof(ok) {
+            if (!ok) throw Error("Missing or mismatched App evidence");
+          }
+          const repo = 1493706001;
+          requireProof(GITHUB_REPOSITORY === "dadasco/kubecmdr" && GITHUB_REPOSITORY_ID === String(repo) &&
+            ["parity-windows", "parity-macos"].includes(GITHUB_JOB) && /^[1-9]\d*$/.test(PR) &&
+            [BASE, HEAD, GITHUB_SHA].every(s => /^[0-9a-f]{40}$/.test(s)) && TOKEN);
+          async function get(path) {
+            const response = await fetch("https://api.github.com/repos/dadasco/kubecmdr/" + path, {
+              headers: { Authorization: "Bearer " + TOKEN },
+              redirect: "error", signal: AbortSignal.timeout(15000)
+            });
+            requireProof(response.ok);
+            return response.json();
+          }
+          for (let i = 0; ; i++) {
+            const data = await get("commits/" + HEAD + "/check-runs?filter=all&per_page=100");
+            requireProof(data.total_count === data.check_runs.length);
+            const ready = ["macos", "windows", "linux"].map(os => {
+              const rows = data.check_runs.filter(c => c.name === "swiftvm/" + os);
+              if (!rows.length) return false;
+              const [row] = rows;
+              requireProof(rows.length === 1 && row.app.id === 6214250 && row.head_sha === HEAD &&
+                Number.isSafeInteger(row.id) && row.id > 0 && row.status === "completed");
+              if (row.conclusion === "failure") return false;
+              const prefix = ["swift-v1", os, PR, BASE, HEAD, GITHUB_SHA, ""].join("/");
+              requireProof(row.conclusion === "success" && row.external_id.startsWith(prefix) &&
+                /^[0-9a-f]{64}$/.test(row.external_id.slice(prefix.length)));
+              return true;
+            });
+            const pr = await get("pulls/" + PR);
+            requireProof(pr.number === Number(PR) && pr.state === "open" && pr.merged === false &&
+              pr.user.id === 152498 && pr.base.repo.id === repo && pr.head.repo.id === repo &&
+              pr.base.ref === "main" && pr.base.sha === BASE && pr.head.sha === HEAD &&
+              !pr.head.ref.toLowerCase().startsWith("cla-integration/") &&
+              pr.merge_commit_sha === GITHUB_SHA && (await get("branches/main")).commit.sha === BASE);
+            if (ready.every(Boolean)) break;
+            requireProof(i < 295);
+            await new Promise(resolve => setTimeout(resolve, 60000));
+          }
+          JS
+
+  parity-windows:
+    if: *trusted
+    needs: windows-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 315
+    permissions: *read
+    steps: *verify
