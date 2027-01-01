@@ -45,8 +45,28 @@ for (const [platform, runner, release] of [
   test(
     platform + " runs the shared suites on maintainer PRs and releases",
     () => {
+      const parity = jobs("parity");
+      const native = parity["windows-native"];
+      const required = parity["parity-" + platform];
+      if (native) {
+        assert.equal(required["runs-on"], "ubuntu-24.04");
+        assert.equal(required.steps.length, 1);
+        assert.equal(required.steps[0].name, "Verify App evidence");
+        assert.ok(
+          !required.steps[0].if && !required.steps[0]["continue-on-error"],
+        );
+        assert.equal(
+          required.needs,
+          platform === "windows" ? "windows-native" : undefined,
+        );
+      }
+      const prJob = native
+        ? platform === "windows"
+          ? native
+          : null
+        : required;
       for (const [job, mode] of [
-        [jobs("parity")["parity-" + platform], ""],
+        ...(prJob ? [[prJob, ""]] : []),
         [
           jobs("versioned")[release],
           platform === "macos" ? " --workspace" : " --windows",

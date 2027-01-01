@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { inspectMaintainer, inspectDeployment } from "./cla-maintainer.mjs";
+import {
+  inspectMaintainer as inspect,
+  inspectDeployment,
+} from "./cla-maintainer.mjs";
 import { parityFixture } from "./parity-fixture.mjs";
 import { desiredRules } from "./rules.mjs";
+// These fixtures exercise the historical hosted policy independently of activation.
+const inspectMaintainer = (api, target) => inspect(api, target, null);
 const repo = { id: 1493706001 },
   owner = { id: 152498, type: "User" };
 const rev = {
@@ -477,6 +482,7 @@ test("pilot binds separate approval and signature, stops on drift and never repe
         if (fault === "revocation") throw Error();
         return result;
       },
+      null,
     );
     if (["none", "active", "hosted"].includes(fault)) await pending;
     else await assert.rejects(pending);

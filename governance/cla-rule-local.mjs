@@ -1,3 +1,4 @@
+import { swiftPolicy } from "./swiftvm-policy.mjs";
 import { execFileSync } from "node:child_process";
 import {
   authorityState,
@@ -25,6 +26,8 @@ function read(path) {
 }
 const api = (path) => read("repos/" + repo + "/" + path);
 async function run() {
+  const token = process.env.KCM_SWIFTVM_READER;
+  delete process.env.KCM_SWIFTVM_READER;
   const [number, mode, ...rest] = process.argv.slice(2);
   const prNumber = Number(number);
   check(
@@ -54,16 +57,26 @@ async function run() {
       pr.head.repo.id === metadata.id,
   );
   const target = { prNumber, baseSha, headSha: pr.head.sha };
+  let handoff, inspect;
   if (live) {
     const { inspectMaintainer } = await import("./cla-maintainer.mjs");
-    await inspectMaintainer(api, {
-      repoId: metadata.id,
-      sourceRepoId: metadata.id,
-      ...target,
-    });
+    if (swiftPolicy !== null) {
+      const { operatorReads } = await import("./native-request.mjs");
+      Object.assign(api, await operatorReads(token));
+    }
+    inspect = () =>
+      inspectMaintainer(api, {
+        repoId: metadata.id,
+        sourceRepoId: metadata.id,
+        ...target,
+      });
+    handoff = (await inspect()).handoff;
+    check(swiftPolicy === null || handoff);
   }
   const phase = live ? await authorityState(api, true) : null;
-  const encode = live ? (m) => mergeStatement(m, pr.head.ref, phase) : (m) => m;
+  const encode = live
+    ? (m) => mergeStatement(m, pr.head.ref, phase, handoff)
+    : (m) => m;
   if (live) {
     check(
       execFileSync("git", ["rev-parse", "HEAD"], {
@@ -120,6 +133,13 @@ async function run() {
       ruleMessage(api("rulesets/29527607"), target, issued, Date.now()) ===
         statement,
   );
+  if (handoff) {
+    const current = (await inspect()).handoff;
+    check(
+      current.digest === handoff.digest &&
+        current.completed === handoff.completed,
+    );
+  }
   console.log(
     "Verified administrator signature and rule reconstruction on the same revision.",
   );

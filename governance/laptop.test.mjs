@@ -144,7 +144,8 @@ test("the private reader exchanges a separate read-only token scoped to one repo
     installationId: 62,
     releaseId: 63,
   };
-  let broad = false;
+  let broad = false,
+    swift = false;
   const send = async (url, o) => {
     const owner = { id: config.organizationId };
     let body;
@@ -162,7 +163,11 @@ test("the private reader exchanges a separate read-only token scoped to one repo
       if (grant.repository_ids[0] === privateId) {
         assert.deepEqual(grant, {
           repository_ids: [privateId],
-          permissions: { actions: "read", metadata: "read" },
+          permissions: {
+            actions: "read",
+            metadata: "read",
+            ...(swift ? { contents: "read" } : {}),
+          },
         });
         if (broad) grant.permissions.checks = "write";
         body = { ...grant, token: "secondary" };
@@ -188,7 +193,7 @@ test("the private reader exchanges a separate read-only token scoped to one repo
       assert.equal(o.headers.Authorization, "Bearer secondary");
       assert.match(
         url,
-        /^https:\/\/api.github.com\/repos\/dadasco\/test\/actions\//,
+        /^https:\/\/api.github.com\/repos\/dadasco\/test\/(actions|git|commits)\//,
       );
       body = { ok: true };
     }
@@ -201,7 +206,29 @@ test("the private reader exchanges a separate read-only token scoped to one repo
     api.laptop("contents/other"),
     /Unverified review evidence/,
   );
+  swift = true;
+  assert.equal(typeof api.swiftVM, "function");
+  for (const key of [
+    "actions/workflows/swiftvm.yml/runs?per_page=100&page=1",
+    path,
+    "git/ref/heads/main",
+    "commits/" + "c".repeat(40),
+  ])
+    assert.deepEqual(await api.swiftVM(key), { ok: true });
+  for (const key of [
+    "contents/other",
+    "git/ref/heads/dev",
+    "commits/main",
+    "commits/" + "c".repeat(40) + "?other",
+    "actions/workflows/checks.yml/runs?",
+    "actions/runs/123/attempts/2/jobs?",
+  ])
+    await assert.rejects(api.swiftVM(key));
   broad = true;
+  await assert.rejects(
+    (await installation(config, privateKey, send)).swiftVM(path),
+  );
+  swift = false;
   const bad = await installation(config, privateKey, send);
   await assert.rejects(bad.laptop(path), /Unverified review evidence/);
 });

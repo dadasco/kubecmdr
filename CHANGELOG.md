@@ -4,6 +4,10 @@
 
 - Check the [GPUI browser builder and Dockerfile](docs/open-source-policy.md#hosted-gpui-transition-checks) together in PRs. Reject partial updates and keep the current release inputs pinned.
 
+- Prepared the [SwiftVM transition](docs/guides/branch-protection.md#swiftvm-cutover-and-rollback) for signed maintainer builds. The review App verifies the private merge, three original jobs and signed cleanup receipts. The transition keeps the native Windows x64 check and all release holds.
+
+- Added [rehearsal and recovery instructions](docs/guides/review-operations.md#swiftvm-rehearsal) and regression tests for stale controller pins, partial workflow changes and duplicate results.
+
 - Open volume windows through one GPUI path. Test that the window receives only its ticket and display fields, keeping the original offer and consumer details in the parent.
 
 - Remove the root Vite test configuration. Only browser tests that need a DOM start jsdom. The [GPUI browser build](docs/frontend-guide.md) still checks direct and nested tool imports.

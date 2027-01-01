@@ -1,6 +1,10 @@
+import { swiftRoute, parityPath, swiftBlob } from "./swiftvm-policy.mjs";
 import { reviewBinding, integrationProvenance } from "./cla-integration.mjs";
 import {
   laptopEvidence,
+  swiftBinding,
+  swiftResults,
+  platforms,
   laptopRoute,
   names,
   requiresGuest,
@@ -160,7 +164,7 @@ async function workflow(api, rev, run, issuer, head, read) {
   };
 }
 
-export function productionClient(api, config, review) {
+export function productionClient(api, config, review, policy = null) {
   validate(config);
   const { repoId, maintainerId, issuer } = config;
   const pulls = () => all(api, "pulls?state=all&sort=created&direction=asc");
@@ -202,7 +206,7 @@ export function productionClient(api, config, review) {
       );
       return review(rev, diff, engine);
     },
-    publish: publisher(api, config),
+    publish: publisher(api, config, policy !== null),
     async page(repo, number, key) {
       verify(repo === repoId && number === null && key === "open");
       return {
@@ -215,29 +219,63 @@ export function productionClient(api, config, review) {
     async evidence(pr) {
       const rev = revision(pr);
       const blocked = { state: { ...pr, complete: false }, fields: {} };
-      if (pr.base !== "main") return blocked;
-      const blob = reader(api);
-      let base, head, local, external;
-      // The sweep already revoked this PR's policy check. Stale drafts and
-      // mixed workflow pairs must stay blocked without stopping other PRs.
+      let external;
       try {
         external = requiresGuest(pr, config);
-        base = await tree(api, rev.baseSha);
-        head = await tree(api, rev.headSha);
-        local = await laptopRoute(base, head, blob);
       } catch {
         return blocked;
       }
-      let laptop;
-      if (local) {
-        try {
+      const swift = !external && policy !== null;
+      if (!swift && pr.base !== "main") return blocked;
+      const blob = reader(api);
+      let base,
+        head,
+        local,
+        pin = null;
+      // The sweep already revoked this PR's policy check. Stale drafts and
+      // mixed workflow pairs must stay blocked without stopping other PRs.
+      try {
+        base = await tree(api, rev.baseSha);
+        head = await tree(api, rev.headSha);
+        local = await laptopRoute(base, head, blob);
+        if (swift) {
           verify(
-            rev.baseSha === config.trustedBase &&
-              (await api("branches/main")).commit.sha === rev.baseSha,
+            local &&
+              pr.ready &&
+              pr.base === "main" &&
+              rev.baseSha === config.trustedBase,
           );
-          laptop = await laptopEvidence(api.laptop, rev, external);
-        } catch {
-          laptop = [];
+          const route = await swiftRoute(api, pr, policy);
+          for (const [files, sha] of [
+            [base, route.base],
+            [head, swiftBlob],
+          ]) {
+            const file = files.get(parityPath);
+            verify(
+              file?.type === "blob" &&
+                file.mode === "100644" &&
+                file.sha === sha,
+            );
+          }
+          pin = route.pin;
+        }
+      } catch {
+        if (!swift) return blocked;
+      }
+      let laptop;
+      if (swift || local) {
+        if (swift) {
+          laptop = await stageSwiftVM(api, config, pr, pin);
+        } else {
+          try {
+            verify(
+              rev.baseSha === config.trustedBase &&
+                (await api("branches/main")).commit.sha === rev.baseSha,
+            );
+            laptop = await laptopEvidence(api.laptop, rev, external);
+          } catch {
+            laptop = [];
+          }
         }
         for (const name of names)
           await publisher(
@@ -447,4 +485,73 @@ export function verifyIntegrationHistory(commits, integration) {
     if (c.sha === target.headSha || c.sha === wrapper)
       verify(c.commit.tree.sha === tree);
   }
+}
+
+const reviewApp = 6214250;
+
+// Independent first pass for the next controller. Never wait for parity,
+// connector receipts or policy. This does not publish any required check.
+export async function stageSwiftVM(api, config, target, pin) {
+  const rev = revision(target);
+  verify(
+    config.appId === reviewApp &&
+      rev.repoId === 1493706001 &&
+      rev.sourceRepoId === rev.repoId,
+  );
+  let proofs = [];
+  try {
+    verify(config.trustedBase === rev.baseSha);
+    proofs = await swiftResults(api, target, pin);
+  } catch {
+    // Revoke previous successes even when private read access is lost.
+  }
+  for (const os of platforms) {
+    const name = "swiftvm/" + os;
+    const proof = proofs.find((p) => p.os === os);
+    const payload = {
+      name,
+      status: "completed",
+      conclusion: proof ? "success" : "failure",
+      external_id: proof ? swiftBinding(proof) : "unverified",
+    };
+    const existing = async () => {
+      const rows = (
+        await all(
+          api,
+          "commits/" + rev.headSha + "/check-runs?filter=all",
+          "check_runs",
+        )
+      ).filter((c) => c.name === name);
+      verify(
+        rows.length <= 1 &&
+          rows.every(
+            (c) =>
+              id(c.id) && c.app.id === reviewApp && c.head_sha === rev.headSha,
+          ),
+      );
+      return rows[0];
+    };
+    const previous = await existing();
+    if (previous && matches(payload, previous)) continue;
+    // A changed result must not inherit the earlier failure's completion time.
+    payload.completed_at = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    const result = previous
+      ? await api("check-runs/" + previous.id, "PATCH", payload)
+      : await api("check-runs", "POST", { ...payload, head_sha: rev.headSha });
+    const row = await existing();
+    verify(
+      id(result.id) &&
+        (!previous || result.id === previous.id) &&
+        row?.id === result.id &&
+        matches(payload, row),
+    );
+  }
+  if (!proofs.length) return [];
+  return names.map((name) => ({
+    ...proofs.find((p) => p.os === (name === "unit-tests" ? "macos" : "linux")),
+    name,
+    external: false,
+    verified: true,
+    conclusion: "success",
+  }));
 }

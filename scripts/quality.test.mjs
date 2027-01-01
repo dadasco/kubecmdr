@@ -1,3 +1,10 @@
+import { createHash } from "node:crypto";
+import {
+  hostedBlob,
+  swiftBlob,
+  swiftPolicy,
+  validateSwiftPolicy,
+} from "../governance/swiftvm-policy.mjs";
 import { spawnSync } from "node:child_process";
 import { posix } from "node:path";
 import { test } from "node:test";
@@ -11,6 +18,28 @@ const workflows = readdirSync(directory)
   .filter((name) => /\.ya?ml$/.test(name))
   .map((name) => [name, parse(readFileSync(directory + name, "utf8"))]);
 const jobs = new Map();
+const parityBlob = (path) => {
+  const bytes = Buffer.from(
+    readFileSync(path, "utf8").replaceAll("\r\n", "\n"),
+  );
+  return createHash("sha1")
+    .update("blob " + bytes.length + "\0")
+    .update(bytes)
+    .digest("hex");
+};
+const activeBlob = parityBlob(directory + "parity.yml");
+const swift = activeBlob === swiftBlob;
+test("only reviewed parity workflows are eligible for the selected controller", () => {
+  assert.equal(parityBlob("governance/fixtures/swiftvm/parity.yml"), swiftBlob);
+  if (swiftPolicy === null) assert.equal(activeBlob, hostedBlob);
+  else {
+    validateSwiftPolicy(swiftPolicy);
+    if (!swift) {
+      assert.equal(activeBlob, hostedBlob);
+      assert.ok(swiftPolicy.transitionBranch);
+    }
+  }
+});
 
 for (const [filename, workflow] of workflows) {
   test(workflow.name + " uses reviewed permissions and pinned actions", () => {
@@ -890,6 +919,16 @@ for (const [filename, workflow] of workflows) {
       assert.equal(macos.uses, "./.github/workflows/macos-dmg.yml");
       assert.equal(hosted.uses, "./.github/workflows/dependencies.yml");
     }
+    if (filename === "parity.yml" && swift) {
+      for (const name of ["parity-macos", "parity-windows"]) {
+        assert.deepEqual(checked.jobs[name].permissions, {
+          contents: "read",
+          checks: "read",
+          "pull-requests": "read",
+        });
+        delete checked.jobs[name].permissions;
+      }
+    }
     assert.doesNotMatch(JSON.stringify(checked), /\bsecrets\b/i);
     for (const job of Object.values(checked.jobs)) {
       assert.equal(job.permissions, undefined);
@@ -919,13 +958,21 @@ for (const [filename, workflow] of workflows) {
       assert.deepEqual(Object.keys(workflow.jobs).sort(), [
         "parity-macos",
         "parity-windows",
+        ...(swift ? ["windows-native"] : []),
       ]);
-      for (const job of Object.values(workflow.jobs)) {
+      for (const [name, job] of Object.entries(workflow.jobs)) {
+        const reader = swift && name !== "windows-native";
         assert.equal(
           job.if,
-          "github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498",
+          "github.event.pull_request.head.repo.id == github.repository_id && github.event.pull_request.user.id == 152498" +
+            (reader
+              ? " && !startsWith(github.head_ref, 'cla-integration/')"
+              : ""),
         );
-        assert.equal(job.needs, undefined);
+        assert.equal(
+          job.needs,
+          reader && name === "parity-windows" ? "windows-native" : undefined,
+        );
         assert.ok(!job["continue-on-error"]);
         assert.doesNotMatch(
           JSON.stringify(job),
@@ -1339,7 +1386,7 @@ test("only native test jobs cache downloads and compiler objects", () => {
       const steps = job.steps ?? [];
       const caches = steps.filter((s) => s.uses?.startsWith("actions/cache"));
       const native =
-        file === "parity.yml" ||
+        (file === "parity.yml" && (!swift || name === "windows-native")) ||
         (file === "versioned.yml" &&
           ["workspace", "windows-tests"].includes(name));
       if (!native) {
@@ -1383,5 +1430,43 @@ test("only native test jobs cache downloads and compiler objects", () => {
         assert.equal(step.env.SCCACHE_DIR, "${{ runner.temp }}/rust-objects");
       }
     }
+  }
+});
+
+test("staged parity keeps native Windows and isolates both App readers", () => {
+  const active = parse(readFileSync(directory + "parity.yml", "utf8"));
+  const staged = parse(
+    readFileSync("governance/fixtures/swiftvm/parity.yml", "utf8"),
+  );
+  assert.deepEqual(staged.on, active.on);
+  assert.deepEqual(staged.permissions, active.permissions);
+  assert.deepEqual(Object.keys(staged.jobs).sort(), [
+    "parity-macos",
+    "parity-windows",
+    "windows-native",
+  ]);
+  assert.deepEqual(
+    staged.jobs["windows-native"],
+    active.jobs[swift ? "windows-native" : "parity-windows"],
+  );
+  for (const name of ["parity-macos", "parity-windows"]) {
+    const job = staged.jobs[name];
+    assert.deepEqual(job.permissions, {
+      contents: "read",
+      checks: "read",
+      "pull-requests": "read",
+    });
+    assert.equal(job["runs-on"], "ubuntu-24.04");
+    assert.equal(
+      job.needs,
+      name === "parity-windows" ? "windows-native" : undefined,
+    );
+    assert.equal(job.steps.length, 1);
+    const [step] = job.steps;
+    assert.ok(step.run && !step.uses);
+    assert.doesNotMatch(
+      JSON.stringify(job),
+      /checkout|secrets\.|self-hosted|pull_request_target/,
+    );
   }
 });
