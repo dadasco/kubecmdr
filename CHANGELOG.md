@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Build the GPUI browser and Docker image with [native ES modules](docs/frontend-guide.md#gpui-development). The builder checks every module import and names assets by content.
+
 - Check the [GPUI browser builder and Dockerfile](docs/open-source-policy.md#hosted-gpui-transition-checks) together in PRs. Reject partial updates and keep the current release inputs pinned.
 
 - Prepared the [SwiftVM transition](docs/guides/branch-protection.md#swiftvm-cutover-and-rollback) for signed maintainer builds. The review App verifies the private merge, three original jobs and signed cleanup receipts. The transition keeps the native Windows x64 check and all release holds.

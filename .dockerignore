@@ -37,7 +37,6 @@
 !package.json
 !LICENSE
 !package-lock.json
-!vite.config.runtime.ts
 !tsconfig.json
 !src/host.ts
 !src/stream.ts
@@ -46,7 +45,6 @@
 !src/webTransport.ts
 !src/port-side.svg
 !scripts/compiler.mjs
-!policy/dependencies.json
 !scripts/ci-tool.mjs
 !scripts/build-gpui.mjs
 !experiments/gpui-pods/Cargo.toml

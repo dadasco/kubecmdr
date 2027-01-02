@@ -14,7 +14,6 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import {
   verifyInputs,
-  browserTransition,
   requireCiContext,
   matchBrowserUnits,
   checkInventory,
@@ -74,6 +73,14 @@ test("CI and direct image verification require the complete 0.3.4 set", (t) => {
   }
   verifyInputs(dir);
   verifyInputs(dir, direct.inputs);
+  for (const name of Object.keys(ci.inputs)) {
+    const file = join(dir, name);
+    const original = readFileSync(file);
+    writeFileSync(file, original + "\n");
+    assert.throws(() => verifyInputs(dir), /input changed/);
+    assert.throws(() => verifyInputs(dir, direct.inputs), /input changed/);
+    writeFileSync(file, original);
+  }
   for (const name of versions) {
     const file = join(dir, name);
     const text = readFileSync(file, "utf8");
@@ -88,56 +95,6 @@ test("CI and direct image verification require the complete 0.3.4 set", (t) => {
     assert.throws(() => verifyInputs(dir), /input changed/);
     assert.throws(() => verifyInputs(dir, direct.inputs), /input changed/);
   }
-});
-
-test("only independent PR checks accept the complete browser builder transition", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "gpui-builder-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const { inputs } = JSON.parse(readFileSync("policy/gpui-intake/hosted.json"));
-  const next = {
-    ...inputs,
-    Dockerfile:
-      "82ea54517d58ae302a099a794e43ed7ce5417b0b169a52762bcca3b9d7a6a556",
-    "experiments/gpui-pods/bundle.mjs":
-      "e7b9d8bed680c11e925c58da3db310aaccfab16c988aebcb464ae2bc10ae771c",
-  };
-  const pr = {
-    GITHUB_ACTIONS: "true",
-    GITHUB_REPOSITORY_ID: "1493706001",
-    GITHUB_EVENT_NAME: "pull_request",
-    GITHUB_REF_TYPE: "branch",
-  };
-  const laptop = { CI: "true" };
-  for (const [policy, env] of [
-    [inputs, pr],
-    [undefined, pr],
-    [undefined, laptop],
-  ]) {
-    assert.equal(browserTransition(dir, next, policy, env), true);
-    assert.equal(browserTransition(process.cwd(), next, policy, env), false);
-    for (const [name, current] of Object.entries(inputs)) {
-      // Revert either changed file alone or modify any of the other 19.
-      const mixed = {
-        ...next,
-        [name]: next[name] === current ? "changed" : current,
-      };
-      assert.equal(browserTransition(dir, mixed, policy, env), false, name);
-    }
-  }
-  for (const env of [
-    {},
-    { ...pr, GITHUB_REF_TYPE: "tag" },
-    { ...pr, GITHUB_EVENT_NAME: "push" },
-    { ...pr, GITHUB_EVENT_NAME: "workflow_dispatch" },
-    { ...pr, GITHUB_REPOSITORY_ID: "1" },
-    { ...laptop, GITHUB_REF_TYPE: "tag" },
-  ])
-    assert.equal(browserTransition(dir, next, undefined, env), false);
-  assert.equal(browserTransition(dir, next, inputs, laptop), false);
-  assert.equal(
-    browserTransition(dir, next, { ...inputs, Dockerfile: "changed" }, pr),
-    false,
-  );
 });
 
 test("input checks reject missing or changed dependencies", (t) => {

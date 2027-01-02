@@ -54,57 +54,22 @@ export function ciDecision(record = proposal) {
   if (
     scope !== "hosted-ci-only" ||
     digest(JSON.stringify([candidate, inputs, graphs])) !==
-      "640e7264832a93f1920b232ee1a3a23e32a02be8a581b6ea883caa7e71dc31c5"
+      "05c4100d2791ec393b7f733207f708fa4f8e0a69832dac7812c133f0122721c4"
   )
     throw Error("GPUI hosted CI scope is awaiting separate review");
 }
 
-export function verifyInputs(
-  root,
-  inputs = proposal.inputs,
-  env = process.env,
-) {
+export function verifyInputs(root, inputs = proposal.inputs) {
   const base = realpathSync(root);
-  const observed = {};
-  let changed;
   for (const [name, expected] of Object.entries(inputs)) {
     const file = join(base, name);
-    if (realpathSync(file) !== file || !lstatSync(file).isFile())
+    if (
+      realpathSync(file) !== file ||
+      !lstatSync(file).isFile() ||
+      digest(readFileSync(file)) !== expected
+    )
       throw Error("GPUI CI input changed: " + name);
-    observed[name] = digest(readFileSync(file));
-    if (observed[name] !== expected) changed ??= name;
   }
-  if (changed !== undefined && !browserTransition(base, observed, inputs, env))
-    throw Error("GPUI CI input changed: " + changed);
-}
-
-// Temporary comparison for the browser builder PR. The trusted base checks
-// both policies on AMD64. The laptop uses only the CI proposal.
-export function browserTransition(
-  root,
-  observed,
-  inputs = proposal.inputs,
-  env = process.env,
-) {
-  const pr =
-    env.GITHUB_ACTIONS === "true" &&
-    env.GITHUB_REPOSITORY_ID === "1493706001" &&
-    env.GITHUB_EVENT_NAME === "pull_request" &&
-    env.GITHUB_REF_TYPE === "branch";
-  const laptop =
-    env.CI === "true" &&
-    !env.GITHUB_ACTIONS &&
-    !env.GITHUB_EVENT_NAME &&
-    !env.GITHUB_REF_TYPE &&
-    inputs === proposal.inputs;
-  return (
-    (pr || laptop) &&
-    realpathSync(root) !== realpathSync(new URL("../", import.meta.url)) &&
-    digest(JSON.stringify(inputs)) ===
-      "bf22be2f41998dd993accc122f257ee68c9fefd6b0619335f616683ed5fc7b16" &&
-    digest(JSON.stringify(observed)) ===
-      "ec58a5cb20bd44ded213b8bace1966cac58311b519fd63e423b933a080769a9b"
-  );
 }
 
 export { matchGpuiUnits as matchBrowserUnits };

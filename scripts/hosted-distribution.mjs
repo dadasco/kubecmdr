@@ -23,7 +23,7 @@ const sha = (body) => createHash("sha256").update(body).digest("hex");
 export function checkHostedPolicy(record = policy) {
   if (
     sha(JSON.stringify(record)) !==
-    "d025614cf5407014f9c10e05326e9ef6c13e23b5cc788b8805eced005df6c527"
+    "92864e1cd6fa6d5b70672706c32f23a20ec545c166d099872083443d84b87af9"
   )
     throw Error("Unreviewed hosted distribution decision");
   return record;

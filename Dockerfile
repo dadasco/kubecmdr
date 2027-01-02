@@ -14,9 +14,8 @@ COPY --from=npm /app/ ./
 COPY crates crates
 COPY src-tauri src-tauri
 COPY scripts scripts
-COPY policy/dependencies.json policy/dependencies.json
 COPY src src
-COPY vite.config.runtime.ts tsconfig.json LICENSE ./
+COPY tsconfig.json LICENSE ./
 COPY experiments/gpui-pods experiments/gpui-pods
 RUN GPUI_COMPILER_EVIDENCE=1 npm run build:web
 
