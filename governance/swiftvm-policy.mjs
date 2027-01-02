@@ -8,9 +8,8 @@ export const parityPath = ".github/workflows/parity.yml";
 // the bootstrap commitment and the two named, single-change PRs.
 // Permanent mode uses only the SHA-256 digest of the private commit ID.
 export const swiftPolicy = Object.freeze({
-  bootstrap: "461b08cbaad6a4af667e58b582d34a6cd483d339d3550a7a4acb8709af1a6f85",
-  transitionBranch: "codex/swiftvm-parity-1231",
-  cleanupBranch: "codex/swiftvm-pin-1231",
+  controller:
+    "ee248b7f68a653c3186b00789fcbb35a1e27eae1354a2b9a9eaf31342d6586b8",
 });
 
 function requireSigned(value) {
