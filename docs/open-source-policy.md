@@ -227,9 +227,7 @@ On 26 December 2026 the maintainer approved the [exact inputs](../policy/gpui-in
 
 On 31 December 2026 the maintainer approved the 0.3.4 inputs at `90c13f1` for CI and separately for direct image verification. Only the product versions in package.json, package-lock.json, src-tauri/Cargo.toml and Cargo.lock changed. The other 17 files, graphs and dependency decisions are unchanged. The temporary dual-version PR comparison has ended.
 
-On 1 January 2027 the maintainer approved the browser builder and Dockerfile together. Both checks require the complete 21-file set at `69af7ff`. The other 19 hashes, graphs and dependency decisions are unchanged. Test the [module boundaries](../scripts/runtime-scope.test.mjs) and repeat the [hosted checks](releasing.md#hosted-ci-evidence) before distribution.
-
-For the browser builder change, the trusted base may check a separate PR checkout against either the current 21 inputs or the [reviewed replacement set](../scripts/gpui-ci.test.mjs). The replacement changes `Dockerfile` and `experiments/gpui-pods/bundle.mjs` together. The other 19 hashes must match. The laptop uses the CI policy only. The AMD64 PR job also checks the direct image inputs. Local release preparation and protected tags still require the current set. Remove this temporary comparison when the builder PR pins the replacement set in both policies.
+On 1 January 2027 the maintainer approved the browser builder and Dockerfile together. The temporary PR comparison has ended. Both checks require the complete 21-file set at `69af7ff`. The other 19 hashes, graphs and dependency decisions are unchanged. Test the [module boundaries](../scripts/runtime-scope.test.mjs) and repeat the [hosted checks](releasing.md#hosted-ci-evidence) before distribution.
 
 Both native PR jobs run the hosted input tests. They check that the verifier accepts an ordinary file and rejects a symbolic link to it or a path through a linked directory, even when the bytes match the approved digest. The Windows test uses a directory junction for the linked parent. Creating the file link requires permission to create symbolic links.
 
