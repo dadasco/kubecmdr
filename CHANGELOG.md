@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the [reviewed browser inputs](docs/open-source-policy.md#hosted-gpui-transition-checks) during the SwiftVM Linux packaging step for PR #219. Release inputs stay pinned.
+
 - Check the [GPUI browser builder and Dockerfile](docs/open-source-policy.md#hosted-gpui-transition-checks) together in PRs. Reject partial updates and keep the current release inputs pinned.
 
 - Prepared the [SwiftVM transition](docs/guides/branch-protection.md#swiftvm-cutover-and-rollback) for signed maintainer builds. The review App verifies the private merge, three original jobs and signed cleanup receipts. The transition keeps the native Windows x64 check and all release holds.
