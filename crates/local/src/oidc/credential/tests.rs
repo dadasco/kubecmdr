@@ -281,10 +281,14 @@ async fn oidc_renew_bounded_exchange() {
         .await
         .expect("renewal did not reach the synthetic issuer");
     tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(45)).await;
-    tokio::task::yield_now().await;
-    assert!(task.is_finished());
-    assert_eq!(task.await.unwrap().err().unwrap().code, "oidcTemporary");
+    // Let paused time advance as the runtime polls the renewal. A single
+    // yield need not run the timer driver or the waiting task.
+    assert_eq!(BUDGET, Duration::from_secs(45));
+    let result = tokio::time::timeout(BUDGET + Duration::from_millis(2), task)
+        .await
+        .expect("renewal exceeded its budget plus timer granularity")
+        .unwrap();
+    assert_eq!(result.err().unwrap().code, "oidcTemporary");
 }
 
 #[tokio::test]
