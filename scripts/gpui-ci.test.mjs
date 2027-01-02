@@ -108,10 +108,25 @@ test("only independent PR checks accept the complete browser builder transition"
     GITHUB_REF_TYPE: "branch",
   };
   const laptop = { CI: "true" };
+  const swift = {
+    CI: "true",
+    GITHUB_ACTIONS: "true",
+    GITHUB_REPOSITORY_ID: "1499430579",
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_REF_TYPE: "branch",
+    GITHUB_REF: "refs/heads/main",
+    RUNNER_ENVIRONMENT: "self-hosted",
+    RUNNER_OS: "Linux",
+    RUNNER_ARCH: "ARM64",
+    KCM_OS: "linux",
+    KCM_PR: "219",
+    PHASE: "package",
+  };
   for (const [policy, env] of [
     [inputs, pr],
     [undefined, pr],
     [undefined, laptop],
+    [undefined, swift],
   ]) {
     assert.equal(browserTransition(dir, next, policy, env), true);
     assert.equal(browserTransition(process.cwd(), next, policy, env), false);
@@ -134,6 +149,11 @@ test("only independent PR checks accept the complete browser builder transition"
   ])
     assert.equal(browserTransition(dir, next, undefined, env), false);
   assert.equal(browserTransition(dir, next, inputs, laptop), false);
+  assert.equal(browserTransition(dir, next, inputs, swift), false);
+  for (const key of Object.keys(swift)) {
+    const changed = { ...swift, [key]: "other" };
+    assert.equal(browserTransition(dir, next, undefined, changed), false, key);
+  }
   assert.equal(
     browserTransition(dir, next, { ...inputs, Dockerfile: "changed" }, pr),
     false,

@@ -97,8 +97,24 @@ export function browserTransition(
     !env.GITHUB_EVENT_NAME &&
     !env.GITHUB_REF_TYPE &&
     inputs === proposal.inputs;
+  // SwiftVM runs the independent Linux scan as a private dispatch. Only
+  // the CI proposal may use this exception for the builder PR.
+  const swift =
+    inputs === proposal.inputs &&
+    env.CI === "true" &&
+    env.GITHUB_ACTIONS === "true" &&
+    env.GITHUB_REPOSITORY_ID === "1499430579" &&
+    env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+    env.GITHUB_REF_TYPE === "branch" &&
+    env.GITHUB_REF === "refs/heads/main" &&
+    env.RUNNER_ENVIRONMENT === "self-hosted" &&
+    env.RUNNER_OS === "Linux" &&
+    env.RUNNER_ARCH === "ARM64" &&
+    env.KCM_OS === "linux" &&
+    env.KCM_PR === "219" &&
+    env.PHASE === "package";
   return (
-    (pr || laptop) &&
+    (pr || laptop || swift) &&
     realpathSync(root) !== realpathSync(new URL("../", import.meta.url)) &&
     digest(JSON.stringify(inputs)) ===
       "bf22be2f41998dd993accc122f257ee68c9fefd6b0619335f616683ed5fc7b16" &&
